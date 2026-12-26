@@ -5,8 +5,10 @@ namespace App\Services\Procurement;
 use App\Enums\MaterialClaimStatus;
 use App\Events\MaterialClaimStatusTransitioned;
 use App\Exceptions\InvalidStateTransitionException;
+use App\Models\DocumentTimelineEvent;
 use App\Models\MaterialClaim;
 use App\Models\User;
+use App\Services\Timeline\DocumentTimelineRecorder;
 use Illuminate\Support\Facades\DB;
 
 class MaterialClaimStateEngine
@@ -52,6 +54,18 @@ class MaterialClaimStateEngine
                 $model->setAttribute($key, $value);
             }
             $model->syncOriginal();
+
+            $answer = $target === MaterialClaimStatus::RESPONDED ? ($attributes['supplier_response'] ?? null) : null;
+            app(DocumentTimelineRecorder::class)->record(
+                DocumentTimelineEvent::SUBJECT_CLAIM,
+                $claim,
+                DocumentTimelineEvent::STATUS_CHANGED,
+                $current->value,
+                $target->value,
+                $actor,
+                $answer ?? $reason,
+                $answer !== null,
+            );
 
             MaterialClaimStatusTransitioned::dispatch(
                 $claim,

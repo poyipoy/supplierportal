@@ -15,11 +15,10 @@ class PaymentVoucherPolicy
     public function view(User $user, PaymentVoucher $voucher): bool
     {
         if ($voucher->isGaClaimVoucher()) {
-            return $this->canOperate($user)
-                || $this->canAccessGaClaimVoucher($user, $voucher);
+            return $this->canManageGaClaimVoucher($user, $voucher);
         }
 
-        return $this->canOperate($user);
+        return $this->canManageDepartmentVoucher($user, $voucher);
     }
 
     public function create(User $user): bool
@@ -30,39 +29,79 @@ class PaymentVoucherPolicy
     public function print(User $user, PaymentVoucher $voucher): bool
     {
         if ($voucher->isGaClaimVoucher()) {
-            return $this->canOperate($user)
-                || $this->canAccessGaClaimVoucher($user, $voucher);
+            return $this->canManageGaClaimVoucher($user, $voucher);
         }
 
-        return $this->canOperate($user);
+        return $this->canManageDepartmentVoucher($user, $voucher);
     }
 
     public function viewDocument(User $user, PaymentVoucher $voucher): bool
     {
         if ($voucher->isGaClaimVoucher()) {
-            return $this->canOperate($user)
-                || $this->canAccessGaClaimVoucher($user, $voucher);
+            return $this->canManageGaClaimVoucher($user, $voucher);
         }
 
-        return $this->canOperate($user);
+        return $this->canManageDepartmentVoucher($user, $voucher);
     }
 
     public function void(User $user, PaymentVoucher $voucher): bool
     {
-        return $this->canOperate($user)
-            && $voucher->isFinal()
-            && ! $voucher->isGaClaimVoucher();
+        return $voucher->isFinal()
+            && ! $voucher->isGaClaimVoucher()
+            && $this->canManageDepartmentVoucher($user, $voucher);
     }
 
     private function canOperate(User $user): bool
     {
-        return (bool) $user->is_active
+        return $user->isAuthenticationEligible()
             && ($user->isFinance() || $user->isPurchasing() || $user->isGa() || $user->isAdmin());
+    }
+
+    private function canManageDepartmentVoucher(User $user, PaymentVoucher $voucher): bool
+    {
+        if (! $this->canOperate($user)) {
+            return false;
+        }
+
+        if ($user->isFinance() || $user->isAdmin()) {
+            return true;
+        }
+
+        if ($user->isPurchasing()) {
+            return $voucher->source_department === PaymentVoucher::DEPT_PURCHASING
+                || (int) $voucher->created_by === (int) $user->id;
+        }
+
+        if ($user->isGa()) {
+            return $voucher->source_department === PaymentVoucher::DEPT_GA
+                || (int) $voucher->created_by === (int) $user->id;
+        }
+
+        return false;
+    }
+
+    private function canManageGaClaimVoucher(User $user, PaymentVoucher $voucher): bool
+    {
+        if (! $user->isAuthenticationEligible() || ! $voucher->isGaClaimVoucher()) {
+            return false;
+        }
+
+        if ($user->isFinance() || $user->isAdmin() || $user->isGa()) {
+            return true;
+        }
+
+        if ($user->isPurchasing()
+            && ($voucher->source_department === PaymentVoucher::DEPT_PURCHASING
+                || (int) $voucher->created_by === (int) $user->id)) {
+            return true;
+        }
+
+        return $this->canAccessGaClaimVoucher($user, $voucher);
     }
 
     private function canAccessGaClaimVoucher(User $user, PaymentVoucher $voucher): bool
     {
-        if (! $user->is_active || ! $voucher->isGaClaimVoucher()) {
+        if (! $user->isAuthenticationEligible() || ! $voucher->isGaClaimVoucher()) {
             return false;
         }
 

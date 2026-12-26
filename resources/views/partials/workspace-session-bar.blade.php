@@ -26,10 +26,10 @@
     <button
         type="button"
         class="workspace-sessionbar__sidebar-toggle ui-focus-ring"
-        x-on:click="$dispatch('ui-sidebar-toggle', { trigger: $el })"
+        x-on:click="requestSidebarToggle($event)"
         x-bind:aria-label="sidebarToggleLabel"
         x-bind:title="sidebarToggleLabel"
-        x-bind:aria-expanded="viewportIsDesktop ? (!desktopCollapsed).toString() : mobileOpen.toString()"
+        x-bind:aria-expanded="sidebarAriaExpanded"
         aria-controls="sidebar"
         data-workspace-sidebar-toggle
     >

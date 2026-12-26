@@ -96,8 +96,11 @@ class QuotationsExport implements AcceptsExportOptions, FromQuery, HasLocalePref
 
         if ($this->forcedSupplierId !== null) {
             $query->whereHas('quotation', fn (Builder $quotation) => $quotation->where('supplier_id', $this->forcedSupplierId));
-        } elseif (! empty($this->filters['supplier_id'])) {
-            $query->whereHas('quotation', fn (Builder $quotation) => $quotation->where('supplier_id', $this->filters['supplier_id']));
+        } else {
+            $query->whereHas('quotation', fn (Builder $quotation) => $quotation->unsealed());
+            if (! empty($this->filters['supplier_id'])) {
+                $query->whereHas('quotation', fn (Builder $quotation) => $quotation->where('supplier_id', $this->filters['supplier_id']));
+            }
         }
 
         if ($prNumber = trim((string) ($this->filters['pr_number'] ?? ''))) {

@@ -7,7 +7,6 @@ use App\Models\SupplierAuditAnswer;
 use App\Models\SupplierAuditStatusHistory;
 use App\Models\SupplierAuditTemplate;
 use App\Services\SupplierAudit\SupplierAuditAnswerService;
-use App\Services\VendorMaster\SupplierScorecardService;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -188,9 +187,6 @@ class SupplierAuditScaleAnswerTest extends SupplierAuditTestCase
 
         // Belum ada skor → Pencapaian kosong (Excel menampilkan sel kosong), bukan 0%.
         $this->assertNull(SupplierAuditAnswer::scaleTotals($this->assign($this->supplier())->answers)['achievement']);
-
-        $scorecard = app(SupplierScorecardService::class)->forSupplier($supplier->fresh());
-        $this->assertSame('75.00', $scorecard->metrics['audit_score']['percentage']);
     }
 
     public function test_review_pages_show_scale_results_for_purchasing_and_supplier(): void

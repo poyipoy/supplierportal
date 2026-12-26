@@ -1,5 +1,6 @@
 <?php
 
+use App\Logging\RedactSensitiveDataTap;
 use Monolog\Formatter\JsonFormatter;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
@@ -63,6 +64,8 @@ return [
             'driver' => 'single',
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', env('APP_ENV') === 'production' ? 'warning' : 'debug'),
+            'permission' => 0640,
+            'tap' => [RedactSensitiveDataTap::class],
             'replace_placeholders' => true,
         ],
 
@@ -71,6 +74,8 @@ return [
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', env('APP_ENV') === 'production' ? 'warning' : 'debug'),
             'days' => env('LOG_DAILY_DAYS', 14),
+            'permission' => 0640,
+            'tap' => [RedactSensitiveDataTap::class],
             'replace_placeholders' => true,
         ],
 
@@ -81,6 +86,8 @@ return [
             'path' => storage_path('logs/queue.log'),
             'level' => env('QUEUE_LOG_LEVEL', 'info'),
             'days' => env('QUEUE_LOG_DAYS', 14),
+            'permission' => 0640,
+            'tap' => [RedactSensitiveDataTap::class],
             'formatter' => JsonFormatter::class,
             'replace_placeholders' => true,
         ],
@@ -137,6 +144,7 @@ return [
 
         'emergency' => [
             'path' => storage_path('logs/laravel.log'),
+            'permission' => 0640,
         ],
 
     ],

@@ -30,6 +30,8 @@
         'removeEvent' => __('ga.entertainment.remove_event_aria', ['index' => ':index']),
         'eventAdded' => __('ga.entertainment.event_added'),
         'eventRemoved' => __('ga.entertainment.event_removed'),
+        'eventsUnit' => __('ga.entertainment.events_unit'),
+        'relationsUnit' => __('ga.entertainment.relations_unit'),
         'relationAdded' => __('ga.entertainment.relation_added'),
         'relationRemoved' => __('ga.entertainment.relation_removed'),
         'rowLabel' => __('ga.entertainment.row_label'),
@@ -38,6 +40,56 @@
         'updRowAdded' => __('ga.upd.row_added'),
         'updRowRemoved' => __('ga.upd.row_removed'),
         'updRemoveRow' => __('ga.upd.remove_row'),
+        'updLineCount' => __('ga.upd.line_count', ['count' => ':count']),
+        'updRowHeading' => __('ga.upd.row_heading', ['index' => ':index']),
+    ];
+    $pvFormConfig = [
+        'payeeType' => $resolvedPayeeType,
+        'supplierHash' => $initialSupplierHash,
+        'employeeId' => (string) $initialEmployeeId,
+        'employeeBankAccountId' => (string) $initialEmployeeBankAccountId,
+        'claimType' => (string) $initialClaimType,
+        'dpp' => (string) $initialDpp,
+        'ppn' => (string) $initialPpn,
+        'pph' => (string) $initialPph,
+        'bankFee' => (string) $initialBankFee,
+        'forceBreakdown' => $forceBreakdown,
+        'supplierMap' => $supplierMap,
+        'employeeMap' => $employeeMap,
+        'labels' => [
+            'claimAmount' => __('ga.form.amount'),
+            'dppAmount' => __('payment_voucher.fields.dpp_amount'),
+            'hideBreakdown' => __('payment_voucher.actions.toggle_breakdown_hide'),
+            'showBreakdown' => __('payment_voucher.actions.toggle_breakdown_show'),
+            'submitEmployeeClaim' => __('payment_voucher.actions.submit_employee_claim'),
+            'submitVoucher' => __('payment_voucher.actions.submit'),
+            'supportingAdvanceOptionalNote' => __('ga.form.digital_supporting_advance_optional_note'),
+            'supportingOptionalNote' => __('ga.form.digital_supporting_optional_note'),
+            'primaryBadge' => __('ga.bank_accounts.primary_badge'),
+            'openAdvanceNotice' => __('ga.advance.open_employee_notice', ['count' => '__COUNT__', 'numbers' => '__NUMBERS__']),
+            'deptHeadInactive' => __('ga.advance.dept_head_inactive'),
+            'deptHeadRequired' => __('ga.advance.dept_head_required'),
+            'deptHeadEscalation' => __('ga.advance.dept_head_escalation_notice', ['department' => '__DEPT__']),
+            'deptHeadTarget' => __('ga.advance.dept_head_target_notice', ['department' => '__DEPT__', 'head' => '__HEAD__']),
+        ],
+    ];
+    $pvEntConfig = [
+        'claimType' => GaClaim::TYPE_ENTERTAINMENT_SALES,
+        'otherType' => (string) config('ga_claims.entertainment_other_type', 'other'),
+        'items' => $initialEntertainmentItems,
+        'maxItems' => (int) config('ga_claims.max_entertainment_items', 25),
+        'maxRelations' => (int) config('ga_claims.max_relations', 20),
+        'relationSearchUrl' => route($routePrefix.'.relations.search'),
+        'relationAllowCustom' => true,
+        'labels' => $gaJsLabels,
+    ];
+    $pvUpdConfig = [
+        'claimType' => GaClaim::TYPE_UPD_EMPLOYEE,
+        'updPeriod' => $initialUpdPeriod,
+        'updNpk' => $initialUpdNpk,
+        'updItems' => $initialUpdItems,
+        'defaultDate' => (string) $defaultDate,
+        'labels' => $gaJsLabels,
     ];
 @endphp
 
@@ -62,25 +114,13 @@
         enctype="multipart/form-data"
         data-async-submit
         class="tw:grid tw:gap-6"
-        x-data="paymentVoucherForm({
-            payeeType: @js($resolvedPayeeType),
-            supplierHash: @js($initialSupplierHash),
-            employeeId: @js((string) $initialEmployeeId),
-            employeeBankAccountId: @js((string) $initialEmployeeBankAccountId),
-            claimType: @js((string) $initialClaimType),
-            dpp: @js((string) $initialDpp),
-            ppn: @js((string) $initialPpn),
-            pph: @js((string) $initialPph),
-            bankFee: @js((string) $initialBankFee),
-            forceBreakdown: @js($forceBreakdown),
-            supplierMap: @js($supplierMap),
-            employeeMap: @js($employeeMap),
-        })"
-        @change="handleFieldChange($event)"
-        @adasi:entertainment-total-change="handleEntertainmentTotal($event.detail)"
-        @adasi:upd-total-change="handleUpdTotal($event.detail)"
-        @adasi:reveal-field="if (['ppn_amount', 'pph_amount', 'bank_fee'].includes($event.detail?.key)) { showBreakdown = true }"
+        x-data="paymentVoucherForm"
+        x-on:change="handleFieldChange($event)"
+        x-on:adasi:entertainment-total-change="handleEntertainmentTotalEvent($event)"
+        x-on:adasi:upd-total-change="handleUpdTotalEvent($event)"
+        x-on:adasi:reveal-field="handleRevealFieldEvent($event)"
     >
+        <script type="application/json" data-alpine-config>{!! json_encode($pvFormConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
         @csrf
         @isset($draft)
             <input type="hidden" name="draft" value="{{ $draft->hash }}">
@@ -116,7 +156,7 @@
                         ] as $typeValue => $typeLabel)
                             <label
                                 class="ui-motion tw:flex tw:min-h-11 tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-ui-sm tw:border tw:px-3.5 tw:py-2.5 tw:text-ui-sm tw:font-semibold"
-                                :class="payeeType === @js($typeValue) ? 'tw:border-primary tw:bg-primary-container tw:text-primary-container-foreground' : 'tw:border-outline-strong tw:bg-surface tw:text-on-surface'"
+                                :class="payeeTypeCardClass(@js($typeValue))"
                             >
                                 <input
                                     type="radio"
@@ -135,7 +175,7 @@
                 </fieldset>
 
                 {{-- Registered Supplier Select + Authoritative Bank Preview --}}
-                <div x-show="payeeType === 'SUPPLIER'" x-cloak class="tw:grid tw:gap-3">
+                <div x-show="isSupplierPayee" x-cloak class="tw:grid tw:gap-3">
                     <x-ui.searchable-select
                         name="payee_supplier_hash"
                         :label="__('payment_voucher.fields.supplier')"
@@ -147,7 +187,7 @@
                         showSublabel="true"
                     />
 
-                    <div x-show="selectedSupplier !== null" x-cloak aria-live="polite">
+                    <div x-show="hasSelectedSupplier" x-cloak aria-live="polite">
                         <template x-if="selectedSupplier">
                             <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:p-3.5 tw:grid tw:gap-1.5 tw:text-ui-xs">
                                 <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
@@ -156,14 +196,14 @@
                                         NPWP: <span class="ui-tabular-nums tw:font-semibold tw:text-on-surface" x-text="selectedSupplier.npwp"></span>
                                     </span>
                                 </div>
-                                <template x-if="selectedSupplier.has_verified_bank">
+                                <template x-if="supplierHasVerifiedBank">
                                     <div class="tw:text-on-surface-variant">
                                         <span class="tw:font-semibold tw:text-on-surface" x-text="selectedSupplier.bank_name"></span>
                                         · <span class="ui-tabular-nums" x-text="selectedSupplier.account_number"></span>
                                         (<span x-text="selectedSupplier.account_holder_name"></span>)
                                     </div>
                                 </template>
-                                <template x-if="!selectedSupplier.has_verified_bank">
+                                <template x-if="supplierLacksVerifiedBank">
                                     <div class="tw:text-error tw:font-semibold">
                                         {{ __('payment_voucher.labels.bank_preview_missing') }}
                                     </div>
@@ -174,7 +214,7 @@
                 </div>
 
                 {{-- Active Employee Select + GA Claim Type --}}
-                <div x-show="payeeType === 'EMPLOYEE'" x-cloak class="tw:grid tw:gap-3">
+                <div x-show="isEmployeeClaim" x-cloak class="tw:grid tw:gap-3">
                     <div class="tw:rounded-ui-sm tw:border tw:border-primary/20 tw:bg-primary/5 tw:p-3 tw:flex tw:items-start tw:gap-2.5 tw:text-ui-xs tw:text-on-surface">
                         <x-ui.icon name="info" size="sm" class="tw:text-primary tw:shrink-0 tw:mt-0.5" />
                         <span>{{ __('payment_voucher.labels.employee_claim_flow_notice') }}</span>
@@ -219,13 +259,11 @@
 
                     <div x-show="selectedEmployeeOpenAdvance.has_open" x-cloak aria-live="polite">
                         <x-ui.alert tone="warning" :title="__('ga.advance.open_warning_title')">
-                            <span x-text="@js(__('ga.advance.open_employee_notice', ['count' => '__COUNT__', 'numbers' => '__NUMBERS__']))
-                                .replace('__COUNT__', String(selectedEmployeeOpenAdvance.count))
-                                .replace('__NUMBERS__', selectedEmployeeOpenAdvance.numbers.join(', '))"></span>
+                            <span x-text="openAdvanceNoticeText"></span>
                         </x-ui.alert>
                     </div>
 
-                    <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isEmployeeClaim && claimType === @js(\App\Models\GaClaim::TYPE_ADVANCE_PAYMENT)" x-cloak x-bind:disabled="!(isEmployeeClaim && claimType === @js(\App\Models\GaClaim::TYPE_ADVANCE_PAYMENT))">
+                    <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isAdvanceEmployeeClaim" x-cloak x-bind:disabled="isNotAdvanceEmployeeClaim">
                         <legend class="tw:mb-2 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.advance.category') }} <span class="tw:text-error" aria-hidden="true">*</span></legend>
                         <div class="tw:flex tw:flex-wrap tw:gap-4">
                             @foreach(\App\Models\GaClaim::ADVANCE_CATEGORIES as $category)
@@ -238,39 +276,31 @@
                         <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('ga.advance.category_help') }}</p>
                     </fieldset>
 
-                    <div x-show="selectedEmployee && selectedEmployee.dept_head && selectedEmployeeRequiresDeptHead" x-cloak aria-live="polite">
-                        <template x-if="selectedEmployee && selectedEmployee.dept_head && !selectedEmployee.dept_head.is_valid">
+                    <div x-show="showDeptHeadNotice" x-cloak aria-live="polite">
+                        <template x-if="deptHeadInvalid">
                             <div class="tw:rounded-ui-sm tw:border tw:border-error/30 tw:bg-error/10 tw:p-3 tw:text-ui-xs tw:text-error">
-                                <span x-text="selectedEmployee.dept_head.has_head ? @js(__('ga.advance.dept_head_inactive')) : @js(__('ga.advance.dept_head_required'))"></span>
+                                <span x-text="deptHeadInvalidText"></span>
                             </div>
                         </template>
-                        <template x-if="selectedEmployee && selectedEmployee.dept_head && selectedEmployee.dept_head.is_valid && selectedEmployee.dept_head.is_self_head">
+                        <template x-if="deptHeadSelfEscalated">
                             <div class="tw:rounded-ui-sm tw:border tw:border-primary/25 tw:bg-primary/5 tw:p-3 tw:text-ui-xs tw:text-on-surface">
-                                <span x-text="@js(__('ga.advance.dept_head_escalation_notice', ['department' => '__DEPT__'])).replace('__DEPT__', selectedEmployee.dept_head.department_name || '-')"></span>
+                                <span x-text="deptHeadEscalationText"></span>
                             </div>
                         </template>
-                        <template x-if="selectedEmployee && selectedEmployee.dept_head && selectedEmployee.dept_head.is_valid && !selectedEmployee.dept_head.is_self_head">
+                        <template x-if="deptHeadTargetValid">
                             <div class="tw:rounded-ui-sm tw:border tw:border-warning/30 tw:bg-warning/10 tw:p-3 tw:text-ui-xs tw:text-on-surface">
-                                <span x-text="@js(__('ga.advance.dept_head_target_notice', ['department' => '__DEPT__', 'head' => '__HEAD__'])).replace('__DEPT__', selectedEmployee.dept_head.department_name || '-').replace('__HEAD__', selectedEmployee.dept_head.head_name || '-')"></span>
+                                <span x-text="deptHeadTargetText"></span>
                                 <span class="tw:block tw:mt-0.5 tw:text-on-surface-variant" x-show="isAdvanceEmployeeClaim">{{ __('ga.form.advance_pending_hint') }}</span>
                             </div>
                         </template>
                     </div>
 
-                    <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isEntertainmentEmployeeClaim" x-cloak x-bind:disabled="!isEntertainmentEmployeeClaim">
+                    <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isEntertainmentEmployeeClaim" x-cloak x-bind:disabled="isNotEntertainmentEmployeeClaim">
                         <legend class="tw:mb-2 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.entertainment.section_event') }}</legend>
-                        <div x-data="gaClaimForm({
-                            claimType: @js(GaClaim::TYPE_ENTERTAINMENT_SALES),
-                            otherType: @js((string) config('ga_claims.entertainment_other_type', 'other')),
-                            items: @js($initialEntertainmentItems),
-                            maxItems: @js((int) config('ga_claims.max_entertainment_items', 25)),
-                            maxRelations: @js((int) config('ga_claims.max_relations', 20)),
-                            relationSearchUrl: @js(route($routePrefix.'.relations.search')),
-                            relationAllowCustom: true,
-                            labels: @js($gaJsLabels)
-                        })"
-                            x-on:input.debounce.200ms="refresh()"
-                            x-on:change="$event.target.name === 'relation_lookup' ? pickSuggestion($event) : refresh()">
+                        <div x-data="gaClaimForm"
+                            x-on:input.debounce.200ms="refresh"
+                            x-on:change="handleRelationSearchChange($event)">
+                            <script type="application/json" data-alpine-config>{!! json_encode($pvEntConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
                             @include('ga.claims.partials.entertainment-fields', [
                                 'prefill' => $duplicatePrefill,
                                 'idPrefix' => 'pv-ent',
@@ -283,18 +313,12 @@
                         </div>
                     </fieldset>
 
-                    <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isUpdEmployeeClaim" x-cloak x-bind:disabled="!isUpdEmployeeClaim">
+                    <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isUpdEmployeeClaim" x-cloak x-bind:disabled="isNotUpdEmployeeClaim">
                         <legend class="tw:mb-2 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.upd.section_title') }}</legend>
-                        <div x-data="gaClaimForm({
-                            claimType: @js(GaClaim::TYPE_UPD_EMPLOYEE),
-                            updPeriod: @js($initialUpdPeriod),
-                            updNpk: @js($initialUpdNpk),
-                            updItems: @js($initialUpdItems),
-                            defaultDate: @js((string) $defaultDate),
-                            labels: @js($gaJsLabels)
-                        })"
-                            x-on:input.debounce.200ms="refresh()"
-                            x-on:change="refresh()">
+                        <div x-data="gaClaimForm"
+                            x-on:input.debounce.200ms="refresh"
+                            x-on:change="refresh">
+                            <script type="application/json" data-alpine-config>{!! json_encode($pvUpdConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
                             @include('ga.claims.partials.upd-fields', [
                                 'prefill' => $duplicatePrefill,
                                 'idPrefix' => 'pv-upd',
@@ -305,16 +329,16 @@
                         </div>
                     </fieldset>
 
-                    <template x-if="selectedEmployeeBankAccounts.length === 1">
+                    <template x-if="hasSingleEmployeeBank">
                         <input
                             type="hidden"
                             name="employee_bank_account_id"
-                            :value="selectedEmployeeBankAccounts[0].id"
-                            :disabled="!isEmployeeClaim"
+                            :value="firstEmployeeBankId"
+                            :disabled="isNotEmployeeClaim"
                         >
                     </template>
 
-                    <div x-show="selectedEmployeeBankAccounts.length > 1" x-cloak class="tw:grid tw:content-start tw:gap-1.5">
+                    <div x-show="hasMultipleEmployeeBanks" x-cloak class="tw:grid tw:content-start tw:gap-1.5">
                         <label for="pv-employee-bank-account" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('ga.bank_accounts.destination_account') }}
                             <span class="tw:text-error" aria-hidden="true">*</span>
@@ -323,15 +347,15 @@
                             id="pv-employee-bank-account"
                             name="employee_bank_account_id"
                             x-model="employeeBankAccountId"
-                            :disabled="!isEmployeeClaim || selectedEmployeeBankAccounts.length <= 1"
+                            :disabled="employeeBankSelectDisabled"
                             class="ui-select tw:min-h-[var(--ui-control-height-md)] @error('employee_bank_account_id') is-invalid @enderror"
                             @error('employee_bank_account_id') aria-invalid="true" aria-describedby="pv-employee-bank-account-error" @enderror
                         >
                             <template x-for="acc in selectedEmployeeBankAccounts" :key="acc.id">
                                 <option
                                     :value="acc.id"
-                                    :selected="String(acc.id) === String(employeeBankAccountId)"
-                                    x-text="`${acc.bank_name} · ${acc.account_number} (${acc.account_holder_name})${acc.label ? ' [' + acc.label + ']' : ''}${acc.is_primary ? ' (' + @js(__('ga.bank_accounts.primary_badge')) + ')' : ''}`"
+                                    :selected="employeeBankOptionSelected(acc)"
+                                    x-text="employeeBankOptionLabel(acc)"
                                 ></option>
                             </template>
                         </select>
@@ -340,18 +364,18 @@
                         @enderror
                     </div>
 
-                    <div x-show="selectedEmployee !== null" x-cloak aria-live="polite">
+                    <div x-show="hasSelectedEmployee" x-cloak aria-live="polite">
                         <template x-if="selectedEmployee">
                             <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:p-3.5 tw:grid tw:gap-1 tw:text-ui-xs">
                                 <div class="tw:font-semibold tw:text-on-surface">
                                     <span x-text="selectedEmployee.name"></span> · <span x-text="selectedEmployee.department"></span>
                                 </div>
                                 <div class="tw:text-on-surface-variant" x-show="selectedEmployeeBankAccount">
-                                    <span class="tw:font-semibold tw:text-on-surface" x-text="selectedEmployeeBankAccount?.bank_name"></span>
-                                    · <span class="ui-tabular-nums" x-text="selectedEmployeeBankAccount?.account_number"></span>
-                                    (<span x-text="selectedEmployeeBankAccount?.account_holder_name"></span>)
-                                    <template x-if="selectedEmployeeBankAccount?.label">
-                                        <span class="tw:ms-1 tw:inline-flex tw:px-1.5 tw:py-0.5 tw:rounded-sm tw:bg-surface tw:border tw:border-outline-variant tw:text-on-surface" x-text="selectedEmployeeBankAccount.label"></span>
+                                    <span class="tw:font-semibold tw:text-on-surface" x-text="selectedEmployeeBankName"></span>
+                                    · <span class="ui-tabular-nums" x-text="selectedEmployeeBankAccountNumber"></span>
+                                    (<span x-text="selectedEmployeeBankAccountHolder"></span>)
+                                    <template x-if="selectedEmployeeBankLabel">
+                                        <span class="tw:ms-1 tw:inline-flex tw:px-1.5 tw:py-0.5 tw:rounded-sm tw:bg-surface tw:border tw:border-outline-variant tw:text-on-surface" x-text="selectedEmployeeBankLabel"></span>
                                     </template>
                                 </div>
                             </div>
@@ -360,7 +384,7 @@
                 </div>
 
                 {{-- Manual Payee Inputs (Bank always mandatory) --}}
-                <div x-show="payeeType === 'MANUAL'" x-cloak class="tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:items-start tw:gap-4">
+                <div x-show="isManualPayee" x-cloak class="tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:items-start tw:gap-4">
                     <x-ui.input
                         name="payee_name"
                         :label="__('payment_voucher.fields.payee_name')"
@@ -451,7 +475,7 @@
             :description="__('payment_voucher.sections.details_help')"
         >
             <div class="tw:grid tw:gap-4">
-                <div x-show="!isEmployeeClaim" x-cloak>
+                <div x-show="isNotEmployeeClaim" x-cloak>
                     <x-ui.input
                         name="reference_number"
                         :label="__('payment_voucher.fields.reference_number')"
@@ -468,10 +492,10 @@
                     :value="$duplicatePrefill['description'] ?? null"
                     rows="3"
                     maxlength="1000"
-                    x-bind:required="!isEntertainmentEmployeeClaim && !isUpdEmployeeClaim"
+                    x-bind:required="descriptionRequired"
                 />
 
-                <div x-show="!isEmployeeClaim" x-cloak>
+                <div x-show="isNotEmployeeClaim" x-cloak>
                     <x-ui.textarea
                         name="notes"
                         :label="__('payment_voucher.fields.notes')"
@@ -492,14 +516,14 @@
             <x-slot:actions>
                 <button
                     type="button"
-                    x-show="!isEmployeeClaim"
+                    x-show="isNotEmployeeClaim"
                     x-cloak
-                    @click="showBreakdown = !showBreakdown"
+                    x-on:click="toggleBreakdown"
                     :aria-expanded="showBreakdown"
                     aria-controls="pv-tax-breakdown-fields"
                     class="ui-focus-ring tw:min-h-9 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-3 tw:py-1.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container"
                 >
-                    <span x-text="showBreakdown ? @js(__('payment_voucher.actions.toggle_breakdown_hide')) : @js(__('payment_voucher.actions.toggle_breakdown_show'))"></span>
+                    <span x-text="toggleBreakdownLabel"></span>
                 </button>
             </x-slot:actions>
 
@@ -507,7 +531,7 @@
                 <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:items-start tw:gap-4">
                     <div class="tw:grid tw:content-start tw:gap-1.5">
                         <label for="pv-dpp-amount" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
-                            <span x-text="isEmployeeClaim ? @js(__('ga.form.amount')) : @js(__('payment_voucher.fields.dpp_amount'))"></span>
+                            <span x-text="dppLabel"></span>
                             <span class="tw:text-error" aria-hidden="true">*</span>
                         </label>
                         <input
@@ -518,11 +542,11 @@
                             min="0.01"
                             value="{{ $initialDpp }}"
                             x-model="dpp"
-                            x-bind:readonly="isEntertainmentEmployeeClaim || isUpdEmployeeClaim"
+                            x-bind:readonly="isComputedAmountMode"
                             required
                             data-unit="IDR"
                             class="ui-input ui-tabular-nums tw:min-h-[var(--ui-control-height-md)] @error('dpp_amount') is-invalid @enderror"
-                            :class="(isEntertainmentEmployeeClaim || isUpdEmployeeClaim) ? 'tw:bg-surface-container' : ''"
+                            :class="dppInputClass"
                             @error('dpp_amount') aria-invalid="true" aria-describedby="pv-dpp-error" @enderror
                         >
                         <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant" x-show="isEntertainmentEmployeeClaim" x-cloak>
@@ -540,13 +564,13 @@
                         <span id="pv-net-amount-label" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('payment_voucher.fields.net_amount') }}
                         </span>
-                        <output aria-labelledby="pv-net-amount-label" aria-live="polite" aria-atomic="true" class="ui-control-readout ui-tabular-nums tw:flex tw:min-h-[var(--ui-control-height-md)] tw:items-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-3 tw:py-1 tw:text-ui-sm tw:font-bold" :class="totals.isPositive ? 'tw:text-on-surface' : 'tw:text-error'">
+                        <output aria-labelledby="pv-net-amount-label" aria-live="polite" aria-atomic="true" class="ui-control-readout ui-tabular-nums tw:flex tw:min-h-[var(--ui-control-height-md)] tw:items-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-3 tw:py-1 tw:text-ui-sm tw:font-bold" :class="netAmountClass">
                             Rp&nbsp;<span x-text="formattedNet">0,00</span>
                         </output>
                     </div>
                 </div>
 
-                <div id="pv-tax-breakdown-fields" x-show="!isEmployeeClaim && showBreakdown" x-cloak class="tw:grid tw:grid-cols-1 tw:md:grid-cols-3 tw:items-start tw:gap-4 tw:border-t tw:border-outline-variant tw:pt-4">
+                <div id="pv-tax-breakdown-fields" x-show="showBreakdownFields" x-cloak class="tw:grid tw:grid-cols-1 tw:md:grid-cols-3 tw:items-start tw:gap-4 tw:border-t tw:border-outline-variant tw:pt-4">
                     <x-ui.input
                         name="ppn_amount"
                         type="number"
@@ -597,7 +621,7 @@
             :description="__('payment_voucher.sections.supporting_help')"
         >
             <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant" x-show="isSupportingOptionalEmployeeClaim" x-cloak>
-                <span x-text="isAdvanceEmployeeClaim ? @js(__('ga.form.digital_supporting_advance_optional_note')) : @js(__('ga.form.digital_supporting_optional_note'))">
+                <span x-text="supportingOptionalNote">
                     {{ __('ga.form.digital_supporting_optional_note') }}
                 </span>
             </p>
@@ -626,7 +650,7 @@
                 <x-ui.button type="submit" name="intent" value="draft" size="md" variant="secondary" formnovalidate>{{ __('ga.drafts.save') }}</x-ui.button>
                 <x-ui.button type="submit" name="intent" value="submit" size="md" variant="primary">
                     <x-slot:leading><x-ui.icon name="check-circle" size="sm" /></x-slot:leading>
-                    <span x-text="isEmployeeClaim ? @js(__('payment_voucher.actions.submit_employee_claim')) : @js(__('payment_voucher.actions.submit'))">
+                    <span x-text="submitButtonLabel">
                         {{ __('payment_voucher.actions.submit') }}
                     </span>
                 </x-ui.button>

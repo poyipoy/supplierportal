@@ -88,6 +88,16 @@
         </x-ui.card>
     </div>
 
+    @if(isset($legalSummary))
+        <x-ui.card>
+            @include('scorecard._legal_documents_panel', [
+                'legalSummary' => $legalSummary,
+                'mode' => 'supplier',
+                'uploadAction' => route('supplier.company-profile.legal-documents.store'),
+            ])
+        </x-ui.card>
+    @endif
+
     @include('supplier-contact._history', ['requests' => $contactRequests])
 </div>
 @endsection

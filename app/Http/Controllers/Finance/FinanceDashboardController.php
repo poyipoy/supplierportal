@@ -8,10 +8,13 @@ use App\Models\PaymentBatch;
 use App\Services\LocalInvoice\InvoiceQuery;
 use App\Services\Payment\PaymentForecastService;
 use App\Support\BusinessTime;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class FinanceDashboardController extends Controller
 {
+    private const MONTH_PATTERN = '/^\d{4}-(0[1-9]|1[0-2])$/';
+
     public function dashboard(Request $request, InvoiceQuery $query, PaymentForecastService $forecastService)
     {
         $dashboardData = $query->dashboard();
@@ -29,7 +32,7 @@ class FinanceDashboardController extends Controller
             'overdue' => $dashboardData['overdue'] ?? 0,
         ];
 
-        $selectedMonth = $request->query('month', BusinessTime::now()->format('Y-m'));
+        $selectedMonth = $this->resolveSelectedMonth($request);
         $availableMonths = $forecastService->getAvailableMonths();
         ['weekly' => $weeklyForecast, 'monthly' => $monthlyForecast] = $forecastService->getDashboardForecasts($selectedMonth);
         $readyToPaySummary = $forecastService->getCurrentReadyToPaySummary();
@@ -57,9 +60,14 @@ class FinanceDashboardController extends Controller
         ]));
     }
 
-    public function forecast(Request $request, PaymentForecastService $forecastService)
+    public function forecast(Request $request, PaymentForecastService $forecastService): JsonResponse
     {
-        $selectedMonth = $request->query('month', BusinessTime::now()->format('Y-m'));
+        $selectedMonth = $this->resolveSelectedMonth($request, allowInvalidFallback: false);
+        if ($selectedMonth === null) {
+            return response()->json([
+                'message' => __('validation.date_format', ['attribute' => 'month', 'format' => 'Y-m']),
+            ], 422);
+        }
 
         ['weekly' => $weekly, 'monthly' => $monthly] = $forecastService->getDashboardForecasts($selectedMonth);
 
@@ -70,5 +78,19 @@ class FinanceDashboardController extends Controller
             'monthly' => $monthly,
             'summary' => $forecastService->getCurrentReadyToPaySummary(),
         ]);
+    }
+
+    private function resolveSelectedMonth(Request $request, bool $allowInvalidFallback = true): ?string
+    {
+        $rawMonth = $request->query('month');
+        if ($rawMonth === null || $rawMonth === '') {
+            return BusinessTime::now()->format('Y-m');
+        }
+
+        if (is_string($rawMonth) && preg_match(self::MONTH_PATTERN, $rawMonth) === 1) {
+            return $rawMonth;
+        }
+
+        return $allowInvalidFallback ? BusinessTime::now()->format('Y-m') : null;
     }
 }

@@ -26,6 +26,7 @@
         ? \App\Support\Grid\ProcurementDetailLocalGrids::poMaterialProgress($po, $itemProjections, $regionalFormatter, request())
         : null;
     $canConfirmArrival = in_array($po->status, ['active', 'overdue']) && ! $po->actual_arrival && $po->isLegacyArrivalEligible();
+    $canShortClose = $po->canBeShortClosed();
     $ackChangeRequested = $po->acknowledgementStatusEnum() === \App\Enums\PoAcknowledgementStatus::CHANGE_REQUESTED;
     $contractHasErrors = $errors->hasAny(['sales_contract_file', 'signed_sales_contract_file', 'sales_contract_notes', 'response_notes']);
 
@@ -108,6 +109,12 @@
                 >{{ __('smart_panel.trigger') }}</x-ui.grid-command-item>
             </x-slot:references>
             <x-slot:menu>
+                @if($canShortClose)
+                    <x-ui.grid-command-item
+                        icon="package-check"
+                        data-open-ui-dialog="short-close-po"
+                    >{{ __('purchasing.short_close.action') }}</x-ui.grid-command-item>
+                @endif
                 <x-ui.grid-command-item
                     icon="file-spreadsheet"
                     :href="route('purchasing.export.purchase-orders.detail', $po)"
@@ -159,7 +166,7 @@
                         <span class="tw:text-on-surface-variant">· {{ $primaryPr?->pr_number ?? __('terms.purchase_requisition') }}</span>
                     @endif
                 </x-ui.record-field>
-                <x-ui.record-field :label="__('purchasing.copy.po_created')" :value="$regionalFormatter->timestamp($po->created_at, 'datetime_comma')" :numeric="true" />
+                <x-ui.record-field :label="__('purchasing.copy.po_created')" :value="$regionalFormatter->zonedTimestamp($po->created_at, 'datetime_comma')" :numeric="true" />
                 <x-ui.record-field :label="__('purchasing.po_record.target_arrival')" :numeric="true">
                     @if($po->estimated_arrival)
                         <span @class(['tw:text-error tw:font-semibold' => $po->is_overdue])>{{ $regionalFormatter->date($po->estimated_arrival) }}</span>
@@ -177,6 +184,20 @@
                 </x-ui.record-field>
                 {{-- PUR-08: actual_arrival is the latest arrival; it means "received" only once completed. --}}
                 <x-ui.record-field :label="__('purchasing.po_record.arrival_state')" :value="! $po->actual_arrival ? __('purchasing.copy.waiting_arrival') : ($po->status === 'completed' ? __('purchasing.copy.received_at_plant') : __('purchasing.copy.latest_partial_arrival'))" />
+                @if($po->isShortClosed())
+                    <x-ui.record-field :label="__('purchasing.short_close.audit_label')" :wide="true">
+                        <span class="ui-status-chip ui-status-chip--warning">{{ __('purchasing.short_close.badge') }}</span>
+                        <span class="tw:ms-1.5 tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums">
+                            {{ $regionalFormatter->timestamp($po->short_closed_at, 'datetime_comma') }}
+                            @if($po->shortClosedBy)
+                                · {{ $po->shortClosedBy->name }}
+                            @endif
+                        </span>
+                        @if($po->short_close_reason)
+                            <div class="tw:mt-1 tw:text-ui-xs tw:text-on-surface">{{ $po->short_close_reason }}</div>
+                        @endif
+                    </x-ui.record-field>
+                @endif
             </x-ui.record-fields>
 
             <x-ui.record-fields :title="__('purchasing.po_record.group_logistics')">
@@ -215,7 +236,7 @@
                         <x-ui.record-field :label="__('purchasing.po_ack.fields.promised_date')" :value="$po->supplier_promised_date ? $regionalFormatter->date($po->supplier_promised_date) : null" :numeric="true" />
                     </x-ui.record-fields>
                     <x-ui.record-fields>
-                        <x-ui.record-field :label="__('purchasing.po_ack.fields.acknowledged_at')" :value="$po->acknowledged_at ? $regionalFormatter->timestamp($po->acknowledged_at, 'datetime') : null" :numeric="true" />
+                        <x-ui.record-field :label="__('purchasing.po_ack.fields.acknowledged_at')" :value="$po->acknowledged_at ? $regionalFormatter->zonedTimestamp($po->acknowledged_at, 'datetime') : null" :numeric="true" />
                         @if($po->acknowledgement_notes)
                             <x-ui.record-field :label="__('purchasing.po_ack.fields.notes')" :value="$po->acknowledgement_notes" :wide="true" />
                         @endif
@@ -467,7 +488,7 @@
                             <div class="tw:grid tw:gap-3 tw:md:grid-cols-3 tw:mb-3">
                                 <div>
                                     <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.inspection_date') }}</div>
-                                    <div class="tw:font-semibold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $latestInspection->inspected_at ? $regionalFormatter->timestamp($latestInspection->inspected_at, 'datetime_comma') : '-' }}</div>
+                                    <div class="tw:font-semibold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $latestInspection->inspected_at ? $regionalFormatter->zonedTimestamp($latestInspection->inspected_at, 'datetime_comma') : '-' }}</div>
                                 </div>
                                 <div>
                                     <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.inspected_by') }}</div>
@@ -524,14 +545,8 @@
 
         {{-- Satellite: order timeline --}}
         <x-ui.record-pane id="po-timeline">
-            <section id="sec-timeline" aria-label="{{ __('purchasing.copy.order_timeline') }}">
-                <ol class="pr-timeline">
-                    <li class="pr-timeline-item is-complete">
-                        <span class="pr-timeline-marker" aria-hidden="true"></span>
-                        <div class="tw:text-ui-sm tw:font-bold tw:text-primary">{{ __('purchasing.copy.po_created') }}</div>
-                        <time class="ui-tabular-nums tw:text-on-surface-variant tw:text-ui-xs" datetime="{{ $po->created_at->toIso8601String() }}">{{ $regionalFormatter->timestamp($po->created_at, 'datetime_comma') }}</time>
-                    </li>
-
+            <section id="sec-timeline" class="tw:flex tw:flex-col tw:gap-4" aria-label="{{ __('purchasing.copy.order_timeline') }}">
+                <x-ui.record-fields :title="__('purchasing.copy.order_timeline')">
                     @foreach($po->documents->sortBy('updated_at') as $doc)
                         @if($doc->status !== 'pending')
                             @php
@@ -542,28 +557,22 @@
                                     'form_e' => 'Form-E',
                                 ];
                             @endphp
-                            <li class="pr-timeline-item is-complete">
-                                <span class="pr-timeline-marker" aria-hidden="true"></span>
-                                <div class="tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ $docLabels[$doc->doc_type] ?? __('purchasing.copy.document') }}: {{ \App\Support\StatusHelper::shipmentDocLabel($doc->status) }}</div>
-                                <time class="ui-tabular-nums tw:text-on-surface-variant tw:text-ui-xs" datetime="{{ $doc->updated_at->toIso8601String() }}">{{ $regionalFormatter->timestamp($doc->updated_at, 'datetime_comma') }}</time>
-                            </li>
+                            <x-ui.record-field :label="$docLabels[$doc->doc_type] ?? __('purchasing.copy.document')">
+                                {{ \App\Support\StatusHelper::shipmentDocLabel($doc->status) }}
+                                <time class="ui-tabular-nums tw:ms-2 tw:font-normal tw:text-on-surface-variant" datetime="{{ $doc->updated_at->toIso8601String() }}">{{ $regionalFormatter->zonedTimestamp($doc->updated_at, 'datetime_comma') }}</time>
+                            </x-ui.record-field>
                         @endif
                     @endforeach
-
-                    <li class="pr-timeline-item {{ $po->is_overdue ? 'is-current' : '' }}">
-                        <span class="pr-timeline-marker" aria-hidden="true"></span>
-                        <div class="tw:text-ui-sm tw:font-bold {{ $po->is_overdue ? 'tw:text-warning' : 'tw:text-on-surface-variant' }}">{{ __('purchasing.copy.estimated_arrival') }}</div>
-                        <time class="ui-tabular-nums tw:text-on-surface-variant tw:text-ui-xs">{{ $po->estimated_arrival ? $regionalFormatter->date($po->estimated_arrival) : '-' }}</time>
-                    </li>
-
-                    <li class="pr-timeline-item {{ $po->actual_arrival ? 'is-complete' : '' }}">
-                        <span class="pr-timeline-marker" aria-hidden="true"></span>
-                        <div class="tw:text-ui-sm tw:font-bold {{ $po->actual_arrival ? 'tw:text-success' : 'tw:text-on-surface-variant' }}">{{ __('purchasing.copy.material_arrival') }}</div>
-                        @if($po->actual_arrival)
-                            <time class="ui-tabular-nums tw:text-on-surface-variant tw:text-ui-xs">{{ $regionalFormatter->date($po->actual_arrival) }}</time>
+                    <x-ui.record-field :label="__('purchasing.copy.estimated_arrival')">
+                        <span class="ui-tabular-nums">{{ $po->estimated_arrival ? $regionalFormatter->date($po->estimated_arrival) : '-' }}</span>
+                        @if($po->is_overdue)
+                            <x-ui.status-chip tone="warning" size="sm" class="tw:ms-2">{{ \App\Support\StatusHelper::poLabel('overdue') }}</x-ui.status-chip>
                         @endif
-                    </li>
-                </ol>
+                    </x-ui.record-field>
+                    <x-ui.record-field :label="__('purchasing.copy.material_arrival')" :value="$po->actual_arrival ? $regionalFormatter->date($po->actual_arrival) : '-'" :numeric="true" />
+                </x-ui.record-fields>
+                <h2 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ __('timeline.label') }}</h2>
+                <x-ui.timeline type="po" :document="$po" heading-level="h3" />
             </section>
         </x-ui.record-pane>
     </x-slot:bottom>
@@ -663,7 +672,7 @@
     </div>
 
     <x-slot:actions>
-        <x-ui.button type="button" variant="ghost" size="sm" id="btnCancelShipmentDocDialog" onclick="window.dispatchEvent(new CustomEvent('close-ui-dialog', { detail: 'update-shipment-docs' }))">
+        <x-ui.button type="button" variant="ghost" size="sm" id="btnCancelShipmentDocDialog" data-close-ui-dialog="update-shipment-docs">
             {{ __('purchasing.copy.cancel') }}
         </x-ui.button>
         <x-ui.button type="button" size="sm" id="btnSubmitShipmentDocStatus" disabled>
@@ -803,7 +812,7 @@
     </div>
 
     <x-slot:actions>
-        <x-ui.button type="button" variant="ghost" size="sm" id="btnCancelBatchPoDocDialog" onclick="window.dispatchEvent(new CustomEvent('close-ui-dialog', { detail: 'batch-update-po-docs' }))">
+        <x-ui.button type="button" variant="ghost" size="sm" id="btnCancelBatchPoDocDialog" data-close-ui-dialog="batch-update-po-docs">
             {{ __('purchasing.copy.cancel') }}
         </x-ui.button>
         <x-ui.button type="button" size="sm" id="btnSubmitBatchPoDocStatus" disabled>
@@ -812,6 +821,48 @@
         </x-ui.button>
     </x-slot:actions>
 </x-ui.dialog>
+
+@if($canShortClose)
+    <x-ui.dialog
+        name="short-close-po"
+        maxWidth="lg"
+        :title="__('purchasing.short_close.dialog_title')"
+        :description="__('purchasing.short_close.dialog_description')"
+        :show="$errors->has('short_close_reason')"
+    >
+        <form
+            method="POST"
+            action="{{ route('purchasing.purchase-orders.short-close', $po) }}"
+            id="shortClosePoForm"
+            class="tw:grid tw:gap-3"
+            data-async-submit
+            novalidate
+        >
+            @csrf
+            <x-ui.alert tone="warning">
+                {{ __('purchasing.short_close.dialog_warning', ['po' => $po->po_number]) }}
+            </x-ui.alert>
+            <x-ui.textarea
+                name="short_close_reason"
+                id="short-close-reason"
+                :label="__('purchasing.short_close.reason_label')"
+                :placeholder="__('purchasing.short_close.reason_placeholder')"
+                rows="3"
+                maxlength="1000"
+                required
+            />
+        </form>
+        <x-slot:actions>
+            <x-ui.button type="button" variant="ghost" size="sm" data-close-ui-dialog="short-close-po">
+                {{ __('purchasing.copy.cancel') }}
+            </x-ui.button>
+            <x-ui.button type="submit" form="shortClosePoForm" variant="primary" size="sm">
+                <x-ui.icon name="package-check" size="sm" />
+                <span>{{ __('purchasing.short_close.confirm_button') }}</span>
+            </x-ui.button>
+        </x-slot:actions>
+    </x-ui.dialog>
+@endif
 @endsection
 
 @push('scripts')

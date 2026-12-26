@@ -75,8 +75,10 @@ class SecurityHeadersTest extends TestCase
         $this->assertStringContainsString("default-src 'self'", $policy);
         $this->assertStringContainsString("'unsafe-inline'", $policy);
         $this->assertStringNotContainsString("script-src 'self' 'unsafe-inline'", $policy);
-        $this->assertStringContainsString("script-src 'self' 'unsafe-eval' 'nonce-", $policy);
-        $this->assertStringContainsString("'unsafe-eval'", $policy);
+        $this->assertStringNotContainsString("'unsafe-eval'", $policy);
+        $this->assertStringContainsString("script-src 'self' 'nonce-", $policy);
+        $this->assertStringContainsString("script-src-attr 'none'", $policy);
+        $this->assertStringNotContainsString("script-src-attr 'unsafe-inline'", $policy);
         $this->assertStringContainsString("'nonce-", $policy);
         $this->assertStringContainsString('https://cdn.jsdelivr.net', $policy);
         $this->assertStringNotContainsString('cdn.datatables.net', $policy);
@@ -98,7 +100,8 @@ class SecurityHeadersTest extends TestCase
 
         $policy = $response->headers->get('Content-Security-Policy');
         $this->assertMatchesRegularExpression("/'nonce-[A-Za-z0-9+\/]+=*'/", $policy);
-        $this->assertStringContainsString("script-src-attr 'unsafe-inline'", $policy);
+        $this->assertStringContainsString("script-src-attr 'none'", $policy);
+        $this->assertStringNotContainsString("script-src-attr 'unsafe-inline'", $policy);
 
         $nonce = app(CspNonce::class)->get();
         $this->assertStringContainsString("'nonce-{$nonce}'", $policy);

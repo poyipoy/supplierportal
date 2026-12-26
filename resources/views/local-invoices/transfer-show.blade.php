@@ -4,7 +4,7 @@
 
 @section('content')
 @php
-    $isPrimary = $transfer->transfer_type === 'primary';
+    $isPrimary = $transfer->transfer_type === \App\Models\LocalInvoicePaymentTransfer::TYPE_PRIMARY;
     $typeLabel = $isPrimary ? __('local_invoice.labels.primary_transfer') : __('local_invoice.labels.correction_transfer');
     $typeTone = $isPrimary ? 'info' : 'warning';
     $topTabs = [
@@ -36,6 +36,12 @@
                 <x-ui.status-chip :tone="$typeTone" size="md">{{ $typeLabel }}</x-ui.status-chip>
             </x-slot:status>
             <x-slot:actions>
+                @if($adviceUrl)
+                    <x-ui.button :href="$adviceUrl" variant="outline" size="sm" data-pdf-preview>
+                        <x-ui.icon name="file-text" size="sm" />
+                        <span>{{ __('local_invoice.actions.payment_advice') }}</span>
+                    </x-ui.button>
+                @endif
                 <x-ui.button :href="$invoiceUrl" variant="outline" size="sm">
                     <x-ui.icon name="arrow-left" size="sm" />
                     <span>{{ __('local_procurement.line_detail.back_to_invoice') }}</span>

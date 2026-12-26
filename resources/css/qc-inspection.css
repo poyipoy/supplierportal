@@ -110,6 +110,10 @@
     inline-size: 6.25rem;
     min-inline-size: 6.25rem;
 }
+.ui-qc-lines__qty {
+    inline-size: 5.25rem;
+    min-inline-size: 4.75rem;
+}
 .ui-qc-lines__notes {
     min-inline-size: 8rem;
 }
@@ -329,14 +333,14 @@
     .ui-qc-lines > tbody > tr > .ui-qc-lines__result {
         grid-column: -2 / -1;
     }
-    .ui-qc-lines > tbody > tr > :is(.ui-qc-lines__copy, .ui-qc-lines__notes) {
+    .ui-qc-lines > tbody > tr > :is(.ui-qc-lines__copy, .ui-qc-lines__qty, .ui-qc-lines__notes) {
         grid-row: 2;
     }
     .ui-qc-lines > tbody > tr > .ui-qc-lines__notes {
         display: flex;
         align-items: center;
         gap: .5rem;
-        grid-column: 2 / -1;
+        grid-column: 4 / -1;
     }
 }
 @container qc-lines (max-width: 42.99rem) {

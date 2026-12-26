@@ -23,7 +23,7 @@ return [
         'import_supplier' => 'Only active Import suppliers can propose a contact person here.',
         'reviewer_role' => 'Only Purchasing or Admin can review Import supplier contacts.',
         'stale' => 'The contact person changed after this request was submitted. Reject it and ask the supplier to submit again.',
-        'phone_format' => 'Use digits with an optional leading +. Spaces, dots, dashes, and brackets are allowed.',
+        'phone_format' => 'Use digits with an optional leading +. You may use spaces, dots, dashes, and brackets.',
     ],
     'notifications' => [
         'requested_title' => 'Contact person change to review',

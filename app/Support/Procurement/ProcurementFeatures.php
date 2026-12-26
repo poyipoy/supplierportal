@@ -46,6 +46,18 @@ final class ProcurementFeatures
         return (bool) config('procurement.require_ready_to_ship_for_shipment', true);
     }
 
+    /** A requisition cannot be submitted without a quotation deadline. */
+    public static function requireQuotationDeadline(): bool
+    {
+        return (bool) config('procurement.require_quotation_deadline', true);
+    }
+
+    /** Purchasing may seal the offers of a requisition until its deadline. */
+    public static function sealedBiddingEnabled(): bool
+    {
+        return (bool) config('procurement.sealed_bidding_enabled', false);
+    }
+
     public static function requirePoAcknowledgementBeforeShipment(): bool
     {
         return (bool) config('procurement.require_po_acknowledgement_before_shipment', false);

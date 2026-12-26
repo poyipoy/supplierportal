@@ -7,7 +7,7 @@ import { bindCellFocusDismiss, createSortFilterHandlers } from '../../resources/
 import { createInlineGuardDialog } from '../../resources/js/grid/adasi-ag-inline-dialog.js';
 import { createInlineGridController } from '../../resources/js/grid/adasi-ag-inline-controller.js';
 import { createInlineInputEditorClass, createInlineSelectEditorClass } from '../../resources/js/grid/adasi-ag-inline-editors.js';
-import { syncHeaderEditableIndicators } from '../../resources/js/grid/adasi-ag-qbe-indicators.js';
+import * as qbeIndicators from '../../resources/js/grid/adasi-ag-qbe-indicators.js';
 import { createAgCellRendererClass } from '../../resources/js/grid/adasi-ag-renderers.js';
 
 function createDomHarness() {
@@ -436,45 +436,13 @@ test('select editor respects nullLabel & sublabel, decimal editor honors precisi
     assert.equal(saveBtn.classList.contains('ui-btn'), false);
 });
 
-test('inline UI polish: header pencil badge, select cursor rule, cell-corner dirty triangle, select checkmarks, guard dialog modal header/focus-trap, status icon, and banner dismiss', async () => {
+test('inline UI polish: no header pencil badge, select cursor rule, cell-corner dirty triangle, select checkmarks, guard dialog modal header/focus-trap, status icon, and banner dismiss', async () => {
     const { doc, docListeners, body } = createDomHarness();
 
-    // 1. Editable header pencil decoration without disturbing filter indicators
+    // 1. Editable column headers carry no pencil cue; the header decorator is gone for good.
+    assert.equal(typeof qbeIndicators.syncHeaderEditableIndicators, 'undefined');
+    assert.equal(typeof qbeIndicators.syncHeaderFilterIndicators, 'function');
     const viewport = doc.createElement('div');
-    const hdrRow = doc.createElement('div');
-    hdrRow.className = 'ag-header-row-column';
-    const editableHdr = doc.createElement('div');
-    editableHdr.className = 'ag-header-cell ui-ag-header--inline-editable';
-    editableHdr.setAttribute('col-id', 'material_name');
-    const lbl = doc.createElement('div');
-    lbl.className = 'ag-header-cell-label';
-    const txt = doc.createElement('span');
-    txt.className = 'ag-header-cell-text';
-    txt.textContent = 'Material Name';
-    const qbeIcon = doc.createElement('span');
-    qbeIcon.className = 'ui-ag-header-filter-indicator';
-    lbl.append(txt, qbeIcon);
-    editableHdr.appendChild(lbl);
-
-    const readonlyHdr = doc.createElement('div');
-    readonlyHdr.className = 'ag-header-cell';
-    readonlyHdr.setAttribute('col-id', 'updated_at');
-    const roLbl = doc.createElement('div');
-    roLbl.className = 'ag-header-cell-label';
-    readonlyHdr.appendChild(roLbl);
-
-    hdrRow.append(editableHdr, readonlyHdr);
-    viewport.appendChild(hdrRow);
-
-    syncHeaderEditableIndicators(viewport, {
-        columnMetaMap: { material_name: { inline: { editable: true } }, updated_at: {} },
-        doc,
-    });
-    const pencilBadge = editableHdr.querySelector('.ui-ag-header-edit-icon');
-    assert.ok(pencilBadge);
-    assert.equal(pencilBadge.getAttribute('aria-hidden'), 'true');
-    assert.equal(lbl.children.indexOf(pencilBadge) < lbl.children.indexOf(qbeIcon), true);
-    assert.equal(readonlyHdr.querySelector('.ui-ag-header-edit-icon'), null);
 
     // 2. Editable select column emits .ui-ag-cell--editable-select and renderer drops inner dirty mark inside padded host
     const stubCtrl = {

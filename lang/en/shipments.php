@@ -253,7 +253,7 @@ return [
         'save_draft_changes' => 'Save Draft Changes',
         'commercial_invoice_required_before_submit' => 'Upload the Commercial Invoice before submitting this shipment.',
         'commercial_invoice_required_title' => 'Commercial Invoice not uploaded',
-        'commercial_invoice_required_body' => 'Upload the Commercial Invoice in the shipping documents section before submitting this shipment. Save it as a draft first, then upload the invoice on the shipment page.',
+        'commercial_invoice_required_body' => 'Before submitting this shipment, upload the Commercial Invoice in the shipping documents section. First save the shipment as a draft. Then upload the invoice on the shipment page.',
         'invoice_number' => 'Invoice Number',
         'invoice_number_placeholder' => 'e.g. INV-2026-0045',
         'invoice_number_help' => 'Required. Use the number printed on the Commercial Invoice.',
@@ -434,5 +434,14 @@ return [
         'back_to_shipment' => 'Back to Shipment',
         'open_po' => 'Open Purchase Order',
         'shipment_context' => 'Shipment Context',
+    ],
+    'replacement' => [
+        'checkbox_label' => 'Replacement shipment for NG claim',
+        'checkbox_help' => 'Check this only when reshipping replacement goods for a defect/NG claim. Replacement shipments are excluded from physical arrival quantity totals and lead time averages on the scorecard.',
+        'claim_label' => 'Linked Material Claim (optional)',
+        'claim_placeholder' => 'Select a related claim (optional)',
+        'claim_help' => 'Choose the Material Claim covered by this replacement consignment.',
+        'invalid_claim' => 'The selected Material Claim is invalid or does not belong to your account.',
+        'claim_po_mismatch' => 'The selected Material Claim does not belong to any Purchase Order in this shipment.',
     ],
 ];

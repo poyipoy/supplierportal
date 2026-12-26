@@ -7,12 +7,21 @@ use App\Models\User;
 
 class ShipmentPolicy
 {
+    public function before(User $user, string $ability): ?bool
+    {
+        return $user->isAuthenticationEligible() ? null : false;
+    }
+
     /**
      * Determine whether the user can view any shipments.
      */
     public function viewAny(User $user): bool
     {
-        return in_array($user->role, ['supplier', 'purchasing', 'admin', 'qc'], true);
+        if ($user->role === 'supplier') {
+            return $user->hasSupplierScope('import');
+        }
+
+        return in_array($user->role, ['purchasing', 'admin', 'qc'], true);
     }
 
     /**
@@ -21,7 +30,7 @@ class ShipmentPolicy
     public function view(User $user, Shipment $shipment): bool
     {
         if ($user->role === 'supplier') {
-            return (int) $user->id === (int) $shipment->supplier_id;
+            return $user->hasSupplierScope('import') && (int) $user->id === (int) $shipment->supplier_id;
         }
 
         return in_array($user->role, ['purchasing', 'admin', 'qc'], true);
@@ -32,7 +41,7 @@ class ShipmentPolicy
      */
     public function create(User $user): bool
     {
-        return $user->role === 'supplier';
+        return $user->role === 'supplier' && $user->hasSupplierScope('import');
     }
 
     /**
@@ -41,6 +50,7 @@ class ShipmentPolicy
     public function update(User $user, Shipment $shipment): bool
     {
         return $user->role === 'supplier'
+            && $user->hasSupplierScope('import')
             && (int) $user->id === (int) $shipment->supplier_id;
     }
 
@@ -50,6 +60,7 @@ class ShipmentPolicy
     public function submit(User $user, Shipment $shipment): bool
     {
         return $user->role === 'supplier'
+            && $user->hasSupplierScope('import')
             && (int) $user->id === (int) $shipment->supplier_id;
     }
 
@@ -59,7 +70,7 @@ class ShipmentPolicy
     public function cancel(User $user, Shipment $shipment): bool
     {
         if ($user->role === 'supplier') {
-            return (int) $user->id === (int) $shipment->supplier_id;
+            return $user->hasSupplierScope('import') && (int) $user->id === (int) $shipment->supplier_id;
         }
 
         return in_array($user->role, ['purchasing', 'admin'], true);
@@ -80,7 +91,9 @@ class ShipmentPolicy
      */
     public function uploadMtc(User $user, Shipment $shipment): bool
     {
-        return $user->role === 'supplier' && (int) $user->id === (int) $shipment->supplier_id;
+        return $user->role === 'supplier'
+            && $user->hasSupplierScope('import')
+            && (int) $user->id === (int) $shipment->supplier_id;
     }
 
     public function deleteMtc(User $user, Shipment $shipment): bool
@@ -90,7 +103,9 @@ class ShipmentPolicy
 
     public function uploadDocument(User $user, Shipment $shipment): bool
     {
-        return $user->role === 'supplier' && (int) $user->id === (int) $shipment->supplier_id;
+        return $user->role === 'supplier'
+            && $user->hasSupplierScope('import')
+            && (int) $user->id === (int) $shipment->supplier_id;
     }
 
     /**
@@ -99,7 +114,9 @@ class ShipmentPolicy
      */
     public function updatePreshipment(User $user, Shipment $shipment): bool
     {
-        return $user->role === 'supplier' && (int) $user->id === (int) $shipment->supplier_id;
+        return $user->role === 'supplier'
+            && $user->hasSupplierScope('import')
+            && (int) $user->id === (int) $shipment->supplier_id;
     }
 
     public function reviewDocument(User $user, Shipment $shipment): bool

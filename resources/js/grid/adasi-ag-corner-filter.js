@@ -149,6 +149,7 @@ export function createCornerFilterController({
     };
 
     let lastMeasuredH = 0;
+    let lastScrollbarH = 0;
     const Observer = win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
     let headerObserver = null;
     let observedHeaderEl = null;
@@ -161,6 +162,9 @@ export function createCornerFilterController({
             if (syncGeometry()) onHeaderResize?.();
         });
         headerObserver?.observe?.(headerEl);
+        // AG Grid gives this scrollbar its height 100 ms after the grid starts.
+        const scrollbarEl = viewportEl.querySelector?.('.ag-body-horizontal-scroll');
+        if (scrollbarEl) headerObserver?.observe?.(scrollbarEl);
     };
 
     const syncGeometry = () => {
@@ -173,8 +177,10 @@ export function createCornerFilterController({
         if (total > 0 && viewportEl.style?.setProperty) {
             viewportEl.style.setProperty('--ui-ag-corner-header-height', `${total}px`);
         }
-        const changed = total !== lastMeasuredH;
+        const scrollbarH = Number(viewportEl.querySelector?.('.ag-body-horizontal-scroll')?.offsetHeight) || 0;
+        const changed = total !== lastMeasuredH || scrollbarH !== lastScrollbarH;
         lastMeasuredH = total;
+        lastScrollbarH = scrollbarH;
         return changed;
     };
 

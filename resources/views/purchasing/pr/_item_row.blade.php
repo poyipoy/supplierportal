@@ -319,8 +319,8 @@
     @if(! $isFlushRow)
         <td class="tw:text-center pr-sticky-action" data-matrix-sticky="end" data-matrix-col="action">
             <div class="pr-row-actions">
-                <x-ui.icon-button icon="copy" :label="__('purchasing.copy.duplicate_material_row')" variant="outline" size="sm" class="pr-duplicate-button" onclick="duplicateRow(this)" />
-                <x-ui.icon-button icon="trash" :label="__('purchasing.copy.delete_material_row')" variant="danger" size="sm" class="pr-delete-button" onclick="removeRow(this)" />
+                <x-ui.icon-button icon="copy" :label="__('purchasing.copy.duplicate_material_row')" variant="outline" size="sm" class="pr-duplicate-button" data-pr-row-action="duplicate" />
+                <x-ui.icon-button icon="trash" :label="__('purchasing.copy.delete_material_row')" variant="danger" size="sm" class="pr-delete-button" data-pr-row-action="remove" />
             </div>
         </td>
     @endif

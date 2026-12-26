@@ -139,11 +139,15 @@ class InvoiceVerificationService
             $verification->submitted_ppn = $inv->tax_amount;
             $verification->verified_ppn = ($ppnStatus === LocalInvoiceVerification::PPN_SESUAI)
                 ? $inv->tax_amount
-                : Money::normalize($data['verified_ppn']);
+                : $this->normalizeDecimalAmount($data['verified_ppn'], 'verified_ppn');
 
             $verification->pph_23_applicable = (bool) ($data['pph_23_applicable'] ?? false);
-            $verification->pph_23_base = isset($data['pph_23_base']) ? Money::normalize($data['pph_23_base']) : null;
-            $verification->pph_23_rate = isset($data['pph_23_rate']) ? Money::normalize($data['pph_23_rate']) : null;
+            $verification->pph_23_base = isset($data['pph_23_base']) && $data['pph_23_base'] !== ''
+                ? $this->normalizeDecimalAmount($data['pph_23_base'], 'pph_23_base')
+                : null;
+            $verification->pph_23_rate = isset($data['pph_23_rate']) && $data['pph_23_rate'] !== ''
+                ? $this->normalizeDecimalAmount($data['pph_23_rate'], 'pph_23_rate', '/^\d{1,3}(\.\d{1,4})?$/', '100')
+                : null;
 
             // base * rate% computed at working precision, rounded once at the end.
             $calculatedPph23 = Money::multiply(
@@ -151,7 +155,9 @@ class InvoiceVerificationService
                 '0.01'
             );
             if ($verification->pph_23_applicable) {
-                $submittedAmount = isset($data['pph_23_amount']) ? Money::normalize($data['pph_23_amount']) : null;
+                $submittedAmount = isset($data['pph_23_amount']) && $data['pph_23_amount'] !== ''
+                    ? $this->normalizeDecimalAmount($data['pph_23_amount'], 'pph_23_amount')
+                    : null;
                 $verification->pph_23_amount = ($submittedAmount !== null && Money::compare($submittedAmount, Money::ZERO) > 0)
                     ? $submittedAmount
                     : $calculatedPph23;
@@ -160,10 +166,14 @@ class InvoiceVerificationService
             }
 
             $verification->pph_4_2_applicable = (bool) ($data['pph_4_2_applicable'] ?? false);
-            $verification->pph_4_2_amount = $verification->pph_4_2_applicable && isset($data['pph_4_2_amount']) ? Money::normalize($data['pph_4_2_amount']) : Money::ZERO;
+            $verification->pph_4_2_amount = $verification->pph_4_2_applicable && isset($data['pph_4_2_amount']) && $data['pph_4_2_amount'] !== ''
+                ? $this->normalizeDecimalAmount($data['pph_4_2_amount'], 'pph_4_2_amount')
+                : Money::ZERO;
 
             $verification->pph_21_applicable = (bool) ($data['pph_21_applicable'] ?? false);
-            $verification->pph_21_amount = $verification->pph_21_applicable && isset($data['pph_21_amount']) ? Money::normalize($data['pph_21_amount']) : Money::ZERO;
+            $verification->pph_21_amount = $verification->pph_21_applicable && isset($data['pph_21_amount']) && $data['pph_21_amount'] !== ''
+                ? $this->normalizeDecimalAmount($data['pph_21_amount'], 'pph_21_amount')
+                : Money::ZERO;
 
             if (Money::compare($verification->netPayableExact($inv->invoice_amount), Money::zero()) <= 0) {
                 throw new BusinessRuleArgumentException(__('local_invoice.validation.net_payable_positive'));
@@ -309,5 +319,28 @@ class InvoiceVerificationService
         if (! $user->isFinance() && ! $user->isAdmin()) {
             throw new BusinessRuleArgumentException(__('local_invoice.validation.verification_role'));
         }
+    }
+
+    private function normalizeDecimalAmount(
+        mixed $value,
+        string $field,
+        string $pattern = '/^\d{1,16}(\.\d{1,2})?$/',
+        string $max = '99999999999999.99',
+    ): string {
+        if (! is_scalar($value)) {
+            throw new BusinessRuleArgumentException("Invalid decimal amount for {$field}.");
+        }
+
+        $raw = trim((string) $value);
+        if (preg_match($pattern, $raw) !== 1) {
+            throw new BusinessRuleArgumentException("Invalid decimal format for {$field}.");
+        }
+
+        $normalized = Money::normalize($raw);
+        if (bccomp($normalized, $max, 4) > 0) {
+            throw new BusinessRuleArgumentException("Amount for {$field} exceeds the allowed maximum.");
+        }
+
+        return $normalized;
     }
 }

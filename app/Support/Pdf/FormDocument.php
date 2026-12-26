@@ -104,6 +104,19 @@ final class FormDocument
         return $text;
     }
 
+    /** Bank account number for a printed form: only the last four characters stay readable. */
+    public static function maskAccount(?string $number): string
+    {
+        $digits = trim((string) $number);
+        if ($digits === '') {
+            return '-';
+        }
+
+        return mb_strlen($digits) <= 4
+            ? $digits
+            : str_repeat('*', mb_strlen($digits) - 4).mb_substr($digits, -4);
+    }
+
     /**
      * Break text into lines that fit $width millimetres at $size points,
      * measured with the embedded font. Long unbroken words split by character

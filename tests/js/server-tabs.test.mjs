@@ -1758,3 +1758,67 @@ test('HTTP 200 HTML response fails response.json(), shows toast without caching 
         restoreNetwork();
     }
 });
+
+test('server fragment sanitizer strips dangerous tags, attributes, and schemes in fallback and DOMParser modes', async () => {
+    const calls = stubNetwork();
+    try {
+        const page = setup();
+        page.click(makeTabLink('/page?tab=xss1', 'xss1'));
+        calls[0].respond({
+            html: '<p onclick="evil()">Ok</p><style>body{display:none}</style><script>alert(1)</script><iframe srcdoc="<script>alert(2)</script>"></iframe><a href="data:image/svg+xml,<svg/>">bad</a>',
+            tab: 'xss1',
+            url: '/page?tab=xss1',
+        });
+        await settle();
+        assert.equal(page.content.innerHTML.includes('<script'), false);
+        assert.equal(page.content.innerHTML.includes('<style'), false);
+        assert.equal(page.content.innerHTML.includes('<iframe'), false);
+        assert.equal(page.content.innerHTML.includes('onclick='), false);
+        assert.equal(page.content.innerHTML.includes('srcdoc='), false);
+        assert.equal(page.content.innerHTML.includes('data:image/svg+xml'), false);
+        assert.equal(page.content.innerHTML.includes('Ok'), true);
+
+        const prevDOMParser = globalThis.DOMParser;
+        const removedNodes = [];
+        const removedAttrs = [];
+        globalThis.DOMParser = class FakeDOMParser {
+            parseFromString() {
+                const styleNode = { tagName: 'STYLE', remove: () => removedNodes.push('STYLE') };
+                const svgLink = {
+                    attributes: [
+                        { name: 'href', value: 'data:image/svg+xml,<svg onload=alert(1)>' },
+                        { name: 'srcdoc', value: '<p>x</p>' },
+                        { name: 'formaction', value: 'javascript:alert(1)' },
+                        { name: 'onclick', value: 'alert(1)' },
+                    ],
+                    removeAttribute: (name) => removedAttrs.push(name),
+                };
+                const safeLink = {
+                    attributes: [{ name: 'href', value: '/purchasing/dashboard' }],
+                    removeAttribute: (name) => removedAttrs.push(`safe:${name}`),
+                };
+                const body = {
+                    innerHTML: '<a href="/purchasing/dashboard">Safe</a>',
+                    querySelectorAll: () => [svgLink, safeLink],
+                };
+                return {
+                    body,
+                    querySelectorAll: (sel) => (sel.includes('style') ? [styleNode] : []),
+                };
+            }
+        };
+        try {
+            page.click(makeTabLink('/page?tab=xss2', 'xss2'));
+            calls[1].respond({ html: '<p>parsed</p>', tab: 'xss2', url: '/page?tab=xss2' });
+            await settle();
+            assert.deepEqual(removedNodes, ['STYLE']);
+            assert.deepEqual(removedAttrs, ['href', 'srcdoc', 'formaction', 'onclick']);
+            assert.equal(page.content.innerHTML, '<a href="/purchasing/dashboard">Safe</a>');
+        } finally {
+            if (prevDOMParser === undefined) delete globalThis.DOMParser;
+            else globalThis.DOMParser = prevDOMParser;
+        }
+    } finally {
+        restoreNetwork();
+    }
+});

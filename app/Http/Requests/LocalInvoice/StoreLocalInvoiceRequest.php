@@ -155,6 +155,8 @@ class StoreLocalInvoiceRequest extends FormRequest
                 Rule::unique('local_invoices', 'tax_invoice_number')->where('supplier_id', $this->user()->id),
             ],
             'scheduled_physical_delivery_date' => [
+                // bail: report one reason only, and never parse a value that is not a date.
+                'bail',
                 'nullable',
                 'date_format:Y-m-d',
                 'after_or_equal:'.BusinessTime::today()->toDateString(),
@@ -163,7 +165,7 @@ class StoreLocalInvoiceRequest extends FormRequest
                         try {
                             app(DeliveryScheduleValidator::class)->assert($value, $attribute);
                         } catch (ValidationException $e) {
-                            $fail('Jadwal penyerahan dokumen fisik harus jatuh pada hari Rabu.');
+                            $fail($e->validator->errors()->first());
                         }
                     }
                 },

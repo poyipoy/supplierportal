@@ -14,6 +14,7 @@ use App\Support\BusinessTime;
 use App\Support\ConversationPresenter;
 use App\Support\Negotiation\NegotiationFeatures;
 use App\Support\PortalPath;
+use App\Support\Procurement\SealedOffers;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -211,17 +212,23 @@ final class ConversationGridBuilder
 
         if (NegotiationFeatures::workspaceEnabled()) {
             $today = BusinessTime::today()->toDateString();
+            // Purchasing reads nothing of a sealed offer, not even to sort or filter; the supplier owns it.
+            $hide = static fn (string $sql, string $sealedValue = 'NULL'): string => $isSupplier
+                ? $sql
+                : 'CASE WHEN '.SealedOffers::sealedSql('negotiation_threads.pr_id')." THEN {$sealedValue} ELSE {$sql} END";
             $effective = NegotiationThread::query()
-                ->select(['conversation_id', 'current_offer_version as offer_version'])
-                ->selectRaw("CASE WHEN status = 'COUNTERED' THEN negotiation_threads.response_due_date ELSE negotiation_threads.validity_until END AS response_due_date")
-                ->selectRaw("CASE WHEN (status IN ('SUBMITTED','PENDING_APPROVAL') AND validity_until < ?) OR (status = 'COUNTERED' AND negotiation_threads.response_due_date < ?) THEN 'EXPIRED' ELSE status END AS negotiation_status", [$today, $today])
+                ->select(['conversation_id'])
+                ->selectRaw($hide('current_offer_version').' AS offer_version')
+                ->selectRaw($hide("CASE WHEN status = 'COUNTERED' THEN negotiation_threads.response_due_date ELSE negotiation_threads.validity_until END").' AS response_due_date')
+                ->selectRaw($hide("CASE WHEN (status IN ('SUBMITTED','PENDING_APPROVAL') AND validity_until < ?) OR (status = 'COUNTERED' AND negotiation_threads.response_due_date < ?) THEN 'EXPIRED' ELSE status END", "'SUBMITTED'").' AS negotiation_status', [$today, $today])
                 ->selectRaw($isSupplier
                     ? "CASE WHEN turn = 'APPROVER' THEN 'BUYER' ELSE turn END AS turn"
                     : "CASE WHEN status = 'PENDING_APPROVAL' AND validity_until < ? THEN 'BUYER' ELSE turn END AS turn", $isSupplier ? [] : [$today])
-                ->selectRaw("NOT EXISTS (SELECT 1 FROM purchase_requisitions pr WHERE pr.id = negotiation_threads.pr_id AND pr.deleted_at IS NULL AND pr.status <> 'cancelled')
+                // Sealed counts as locked: nothing on it can be decided, so it is never "overdue".
+                ->selectRaw($hide("(NOT EXISTS (SELECT 1 FROM purchase_requisitions pr WHERE pr.id = negotiation_threads.pr_id AND pr.deleted_at IS NULL AND pr.status <> 'cancelled')
                     OR EXISTS (SELECT 1 FROM po_quotations pq WHERE pq.quotation_id = negotiation_threads.quotation_id)
                     OR EXISTS (SELECT 1 FROM pr_item_awards a WHERE a.quotation_id = negotiation_threads.quotation_id)
-                    OR EXISTS (SELECT 1 FROM pr_item_awards a JOIN quotation_items qi ON qi.id = a.quotation_item_id WHERE qi.quotation_id = negotiation_threads.quotation_id) AS grid_negotiation_locked")
+                    OR EXISTS (SELECT 1 FROM pr_item_awards a JOIN quotation_items qi ON qi.id = a.quotation_item_id WHERE qi.quotation_id = negotiation_threads.quotation_id))", '1').' AS grid_negotiation_locked')
                 ->selectRaw("EXISTS (SELECT 1 FROM conversation_participants cp WHERE cp.conversation_id = negotiation_threads.conversation_id AND cp.user_id = ? AND cp.removed_at IS NULL AND cp.role IN ('OWNER', 'APPROVER'))
                     AND negotiation_threads.approval_requested_by <> ?
                     AND JSON_CONTAINS(COALESCE((SELECT JSON_EXTRACT(ae.payload, '$.approver_user_ids') FROM negotiation_audit_events ae WHERE ae.negotiation_thread_id = negotiation_threads.id AND ae.event = 'approval_requested' ORDER BY ae.seq DESC LIMIT 1), '[]'), ?) AS grid_can_approve", [$userId, $userId, (string) $userId])
@@ -229,7 +236,8 @@ final class ConversationGridBuilder
                     $join->on('current_offer.negotiation_thread_id', '=', 'negotiation_threads.id')
                         ->on('current_offer.offer_version', '=', 'negotiation_threads.current_offer_version');
                 })
-                ->addSelect(['current_offer.total_amount', 'current_offer.currency as offer_currency'])
+                ->selectRaw($hide('current_offer.total_amount').' AS total_amount')
+                ->selectRaw($hide('current_offer.currency').' AS offer_currency')
                 // Only threads of conversations this user can see: baseline threads have no
                 // conversation, and evaluating every thread made the inbox time out.
                 ->whereIn('negotiation_threads.conversation_id', Conversation::query()->forUser($actor)->select('conversations.id'));

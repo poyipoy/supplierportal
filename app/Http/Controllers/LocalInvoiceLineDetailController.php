@@ -86,6 +86,10 @@ class LocalInvoiceLineDetailController extends Controller
             'payment' => $transfer->payment,
             'transfer' => $transfer,
             'invoiceUrl' => PortalPath::routePath($prefix.'.show', $invoice, $request),
+            // A transfer exists here, so the advice does too; only Finance gets it from this page.
+            'adviceUrl' => $prefix === 'finance.invoices'
+                ? PortalPath::routePath('finance.invoices.payment-advice.print', $invoice, $request)
+                : null,
             'recordNav' => $recordNav,
         ]);
     }

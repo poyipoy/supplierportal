@@ -16,7 +16,6 @@
         ['id' => 'finance-vendor-banks', 'label' => __('local_invoice.labels.bank_history'), 'icon' => 'landmark', 'count' => $financeVendorBanksLocal['total']],
         ['id' => 'finance-vendor-documents', 'label' => __('local_invoice.labels.legal_master'), 'icon' => 'file-text', 'count' => $vendorDocumentsLocal['total']],
         ['id' => 'finance-vendor-changes', 'label' => __('local_invoice.labels.change_history'), 'icon' => 'history', 'count' => $vendorChangesLocal['total']],
-        ['id' => 'finance-vendor-scorecard', 'label' => __('scorecard.title'), 'icon' => 'gauge'],
     ];
     // Pending requests are reviewed here as well as on the list; the tab only exists while one waits.
     $vendorReviews = \App\Support\VendorChangeReview::pendingFor($vendor, 'finance.vendor-change-requests.approve', 'finance.vendor-change-requests.reject', request());
@@ -156,11 +155,6 @@
                     :aria-label="__('local_invoice.labels.change_history')"
                 />
             @endif
-        </x-ui.record-pane>
-
-        {{-- Supplier scorecard (Local scope) --}}
-        <x-ui.record-pane id="finance-vendor-scorecard">
-            <x-ui.supplier-scorecard :supplier="$vendor" scope="local" />
         </x-ui.record-pane>
     </x-slot:bottom>
 </x-ui.record-workspace>

@@ -19,6 +19,49 @@
         'searchKeywords' => 'lainnya other asing luar negeri manual',
     ];
 
+    $wizardMessages = [
+        'common.fields.optional' => __('common.fields.optional'),
+        'common.upload.required' => __('common.upload.required'),
+        'registration.js.account_required' => __('registration.js.account_required'),
+        'registration.js.address_required' => __('registration.js.address_required'),
+        'registration.js.bank_required' => __('registration.js.bank_required'),
+        'registration.js.before_move' => __('registration.js.before_move'),
+        'registration.js.company_required' => __('registration.js.company_required'),
+        'registration.js.complete_identity' => __('registration.js.complete_identity'),
+        'registration.js.complete_step' => __('registration.js.complete_step'),
+        'registration.js.declaration_required' => __('registration.js.declaration_required'),
+        'registration.js.documents_missing' => __('registration.js.documents_missing'),
+        'registration.js.draft_deleted' => __('registration.js.draft_deleted'),
+        'registration.js.draft_restored' => __('registration.js.draft_restored'),
+        'registration.js.email_invalid' => __('registration.js.email_invalid'),
+        'registration.js.email_required' => __('registration.js.email_required'),
+        'registration.js.holder_required' => __('registration.js.holder_required'),
+        'registration.js.nib_digits' => __('registration.js.nib_digits'),
+        'registration.js.nib_required' => __('registration.js.nib_required'),
+        'registration.js.not_attached' => __('registration.js.not_attached'),
+        'registration.js.npwp_digits' => __('registration.js.npwp_digits'),
+        'registration.js.npwp_required' => __('registration.js.npwp_required'),
+        'registration.js.password_confirm_invalid' => __('registration.js.password_confirm_invalid'),
+        'registration.js.password_confirm_required' => __('registration.js.password_confirm_required'),
+        'registration.js.password_content' => __('registration.js.password_content'),
+        'registration.js.password_min' => __('registration.js.password_min'),
+        'registration.js.password_required' => __('registration.js.password_required'),
+        'registration.js.phone_required' => __('registration.js.phone_required'),
+        'registration.js.pic_email_invalid' => __('registration.js.pic_email_invalid'),
+        'registration.js.pic_email_required' => __('registration.js.pic_email_required'),
+        'registration.js.pic_phone_required' => __('registration.js.pic_phone_required'),
+        'registration.js.pic_required' => __('registration.js.pic_required'),
+        'registration.js.questionnaire_first' => __('registration.js.questionnaire_first'),
+        'registration.js.ready' => __('registration.js.ready'),
+        'registration.js.required_continue' => __('registration.js.required_continue'),
+        'registration.js.step1_first' => __('registration.js.step1_first'),
+        'registration.js.step2_first' => __('registration.js.step2_first'),
+        'registration.js.step3_first' => __('registration.js.step3_first'),
+        'registration.questionnaire.answer_required' => __('registration.questionnaire.answer_required'),
+        'registration.questionnaire.required' => __('registration.questionnaire.required'),
+        'registration.required_documents_help' => __('registration.required_documents_help', ['count' => ':count']),
+    ];
+
     $totalSteps = 5;
     $questionnaireKeys = \App\Support\SupplierComplianceQuestionnaire::keys();
     $questionnaireAnswers = \App\Support\SupplierComplianceQuestionnaire::normalize(old('questionnaire', []));
@@ -46,7 +89,8 @@
 @endphp
 
 @section('shell-attributes')
-    x-data="supplierRegistrationWizard({ initialStep: {{ $initialStep }}, errorSteps: @js($errorSteps) })"
+    x-data="supplierRegistrationWizard"
+    data-alpine-config-id="adasi-registration-wizard-config"
 @endsection
 
 {{-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
@@ -91,25 +135,25 @@
                                 class="ui-focus-ring tw:flex tw:h-8 tw:w-8 tw:items-center tw:justify-center tw:rounded-full tw:border tw:text-ui-xs tw:font-bold tw:transition-colors"
                                 :class="stepMarkerClass({{ $number }})"
                                 @click="goToStep({{ $number }})"
-                                :aria-current="step === {{ $number }} ? 'step' : null"
+                                :aria-current="stepAriaCurrent({{ $number }})"
                                 aria-label="{{ __('registration.step') }} {{ $number }}: {{ $item['title'] }}"
                             >
                                 <template x-if="hasStepError({{ $number }})">
                                     <x-ui.icon name="circle-alert" size="xs" />
                                 </template>
-                                <template x-if="!hasStepError({{ $number }}) && step > {{ $number }}">
+                                <template x-if="isStepComplete({{ $number }})">
                                     <x-ui.icon name="check" size="xs" />
                                 </template>
-                                <template x-if="!hasStepError({{ $number }}) && step <= {{ $number }}">
+                                <template x-if="isStepUpcomingOrCurrent({{ $number }})">
                                     <span class="tw:tabular-nums">{{ $number }}</span>
                                 </template>
                             </button>
                             @unless ($loop->last)
-                                <span class="tw:my-1 tw:w-px tw:flex-1 tw:min-h-6" :class="step > {{ $number }} ? 'tw:bg-primary' : 'tw:bg-outline-variant'" aria-hidden="true"></span>
+                                <span class="tw:my-1 tw:w-px tw:flex-1 tw:min-h-6" :class="stepLineClass({{ $number }})" aria-hidden="true"></span>
                             @endunless
                         </div>
                         <div class="tw:pt-1.5 tw:pb-4 tw:min-w-0">
-                            <div class="tw:text-ui-xs tw:font-semibold" :class="step === {{ $number }} ? 'tw:text-primary' : (step > {{ $number }} ? 'tw:text-on-surface' : 'tw:text-on-surface-variant')">
+                            <div class="tw:text-ui-xs tw:font-semibold" :class="stepLabelClass({{ $number }})">
                                 {{ $item['title'] }}
                             </div>
                             <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-0.5 tw:text-pretty">{{ $item['help'] }}</div>
@@ -128,7 +172,7 @@
     <div class="tw:my-6">
         <div class="tw:p-4 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface">
             {{-- Step 1 Tip --}}
-            <div x-show="step === 1" x-cloak>
+            <div x-show="isStep1" x-cloak>
                 <div class="tw:flex tw:items-center tw:gap-2 tw:text-primary tw:text-ui-xs tw:font-bold">
                     <x-ui.icon name="info" size="xs" />
                     <span>{{ __('registration.guide_credentials') }}</span>
@@ -139,7 +183,7 @@
             </div>
 
             {{-- Step 2 Tip --}}
-            <div x-show="step === 2" x-cloak>
+            <div x-show="isStep2" x-cloak>
                 <div class="tw:flex tw:items-center tw:gap-2 tw:text-primary tw:text-ui-xs tw:font-bold">
                     <x-ui.icon name="clipboard-check" size="xs" />
                     <span>{{ __('registration.questionnaire.title') }}</span>
@@ -150,7 +194,7 @@
             </div>
 
             {{-- Step 3 Tip --}}
-            <div x-show="step === 3" x-cloak>
+            <div x-show="isStep3" x-cloak>
                 <div class="tw:flex tw:items-center tw:gap-2 tw:text-primary tw:text-ui-xs tw:font-bold">
                     <x-ui.icon name="credit-card" size="xs" />
                     <span>{{ __('registration.guide_bank') }}</span>
@@ -161,7 +205,7 @@
             </div>
 
             {{-- Step 4 Tip --}}
-            <div x-show="step === 4" x-cloak>
+            <div x-show="isStep4" x-cloak>
                 <div class="tw:flex tw:items-center tw:gap-2 tw:text-primary tw:text-ui-xs tw:font-bold">
                     <x-ui.icon name="file-text" size="xs" />
                     <span>{{ __('registration.guide_documents') }}</span>
@@ -172,7 +216,7 @@
             </div>
 
             {{-- Step 5 Tip --}}
-            <div x-show="step === 5" x-cloak>
+            <div x-show="isStep5" x-cloak>
                 <div class="tw:flex tw:items-center tw:gap-2 tw:text-primary tw:text-ui-xs tw:font-bold">
                     <x-ui.icon name="shield-check" size="xs" />
                     <span>{{ __('registration.guide_review') }}</span>
@@ -375,27 +419,27 @@
                     class="ui-focus-ring tw:flex tw:h-8 tw:w-8 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-full tw:border tw:text-ui-xs tw:font-bold tw:transition-colors"
                     :class="stepMarkerClass({{ $number }})"
                     @click="goToStep({{ $number }})"
-                    :aria-current="step === {{ $number }} ? 'step' : null"
+                    :aria-current="stepAriaCurrent({{ $number }})"
                     aria-label="{{ __('registration.step') }} {{ $number }}: {{ $item['title'] }}"
                 >
                     <template x-if="hasStepError({{ $number }})">
                         <x-ui.icon name="circle-alert" size="xs" />
                     </template>
-                    <template x-if="!hasStepError({{ $number }}) && step > {{ $number }}">
+                    <template x-if="isStepComplete({{ $number }})">
                         <x-ui.icon name="check" size="xs" />
                     </template>
-                    <template x-if="!hasStepError({{ $number }}) && step <= {{ $number }}">
+                    <template x-if="isStepUpcomingOrCurrent({{ $number }})">
                         <span class="tw:tabular-nums">{{ $number }}</span>
                     </template>
                 </button>
                 @unless ($loop->last)
-                    <span class="tw:h-px tw:flex-1" :class="step > {{ $number }} ? 'tw:bg-primary' : 'tw:bg-outline-variant'" aria-hidden="true"></span>
+                    <span class="tw:h-px tw:flex-1" :class="stepLineClass({{ $number }})" aria-hidden="true"></span>
                 @endunless
             </li>
         @endforeach
     </ol>
     <div class="tw:mt-2.5 tw:flex tw:items-baseline tw:justify-between tw:gap-3">
-        <span class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:text-pretty" x-text="stepTitles[step]"></span>
+        <span class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:text-pretty" x-text="currentStepTitle"></span>
         <span class="tw:shrink-0 tw:text-ui-xs tw:font-semibold tw:tabular-nums tw:text-on-surface-variant">
             {{ __('registration.step') }} <span x-text="step"></span> {{ __('registration.of_total', ['total' => $totalSteps]) }}
         </span>
@@ -420,11 +464,11 @@
             <button
                 type="button"
                 data-locale-option="id"
-                @click="switchLanguage('id', $el)"
+                @click="switchToId($event)"
                 class="lang-pill-btn ui-focus-ring tw:flex tw:items-center tw:justify-center tw:px-2.5 tw:py-0.5 tw:min-h-7 tw:rounded-ui-xs tw:text-ui-xs"
-                :class="currentLocale === 'id' ? 'is-active tw:bg-surface tw:text-primary tw:font-bold tw:border tw:border-outline' : 'tw:border-transparent tw:text-on-surface-variant tw:font-semibold tw:hover:text-on-surface'"
-                :aria-pressed="currentLocale === 'id' ? 'true' : 'false'"
-                :aria-disabled="currentLocale === 'id' ? 'true' : 'false'"
+                :class="idLocaleBtnClass"
+                :aria-pressed="idLocalePressed"
+                :aria-disabled="idLocaleDisabled"
             >
                 <span class="tw:tracking-wider">ID</span>
                 <span class="tw:sr-only"> (Bahasa Indonesia)</span>
@@ -432,11 +476,11 @@
             <button
                 type="button"
                 data-locale-option="en"
-                @click="switchLanguage('en', $el)"
+                @click="switchToEn($event)"
                 class="lang-pill-btn ui-focus-ring tw:flex tw:items-center tw:justify-center tw:px-2.5 tw:py-0.5 tw:min-h-7 tw:rounded-ui-xs tw:text-ui-xs"
-                :class="currentLocale === 'en' ? 'is-active tw:bg-surface tw:text-primary tw:font-bold tw:border tw:border-outline' : 'tw:border-transparent tw:text-on-surface-variant tw:font-semibold tw:hover:text-on-surface'"
-                :aria-pressed="currentLocale === 'en' ? 'true' : 'false'"
-                :aria-disabled="currentLocale === 'en' ? 'true' : 'false'"
+                :class="enLocaleBtnClass"
+                :aria-pressed="enLocalePressed"
+                :aria-disabled="enLocaleDisabled"
             >
                 <span class="tw:tracking-wider">EN</span>
                 <span class="tw:sr-only"> (English)</span>
@@ -444,17 +488,17 @@
         </div>
     </div>
 
-    <h2 class="tw:m-0 tw:mt-2 tw:text-ui-xl tw:lg:text-ui-2xl tw:font-bold tw:tracking-tight tw:text-on-surface" x-text="stepHeadings[step]">
+    <h2 class="tw:m-0 tw:mt-2 tw:text-ui-xl tw:lg:text-ui-2xl tw:font-bold tw:tracking-tight tw:text-on-surface" x-text="currentStepHeading">
         {{ __('registration.account_profile') }}
     </h2>
-    <p class="tw:m-0 tw:mt-1.5 tw:text-ui-sm tw:text-on-surface-variant" x-text="stepSubheadings[step]">
+    <p class="tw:m-0 tw:mt-1.5 tw:text-ui-sm tw:text-on-surface-variant" x-text="currentStepSubheading">
         {{ __('registration.start_help') }}
     </p>
 </header>
 
 {{-- Draft Restore Banner (Visible when unsubmitted draft is detected in localStorage) --}}
 <div
-    x-show="hasDraft && step === 1"
+    x-show="showDraftBanner"
     x-cloak
     class="tw:mb-5 tw:p-3.5 tw:rounded-ui-sm tw:border tw:border-primary/30 tw:bg-primary/5 tw:flex tw:flex-col tw:sm:flex-row tw:sm:items-center tw:sm:justify-between tw:gap-3"
 >
@@ -515,7 +559,7 @@
         <x-ui.icon name="alert-circle" size="sm" class="tw:text-error" />
         <span x-text="clientStepError"></span>
     </div>
-    <button type="button" @click="clientStepError = ''" class="ui-focus-ring tw:inline-flex tw:min-h-7 tw:min-w-7 tw:items-center tw:justify-center tw:rounded-ui-xs tw:border-0 tw:bg-transparent tw:text-on-error-container tw:hover:bg-error/15" aria-label="{{ __('common.actions.close') }}">
+    <button type="button" @click="dismissClientStepError()" class="ui-focus-ring tw:inline-flex tw:min-h-7 tw:min-w-7 tw:items-center tw:justify-center tw:rounded-ui-xs tw:border-0 tw:bg-transparent tw:text-on-error-container tw:hover:bg-error/15" aria-label="{{ __('common.actions.close') }}">
         <x-ui.icon name="x" size="xs" />
     </button>
 </div>
@@ -526,9 +570,9 @@
     action="{{ route('supplier.register.store') }}"
     enctype="multipart/form-data"
     @submit="handleSubmit($event)"
-    @adasi:form-errors="onServerErrors($event.detail.errors)"
-    @adasi:reveal-field="revealStepFor($event.detail.element)"
-    @adasi:form-settled="isSubmitting = false"
+    @adasi:form-errors="handleServerErrors($event)"
+    @adasi:reveal-field="handleRevealField($event)"
+    @adasi:form-settled="handleFormSettled()"
     @adasi:form-success="clearStoredDraft()"
     data-async-submit
     data-async-inline-errors="off"
@@ -542,7 +586,7 @@
     {{-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
          STEP 1: ACCOUNT CREDENTIALS & COMPANY PROFILE
          â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• --}}
-    <div x-show="step === 1" x-cloak data-wizard-step="1" class="tw:space-y-5 tw:transition-opacity tw:duration-200">
+    <div x-show="isStep1" x-cloak data-wizard-step="1" class="tw:space-y-5 tw:transition-opacity tw:duration-200">
         {{-- Section 1.1: Portal Account Credentials --}}
         <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-5">
             <div class="tw:flex tw:items-center tw:gap-2 tw:text-primary tw:font-bold tw:text-ui-sm tw:mb-1">
@@ -572,7 +616,7 @@
                             x-model="formData.email"
                             @blur="validateField('email')"
                             class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
-                            :class="errors.email ? 'tw:border-error' : 'tw:border-outline-variant'"
+                            :class="emailInputClass"
                             placeholder="{{ __('registration.email_example') }}"
                             required
                         >
@@ -594,25 +638,25 @@
                         <input
                             id="password"
                             type="password"
-                            :type="showPass ? 'text' : 'password'"
+                            :type="passwordInputType"
                             name="password"
                             autocomplete="new-password"
                             x-model="formData.password"
-                            @input="validateField('password'); if (formData.password_confirmation) validateField('password_confirmation');"
+                            @input="onPasswordInput()"
                             class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-11 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
-                            :class="errors.password ? 'tw:border-error' : 'tw:border-outline-variant'"
+                            :class="passwordInputClass"
                             placeholder="{{ __('registration.password_min') }}"
                             required
                         >
                         <button
                             type="button"
                             class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-1 tw:my-auto tw:inline-flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded-ui-full tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container"
-                            @click="showPass = !showPass"
+                            @click="togglePass()"
                             aria-pressed="false"
-                            :aria-pressed="showPass ? 'true' : 'false'"
-                            :aria-label="showPass ? @js(__('auth.login.hide_password')) : @js(__('auth.login.show_password'))"
+                            :aria-pressed="passwordTogglePressed"
+                            :aria-label="passwordToggleLabel"
                         >
-                            <x-ui.icon name="eye" size="sm" x-show="!showPass" />
+                            <x-ui.icon name="eye" size="sm" x-show="hidePassIcon" />
                             <x-ui.icon name="eye-off" size="sm" x-show="showPass" />
                         </button>
                     </div>
@@ -633,25 +677,25 @@
                         <input
                             id="password_confirmation"
                             type="password"
-                            :type="showConfirmPass ? 'text' : 'password'"
+                            :type="confirmPasswordInputType"
                             name="password_confirmation"
                             autocomplete="new-password"
                             x-model="formData.password_confirmation"
                             @input="validateField('password_confirmation')"
                             class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-11 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
-                            :class="errors.password_confirmation ? 'tw:border-error' : 'tw:border-outline-variant'"
+                            :class="confirmPasswordInputClass"
                             placeholder="{{ __('registration.repeat_password') }}"
                             required
                         >
                         <button
                             type="button"
                             class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-1 tw:my-auto tw:inline-flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded-ui-full tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container"
-                            @click="showConfirmPass = !showConfirmPass"
+                            @click="toggleConfirmPass()"
                             aria-pressed="false"
-                            :aria-pressed="showConfirmPass ? 'true' : 'false'"
-                            :aria-label="showConfirmPass ? @js(__('auth.login.hide_password')) : @js(__('auth.login.show_password'))"
+                            :aria-pressed="confirmPasswordTogglePressed"
+                            :aria-label="confirmPasswordToggleLabel"
                         >
-                            <x-ui.icon name="eye" size="sm" x-show="!showConfirmPass" />
+                            <x-ui.icon name="eye" size="sm" x-show="hideConfirmPassIcon" />
                             <x-ui.icon name="eye-off" size="sm" x-show="showConfirmPass" />
                         </button>
                     </div>
@@ -666,9 +710,9 @@
                         'passwordHasNumber' => __('registration.password_numbers'),
                         'passwordHasSymbol' => __('registration.password_symbol'),
                     ] as $criterion => $criterionLabel)
-                        <li class="tw:flex tw:items-center tw:gap-1" :class="{{ $criterion }} ? 'tw:text-success tw:font-semibold' : 'tw:text-on-surface-variant'">
-                            <x-ui.icon name="check-circle" size="xs" x-show="{{ $criterion }}" />
-                            <x-ui.icon name="circle" size="xs" x-show="!{{ $criterion }}" />
+                        <li class="tw:flex tw:items-center tw:gap-1" :class="criterionClass('{{ $criterion }}')">
+                            <x-ui.icon name="check-circle" size="xs" x-show="criterionMet('{{ $criterion }}')" />
+                            <x-ui.icon name="circle" size="xs" x-show="criterionMissing('{{ $criterion }}')" />
                             <span>{{ $criterionLabel }}</span>
                         </li>
                     @endforeach
@@ -751,7 +795,7 @@
                 {{-- Custom Entity Title (Shown when 'Other' selected) --}}
                 <div
                     class="tw:grid tw:content-start tw:gap-1.5 tw:md:col-span-2"
-                    x-show="formData.company_title === 'Other'"
+                    x-show="showOtherCompanyTitle"
                     x-cloak
                 >
                     <label for="custom_company_title" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
@@ -768,7 +812,7 @@
                 </div>
 
                 {{-- Registered Company Name --}}
-                <div class="tw:grid tw:content-start tw:gap-1.5" :class="formData.company_title === 'Other' ? 'tw:md:col-span-3' : 'tw:md:col-span-2'">
+                <div class="tw:grid tw:content-start tw:gap-1.5" :class="companyNameColClass">
                     <label for="company_name" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('registration.company') }} <span class="tw:text-error">*</span>
                     </label>
@@ -780,7 +824,7 @@
                         x-model="formData.company_name"
                         @blur="validateField('company_name')"
                         class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
-                        :class="errors.company_name ? 'tw:border-error' : 'tw:border-outline-variant'"
+                        :class="companyNameInputClass"
                         placeholder="{{ __('registration.company_example') }}"
                         required
                     >
@@ -801,7 +845,7 @@
                         x-model="formData.address"
                         @blur="validateField('address')"
                         class="ui-motion tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:p-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
-                        :class="errors.address ? 'tw:border-error' : 'tw:border-outline-variant'"
+                        :class="addressInputClass"
                         placeholder="{{ __('registration.address_example') }}"
                         required
                     ></textarea>
@@ -826,7 +870,7 @@
                             x-model="formData.phone"
                             @blur="validateField('phone')"
                             class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
-                            :class="errors.phone ? 'tw:border-error' : 'tw:border-outline-variant'"
+                            :class="phoneInputClass"
                             placeholder="{{ __('registration.phone_example') }}"
                             required
                         >
@@ -882,7 +926,7 @@
          STEP 2: LEGAL & TAX IDENTIFICATION, PIC & OFFICIAL BANK
          â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• --}}
     {{-- STEP 2: QUALITY & COMPLIANCE QUESTIONNAIRE (answers never block submission) --}}
-    <div x-show="step === 2" x-cloak data-wizard-step="2" class="tw:space-y-5 tw:transition-opacity tw:duration-200">
+    <div x-show="isStep2" x-cloak data-wizard-step="2" class="tw:space-y-5 tw:transition-opacity tw:duration-200">
         <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-5">
             <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:mb-1">
                 <div class="tw:flex tw:items-center tw:gap-2 tw:text-primary tw:font-bold tw:text-ui-sm">
@@ -899,7 +943,7 @@
                 @foreach ($questionnaireKeys as $index => $questionKey)
                     <fieldset
                         class="tw:m-0 tw:min-w-0 tw:rounded-ui-sm tw:border tw:bg-surface tw:px-4 tw:py-3"
-                        :class="errors['questionnaire.{{ $questionKey }}'] ? 'tw:border-error' : 'tw:border-outline-variant'"
+                        :class="questionnaireFieldsetClass('{{ $questionKey }}')"
                     >
                         <legend class="tw:float-left tw:m-0 tw:w-full tw:p-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:text-pretty">
                             <span class="tw:tabular-nums tw:text-on-surface-variant">{{ $index + 1 }}.</span>
@@ -910,21 +954,22 @@
                             @foreach ([\App\Support\SupplierComplianceQuestionnaire::YES => __('registration.questionnaire.yes'), \App\Support\SupplierComplianceQuestionnaire::NO => __('registration.questionnaire.no')] as $answerValue => $answerLabel)
                                 <label
                                     class="tw:inline-flex tw:min-h-10 tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border tw:px-3.5 tw:text-ui-sm tw:transition-colors"
-                                    :class="formData.questionnaire['{{ $questionKey }}'] === '{{ $answerValue }}' ? 'tw:border-primary tw:bg-primary/5 tw:font-semibold tw:text-on-surface' : 'tw:border-outline-variant tw:text-on-surface tw:hover:bg-surface-container'"
+                                    :class="questionnaireOptionClass('{{ $questionKey }}', '{{ $answerValue }}')"
                                 >
                                     <input
                                         type="radio"
                                         name="questionnaire[{{ $questionKey }}]"
                                         value="{{ $answerValue }}"
-                                        x-model="formData.questionnaire['{{ $questionKey }}']"
-                                        @change="validateField('questionnaire.{{ $questionKey }}')"
+                                        data-question-key="{{ $questionKey }}"
+                                        :checked="isQuestionnaireAnswer('{{ $questionKey }}', '{{ $answerValue }}')"
+                                        @change="setQuestionnaireAnswer($event)"
                                         class="ui-check tw:m-0 tw:h-4 tw:w-4"
                                     >
                                     <span>{{ $answerLabel }}</span>
                                 </label>
                             @endforeach
                         </div>
-                        <p x-show="errors['questionnaire.{{ $questionKey }}']" x-text="errors['questionnaire.{{ $questionKey }}']" class="tw:m-0 tw:mt-1.5 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
+                        <p x-show="questionnaireError('{{ $questionKey }}')" x-text="questionnaireError('{{ $questionKey }}')" class="tw:m-0 tw:mt-1.5 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
                         @error('questionnaire.'.$questionKey)<p class="tw:m-0 tw:mt-1.5 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
                     </fieldset>
                 @endforeach
@@ -933,7 +978,7 @@
     </div>
 
     {{-- STEP 3: LEGAL & TAX IDENTIFICATION, PIC & OFFICIAL BANK --}}
-    <div x-show="step === 3" x-cloak data-wizard-step="3" class="tw:space-y-5 tw:transition-opacity tw:duration-200">
+    <div x-show="isStep3" x-cloak data-wizard-step="3" class="tw:space-y-5 tw:transition-opacity tw:duration-200">
         {{-- Section 3.1: Legal & Tax Identification --}}
         <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-5">
             <div class="tw:flex tw:items-center tw:gap-2 tw:text-primary tw:font-bold tw:text-ui-sm tw:mb-1">
@@ -953,8 +998,8 @@
                         </label>
                         <span
                             class="tw:shrink-0 tw:mt-0.5 tw:text-ui-xs tw:font-semibold tw:tabular-nums"
-                            :class="formData.nib.replace(/\D/g, '').length === 13 ? 'tw:text-success' : 'tw:text-on-surface-variant'"
-                            x-text="window.AdasiI18n.t('js.validation.digit_progress', { count: formData.nib.replace(/\D/g, '').length, max: 13 })"
+                            :class="nibCounterClass"
+                            x-text="nibCounterText"
                         ></span>
                     </div>
                     <div class="tw:relative">
@@ -967,9 +1012,9 @@
                             name="nib"
                             x-model="formData.nib"
                             @blur="validateField('nib')"
-                            @input="formData.nib = formData.nib.replace(/\D/g, '').slice(0, 13); validateField('nib');"
+                            @input="onNibInput($event)"
                             class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm ui-tabular-nums tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
-                            :class="errors.nib ? 'tw:border-error' : 'tw:border-outline-variant'"
+                            :class="nibInputClass"
                             placeholder="{{ __('registration.nib_number') }}"
                             inputmode="numeric"
                             maxlength="13"
@@ -990,8 +1035,8 @@
                         </label>
                         <span
                             class="tw:shrink-0 tw:mt-0.5 tw:text-ui-xs tw:font-semibold tw:tabular-nums"
-                            :class="[15, 16].includes(formData.npwp.replace(/\D/g, '').length) ? 'tw:text-success' : 'tw:text-on-surface-variant'"
-                            x-text="window.AdasiI18n.t('js.validation.digit_progress', { count: formData.npwp.replace(/\D/g, '').length, max: 16 })"
+                            :class="npwpCounterClass"
+                            x-text="npwpCounterText"
                         ></span>
                     </div>
                     <div class="tw:relative">
@@ -1004,9 +1049,9 @@
                             name="npwp"
                             x-model="formData.npwp"
                             @blur="validateField('npwp')"
-                            @input="formData.npwp = formData.npwp.replace(/\D/g, '').slice(0, 16); validateField('npwp');"
+                            @input="onNpwpInput($event)"
                             class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm ui-tabular-nums tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
-                            :class="errors.npwp ? 'tw:border-error' : 'tw:border-outline-variant'"
+                            :class="npwpInputClass"
                             placeholder="{{ __('registration.npwp_number') }}"
                             inputmode="numeric"
                             maxlength="16"
@@ -1049,7 +1094,7 @@
                             x-model="formData.pic_name"
                             @blur="validateField('pic_name')"
                             class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
-                            :class="errors.pic_name ? 'tw:border-error' : 'tw:border-outline-variant'"
+                            :class="picNameInputClass"
                             placeholder="{{ __('registration.pic_name_example') }}"
                             required
                         >
@@ -1075,7 +1120,7 @@
                             x-model="formData.pic_email"
                             @blur="validateField('pic_email')"
                             class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
-                            :class="errors.pic_email ? 'tw:border-error' : 'tw:border-outline-variant'"
+                            :class="picEmailInputClass"
                             placeholder="pic@perusahaan.co.id"
                             required
                         >
@@ -1101,7 +1146,7 @@
                             x-model="formData.pic_phone"
                             @blur="validateField('pic_phone')"
                             class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
-                            :class="errors.pic_phone ? 'tw:border-error' : 'tw:border-outline-variant'"
+                            :class="picPhoneInputClass"
                             placeholder="08xxxxxxxxxx"
                             required
                         >
@@ -1158,7 +1203,7 @@
                             x-model="formData.account_number"
                             @blur="validateField('account_number')"
                             class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm ui-tabular-nums tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
-                            :class="errors.account_number ? 'tw:border-error' : 'tw:border-outline-variant'"
+                            :class="accountNumberInputClass"
                             placeholder="{{ __('registration.account_number_help') }}"
                             inputmode="numeric"
                             required
@@ -1170,7 +1215,7 @@
 
                 {{-- Expandable Custom Bank Input (when 'OTHER' is selected) --}}
                 <div
-                    x-show="formData.bank_select === 'OTHER'"
+                    x-show="isOtherBank"
                     x-cloak
                     x-transition:enter="ui-motion tw:transition-all tw:ease-out tw:duration-200"
                     x-transition:enter-start="tw:opacity-0 tw:-translate-y-2"
@@ -1190,7 +1235,7 @@
                         @input="validateField('bank_name')"
                         class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
                         placeholder="{{ __('registration.bank_example') }}"
-                        :required="formData.bank_select === 'OTHER'"
+                        :required="isOtherBank"
                     >
                     <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">
                         {{ __('registration.other_bank_help') }}
@@ -1213,7 +1258,7 @@
                             x-model="formData.account_holder_name"
                             @blur="validateField('account_holder_name')"
                             class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
-                            :class="errors.account_holder_name ? 'tw:border-error' : 'tw:border-outline-variant'"
+                            :class="accountHolderInputClass"
                             placeholder="{{ __('registration.account_holder_help') }}"
                             required
                         >
@@ -1228,7 +1273,7 @@
     {{-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
          STEP 3: VERIFICATION DOCUMENTS (DRAG & DROP ZONES)
          â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• --}}
-    <div x-show="step === 4" x-cloak data-wizard-step="4" class="tw:space-y-5 tw:transition-opacity tw:duration-200">
+    <div x-show="isStep4" x-cloak data-wizard-step="4" class="tw:space-y-5 tw:transition-opacity tw:duration-200">
         <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-5">
             <div class="tw:flex tw:items-center tw:justify-between tw:mb-1">
                 <div class="tw:flex tw:items-center tw:gap-2 tw:text-primary tw:font-bold tw:text-ui-sm">
@@ -1250,7 +1295,7 @@
                     <span class="tw:inline-flex tw:items-center tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-bold tw:bg-error/10 tw:text-error">
                         {{ __('registration.required_documents') }}
                     </span>
-                    <span class="tw:text-ui-xs tw:text-on-surface-variant" x-text="@js(__('registration.required_documents_help', ['count' => ':count'])).replace(':count', formData.is_pkp ? '4' : '3')">{{ __('registration.required_documents_help', ['count' => old('is_pkp', false) ? 4 : 3]) }}</span>
+                    <span class="tw:text-ui-xs tw:text-on-surface-variant" x-text="requiredDocumentsHelpText">{{ __('registration.required_documents_help', ['count' => old('is_pkp', false) ? 4 : 3]) }}</span>
                 </div>
 
                 <div class="tw:grid tw:gap-4 tw:md:grid-cols-2 tw:items-start">
@@ -1344,7 +1389,7 @@
     {{-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
          STEP 4: PRE-FLIGHT REVIEW & CONFIRMATION
          â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• --}}
-    <div x-show="step === 5" x-cloak data-wizard-step="5" class="tw:space-y-5 tw:transition-opacity tw:duration-200">
+    <div x-show="isStep5" x-cloak data-wizard-step="5" class="tw:space-y-5 tw:transition-opacity tw:duration-200">
         {{-- Section 4 Header --}}
         <div class="tw:p-4 tw:rounded-ui-md tw:bg-primary/10 tw:border tw:border-primary/20 tw:flex tw:items-start tw:gap-3">
             <x-ui.icon name="check-circle" size="md" class="tw:text-primary tw:shrink-0 tw:mt-0.5" />
@@ -1376,7 +1421,7 @@
             <div class="tw:grid tw:gap-3 tw:sm:grid-cols-2 tw:text-ui-xs">
                 <div>
                     <span class="tw:text-on-surface-variant tw:block">{{ __('registration.summary.company') }}</span>
-                    <span class="tw:font-bold tw:text-on-surface" x-text="(formData.company_title === 'Other' ? formData.custom_company_title : formData.company_title) + ' ' + formData.company_name"></span>
+                    <span class="tw:font-bold tw:text-on-surface" x-text="summaryCompanyName"></span>
                 </div>
                 <div>
                     <span class="tw:text-on-surface-variant tw:block">{{ __('registration.summary.email') }}</span>
@@ -1392,7 +1437,7 @@
                 </div>
                 <div>
                     <span class="tw:text-on-surface-variant tw:block">{{ __('registration.summary.sector') }}</span>
-                    <span class="tw:text-on-surface" x-text="(formData.category || summaryLabels.categoryGeneral) + ' · ' + (formData.is_pkp ? summaryLabels.pkp : summaryLabels.nonPkp)"></span>
+                    <span class="tw:text-on-surface" x-text="summarySectorText"></span>
                 </div>
             </div>
         </div>
@@ -1497,27 +1542,27 @@
             <div class="tw:space-y-2 tw:text-ui-xs">
                 <div class="tw:flex tw:items-center tw:justify-between tw:p-2 tw:rounded-sm tw:bg-surface">
                     <span class="tw:font-semibold tw:text-on-surface">{{ __('registration.summary.nib_document') }}</span>
-                    <span class="ui-tabular-nums tw:text-primary" x-text="docs.nib ? (docs.nib.name + ' (' + docs.nib.size + ')') : @js(__('registration.js.ready'))"></span>
+                    <span class="ui-tabular-nums tw:text-primary" x-text="docSummary('nib')"></span>
                 </div>
                 <div class="tw:flex tw:items-center tw:justify-between tw:p-2 tw:rounded-sm tw:bg-surface">
                     <span class="tw:font-semibold tw:text-on-surface">{{ __('registration.summary.npwp_document') }}</span>
-                    <span class="ui-tabular-nums tw:text-primary" x-text="docs.npwp ? (docs.npwp.name + ' (' + docs.npwp.size + ')') : @js(__('registration.js.ready'))"></span>
+                    <span class="ui-tabular-nums tw:text-primary" x-text="docSummary('npwp')"></span>
                 </div>
                 <div class="tw:flex tw:items-center tw:justify-between tw:p-2 tw:rounded-sm tw:bg-surface">
                     <span class="tw:font-semibold tw:text-on-surface">{{ __('registration.summary.sknr_document') }}</span>
-                    <span class="ui-tabular-nums tw:text-primary" x-text="docs.sknr ? (docs.sknr.name + ' (' + docs.sknr.size + ')') : @js(__('registration.js.ready'))"></span>
+                    <span class="ui-tabular-nums tw:text-primary" x-text="docSummary('sknr')"></span>
                 </div>
                 <div class="tw:flex tw:items-center tw:justify-between tw:p-2 tw:rounded-sm tw:bg-surface">
                     <span class="tw:font-semibold tw:text-on-surface">{{ __('registration.summary.sppkp_document') }}</span>
-                    <span class="tw:text-on-surface-variant" x-text="docs.sppkp ? (docs.sppkp.name + ' (' + docs.sppkp.size + ')') : (formData.is_pkp ? @js(__('common.upload.required')) : @js(__('common.fields.optional')))"></span>
+                    <span class="tw:text-on-surface-variant" x-text="docSummary('sppkp')"></span>
                 </div>
                 <div class="tw:flex tw:items-center tw:justify-between tw:p-2 tw:rounded-sm tw:bg-surface">
                     <span class="tw:font-semibold tw:text-on-surface">{{ __('registration.summary.skd_document') }}</span>
-                    <span class="tw:text-on-surface-variant" x-text="docs.skd ? (docs.skd.name + ' (' + docs.skd.size + ')') : @js(__('registration.js.not_attached'))"></span>
+                    <span class="tw:text-on-surface-variant" x-text="docSummary('skd')"></span>
                 </div>
                 <div class="tw:flex tw:items-center tw:justify-between tw:p-2 tw:rounded-sm tw:bg-surface">
                     <span class="tw:font-semibold tw:text-on-surface">{{ __('registration.summary.company_profile_document') }}</span>
-                    <span class="tw:text-on-surface-variant" x-text="docs.company_profile ? (docs.company_profile.name + ' (' + docs.company_profile.size + ')') : @js(__('registration.js.not_attached'))"></span>
+                    <span class="tw:text-on-surface-variant" x-text="docSummary('company_profile')"></span>
                 </div>
             </div>
         </div>
@@ -1556,7 +1601,7 @@
         <div>
             <button
                 type="button"
-                x-show="step > 1"
+                x-show="hasPrevStep"
                 @click="prevStep()"
                 class="ui-motion ui-focus-ring tw:inline-flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:px-5 tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container tw:active:scale-95"
             >
@@ -1575,7 +1620,7 @@
             {{-- Next Step Button --}}
             <button
                 type="button"
-                x-show="step < maxStep"
+                x-show="hasNextStep"
                 @click="nextStep()"
                 class="ui-motion ui-focus-ring tw:inline-flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:px-6 tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:hover:bg-button-primary-hover tw:active:scale-95"
             >
@@ -1586,8 +1631,8 @@
             {{-- Final Submit Button --}}
             <button
                 type="submit"
-                x-show="step === maxStep"
-                :disabled="!legalDeclaration || isSubmitting"
+                x-show="isLastStep"
+                :disabled="submitDisabled"
                 class="ui-motion ui-focus-ring tw:inline-flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:px-6 tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:hover:bg-button-primary-hover tw:active:scale-95 tw:disabled:opacity-50 tw:disabled:pointer-events-none"
             >
                 <template x-if="isSubmitting">
@@ -1596,7 +1641,7 @@
                         <span>{{ __('registration.submitting') }}</span>
                     </div>
                 </template>
-                <template x-if="!isSubmitting">
+                <template x-if="isNotSubmitting">
                     <div class="tw:flex tw:items-center tw:gap-2">
                         <x-ui.icon name="send" size="sm" />
                         <span>{{ __('registration.submit') }}</span>
@@ -1622,6 +1667,11 @@
 </div>
 <script id="adasi-registration-wizard-i18n" type="application/json">{!! json_encode([
     'locale' => app()->getLocale(),
+    'messages' => $wizardMessages,
+    'passwordLabels' => [
+        'show' => __('auth.login.show_password'),
+        'hide' => __('auth.login.hide_password'),
+    ],
     'stepTitles' => [
         1 => __('registration.js.step1'),
         2 => __('registration.stepper.questionnaire'),
@@ -1653,877 +1703,76 @@
         'questionnaireProgress' => __('registration.questionnaire.progress'),
     ],
 ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) !!}</script>
+<script id="adasi-registration-wizard-config" type="application/json">{!! json_encode([
+    'initialStep' => $initialStep,
+    'totalSteps' => $totalSteps,
+    'errorSteps' => $errorSteps,
+    'questionnaireKeys' => $questionnaireKeys,
+    'locale' => app()->getLocale(),
+    'localeSwitchUrl' => route('locale.switch'),
+    'localeFallbackBaseUrl' => url('/locale'),
+    'wizardMessages' => $wizardMessages,
+    'passwordLabels' => [
+        'show' => __('auth.login.show_password'),
+        'hide' => __('auth.login.hide_password'),
+    ],
+    'stepTitles' => [
+        1 => __('registration.js.step1'),
+        2 => __('registration.stepper.questionnaire'),
+        3 => __('registration.js.step2'),
+        4 => __('registration.js.step3'),
+        5 => __('registration.js.step4'),
+    ],
+    'stepHeadings' => [
+        1 => __('registration.account_profile'),
+        2 => __('registration.questionnaire.title'),
+        3 => __('registration.legal_pic_bank'),
+        4 => __('registration.js.heading3'),
+        5 => __('registration.js.heading4'),
+    ],
+    'stepSubheadings' => [
+        1 => __('registration.js.help1'),
+        2 => __('registration.questionnaire.help'),
+        3 => __('registration.js.help2'),
+        4 => __('registration.js.help3'),
+        5 => __('registration.js.help4'),
+    ],
+    'summaryLabels' => [
+        'categoryGeneral' => __('registration.js.category_general'),
+        'pkp' => __('registration.js.pkp_status'),
+        'nonPkp' => __('registration.js.non_pkp_status'),
+        'yes' => __('registration.questionnaire.yes'),
+        'no' => __('registration.questionnaire.no'),
+        'notAnswered' => __('registration.questionnaire.not_answered'),
+        'questionnaireProgress' => __('registration.questionnaire.progress'),
+    ],
+    'formData' => [
+        'email' => old('email', ''),
+        'password' => '',
+        'password_confirmation' => '',
+        'company_title' => old('company_title', 'PT'),
+        'custom_company_title' => old('custom_company_title', ''),
+        'company_name' => old('company_name', ''),
+        'address' => old('address', ''),
+        'phone' => old('phone', ''),
+        'category' => old('category', ''),
+        'is_pkp' => (bool) old('is_pkp', false),
+        'nib' => old('nib', ''),
+        'npwp' => old('npwp', ''),
+        'pic_name' => old('pic_name', ''),
+        'pic_email' => old('pic_email', ''),
+        'pic_phone' => old('pic_phone', ''),
+        'bank_select' => old('bank_select', $initialBankSelect),
+        'other_bank_name' => old('other_bank_name', $initialOtherBankName),
+        'account_number' => old('account_number', ''),
+        'account_holder_name' => old('account_holder_name', ''),
+        'questionnaire' => (object) $questionnaireAnswers,
+    ],
+], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
 @endsection
 
 @section('scripts')
 @if (filled(config('auth_security.turnstile.site_key')))
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 @endif
-
-<script>
-document.addEventListener('alpine:init', () => {
-    Alpine.data('supplierRegistrationWizard', (config = {}) => ({
-        step: Number(config.initialStep) || 1,
-        maxStep: {{ $totalSteps }},
-        errorSteps: Array.isArray(config.errorSteps) ? config.errorSteps.map(Number) : [],
-        questionnaireKeys: @js($questionnaireKeys),
-        isSubmitting: false,
-        legalDeclaration: false,
-        hasDraft: false,
-        isInitialized: false,
-        clientStepError: '',
-        currentLocale: @js(app()->getLocale()),
-        lastWarningToast: '',
-        lastWarningToastTime: 0,
-
-        stepTitles: {
-            1: @js(__('registration.js.step1')),
-            2: @js(__('registration.stepper.questionnaire')),
-            3: @js(__('registration.js.step2')),
-            4: @js(__('registration.js.step3')),
-            5: @js(__('registration.js.step4'))
-        },
-
-        stepHeadings: {
-            1: @js(__('registration.account_profile')),
-            2: @js(__('registration.questionnaire.title')),
-            3: @js(__('registration.legal_pic_bank')),
-            4: @js(__('registration.js.heading3')),
-            5: @js(__('registration.js.heading4'))
-        },
-
-        stepSubheadings: {
-            1: @js(__('registration.js.help1')),
-            2: @js(__('registration.questionnaire.help')),
-            3: @js(__('registration.js.help2')),
-            4: @js(__('registration.js.help3')),
-            5: @js(__('registration.js.help4'))
-        },
-
-        summaryLabels: {
-            categoryGeneral: @js(__('registration.js.category_general')),
-            pkp: @js(__('registration.js.pkp_status')),
-            nonPkp: @js(__('registration.js.non_pkp_status')),
-            yes: @js(__('registration.questionnaire.yes')),
-            no: @js(__('registration.questionnaire.no')),
-            notAnswered: @js(__('registration.questionnaire.not_answered')),
-            questionnaireProgress: @js(__('registration.questionnaire.progress')),
-        },
-
-        formData: {
-            email: @js(old('email', '')),
-            password: '',
-            password_confirmation: '',
-            company_title: @js(old('company_title', 'PT')),
-            custom_company_title: @js(old('custom_company_title', '')),
-            company_name: @js(old('company_name', '')),
-            address: @js(old('address', '')),
-            phone: @js(old('phone', '')),
-            category: @js(old('category', '')),
-            is_pkp: @js((bool) old('is_pkp', false)),
-            nib: @js(old('nib', '')),
-            npwp: @js(old('npwp', '')),
-            pic_name: @js(old('pic_name', '')),
-            pic_email: @js(old('pic_email', '')),
-            pic_phone: @js(old('pic_phone', '')),
-            bank_select: @js(old('bank_select', $initialBankSelect)),
-            other_bank_name: @js(old('other_bank_name', $initialOtherBankName)),
-            account_number: @js(old('account_number', '')),
-            account_holder_name: @js(old('account_holder_name', '')),
-            questionnaire: @js((object) $questionnaireAnswers),
-        },
-
-        errors: {},
-
-        docs: {
-            nib: null,
-            npwp: null,
-            sknr: null,
-            sppkp: null,
-            skd: null,
-            company_profile: null,
-        },
-
-        showPass: false,
-        showConfirmPass: false,
-        draftCleared: false,
-
-        get finalBankName() {
-            return this.formData.bank_select === 'OTHER'
-                ? this.formData.other_bank_name
-                : this.formData.bank_select;
-        },
-
-        get passwordValidLength() {
-            return this.formData.password.length >= 8;
-        },
-
-        get passwordHasLetter() {
-            return /[A-Za-z]/.test(this.formData.password);
-        },
-
-        get passwordHasNumber() {
-            return /[0-9]/.test(this.formData.password);
-        },
-
-        // Mirrors Password::mixedCase() / ->symbols() in SupplierRegistrationRequest.
-        get passwordHasMixedCase() {
-            return /\p{Lu}/u.test(this.formData.password) && /\p{Ll}/u.test(this.formData.password);
-        },
-
-        get passwordHasSymbol() {
-            return /[\p{Z}\p{S}\p{P}]/u.test(this.formData.password);
-        },
-
-        get answeredQuestionCount() {
-            return this.questionnaireKeys.filter((key) => ['yes', 'no'].includes(this.formData.questionnaire?.[key])).length;
-        },
-
-        get questionnaireProgressLabel() {
-            return this.summaryLabels.questionnaireProgress
-                .replace(':count', this.answeredQuestionCount)
-                .replace(':total', this.questionnaireKeys.length);
-        },
-
-        answerLabel(key) {
-            const answer = this.formData.questionnaire?.[key];
-            if (answer === 'yes') return this.summaryLabels.yes;
-            if (answer === 'no') return this.summaryLabels.no;
-            return this.summaryLabels.notAnswered;
-        },
-
-        hasStepError(stepNumber) {
-            return this.errorSteps.includes(stepNumber);
-        },
-
-        stepMarkerClass(stepNumber) {
-            if (this.hasStepError(stepNumber)) {
-                return 'tw:border-error tw:bg-error-container tw:text-on-error-container';
-            }
-            if (this.step === stepNumber) {
-                return 'tw:border-primary tw:bg-primary tw:text-on-primary';
-            }
-            if (this.step > stepNumber) {
-                return 'tw:border-primary tw:bg-primary/10 tw:text-primary';
-            }
-
-            return 'tw:border-outline-variant tw:bg-surface tw:text-on-surface-variant';
-        },
-
-        setStepError(stepNumber, hasError) {
-            const others = this.errorSteps.filter((value) => value !== stepNumber);
-            this.errorSteps = hasError ? [...others, stepNumber].sort((a, b) => a - b) : others;
-        },
-
-        stepOfElement(element) {
-            const container = element?.closest?.('[data-wizard-step]');
-            return container ? Number(container.dataset.wizardStep) : null;
-        },
-
-        // adasi:reveal-field (async summary links / first 422 error) opens the step holding that field.
-        revealStepFor(element) {
-            const target = this.stepOfElement(element);
-            if (target && target !== this.step) {
-                if (target === this.maxStep) {
-                    this.updateDocsSummary();
-                }
-                this.step = target;
-            }
-        },
-
-        // adasi:form-errors (422 from the async submit): show messages inline and flag their steps.
-        onServerErrors(serverErrors = {}) {
-            const form = this.$root.querySelector('#supplierRegistrationForm') || document.getElementById('supplierRegistrationForm');
-            const steps = new Set();
-            this.errors = {};
-
-            Object.entries(serverErrors || {}).forEach(([key, messages]) => {
-                this.errors[key] = String([].concat(messages)[0] ?? '');
-                const field = window.AdasiAsyncForm?.findFieldForErrorKey(form, key);
-                const fieldStep = this.stepOfElement(field);
-                if (fieldStep) steps.add(fieldStep);
-            });
-
-            this.errorSteps = [...steps].sort((a, b) => a - b);
-            this.clientStepError = '';
-        },
-
-        clearStoredDraft() {
-            clearTimeout(this._draftTimer);
-            this.draftCleared = true;
-            try {
-                sessionStorage.removeItem('adasi_supplier_reg_draft_v2');
-            } catch (e) {}
-            try {
-                localStorage.removeItem('adasi_supplier_reg_draft');
-            } catch (e) {}
-        },
-
-        formatBytes(bytes) {
-            if (!bytes || bytes === 0) return '0 B';
-            const k = 1024;
-            const sizes = ['B', 'KB', 'MB', 'GB'];
-            const i = Math.floor(Math.log(bytes) / Math.log(k));
-            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-        },
-
-        showWarningToast(msg) {
-            const now = Date.now();
-            if (this.lastWarningToast === msg && (now - this.lastWarningToastTime) < 2000) {
-                return;
-            }
-            this.lastWarningToast = msg;
-            this.lastWarningToastTime = now;
-            if (window.AdasiToast) {
-                window.AdasiToast.warning(msg);
-            }
-        },
-
-        focusField(fieldId) {
-            this.$nextTick(() => {
-                const el = document.getElementById(fieldId) || document.querySelector(`[name="${fieldId}"]`);
-                if (el) {
-                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    if (typeof el.focus === 'function') {
-                        el.focus({ preventScroll: true });
-                    }
-                }
-            });
-        },
-
-        async switchLanguage(targetLocale, triggerEl = null) {
-            if (targetLocale === this.currentLocale) return;
-            if (window.AdasiLocaleSwitcher?.switchLocale) {
-                const prevLocale = this.currentLocale;
-                const switchSeq = (this._localeSwitchSeq || 0) + 1;
-                this._localeSwitchSeq = switchSeq;
-                this.currentLocale = targetLocale;
-                const ok = await window.AdasiLocaleSwitcher.switchLocale(targetLocale, {
-                    actionUrl: @js(route('locale.switch')),
-                    triggerElement: triggerEl,
-                });
-                if (!ok && this._localeSwitchSeq === switchSeq) {
-                    this.currentLocale = prevLocale;
-                }
-                return;
-            }
-            try {
-                this.persistDraft();
-                sessionStorage.setItem('adasi_supplier_reg_autorestore', '1');
-                sessionStorage.setItem('adasi_supplier_reg_step', String(this.step));
-            } catch (e) {}
-            window.location.href = @js(url('/locale')) + '/' + targetLocale + '?return_to=' + encodeURIComponent(window.location.pathname + window.location.search);
-        },
-
-        onBankChange(event) {
-            let val = '';
-            if (event?.detail !== undefined && event.detail !== null) {
-                val = typeof event.detail === 'object' ? (event.detail.value ?? '') : String(event.detail);
-            } else if (event?.target?.value !== undefined) {
-                val = event.target.value;
-            } else {
-                val = document.getElementById('bank_select')?.value || '';
-            }
-            this.formData.bank_select = val;
-            if (this.formData.bank_select === 'OTHER') {
-                this.$nextTick(() => {
-                    this.$refs.otherBankInput?.focus();
-                });
-            }
-            this.validateField('bank_name');
-            this.persistDraft();
-        },
-
-        init() {
-            try {
-                localStorage.removeItem('adasi_supplier_reg_draft');
-            } catch (e) {}
-
-            let autoRestored = false;
-            try {
-                if (sessionStorage.getItem('adasi_supplier_reg_autorestore') === '1') {
-                    sessionStorage.removeItem('adasi_supplier_reg_autorestore');
-                    const savedStep = parseInt(sessionStorage.getItem('adasi_supplier_reg_step') || '1', 10);
-                    sessionStorage.removeItem('adasi_supplier_reg_step');
-                    this.restoreDraft(false);
-                    if (savedStep && savedStep >= 1 && savedStep <= this.maxStep) {
-                        this.step = savedStep;
-                    }
-                    autoRestored = true;
-                }
-            } catch (e) {}
-
-            if (!autoRestored) {
-                this.checkStoredDraft();
-            }
-
-            // Set up document change tracking for review summary
-            const docMap = {
-                nib_file: 'nib',
-                npwp_file: 'npwp',
-                sknr_file: 'sknr',
-                sppkp_file: 'sppkp',
-                skd_file: 'skd',
-                company_profile_file: 'company_profile',
-            };
-
-            this.$nextTick(() => {
-                Object.keys(docMap).forEach(id => {
-                    const input = document.getElementById(id);
-                    if (input) {
-                        input.addEventListener('change', (e) => {
-                            const file = e.target.files?.[0];
-                            const key = docMap[id];
-                            this.docs[key] = file ? { name: file.name, size: this.formatBytes(file.size) } : null;
-                            if (this.errors[id]) delete this.errors[id];
-                        });
-                    }
-                });
-
-                this.isInitialized = true;
-            });
-
-            // Watch formData deeply for debounced draft persistence
-            this.$watch('formData', () => {
-                if (!this.isInitialized || this.isSubmitting || this.draftCleared) return;
-                this.scheduleDraftPersist();
-            }, { deep: true });
-
-            // Ensure pending draft is saved if user abruptly navigates away (never after submit)
-            window.addEventListener('beforeunload', () => {
-                if (this.isInitialized && !this.isSubmitting && !this.draftCleared) {
-                    this.persistDraft();
-                }
-            });
-
-            window.addEventListener('adasi:locale-changed', (event) => {
-                const nextLocale = event.detail?.locale;
-                if (nextLocale === 'id' || nextLocale === 'en') {
-                    this.currentLocale = nextLocale;
-                }
-                const scriptNode = event.detail?.document?.getElementById?.('adasi-registration-wizard-i18n');
-                if (scriptNode?.textContent) {
-                    try {
-                        const nextI18n = JSON.parse(scriptNode.textContent);
-                        if (nextI18n.stepTitles) this.stepTitles = nextI18n.stepTitles;
-                        if (nextI18n.stepHeadings) this.stepHeadings = nextI18n.stepHeadings;
-                        if (nextI18n.stepSubheadings) this.stepSubheadings = nextI18n.stepSubheadings;
-                        if (nextI18n.summaryLabels) this.summaryLabels = nextI18n.summaryLabels;
-                    } catch (e) {}
-                }
-            });
-        },
-
-        scheduleDraftPersist() {
-            clearTimeout(this._draftTimer);
-            this._draftTimer = setTimeout(() => {
-                this.persistDraft();
-            }, 350);
-        },
-
-        checkStoredDraft() {
-            try {
-                try {
-                    localStorage.removeItem('adasi_supplier_reg_draft');
-                } catch (e) {}
-
-                // If form is already filled from old() validation input, don't show draft prompt
-                if (Boolean((this.formData.email && this.formData.email.trim()) || (this.formData.company_name && this.formData.company_name.trim()))) {
-                    this.hasDraft = false;
-                    return;
-                }
-
-                const stored = sessionStorage.getItem('adasi_supplier_reg_draft_v2');
-                if (stored) {
-                    const parsed = JSON.parse(stored);
-                    if (parsed && typeof parsed === 'object') {
-                        const savedAt = Number(parsed.saved_at || 0);
-                        if (!savedAt || (Date.now() - savedAt) > 30 * 60 * 1000) {
-                            sessionStorage.removeItem('adasi_supplier_reg_draft_v2');
-                            this.hasDraft = false;
-                            return;
-                        }
-                        // Check if there is actual non-empty, meaningful user data
-                        const hasMeaningfulData = Object.entries(parsed).some(([key, val]) => {
-                            if (['saved_step', 'saved_at'].includes(key)) return false;
-                            if (key === 'questionnaire') return Object.keys(this.sanitizeAnswers(val)).length > 0;
-                            if (key === 'company_title' && (val === 'PT' || !val)) return false;
-                            if (key === 'is_pkp' && !val) return false;
-                            return typeof val === 'string' ? val.trim().length > 0 : Boolean(val);
-                        });
-                        this.hasDraft = hasMeaningfulData;
-                        return;
-                    }
-                }
-            } catch (e) {
-                this.hasDraft = false;
-            }
-            this.hasDraft = false;
-        },
-
-        restoreDraft(showToast = true) {
-            try {
-                const stored = sessionStorage.getItem('adasi_supplier_reg_draft_v2');
-                if (stored) {
-                    const parsed = JSON.parse(stored);
-                    const blockedKeys = [
-                        'password',
-                        'password_confirmation',
-                        'access_key',
-                        'nib',
-                        'npwp',
-                        'account_number',
-                        'account_holder_name',
-                        'saved_step',
-                        'saved_at',
-                        'questionnaire',
-                    ];
-                    Object.keys(parsed).forEach(key => {
-                        if (key in this.formData && !blockedKeys.includes(key)) {
-                            if (parsed[key] !== undefined && parsed[key] !== null) {
-                                this.formData[key] = parsed[key];
-                            }
-                        }
-                    });
-                    this.formData.questionnaire = this.sanitizeAnswers(parsed.questionnaire);
-
-                    // Clear any previous validation errors for restored fields
-                    this.errors = {};
-                    this.clientStepError = '';
-
-                    // Sync bank_select to searchable-select component
-                    if (this.formData.bank_select) {
-                        this.$nextTick(() => {
-                            window.dispatchEvent(new CustomEvent('set-select-value', {
-                                detail: { name: 'bank_select', value: this.formData.bank_select }
-                            }));
-                        });
-                    }
-
-                    this.hasDraft = false;
-                    if (showToast && window.AdasiToast) {
-                        window.AdasiToast.success(@js(__('registration.js.draft_restored')));
-                    }
-                }
-            } catch (e) {
-                window.AdasiDebug?.warn('Failed to restore draft:', e);
-            }
-        },
-
-        discardDraft() {
-            try {
-                sessionStorage.removeItem('adasi_supplier_reg_draft_v2');
-                try {
-                    localStorage.removeItem('adasi_supplier_reg_draft');
-                } catch (e) {}
-                this.hasDraft = false;
-                if (window.AdasiToast) {
-                    window.AdasiToast.info(@js(__('registration.js.draft_deleted')));
-                }
-            } catch (e) {
-                this.hasDraft = false;
-            }
-        },
-
-        persistDraft() {
-            if (!this.isInitialized || this.isSubmitting || this.draftCleared) {
-                return;
-            }
-
-            try {
-                const excludedDraftFields = [
-                    'password',
-                    'password_confirmation',
-                    'nib',
-                    'npwp',
-                    'account_number',
-                    'account_holder_name',
-                ];
-                // Check if any non-default meaningful text has been typed
-                const hasData = Object.entries(this.formData).some(([key, val]) => {
-                    if (excludedDraftFields.includes(key)) return false;
-                    if (key === 'questionnaire') return this.answeredQuestionCount > 0;
-                    if (key === 'company_title' && (val === 'PT' || !val)) return false;
-                    if (key === 'is_pkp' && !val) return false;
-                    return typeof val === 'string' ? val.trim().length > 0 : Boolean(val);
-                });
-
-                if (!hasData) {
-                    return;
-                }
-
-                // Store only general profile & questionnaire progress in tab-scoped sessionStorage (no credentials, tax IDs, or bank numbers)
-                const safePayload = {
-                    email: this.formData.email,
-                    company_title: this.formData.company_title,
-                    custom_company_title: this.formData.custom_company_title,
-                    company_name: this.formData.company_name,
-                    address: this.formData.address,
-                    phone: this.formData.phone,
-                    category: this.formData.category,
-                    is_pkp: this.formData.is_pkp,
-                    pic_name: this.formData.pic_name,
-                    pic_email: this.formData.pic_email,
-                    pic_phone: this.formData.pic_phone,
-                    bank_select: this.formData.bank_select,
-                    other_bank_name: this.formData.other_bank_name,
-                    questionnaire: this.sanitizeAnswers(this.formData.questionnaire),
-                    saved_step: this.step,
-                    saved_at: Date.now(),
-                };
-                sessionStorage.setItem('adasi_supplier_reg_draft_v2', JSON.stringify(safePayload));
-            } catch (e) {
-                // Storage quota or private mode restrictions
-            }
-        },
-
-        // Only known question keys with yes/no values survive draft restore.
-        sanitizeAnswers(raw) {
-            const answers = {};
-            if (!raw || typeof raw !== 'object') return answers;
-            this.questionnaireKeys.forEach((key) => {
-                if (['yes', 'no'].includes(raw[key])) answers[key] = raw[key];
-            });
-            return answers;
-        },
-
-        validateField(field) {
-            delete this.errors[field];
-
-            if (field.startsWith('questionnaire.')) {
-                const key = field.slice('questionnaire.'.length);
-                if (!['yes', 'no'].includes(this.formData.questionnaire?.[key])) {
-                    this.errors[field] = @js(__('registration.questionnaire.answer_required'));
-                }
-                return;
-            }
-
-            if (field === 'email') {
-                const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-                if (!this.formData.email || !this.formData.email.trim()) {
-                    this.errors.email = @js(__('registration.js.email_required'));
-                } else if (!re.test(this.formData.email.trim())) {
-                    this.errors.email = @js(__('registration.js.email_invalid'));
-                }
-            }
-
-            if (field === 'password') {
-                if (!this.formData.password) {
-                    this.errors.password = @js(__('registration.js.password_required'));
-                } else if (this.formData.password.length < 8) {
-                    this.errors.password = @js(__('registration.js.password_min'));
-                } else if (!this.passwordHasMixedCase || !this.passwordHasNumber || !this.passwordHasSymbol) {
-                    this.errors.password = @js(__('registration.js.password_content'));
-                }
-            }
-
-            if (field === 'password_confirmation') {
-                if (!this.formData.password_confirmation) {
-                    this.errors.password_confirmation = @js(__('registration.js.password_confirm_required'));
-                } else if (this.formData.password !== this.formData.password_confirmation) {
-                    this.errors.password_confirmation = @js(__('registration.js.password_confirm_invalid'));
-                }
-            }
-
-            if (field === 'company_name') {
-                if (!this.formData.company_name || !this.formData.company_name.trim()) {
-                    this.errors.company_name = @js(__('registration.js.company_required'));
-                }
-            }
-
-            if (field === 'address') {
-                if (!this.formData.address || !this.formData.address.trim()) {
-                    this.errors.address = @js(__('registration.js.address_required'));
-                }
-            }
-
-            if (field === 'phone') {
-                if (!this.formData.phone || !this.formData.phone.trim()) {
-                    this.errors.phone = @js(__('registration.js.phone_required'));
-                }
-            }
-
-            if (field === 'nib') {
-                const digits = this.formData.nib.replace(/\D/g, '');
-                if (!digits) {
-                    this.errors.nib = @js(__('registration.js.nib_required'));
-                } else if (digits.length !== 13) {
-                    this.errors.nib = @js(__('registration.js.nib_digits')).replace(':count', digits.length);
-                }
-            }
-
-            if (field === 'npwp') {
-                const digits = this.formData.npwp.replace(/\D/g, '');
-                if (!digits) {
-                    this.errors.npwp = @js(__('registration.js.npwp_required'));
-                } else if (![15, 16].includes(digits.length)) {
-                    this.errors.npwp = @js(__('registration.js.npwp_digits')).replace(':count', digits.length);
-                }
-            }
-
-            if (field === 'pic_name') {
-                if (!this.formData.pic_name || !this.formData.pic_name.trim()) {
-                    this.errors.pic_name = @js(__('registration.js.pic_required'));
-                }
-            }
-
-            if (field === 'pic_email') {
-                const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-                if (!this.formData.pic_email || !this.formData.pic_email.trim()) {
-                    this.errors.pic_email = @js(__('registration.js.pic_email_required'));
-                } else if (!re.test(this.formData.pic_email.trim())) {
-                    this.errors.pic_email = @js(__('registration.js.pic_email_invalid'));
-                }
-            }
-
-            if (field === 'pic_phone') {
-                if (!this.formData.pic_phone || !this.formData.pic_phone.trim()) {
-                    this.errors.pic_phone = @js(__('registration.js.pic_phone_required'));
-                }
-            }
-
-            if (field === 'bank_name') {
-                if (!this.formData.bank_select) {
-                    const domVal = document.getElementById('bank_select')?.value;
-                    if (domVal) {
-                        this.formData.bank_select = domVal;
-                    }
-                }
-                if (!this.finalBankName || !this.finalBankName.trim()) {
-                    this.errors.bank_name = @js(__('registration.js.bank_required'));
-                }
-            }
-
-            if (field === 'account_number') {
-                if (!this.formData.account_number || !this.formData.account_number.trim()) {
-                    this.errors.account_number = @js(__('registration.js.account_required'));
-                }
-            }
-
-            if (field === 'account_holder_name') {
-                if (!this.formData.account_holder_name || !this.formData.account_holder_name.trim()) {
-                    this.errors.account_holder_name = @js(__('registration.js.holder_required'));
-                }
-            }
-        },
-
-        validateStep(stepNumber) {
-            const valid = this.runStepValidation(stepNumber);
-            this.setStepError(stepNumber, !valid);
-
-            return valid;
-        },
-
-        runStepValidation(stepNumber) {
-            this.clientStepError = '';
-
-            if (stepNumber === 1) {
-                const step1Fields = [
-                    { key: 'email', id: 'email' },
-                    { key: 'password', id: 'password' },
-                    { key: 'password_confirmation', id: 'password_confirmation' },
-                    { key: 'company_name', id: 'company_name' },
-                    { key: 'address', id: 'address' },
-                    { key: 'phone', id: 'phone' }
-                ];
-                step1Fields.forEach(f => this.validateField(f.key));
-                const firstInvalid1 = step1Fields.find(f => this.errors[f.key]);
-
-                if (firstInvalid1) {
-                    this.clientStepError = @js(__('registration.js.complete_step'));
-                    this.focusField(firstInvalid1.id);
-                    return false;
-                }
-                return true;
-            }
-
-            if (stepNumber === 2) {
-                const questionFields = this.questionnaireKeys.map((key) => 'questionnaire.' + key);
-                questionFields.forEach((field) => this.validateField(field));
-                const firstUnanswered = questionFields.find((field) => this.errors[field]);
-
-                if (firstUnanswered) {
-                    this.clientStepError = @js(__('registration.questionnaire.required'));
-                    this.focusField(firstUnanswered.replace('questionnaire.', 'questionnaire[') + ']');
-                    return false;
-                }
-                return true;
-            }
-
-            if (stepNumber === 3) {
-                if (!this.formData.bank_select) {
-                    const domVal = document.getElementById('bank_select')?.value;
-                    if (domVal) {
-                        this.formData.bank_select = domVal;
-                    }
-                }
-
-                const step2Fields = [
-                    { key: 'nib', id: 'nib' },
-                    { key: 'npwp', id: 'npwp' },
-                    { key: 'pic_name', id: 'pic_name' },
-                    { key: 'pic_email', id: 'pic_email' },
-                    { key: 'pic_phone', id: 'pic_phone' },
-                    { key: 'bank_name', id: (this.formData.bank_select === 'OTHER' ? 'other_bank_name' : 'bank_select') },
-                    { key: 'account_number', id: 'account_number' },
-                    { key: 'account_holder_name', id: 'account_holder_name' }
-                ];
-                step2Fields.forEach(f => this.validateField(f.key));
-                const firstInvalid2 = step2Fields.find(f => this.errors[f.key]);
-
-                if (firstInvalid2) {
-                    this.clientStepError = @js(__('registration.js.complete_identity'));
-                    this.focusField(firstInvalid2.id);
-                    return false;
-                }
-                return true;
-            }
-
-            if (stepNumber === 4) {
-                // Check required file attachments
-                const nibInput = document.getElementById('nib_file');
-                const npwpInput = document.getElementById('npwp_file');
-                const sknrInput = document.getElementById('sknr_file');
-
-                const missingDocs = [];
-                let firstMissingId = null;
-                if (!nibInput || !nibInput.files || nibInput.files.length === 0) {
-                    missingDocs.push('NIB');
-                    if (!firstMissingId) firstMissingId = 'nib_file';
-                }
-                if (!npwpInput || !npwpInput.files || npwpInput.files.length === 0) {
-                    missingDocs.push('NPWP');
-                    if (!firstMissingId) firstMissingId = 'npwp_file';
-                }
-                if (!sknrInput || !sknrInput.files || sknrInput.files.length === 0) {
-                    missingDocs.push('SKNR');
-                    if (!firstMissingId) firstMissingId = 'sknr_file';
-                }
-                const sppkpInput = document.getElementById('sppkp_file');
-                if (this.formData.is_pkp && !sppkpInput?.files?.length) {
-                    missingDocs.push('SPPKP');
-                    if (!firstMissingId) firstMissingId = 'sppkp_file';
-                }
-
-                if (missingDocs.length > 0) {
-                    this.clientStepError = @js(__('registration.js.documents_missing')).replace(':documents', missingDocs.join(', '));
-                    if (firstMissingId) {
-                        this.focusField(firstMissingId);
-                    }
-                    return false;
-                }
-                return true;
-            }
-
-            return true;
-        },
-
-        updateDocsSummary() {
-            const docMap = {
-                nib_file: 'nib',
-                npwp_file: 'npwp',
-                sknr_file: 'sknr',
-                sppkp_file: 'sppkp',
-                skd_file: 'skd',
-                company_profile_file: 'company_profile',
-            };
-            Object.keys(docMap).forEach(id => {
-                const input = document.getElementById(id);
-                const file = input?.files?.[0];
-                const key = docMap[id];
-                if (file) {
-                    this.docs[key] = {
-                        name: file.name,
-                        size: this.formatBytes(file.size)
-                    };
-                }
-            });
-        },
-
-        goToStep(targetStep) {
-            if (targetStep < this.step) {
-                this.step = targetStep;
-                this.scrollToTop();
-                return;
-            }
-
-            // Validate intermediate steps before jumping forward
-            for (let s = this.step; s < targetStep; s++) {
-                if (!this.validateStep(s)) {
-                    this.showWarningToast(this.clientStepError || @js(__('registration.js.before_move')));
-                    return;
-                }
-            }
-
-            if (targetStep === this.maxStep) {
-                this.updateDocsSummary();
-            }
-
-            this.step = targetStep;
-            this.scrollToTop();
-        },
-
-        nextStep() {
-            if (this.validateStep(this.step)) {
-                if (this.step < this.maxStep) {
-                    if (this.step === this.maxStep - 1) {
-                        this.updateDocsSummary();
-                    }
-                    this.step++;
-                    this.scrollToTop();
-                }
-            } else {
-                this.showWarningToast(this.clientStepError || @js(__('registration.js.required_continue')));
-            }
-        },
-
-        prevStep() {
-            if (this.step > 1) {
-                this.step--;
-                this.scrollToTop();
-            }
-        },
-
-        scrollToTop() {
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        },
-
-        handleSubmit(event) {
-            const stepFallbacks = {
-                1: @js(__('registration.js.step1_first')),
-                2: @js(__('registration.js.questionnaire_first')),
-                3: @js(__('registration.js.step2_first')),
-                4: @js(__('registration.js.step3_first')),
-            };
-
-            for (let s = 1; s < this.maxStep; s++) {
-                if (!this.validateStep(s)) {
-                    event.preventDefault();
-                    // Go straight to the failing step (goToStep would re-validate earlier steps).
-                    this.step = s;
-                    this.scrollToTop();
-                    if (window.AdasiToast) {
-                        window.AdasiToast.error(this.clientStepError || stepFallbacks[s]);
-                    }
-                    return;
-                }
-            }
-
-            if (!this.legalDeclaration) {
-                event.preventDefault();
-                this.clientStepError = @js(__('registration.js.declaration_required'));
-                this.showWarningToast(this.clientStepError);
-                return;
-            }
-
-            this.isSubmitting = true;
-
-            // Async submit clears the draft on adasi:form-success; the classic POST fallback clears it now.
-            if (!window.AdasiAsyncForm) {
-                this.clearStoredDraft();
-            }
-        }
-    }));
-});
-</script>
 @endsection

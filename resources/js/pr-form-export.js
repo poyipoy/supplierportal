@@ -82,8 +82,8 @@ export function bootPrFormExport(root = document) {
                     fallbackDownload: saveFallbackUrl,
                     messages: {
                         fallbackName: 'template_import_pr.xlsx',
-                        invalid: translate('purchasing.js.export_form_invalid', 'Requisition entries are invalid. A blank template was downloaded without your entered data.'),
-                        failed: translate('purchasing.js.export_form_failed', 'Could not include your current form entries. A blank template was downloaded instead.'),
+                        invalid: translate('purchasing.js.export_form_invalid', 'Requisition entries are invalid. You downloaded a blank template.'),
+                        failed: translate('purchasing.js.export_form_failed', 'The system could not include form entries. You downloaded a blank template.'),
                         done: translate('purchasing.js.export_form_done', 'Requisition template downloaded with your current entries.'),
                     },
                 });

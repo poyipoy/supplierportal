@@ -10,6 +10,7 @@ use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
 use App\Support\BusinessTime;
 use App\Support\PortalPath;
+use App\Support\Procurement\SealedOffers;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -206,10 +207,11 @@ final class PurchasingQuotationGridBuilder
             $query->where('quotations.supplier_id', (int) $filters['supplier_id']);
         }
         if (! empty($filters['status'])) {
-            $query->where('quotations.status', (string) $filters['status']);
+            $query->whereRaw('('.self::effectiveStatusSql().') = ?', [(string) $filters['status']]);
         }
         if (! empty($filters['currency'])) {
-            $query->where('quotations.currency', (string) $filters['currency']);
+            // A currency filter must not tell which currency a sealed offer uses.
+            $query->unsealed()->where('quotations.currency', (string) $filters['currency']);
         }
         if (! empty($filters['period_id'])) {
             $query->whereHas('purchaseRequisition', static fn (Builder $pr) => $pr->where('period_id', (int) $filters['period_id']));
@@ -277,26 +279,32 @@ final class PurchasingQuotationGridBuilder
                     });
                 },
             ),
+            // Offer values sort and filter as NULL while sealed, so neither can probe them.
+            // `+ 0` keeps the ENUM order (a CASE would sort its text); 2 is 'submitted'.
             GridColumn::enum(
                 key: 'currency',
                 dbColumn: 'quotations.currency',
                 allowedValues: ExchangeRate::CURRENCIES,
                 sortable: true,
+                sortUsing: static fn (Builder $q, string $dir) => $q->orderByRaw(SealedOffers::maskSql('quotations.currency + 0').' '.($dir === 'desc' ? 'DESC' : 'ASC')),
                 filterable: true,
+                filterUsing: static fn (Builder $q, GridFilterCriterion $c) => GridEloquentFilters::applySubqueryEnum($q, SealedOffers::maskSql('quotations.currency'), $c),
             ),
             GridColumn::number(
                 key: 'items_count',
                 sortable: true,
-                sortUsing: static fn (Builder $q, string $dir) => $q->orderByRaw(self::ITEMS_COUNT_SQL.' '.($dir === 'desc' ? 'DESC' : 'ASC')),
+                sortUsing: static fn (Builder $q, string $dir) => $q->orderByRaw(SealedOffers::maskSql(self::ITEMS_COUNT_SQL).' '.($dir === 'desc' ? 'DESC' : 'ASC')),
                 filterable: true,
-                filterUsing: static fn (Builder $q, GridFilterCriterion $c) => GridEloquentFilters::applySubqueryNumeric($q, self::ITEMS_COUNT_SQL, [], $c),
+                filterUsing: static fn (Builder $q, GridFilterCriterion $c) => GridEloquentFilters::applySubqueryNumeric($q, SealedOffers::maskSql(self::ITEMS_COUNT_SQL), [], $c),
             ),
             GridColumn::enum(
                 key: 'status',
                 dbColumn: 'quotations.status',
                 allowedValues: self::ALLOWED_STATUSES,
                 sortable: true,
+                sortUsing: static fn (Builder $q, string $dir) => $q->orderByRaw('CASE WHEN '.SealedOffers::sealedSql().' THEN 2 ELSE quotations.status + 0 END '.($dir === 'desc' ? 'DESC' : 'ASC')),
                 filterable: true,
+                filterUsing: static fn (Builder $q, GridFilterCriterion $c) => GridEloquentFilters::applySubqueryEnum($q, self::effectiveStatusSql(), $c),
             ),
             GridColumn::datetime(
                 key: 'submitted_at',
@@ -308,9 +316,17 @@ final class PurchasingQuotationGridBuilder
                 key: 'validity_period',
                 dbColumn: 'quotations.validity_period',
                 sortable: true,
+                sortUsing: static fn (Builder $q, string $dir) => $q->orderByRaw(SealedOffers::maskSql('quotations.validity_period').' '.($dir === 'desc' ? 'DESC' : 'ASC')),
                 filterable: true,
+                filterUsing: static fn (Builder $q, GridFilterCriterion $c) => GridEloquentFilters::applySubqueryDate($q, SealedOffers::maskSql('quotations.validity_period'), [], $c),
             ),
         ]);
+    }
+
+    /** While sealed only "a quotation was submitted" may show, not e.g. "all unavailable". */
+    private static function effectiveStatusSql(): string
+    {
+        return 'CASE WHEN '.SealedOffers::sealedSql()." THEN 'submitted' ELSE quotations.status END";
     }
 
     /**
@@ -347,9 +363,22 @@ final class PurchasingQuotationGridBuilder
 
         $itemsCount = (int) ($quotation->items_count ?? 0);
 
+        $sealedCells = [];
+        if ($quotation->isSealedFor($request->user())) {
+            $sealed = __('purchasing.sealed.status');
+            $deadline = $quotation->purchaseRequisition?->quotation_deadline_at;
+            $opensAfter = $deadline === null ? null : __('purchasing.sealed.opens_after', ['deadline' => $this->formatter->zonedTimestamp($deadline)]);
+            $sealedCells = [
+                'currency' => GridCells::status(null, $sealed),
+                'items_count' => GridCells::text(null, $sealed),
+                'status' => GridCells::status('submitted', StatusHelper::quotationLabel('submitted'), StatusHelper::quotationTone('submitted'), subtitle: $sealed),
+                'validity_period' => GridCells::date(null, $sealed, subtitle: $opensAfter),
+            ];
+        }
+
         return GridResponse::row(
             id: (string) $quotation->getRouteKey(),
-            cells: [
+            cells: array_replace([
                 'supplier_name' => GridCells::text($supplierName, $supplierName, subtitle: $supplierSubtitle),
                 'pr_number' => GridCells::link($prNumber, $showUrl, $prNumber),
                 'period_name' => GridCells::text($periodLabel, $periodLabel),
@@ -372,7 +401,7 @@ final class PurchasingQuotationGridBuilder
                     tz: '',
                 ),
                 'validity_period' => $validityCell,
-            ],
+            ], $sealedCells),
             actions: [
                 GridAction::make(
                     key: 'detail',

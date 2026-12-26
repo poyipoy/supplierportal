@@ -38,6 +38,8 @@ use App\Services\QuickAccessService;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\SupplierAudit\SupplierAuditInvoiceGate;
 use App\Services\UserPreferenceService;
+use App\Support\BusinessCalendar;
+use App\Support\Console\ProcessSafeSchedule;
 use App\Support\FinanceConfigurationGuard;
 use App\Support\Negotiation\NegotiationFeatures;
 use App\Support\PortalPath;
@@ -48,7 +50,10 @@ use App\Support\Security\CspNonce;
 use App\Support\View\CompiledViewFilesystem;
 use App\Support\WorkspaceShell;
 use DateInterval;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Notifications\Events\BroadcastNotificationCreated;
 use Illuminate\Notifications\Events\NotificationFailed;
@@ -66,11 +71,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\View\Compilers\BladeCompiler;
 use Illuminate\View\DynamicComponent;
 use Laravel\Passport\Passport;
+use UnitEnum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -110,6 +117,9 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->scoped(SupplierAuditInvoiceGate::class);
 
+        // Holidays are read at most once per year per request.
+        $this->app->scoped(BusinessCalendar::class);
+
         // One evaluation date and one rate memo per request (Q9, I-14); reset
         // between queue jobs like every other scoped instance.
         $this->app->scoped(EvaluationContext::class, fn (): EvaluationContext => EvaluationContext::forBusinessToday());
@@ -138,6 +148,22 @@ class AppServiceProvider extends ServiceProvider
             ), function ($blade) {
                 $blade->component('dynamic-component', DynamicComponent::class);
             });
+        });
+
+        // Same singleton contract as FoundationServiceProvider::registerConsoleSchedule(),
+        // except Schedule::command() uses ProcessSafeCommandEvent so shared hosts
+        // that disable proc_open (e.g. cPanel) execute scheduled Artisan commands
+        // in-process instead of throwing Symfony Process LogicException.
+        $this->app->singleton(Schedule::class, function ($app) {
+            $timezone = $app['config']->get('app.schedule_timezone', $app['config']->get('app.timezone'));
+            $schedule = new ProcessSafeSchedule($timezone);
+            $cacheStore = $app['config']->get('cache.schedule_store');
+
+            if ($cacheStore instanceof UnitEnum || (is_string($cacheStore) && $cacheStore !== '')) {
+                $schedule->useCache($cacheStore);
+            }
+
+            return $schedule;
         });
 
         // failed_jobs is the dead letter queue: after the framework writes a failed
@@ -340,7 +366,7 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer([
             'purchasing.po.show', 'supplier.po.show',
-            'purchasing.quotations.show', 'supplier.quotations.show',
+            'purchasing.quotations.show', 'purchasing.quotations.sealed', 'supplier.quotations.show',
             'purchasing.shipments.show', 'supplier.shipments.show',
             'employee.claims.index', 'employee.claims.create', 'employee.claims.show',
             'dept-head.approvals.index', 'dept-head.approvals._content', 'dept-head.approvals.show',
@@ -367,6 +393,7 @@ class AppServiceProvider extends ServiceProvider
             'supplier-registrations.index', 'supplier-registrations._status_nav', 'supplier-registrations._attempts_content', 'supplier-registrations.show',
             'finance.master-invoices.index', 'finance.master-invoices._status_nav',
             'supplier.company-profile.show', 'purchasing.import-suppliers.show', 'supplier-contact._history',
+            'scorecard.index', 'scorecard.show',
         ], function ($view): void {
             $view->with('regionalFormatter', app(RegionalDisplayFormatter::class));
         });
@@ -542,5 +569,7 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(JobProcessing::class, [LogNegotiationRelayDuration::class, 'processing']);
         Event::listen(JobProcessed::class, [LogNegotiationRelayDuration::class, 'processed']);
         Event::listen(JobExceptionOccurred::class, [LogNegotiationRelayDuration::class, 'exception']);
+
+        RateLimiter::for('print-list-report', static fn (Request $request): Limit => Limit::perMinute(15)->by((string) ($request->user()?->id ?: $request->ip())));
     }
 }

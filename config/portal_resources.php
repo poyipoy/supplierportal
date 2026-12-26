@@ -107,7 +107,7 @@ return [
         'description' => 'Employee Claim Draft Document',
     ],
 
-    // PDF Print (17)
+    // PDF Print (19)
     'respdfpo00r000' => [
         'route' => 'shared.pdf.purchase-order',
         'logical_id' => 'shared',
@@ -128,6 +128,20 @@ return [
         'params' => ['invoice'],
         'query_allowlist' => ['download', 'inline'],
         'description' => 'Local Supplier Invoice Receipt PDF',
+    ],
+    'reslsppad0r000' => [
+        'route' => 'local-supplier.invoices.payment-advice.print',
+        'logical_id' => 'local_supplier',
+        'params' => ['invoice'],
+        'query_allowlist' => ['download'],
+        'description' => 'Local Supplier Payment Advice PDF',
+    ],
+    'resfinpad0r000' => [
+        'route' => 'finance.invoices.payment-advice.print',
+        'logical_id' => 'finance',
+        'params' => ['invoice'],
+        'query_allowlist' => ['download'],
+        'description' => 'Finance Payment Advice PDF',
     ],
     'resaccrcp0r000' => [
         'route' => 'accounting.invoices.receipt.print',
@@ -361,6 +375,20 @@ return [
         'params' => ['supplierAudit'],
         'query_allowlist' => [],
         'description' => 'Export Supplier Audit Detail',
+    ],
+    'respurscorex000' => [
+        'route' => 'purchasing.supplier-scorecards.export',
+        'logical_id' => 'purchasing',
+        'params' => [],
+        'query_allowlist' => ['period', 'grade', 'vendor'],
+        'description' => 'Export Import Supplier Scorecard',
+    ],
+    'resadmscorex000' => [
+        'route' => 'admin.supplier-scorecards.export',
+        'logical_id' => 'admin',
+        'params' => [],
+        'query_allowlist' => ['period', 'grade', 'vendor'],
+        'description' => 'Admin Export Import Supplier Scorecard',
     ],
     'respurpotpl000' => [
         'route' => 'purchasing.local-procurement.import.po.template',

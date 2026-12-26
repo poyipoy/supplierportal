@@ -100,6 +100,7 @@ export default defineConfig(({ mode }) => ({
                     const normalized = id.replace(/\\/g, '/');
                     if (
                         normalized.includes('/node_modules/alpinejs/')
+                        || normalized.includes('/node_modules/@alpinejs/csp/')
                         || normalized.endsWith('/resources/js/debug-logger.js')
                         || normalized.endsWith('/resources/js/i18n.js')
                         || normalized.endsWith('/resources/js/origin-validator.js')
@@ -134,6 +135,7 @@ export default defineConfig(({ mode }) => ({
                 'resources/css/auth.css',
                 'resources/js/auth.js',
                 'resources/js/registration-receipt.js',
+                'resources/js/grid/first-rows.js',
             ].map(entry),
             refresh: true,
         }),

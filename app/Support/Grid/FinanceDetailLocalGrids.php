@@ -665,10 +665,11 @@ final class FinanceDetailLocalGrids
         ]);
 
         $built = LocalGridRows::make($map, $transfers, static function (LocalInvoicePaymentTransfer $transfer, int $idx) use ($formatter, $invoice, $detailRouteName, $request): array {
-            $typeLabel = $transfer->transfer_type === 'primary'
+            $isPrimary = $transfer->transfer_type === LocalInvoicePaymentTransfer::TYPE_PRIMARY;
+            $typeLabel = $isPrimary
                 ? __('local_invoice.labels.primary_transfer')
                 : __('local_invoice.labels.correction_transfer');
-            $typeTone = $transfer->transfer_type === 'primary' ? 'info' : 'warning';
+            $typeTone = $isPrimary ? 'info' : 'warning';
             $remarks = $transfer->correction_reason ?: ($transfer->notes ?: '-');
 
             $actions = [];

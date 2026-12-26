@@ -179,6 +179,51 @@
                         @error('commercial_invoice_file')<div class="ui-field-error">{{ $message }}</div>@enderror
                     </div>
                 </div>
+
+                @php
+                    $isReplacementChecked = (bool) old('is_replacement', (bool) ($shipment?->is_replacement ?? false));
+                    $selectedClaimHash = old('replacement_claim_id', $shipment?->replacementClaim?->hash ?? '');
+                    $replacementClaims = $replacementClaims ?? collect();
+                @endphp
+                <div class="tw:mt-4 tw:border-t tw:border-outline-variant tw:pt-3 tw:grid tw:gap-3 tw:sm:grid-cols-2 tw:items-start">
+                    <div>
+                        <label class="tw:inline-flex tw:items-start tw:gap-2 tw:cursor-pointer tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                            <input
+                                type="checkbox"
+                                name="is_replacement"
+                                id="shipmentIsReplacement"
+                                value="1"
+                                class="ui-check tw:mt-0.5"
+                                @checked($isReplacementChecked)
+                                aria-describedby="shipmentIsReplacementHelp"
+                            >
+                            <span>{{ __('shipments.replacement.checkbox_label') }}</span>
+                        </label>
+                        <div id="shipmentIsReplacementHelp" class="ui-field-help tw:mt-1">{{ __('shipments.replacement.checkbox_help') }}</div>
+                        @error('is_replacement')<div class="ui-field-error">{{ $message }}</div>@enderror
+                    </div>
+
+                    <div id="shipmentReplacementClaimGroup" @unless($isReplacementChecked) hidden @endunless>
+                        <label for="shipmentReplacementClaim" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                            {{ __('shipments.replacement.claim_label') }}
+                        </label>
+                        <select
+                            name="replacement_claim_id"
+                            id="shipmentReplacementClaim"
+                            class="ui-select ui-select--sm @error('replacement_claim_id') is-invalid @enderror"
+                            @disabled(! $isReplacementChecked)
+                        >
+                            <option value="">{{ __('shipments.replacement.claim_placeholder') }}</option>
+                            @foreach($replacementClaims as $claim)
+                                <option value="{{ $claim->hash }}" @selected((string) $selectedClaimHash === (string) $claim->hash)>
+                                    {{ $claim->claim_number }}{{ $claim->purchaseOrder ? ' — '.$claim->purchaseOrder->po_number : '' }}
+                                </option>
+                            @endforeach
+                        </select>
+                        <div class="ui-field-help">{{ __('shipments.replacement.claim_help') }}</div>
+                        @error('replacement_claim_id')<div class="ui-field-error">{{ $message }}</div>@enderror
+                    </div>
+                </div>
             </x-ui.card>
 
             {{-- E9: Pre-Shipment Inspection (reused from the supplier's last shipment) --}}
@@ -235,7 +280,7 @@
                             </div>
                         </dl>
                     </div>
-                    <x-ui.button type="button" variant="outline" size="sm" x-data @click="$dispatch('open-ui-dialog', 'shipment-psi-form')" class="tw:min-h-[44px] tw:sm:min-h-0">
+                    <x-ui.button type="button" variant="outline" size="sm" data-open-ui-dialog="shipment-psi-form" class="tw:min-h-[44px] tw:sm:min-h-0">
                         <x-slot:leading><x-ui.icon name="pencil" size="sm" /></x-slot:leading>
                         <span>{{ __('shipments.preshipment.fill_psi') }}</span>
                     </x-ui.button>
@@ -394,9 +439,9 @@
                                                         data-over-message="{{ __('shipments.guard_copy.quantity_remaining', ['qty' => '__QTY__', 'remaining' => $itemData['remaining_qty'] ?? $itemData['remaining'], 'material' => $prItem->material_name]) }}"
                                                         aria-label="{{ __('shipments.a11y.ship_quantity', ['material' => $prItem->material_name]) }}"
                                                     >
-                                                    <button type="button" class="ui-button ui-button--outline ui-button--sm fill-all-btn" title="{{ __('shipments.copy.ship_all_remaining_quantity') }}">
+                                                    <x-ui.button type="button" variant="outline" size="sm" class="fill-all-btn tw:shrink-0" :title="__('shipments.copy.ship_all_remaining_quantity')">
                                                         {{ __('shipments.copy.all') }}
-                                                    </button>
+                                                    </x-ui.button>
                                                 </div>
                                             </td>
                                             <td class="tw:text-end">
@@ -458,7 +503,8 @@
                 max-width="4xl"
                 :show="$psiHasErrors"
                 id="shipmentPsiDialog"
-                x-on:psi:panel-mode.window="if ($event.detail?.idPrefix === 'dialog_psi') $dispatch('ui-dialog-actions', { name: 'shipment-psi-form', hidden: $event.detail.mode === 'manage' })"
+                x-data="adasiShipmentPsiDialog"
+                x-on:psi:panel-mode.window="handlePanelMode($event)"
             >
                 <div id="shipmentPsiFields">
                     @include('supplier.shipments._preshipment_form', [
@@ -468,7 +514,7 @@
                     ])
                 </div>
                 <x-slot:actions>
-                    <x-ui.button type="button" variant="primary" size="sm" x-data @click="$dispatch('close-ui-dialog', 'shipment-psi-form')">
+                    <x-ui.button type="button" variant="primary" size="sm" data-close-ui-dialog="shipment-psi-form">
                         {{ __('shipments.preshipment.done') }}
                     </x-ui.button>
                 </x-slot:actions>
@@ -485,6 +531,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const summaryText = document.getElementById('shipmentSummaryText');
     const summaryTitle = document.getElementById('shipmentSummaryTitle');
     const searchInput = document.getElementById('quickSearchItems');
+    const replacementToggle = document.getElementById('shipmentIsReplacement');
+    const replacementClaimGroup = document.getElementById('shipmentReplacementClaimGroup');
+    const replacementClaimSelect = document.getElementById('shipmentReplacementClaim');
+
+    const syncReplacementUi = () => {
+        if (!replacementToggle || !replacementClaimGroup || !replacementClaimSelect) return;
+        const checked = replacementToggle.checked;
+        replacementClaimGroup.hidden = !checked;
+        replacementClaimSelect.disabled = !checked;
+        if (!checked) {
+            replacementClaimSelect.value = '';
+        }
+    };
+    replacementToggle?.addEventListener('change', syncReplacementUi);
+    syncReplacementUi();
 
     // 1. Calculate & update allocation summary
     const updateSummary = () => {

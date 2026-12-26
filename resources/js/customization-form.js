@@ -11,6 +11,7 @@
  */
 
 import { syncWireframe } from './dashboard-wireframe.js';
+import { readAlpineConfig } from './alpine/config-reader.js';
 
 export function sameOrder(a, b) {
     return a.length === b.length && a.every((value, index) => value === b[index]);
@@ -40,22 +41,23 @@ function normalizeComparableValue(raw, reference) {
     return String(raw ?? '');
 }
 
-export function customizationForm(config) {
+export function customizationForm(initialConfig = null) {
+    const config = initialConfig || {};
     return {
-        saved: config.saved,
-        defaults: config.defaults,
+        saved: config.saved || {},
+        defaults: config.defaults || {},
         densityKeys: config.densityKeys || [],
         densityLabels: config.densityLabels || {},
-        otherContextCount: config.otherContextCount,
-        quickAccessLimit: config.quickAccessLimit,
-        hasServerErrors: config.hasServerErrors,
-        sampleIso: config.sampleIso,
-        sampleNumber: config.sampleNumber,
-        registry: config.registry,
+        otherContextCount: config.otherContextCount ?? 0,
+        quickAccessLimit: config.quickAccessLimit ?? 0,
+        hasServerErrors: Boolean(config.hasServerErrors),
+        sampleIso: config.sampleIso || '',
+        sampleNumber: config.sampleNumber ?? 0,
+        registry: config.registry || {},
         importTimezone: config.importTimezone || null,
         importAutoNote: '',
-        docLocale: config.locale,
-        copy: config.copy,
+        docLocale: config.locale || 'id',
+        copy: config.copy || {},
         dirtyCount: 0,
         quickAccessSelectedCount: 0,
         regionalSample: '',
@@ -64,12 +66,63 @@ export function customizationForm(config) {
         cleanups: [],
         navigationDirty: null,
 
+        get isClean() {
+            return this.dirtyCount === 0;
+        },
+
+        get hasDirtyChanges() {
+            return this.dirtyCount > 0;
+        },
+
+        get unsavedText() {
+            return String(this.copy.unsaved || '').replace(':count', String(this.dirtyCount));
+        },
+
+        get quickAccessCountText() {
+            return String(this.copy.quickAccessCount || '')
+                .replace(':count', String(this.quickAccessSelectedCount))
+                .replace(':limit', String(this.quickAccessLimit));
+        },
+
+        get quickAccessAtLimit() {
+            return this.quickAccessSelectedCount >= this.quickAccessLimit;
+        },
+
+        openResetDialog() {
+            this.$dispatch?.('open-ui-dialog', 'reset-customization');
+        },
+
+        closeResetDialog() {
+            this.$dispatch?.('close-ui-dialog', 'reset-customization');
+        },
+
+        confirmResetAll() {
+            this.resetAll();
+            this.closeResetDialog();
+        },
+
         root() {
             return this.$root;
         },
 
         init() {
             if (this.initialized) return;
+            if (!initialConfig) {
+                const cfg = readAlpineConfig(this.$el, {});
+                this.saved = cfg.saved || {};
+                this.defaults = cfg.defaults || {};
+                this.densityKeys = cfg.densityKeys || [];
+                this.densityLabels = cfg.densityLabels || {};
+                this.otherContextCount = cfg.otherContextCount ?? 0;
+                this.quickAccessLimit = cfg.quickAccessLimit ?? 0;
+                this.hasServerErrors = Boolean(cfg.hasServerErrors);
+                this.sampleIso = cfg.sampleIso || '';
+                this.sampleNumber = cfg.sampleNumber ?? 0;
+                this.registry = cfg.registry || {};
+                this.importTimezone = cfg.importTimezone || null;
+                this.docLocale = cfg.locale || 'id';
+                this.copy = cfg.copy || {};
+            }
             this.initialized = true;
             this.navigationDirty = null;
             this.syncDashboardVisibilityControls();

@@ -44,8 +44,12 @@ final class QuotationExportFilters
     {
         if ($owner !== null) {
             $query->where('supplier_id', $owner);
-        } elseif (! empty($filters['supplier_id'])) {
-            $query->where('supplier_id', $filters['supplier_id']);
+        } else {
+            // Anyone but the owner: a sealed offer is not exported, suggested or looked up.
+            $query->unsealed();
+            if (! empty($filters['supplier_id'])) {
+                $query->where('supplier_id', $filters['supplier_id']);
+            }
         }
         if (in_array($filters['status'] ?? null, ['unresponded', 'cancelled'], true)) {
             $query->whereRaw('1 = 0');

@@ -295,6 +295,7 @@ class ManualPaymentVoucherService
             ->orderBy('name')
             ->get();
 
+        $maskSupplierSensitive = $actor !== null && ! $actor->isFinance() && ! $actor->isAdmin();
         $supplierOptions = [];
         $supplierMap = [];
 
@@ -303,11 +304,17 @@ class ManualPaymentVoucherService
             $verifiedBank = $user->activeSupplierBankAccount;
             $scopes = $user->supplierScopes->pluck('scope')->map(fn ($s) => strtoupper((string) $s))->implode('/');
             $displayName = $profile?->company_name ?: $user->name;
+            $displayAccountNumber = $verifiedBank
+                ? ($maskSupplierSensitive ? $verifiedBank->maskedAccountNumber() : $verifiedBank->account_number)
+                : null;
+            $displayNpwp = $maskSupplierSensitive
+                ? $this->maskNpwp($profile?->npwp)
+                : ($profile?->npwp ?: '-');
 
             $sublabelParts = array_filter([
                 $scopes !== '' ? $scopes : null,
                 $verifiedBank
-                    ? $verifiedBank->bank_name.' · '.$verifiedBank->account_number
+                    ? $verifiedBank->bank_name.' · '.$displayAccountNumber
                     : __('payment_voucher.labels.no_verified_bank'),
             ]);
 
@@ -320,9 +327,9 @@ class ManualPaymentVoucherService
                 'searchKeywords' => strtolower(implode(' ', array_filter([
                     $displayName,
                     $user->name,
-                    $profile?->npwp,
+                    $maskSupplierSensitive ? null : $profile?->npwp,
                     $verifiedBank?->bank_name,
-                    $verifiedBank?->account_number,
+                    $maskSupplierSensitive ? null : $verifiedBank?->account_number,
                     $verifiedBank?->account_holder_name,
                     $scopes,
                 ]))),
@@ -330,10 +337,10 @@ class ManualPaymentVoucherService
 
             $supplierMap[$user->hash] = [
                 'name' => $displayName,
-                'npwp' => $profile?->npwp ?: '-',
+                'npwp' => $displayNpwp,
                 'has_verified_bank' => $verifiedBank !== null,
                 'bank_name' => $verifiedBank?->bank_name,
-                'account_number' => $verifiedBank?->account_number,
+                'account_number' => $displayAccountNumber,
                 'account_holder_name' => $verifiedBank?->account_holder_name,
             ];
         }
@@ -557,5 +564,35 @@ class ManualPaymentVoucherService
             'account_number' => $accountNumber,
             'account_holder_name' => $accountHolder,
         ];
+    }
+
+    private function maskNpwp(?string $npwp): string
+    {
+        $raw = trim((string) $npwp);
+        if ($raw === '') {
+            return '-';
+        }
+
+        $digits = preg_replace('/\D+/', '', $raw) ?? '';
+        $keepLast = 4;
+        if (strlen($digits) <= $keepLast) {
+            return $raw;
+        }
+
+        $maskCount = strlen($digits) - $keepLast;
+        $masked = '';
+        $seenDigits = 0;
+
+        for ($i = 0, $length = strlen($raw); $i < $length; $i++) {
+            $char = $raw[$i];
+            if (ctype_digit($char)) {
+                $seenDigits++;
+                $masked .= $seenDigits <= $maskCount ? '*' : $char;
+            } else {
+                $masked .= $char;
+            }
+        }
+
+        return $masked;
     }
 }

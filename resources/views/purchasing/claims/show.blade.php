@@ -5,8 +5,7 @@
 
 @section('content')
 @php
-    $ngItems = $claim->inspection->items->where('status', 'ng');
-    $qcEvidence = $claim->inspection->attachments;
+    $qcEvidence = $claim->inspection?->attachments ?? collect();
     $hasResponse = $claim->status !== 'pending';
     $isResolved = $claim->status === 'resolved';
     $isResponded = $claim->status === 'responded';
@@ -15,7 +14,7 @@
     $topTabs = [['id' => 'claim-record', 'label' => __('claims.copy.claim_particulars')]];
 
     // Bottom pane: satellites (1:N collections and history). The response opens first once the supplier has replied.
-    $bottomTabs = [['id' => 'claim-ng', 'label' => __('claims.copy.defective_items_ng'), 'count' => $ngItems->count()]];
+    $bottomTabs = [['id' => 'claim-ng', 'label' => __('claims.copy.defective_items_ng'), 'count' => count($materials)]];
     if ($qcEvidence->count() > 0) {
         $bottomTabs[] = ['id' => 'claim-evidence', 'label' => __('claims.copy.qc_evidence_attachments'), 'count' => $qcEvidence->count()];
     }
@@ -24,32 +23,6 @@
     }
     $bottomTabs[] = ['id' => 'claim-timeline', 'label' => __('common.record_workspace.tab_timeline')];
     $bottomActive = $hasResponse ? 'claim-response' : 'claim-ng';
-
-    // Timeline: the claim lifecycle as label/value rows with a state.
-    $stepState = fn (bool $done, bool $current) => $done
-        ? ['tone' => 'success', 'label' => __('common.record_workspace.step_done')]
-        : ($current
-            ? ['tone' => 'info', 'label' => __('common.record_workspace.step_current')]
-            : ['tone' => 'neutral', 'label' => __('common.record_workspace.step_pending')]);
-    $timeline = [
-        [
-            'label' => __('claims.record.step_submitted'),
-            'detail' => $regionalFormatter->timestamp($claim->created_at, 'datetime_comma'),
-            'state' => $stepState(true, false),
-        ],
-        [
-            'label' => __('claims.record.step_response'),
-            'detail' => $hasResponse
-                ? $regionalFormatter->timestamp($claim->updated_at, 'datetime_comma')
-                : __('claims.record.awaiting_response'),
-            'state' => $stepState($hasResponse, ! $hasResponse),
-        ],
-        [
-            'label' => __('claims.record.step_resolution'),
-            'detail' => $isResolved ? __('claims.record.resolved_detail') : __('claims.record.awaiting_resolution'),
-            'state' => $stepState($isResolved, $hasResponse && ! $isResolved),
-        ],
-    ];
 @endphp
 
 <x-ui.record-workspace
@@ -93,10 +66,12 @@
                 @endif
             </x-slot:actions>
             <x-slot:references>
-                <x-ui.grid-command-item
-                    icon="external-link"
-                    :href="\App\Support\PurchasingNavigation::toRoute('qc.inspections.show', $claim->inspection)"
-                >{{ __('claims.copy.view_full_qc_inspection_report') }}</x-ui.grid-command-item>
+                @if($claim->inspection)
+                    <x-ui.grid-command-item
+                        icon="external-link"
+                        :href="\App\Support\PurchasingNavigation::toRoute('qc.inspections.show', $claim->inspection)"
+                    >{{ __('claims.copy.view_full_qc_inspection_report') }}</x-ui.grid-command-item>
+                @endif
             </x-slot:references>
         </x-ui.page-header>
     </x-slot:header>
@@ -111,7 +86,7 @@
             <x-ui.alert tone="success" :title="__('claims.copy.claim_resolved')">{{ __('claims.copy.this_claim_has_been_completed_and_marked_as_resolved') }}</x-ui.alert>
         @endif
 
-        <x-ui.record-columns :count="3" id="claim-info">
+        <x-ui.record-columns :count="2" id="claim-info">
             <x-ui.record-fields :title="__('common.record_workspace.group_general')">
                 <x-ui.record-field :label="__('claims.copy.po_number')" :value="$claim->purchaseOrder?->po_number" />
                 <x-ui.record-field :label="__('claims.copy.supplier')" :value="$claim->purchaseOrder?->supplier?->name" />
@@ -122,16 +97,17 @@
                 <x-ui.record-field :label="__('claims.copy.status')">
                     <x-status-badge type="claim" :status="$claim->status" />
                 </x-ui.record-field>
-                <x-ui.record-field :label="__('claims.copy.submitted_date')" :value="$regionalFormatter->timestamp($claim->created_at, 'datetime_comma')" :numeric="true" />
+                <x-ui.record-field :label="__('claims.copy.submitted_date')" :value="$regionalFormatter->zonedTimestamp($claim->created_at, 'datetime_comma')" :numeric="true" />
                 <x-ui.record-field :label="__('claims.copy.response_deadline')" :numeric="true">
                     <span class="tw:font-bold tw:text-error">{{ $claim->deadline ? $regionalFormatter->date($claim->deadline, 'full_human') : '-' }}</span>
                 </x-ui.record-field>
                 @if($hasResponse)
-                    <x-ui.record-field :label="__('claims.copy.response_submitted_on')" :value="$regionalFormatter->timestamp($claim->updated_at, 'datetime_comma')" :numeric="true" />
+                    <x-ui.record-field :label="__('claims.copy.response_submitted_on')" :value="$regionalFormatter->zonedTimestamp($claim->updated_at, 'datetime_comma')" :numeric="true" />
                 @endif
             </x-ui.record-fields>
 
-            <x-ui.record-fields :title="__('common.record_workspace.group_text')">
+            {{-- Full width: the description is many lines of text. --}}
+            <x-ui.record-fields :title="__('common.record_workspace.group_text')" class="tw:col-span-full">
                 <x-ui.record-field :label="__('claims.copy.problem_description')" :wide="true">
                     <span class="tw:whitespace-pre-line">{{ $claim->description }}</span>
                 </x-ui.record-field>
@@ -144,29 +120,8 @@
 
     <x-slot:bottom>
         {{-- QC reference NG items --}}
-        <x-ui.record-pane id="claim-ng" :active="$bottomActive === 'claim-ng'">
-            @if($ngItems->isEmpty())
-                <p class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant">{{ __('claims.record.no_ng_items') }}</p>
-            @else
-                <div class="ui-table-responsive">
-                    <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs">
-                        <thead>
-                            <tr>
-                                <th scope="col">{{ __('claims.record.col_material') }}</th>
-                                <th scope="col">{{ __('claims.record.col_notes') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach($ngItems as $item)
-                                <tr>
-                                    <td class="tw:font-semibold ui-col-data-name">{{ $item->prItem->material_name }}</td>
-                                    <td class="tw:text-on-surface-variant">{{ $item->notes ?: '-' }}</td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            @endif
+        <x-ui.record-pane id="claim-ng" :active="$bottomActive === 'claim-ng'" :fill="true">
+            @include('claims._ng-comparison', ['materials' => $materials])
         </x-ui.record-pane>
 
         {{-- QC evidence photos --}}
@@ -188,7 +143,7 @@
         @if($hasResponse)
             <x-ui.record-pane id="claim-response" :active="$bottomActive === 'claim-response'">
                 <x-ui.record-fields :title="__('claims.copy.supplier_response_and_resolution')">
-                    <x-ui.record-field :label="__('claims.copy.response_submitted_on')" :value="$regionalFormatter->timestamp($claim->updated_at, 'datetime_comma')" :numeric="true" />
+                    <x-ui.record-field :label="__('claims.copy.response_submitted_on')" :value="$regionalFormatter->zonedTimestamp($claim->updated_at, 'datetime_comma')" :numeric="true" />
                     <x-ui.record-field :label="__('claims.record.tab_response')" :wide="true">
                         <span class="tw:whitespace-pre-line">{{ $claim->supplier_response ?? __('claims.copy.no_written_response_text_provided') }}</span>
                     </x-ui.record-field>
@@ -215,16 +170,9 @@
             </x-ui.record-pane>
         @endif
 
-        {{-- Timeline: claim lifecycle --}}
+        {{-- Timeline: claim history --}}
         <x-ui.record-pane id="claim-timeline">
-            <x-ui.record-fields :title="__('common.record_workspace.tab_timeline')">
-                @foreach($timeline as $step)
-                    <x-ui.record-field :label="$step['label']">
-                        <x-ui.status-chip :tone="$step['state']['tone']" size="sm">{{ $step['state']['label'] }}</x-ui.status-chip>
-                        <span class="tw:ms-2 tw:font-normal tw:text-on-surface-variant ui-tabular-nums">{{ $step['detail'] }}</span>
-                    </x-ui.record-field>
-                @endforeach
-            </x-ui.record-fields>
+            <x-ui.timeline type="claim" :document="$claim" heading-level="h2" />
         </x-ui.record-pane>
     </x-slot:bottom>
 </x-ui.record-workspace>

@@ -83,19 +83,30 @@
             'locationsSaveFailed' => __('shipments.preshipment.locations_save_failed'),
             'sessionExpired' => __('shipments.preshipment.locations_session_expired'),
             'rateLimited' => __('shipments.preshipment.locations_rate_limited'),
+            'locationsCount' => __('shipments.preshipment.locations_count', ['count' => ':c', 'max' => ':m']),
+            'locationsEdit' => __('shipments.preshipment.locations_edit'),
+            'locationsAdd' => __('shipments.preshipment.locations_add'),
+            'remove' => __('shipments.mtc.remove'),
+            'saveChanges' => __('shipments.preshipment.save_changes'),
+            'saveAndUse' => __('shipments.preshipment.save_and_use_location'),
+            'defaultTag' => __('shipments.preshipment.location_default_tag'),
+            'selectLocationLocked' => __('shipments.preshipment.select_location_locked'),
+            'selectLocationPlaceholder' => __('shipments.preshipment.select_location_placeholder'),
+            'legacyCountryNotice' => __('shipments.preshipment.legacy_country_notice', ['value' => ':val']),
         ],
     ];
 @endphp
 
 <div
-    x-data="psiForm(@js($psiConfig))"
-    @adasi:reset-psi-state.window="if (!$event.detail?.idPrefix || $event.detail.idPrefix === '{{ $idPrefix }}') { reset(); }"
-    @close-ui-dialog.window="const target = $event.detail?.name ?? $event.detail; if (['shipment-psi-form', 'edit-shipment-psi'].includes(target) && panelMode === 'manage') { closeManageLocations(); }"
+    x-data="psiForm"
+    @adasi:reset-psi-state.window="handleResetEvent($event)"
+    @close-ui-dialog.window="handleCloseDialogEvent($event)"
     class="tw:grid tw:gap-4"
 >
+    <script type="application/json" data-alpine-config>{!! json_encode($psiConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
     <div class="tw:sr-only" role="status" aria-live="polite" aria-atomic="true" x-text="announcement"></div>
 
-    <div x-show="panelMode === 'psi'" class="tw:grid tw:gap-4">
+    <div x-show="isPsiPanel" class="tw:grid tw:gap-4">
     @if($isPostSubmit)
         <x-ui.alert tone="warning">{{ __('shipments.preshipment.post_submit_revision_notice') }}</x-ui.alert>
     @elseif(! $requireCompleteFields)
@@ -214,7 +225,7 @@
                 </div>
 
                 {{-- Country (Left - mirrors Block 2 layout) --}}
-                <div data-async-error-anchor @change="if ($event.target?.tagName === 'SELECT') { exporter.country = $event.target.value; syncFromExporter(); }">
+                <div data-async-error-anchor @change="handleExporterCountryChange($event)">
                     <x-ui.searchable-select
                         name="preshipment[exporter_country]"
                         :id="$idPrefix.'_exporter_country'"
@@ -397,7 +408,7 @@
                         id="{{ $idPrefix }}_same_as_exporter"
                         value="1"
                         :checked="sameAsExporter"
-                        @change="toggleSameAsExporter($event.target.checked)"
+                        @change="handleSameAsExporterChange($event)"
                         aria-describedby="{{ $idPrefix }}_same_as_exporter_help"
                     >
                     <div>
@@ -423,19 +434,19 @@
                     <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
                         <button
                             type="button"
-                            @click="refreshLocations(@js(\App\Support\PortalPath::routePath('supplier.goods-locations.options')), $refs.locationSelect, @js(__('shipments.preshipment.location_default_tag')))"
-                            :disabled="loadingLocations || sameAsExporter"
+                            @click="refreshLocationsFromEl"
+                            :disabled="refreshBtnDisabled"
                             class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:min-h-[44px] tw:sm:min-h-[32px] tw:px-2 tw:py-1 tw:text-ui-xs tw:font-semibold tw:text-primary tw:hover:bg-surface-container tw:cursor-pointer tw:disabled:opacity-50 tw:disabled:cursor-not-allowed"
                         >
-                            <x-ui.icon name="refresh-cw" size="xs" x-bind:class="{ 'tw:animate-spin': loadingLocations }" />
+                            <x-ui.icon name="refresh-cw" size="xs" x-bind:class="loadingIconClass" />
                             <span>{{ __('shipments.preshipment.refresh_locations') }}</span>
                         </button>
                         <button
                             type="button"
                             x-ref="manageLocationsBtn"
-                            @click="openManageLocations($refs.locationSelect, @js(__('shipments.preshipment.location_default_tag'))); $nextTick(() => { scrollDialogTop($el); $refs.manageBackBtn?.focus(); })"
+                            @click="openManageLocationsFromEl($event)"
                             :disabled="sameAsExporter"
-                            :aria-describedby="sameAsExporter ? '{{ $idPrefix }}_manage_locked_hint' : null"
+                            :aria-describedby="manageLocationsAriaDescribedBy"
                             class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:min-h-[44px] tw:sm:min-h-[32px] tw:px-2 tw:py-1 tw:text-ui-xs tw:font-semibold tw:text-primary tw:hover:bg-surface-container tw:cursor-pointer tw:disabled:opacity-50 tw:disabled:cursor-not-allowed"
                         >
                             <x-ui.icon name="map-pin" size="xs" />
@@ -448,12 +459,12 @@
                     id="{{ $idPrefix }}_goods_location"
                     x-ref="locationSelect"
                     x-model="selectedLocation"
-                    @change="selectLocation($event.target.value)"
+                    @change="handleLocationSelectChange($event)"
                     :disabled="sameAsExporter"
                     @error('preshipment.goods_location') aria-invalid="true" aria-describedby="{{ $idPrefix }}_goods_location_error" @enderror
                     class="ui-select ui-select--sm tw:min-h-[2.5rem] @error('preshipment.goods_location') is-invalid @enderror"
                 >
-                    <option value="" x-text="sameAsExporter ? @js(__('shipments.preshipment.select_location_locked')) : @js(__('shipments.preshipment.select_location_placeholder'))">{{ $sameAsExporter ? __('shipments.preshipment.select_location_locked') : __('shipments.preshipment.select_location_placeholder') }}</option>
+                    <option value="" x-text="locationSelectPlaceholderText">{{ $sameAsExporter ? __('shipments.preshipment.select_location_locked') : __('shipments.preshipment.select_location_placeholder') }}</option>
                     @foreach($locations as $loc)
                         <option value="{{ $loc['hash'] }}">
                             {{ $loc['name'] }} ({{ $loc['city'] }}, {{ $loc['country_label'] }})@if($loc['is_default']) - {{ __('shipments.preshipment.location_default_tag') }}@endif
@@ -478,8 +489,8 @@
                         id="{{ $idPrefix }}_supplier_name"
                         x-model="supplier.name"
                         :readonly="sameAsExporter"
-                        :aria-readonly="sameAsExporter ? 'true' : 'false'"
-                        :class="{ 'tw:bg-surface-container tw:cursor-not-allowed': sameAsExporter }"
+                        :aria-readonly="sameAsExporterAriaReadonly"
+                        :class="sameAsExporterReadonlyClass"
                         maxlength="191"
                         autocomplete="organization"
                         @if($requireCompleteFields) aria-required="true" @endif
@@ -501,8 +512,8 @@
                         id="{{ $idPrefix }}_supplier_contact"
                         x-model="supplier.contact"
                         :readonly="sameAsExporter"
-                        :aria-readonly="sameAsExporter ? 'true' : 'false'"
-                        :class="{ 'tw:bg-surface-container tw:cursor-not-allowed': sameAsExporter }"
+                        :aria-readonly="sameAsExporterAriaReadonly"
+                        :class="sameAsExporterReadonlyClass"
                         maxlength="150"
                         autocomplete="name"
                         @error('preshipment.supplier_contact') aria-invalid="true" aria-describedby="{{ $idPrefix }}_supplier_contact_error" @enderror
@@ -521,8 +532,8 @@
                         id="{{ $idPrefix }}_supplier_address"
                         x-model="supplier.address"
                         :readonly="sameAsExporter"
-                        :aria-readonly="sameAsExporter ? 'true' : 'false'"
-                        :class="{ 'tw:bg-surface-container tw:cursor-not-allowed': sameAsExporter }"
+                        :aria-readonly="sameAsExporterAriaReadonly"
+                        :class="sameAsExporterReadonlyClass"
                         rows="2"
                         maxlength="1000"
                         autocomplete="street-address"
@@ -535,7 +546,7 @@
                 </div>
 
                 {{-- Country --}}
-                <div data-async-error-anchor @change="if ($event.target?.tagName === 'SELECT') { supplier.country = $event.target.value; }">
+                <div data-async-error-anchor @change="handleSupplierCountryChange($event)">
                     <x-ui.searchable-select
                         name="preshipment[supplier_country]"
                         :id="$idPrefix.'_supplier_country'"
@@ -549,7 +560,7 @@
                         :show-sublabel-on-trigger="false"
                         :error="$errors->first('preshipment.supplier_country')"
                     />
-                    <input type="hidden" name="preshipment[supplier_country]" :value="supplier.country" :disabled="!sameAsExporter">
+                    <input type="hidden" name="preshipment[supplier_country]" :value="supplier.country" :disabled="notSameAsExporter">
                 </div>
 
                 {{-- City --}}
@@ -563,8 +574,8 @@
                         id="{{ $idPrefix }}_supplier_city"
                         x-model="supplier.city"
                         :readonly="sameAsExporter"
-                        :aria-readonly="sameAsExporter ? 'true' : 'false'"
-                        :class="{ 'tw:bg-surface-container tw:cursor-not-allowed': sameAsExporter }"
+                        :aria-readonly="sameAsExporterAriaReadonly"
+                        :class="sameAsExporterReadonlyClass"
                         maxlength="120"
                         autocomplete="address-level2"
                         @if($requireCompleteFields) aria-required="true" @endif
@@ -587,8 +598,8 @@
                         id="{{ $idPrefix }}_supplier_telephone"
                         x-model="supplier.telephone"
                         :readonly="sameAsExporter"
-                        :aria-readonly="sameAsExporter ? 'true' : 'false'"
-                        :class="{ 'tw:bg-surface-container tw:cursor-not-allowed': sameAsExporter }"
+                        :aria-readonly="sameAsExporterAriaReadonly"
+                        :class="sameAsExporterReadonlyClass"
                         maxlength="30"
                         autocomplete="tel"
                         placeholder="{{ __('shipments.preshipment.phone_placeholder') }}"
@@ -610,8 +621,8 @@
                         id="{{ $idPrefix }}_supplier_mobile"
                         x-model="supplier.mobile"
                         :readonly="sameAsExporter"
-                        :aria-readonly="sameAsExporter ? 'true' : 'false'"
-                        :class="{ 'tw:bg-surface-container tw:cursor-not-allowed': sameAsExporter }"
+                        :aria-readonly="sameAsExporterAriaReadonly"
+                        :class="sameAsExporterReadonlyClass"
                         maxlength="30"
                         autocomplete="tel"
                         placeholder="{{ __('shipments.preshipment.phone_placeholder') }}"
@@ -633,8 +644,8 @@
                         id="{{ $idPrefix }}_supplier_fax"
                         x-model="supplier.fax"
                         :readonly="sameAsExporter"
-                        :aria-readonly="sameAsExporter ? 'true' : 'false'"
-                        :class="{ 'tw:bg-surface-container tw:cursor-not-allowed': sameAsExporter }"
+                        :aria-readonly="sameAsExporterAriaReadonly"
+                        :class="sameAsExporterReadonlyClass"
                         maxlength="30"
                         placeholder="{{ __('shipments.preshipment.phone_placeholder') }}"
                         @error('preshipment.supplier_fax') aria-invalid="true" aria-describedby="{{ $idPrefix }}_supplier_fax_error" @enderror
@@ -654,8 +665,8 @@
                         id="{{ $idPrefix }}_supplier_email"
                         x-model="supplier.email"
                         :readonly="sameAsExporter"
-                        :aria-readonly="sameAsExporter ? 'true' : 'false'"
-                        :class="{ 'tw:bg-surface-container tw:cursor-not-allowed': sameAsExporter }"
+                        :aria-readonly="sameAsExporterAriaReadonly"
+                        :class="sameAsExporterReadonlyClass"
                         maxlength="191"
                         autocomplete="email"
                         @error('preshipment.supplier_email') aria-invalid="true" aria-describedby="{{ $idPrefix }}_supplier_email_error" @enderror
@@ -666,7 +677,7 @@
             </div>
 
             @if($allowMasterControls)
-                <div class="tw:pt-3 tw:border-t tw:border-outline-variant tw:grid tw:gap-2" x-show="!sameAsExporter" data-async-error-anchor>
+                <div class="tw:pt-3 tw:border-t tw:border-outline-variant tw:grid tw:gap-2" x-show="notSameAsExporter" data-async-error-anchor>
                     <div class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('shipments.preshipment.location_save_mode') }}</div>
                     <div class="tw:grid tw:gap-1.5" role="radiogroup" aria-label="{{ __('shipments.preshipment.location_save_mode') }}">
                         <div class="ui-check-group tw:mb-0">
@@ -674,22 +685,22 @@
                             <label class="tw:text-ui-sm tw:text-on-surface tw:cursor-pointer" for="{{ $idPrefix }}_loc_action_none">{{ __('shipments.preshipment.location_action_none') }}</label>
                         </div>
                         <div class="ui-check-group tw:mb-0">
-                            <input type="radio" class="ui-check" name="preshipment[location_action]" id="{{ $idPrefix }}_loc_action_update" value="update" x-model="locationAction" :disabled="!selectedLocation">
-                            <label class="tw:text-ui-sm tw:cursor-pointer" :class="selectedLocation ? 'tw:text-on-surface' : 'tw:text-on-surface-variant tw:cursor-not-allowed'" for="{{ $idPrefix }}_loc_action_update">{{ __('shipments.preshipment.location_action_update') }}</label>
+                            <input type="radio" class="ui-check" name="preshipment[location_action]" id="{{ $idPrefix }}_loc_action_update" value="update" x-model="locationAction" :disabled="isLocationUpdateDisabled">
+                            <label class="tw:text-ui-sm tw:cursor-pointer" :class="locationUpdateLabelClass" for="{{ $idPrefix }}_loc_action_update">{{ __('shipments.preshipment.location_action_update') }}</label>
                         </div>
                         <div class="ui-check-group tw:mb-0">
-                            <input type="radio" class="ui-check" name="preshipment[location_action]" id="{{ $idPrefix }}_loc_action_create" value="create" x-model="locationAction" :disabled="!canCreateLocation">
-                            <label class="tw:text-ui-sm tw:cursor-pointer" :class="canCreateLocation ? 'tw:text-on-surface' : 'tw:text-on-surface-variant tw:cursor-not-allowed'" for="{{ $idPrefix }}_loc_action_create">{{ __('shipments.preshipment.location_action_create') }}</label>
+                            <input type="radio" class="ui-check" name="preshipment[location_action]" id="{{ $idPrefix }}_loc_action_create" value="create" x-model="locationAction" :disabled="cannotCreateLocation">
+                            <label class="tw:text-ui-sm tw:cursor-pointer" :class="locationCreateLabelClass" for="{{ $idPrefix }}_loc_action_create">{{ __('shipments.preshipment.location_action_create') }}</label>
                         </div>
                     </div>
-                    <p x-show="!canCreateLocation" x-cloak class="tw:m-0 tw:text-ui-xs tw:text-warning">
+                    <p x-show="cannotCreateLocation" x-cloak class="tw:m-0 tw:text-ui-xs tw:text-warning">
                         {{ __('shipments.preshipment.location_limit_reached', ['max' => $maxLocations]) }}
                     </p>
-                    <p x-show="locationAction === 'update' || locationAction === 'create'" x-cloak class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">
+                    <p x-show="isLocationActionSaveMode" x-cloak class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">
                         {{ __('shipments.preshipment.location_master_required_hint') }}
                     </p>
                     @error('preshipment.location_action')<div class="tw:text-ui-xs tw:font-semibold tw:text-error" role="alert">{{ $message }}</div>@enderror
-                    <div class="ui-check-group tw:mb-0 tw:mt-1" x-show="locationAction === 'update' || locationAction === 'create'" x-cloak>
+                    <div class="ui-check-group tw:mb-0 tw:mt-1" x-show="isLocationActionSaveMode" x-cloak>
                         <input type="checkbox" class="ui-check" name="preshipment[set_location_default]" id="{{ $idPrefix }}_set_location_default" value="1" x-model="setLocationDefault">
                         <label class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:cursor-pointer" for="{{ $idPrefix }}_set_location_default">
                             {{ __('shipments.preshipment.set_location_default') }}
@@ -703,22 +714,12 @@
 
     {{-- In-Dialog Manage Locations Sub-View (never uses nested <form> tags or parent form names) --}}
     <div
-        x-show="panelMode === 'manage'"
+        x-show="isManagePanel"
         x-cloak
         data-unsaved-ignore="true"
         role="region"
         aria-labelledby="{{ $idPrefix }}_manage_heading"
-        @keydown.escape.stop="
-            if (deleteConfirmHash) {
-                cancelDeleteLocation();
-            } else if (manageStep === 'form') {
-                cancelLocationForm();
-                $nextTick(() => ($refs.manageAddBtn || $refs.manageBackBtn)?.focus());
-            } else {
-                closeManageLocations();
-                $nextTick(() => { scrollDialogTop($el); $refs.manageLocationsBtn?.focus(); });
-            }
-        "
+        @keydown.escape.stop="handleManageEscape($event)"
         class="tw:grid tw:gap-4"
     >
         {{-- Sub-View Header --}}
@@ -729,7 +730,7 @@
                     variant="outline"
                     size="sm"
                     x-ref="manageBackBtn"
-                    @click="closeManageLocations(); $nextTick(() => { scrollDialogTop($el); $refs.manageLocationsBtn?.focus(); })"
+                    @click="closeManageLocationsFromEl($event)"
                     class="tw:justify-self-start tw:min-h-[44px] tw:sm:min-h-0"
                 >
                     <x-slot:leading><x-ui.icon name="arrow-left" size="xs" /></x-slot:leading>
@@ -741,7 +742,7 @@
                     </h3>
                     <span
                         class="ui-status-chip ui-status-chip--neutral ui-tabular-nums"
-                        x-text="@js(__('shipments.preshipment.locations_count', ['count' => ':c', 'max' => ':m'])).replace(':c', activeLocationsCount).replace(':m', maxLocations)"
+                        x-text="manageCountText"
                     ></span>
                 </div>
                 <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">
@@ -749,14 +750,14 @@
                 </p>
             </div>
 
-            <div class="tw:flex tw:items-center tw:gap-2" x-show="manageStep === 'list'">
+            <div class="tw:flex tw:items-center tw:gap-2" x-show="isManageList">
                 <x-ui.button
                     type="button"
                     variant="primary"
                     size="sm"
                     x-ref="manageAddBtn"
-                    @click="startCreateLocation(); $nextTick(() => { scrollDialogTop($el); $refs.manageLocName?.focus(); })"
-                    x-bind:disabled="!canCreateLocation || manageBusy"
+                    @click="startCreateLocationFromEl($event)"
+                    x-bind:disabled="manageAddDisabled"
                     class="tw:min-h-[44px] tw:sm:min-h-0"
                 >
                     <x-slot:leading><x-ui.icon name="plus" size="sm" /></x-slot:leading>
@@ -771,20 +772,20 @@
                 <span x-text="manageError"></span>
             </x-ui.alert>
         </div>
-        <div x-show="manageNotice && !manageError" x-cloak role="status">
+        <div x-show="hasManageNoticeOnly" x-cloak role="status">
             <x-ui.alert tone="success">
                 <span x-text="manageNotice"></span>
             </x-ui.alert>
         </div>
 
         {{-- List Step --}}
-        <div x-show="manageStep === 'list'" class="tw:grid tw:gap-3">
-            <p x-show="!canCreateLocation" x-cloak class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-warning">
+        <div x-show="isManageList" class="tw:grid tw:gap-3">
+            <p x-show="cannotCreateLocation" x-cloak class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-warning">
                 {{ __('shipments.preshipment.location_limit_reached', ['max' => $maxLocations]) }}
             </p>
 
             {{-- Filter Input --}}
-            <div x-show="locations.length > 0" class="tw:flex tw:items-center tw:gap-2">
+            <div x-show="hasLocations" class="tw:flex tw:items-center tw:gap-2">
                 <div class="tw:relative tw:flex-1">
                     <label for="{{ $idPrefix }}_manage_search" class="tw:sr-only">{{ __('shipments.preshipment.locations_search_placeholder') }}</label>
                     <input
@@ -800,9 +801,9 @@
                     type="button"
                     variant="outline"
                     size="sm"
-                    x-show="manageSearch.trim() !== ''"
+                    x-show="hasManageSearch"
                     x-cloak
-                    @click="manageSearch = ''"
+                    @click="clearManageSearch"
                     class="tw:min-h-[44px] tw:sm:min-h-0"
                 >
                     {{ __('shipments.copy.reset') }}
@@ -810,7 +811,7 @@
             </div>
 
             {{-- Empty State: No Locations Yet --}}
-            <div x-show="locations.length === 0" x-cloak class="tw:rounded-ui-md tw:border tw:border-dashed tw:border-outline-variant tw:bg-surface-low tw:p-6 tw:text-center tw:grid tw:gap-2 tw:justify-items-center">
+            <div x-show="isLocationsEmpty" x-cloak class="tw:rounded-ui-md tw:border tw:border-dashed tw:border-outline-variant tw:bg-surface-low tw:p-6 tw:text-center tw:grid tw:gap-2 tw:justify-items-center">
                 <x-ui.icon name="map-pin" size="lg" class="tw:text-on-surface-variant" />
                 <div class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('shipments.preshipment.locations_empty_title') }}</div>
                 <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant tw:max-w-md">{{ __('shipments.preshipment.locations_empty_description') }}</p>
@@ -819,7 +820,7 @@
                     variant="primary"
                     size="sm"
                     x-show="canCreateLocation"
-                    @click="startCreateLocation(); $nextTick(() => { scrollDialogTop($el); $refs.manageLocName?.focus(); })"
+                    @click="startCreateLocationFromEl($event)"
                     class="tw:mt-1 tw:min-h-[44px] tw:sm:min-h-0"
                 >
                     <x-slot:leading><x-ui.icon name="plus" size="sm" /></x-slot:leading>
@@ -828,14 +829,14 @@
             </div>
 
             {{-- Empty State: Filtered Search Has No Matches --}}
-            <div x-show="locations.length > 0 && filteredLocations.length === 0" x-cloak class="tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface-low tw:p-5 tw:text-center tw:grid tw:gap-2 tw:justify-items-center">
+            <div x-show="isFilteredEmpty" x-cloak class="tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface-low tw:p-5 tw:text-center tw:grid tw:gap-2 tw:justify-items-center">
                 <div class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('shipments.preshipment.locations_search_empty_title') }}</div>
                 <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('shipments.preshipment.locations_search_empty_description') }}</p>
                 <x-ui.button
                     type="button"
                     variant="outline"
                     size="sm"
-                    @click="manageSearch = ''"
+                    @click="clearManageSearch"
                     class="tw:min-h-[44px] tw:sm:min-h-0"
                 >
                     {{ __('shipments.copy.reset') }}
@@ -843,11 +844,11 @@
             </div>
 
             {{-- Responsive Location Cards --}}
-            <div x-show="filteredLocations.length > 0" class="tw:grid tw:gap-2.5">
+            <div x-show="hasFilteredLocations" class="tw:grid tw:gap-2.5">
                 <template x-for="loc in filteredLocations" :key="loc.hash">
                     <article
                         class="tw:rounded-ui-md tw:border tw:p-3.5 tw:grid tw:gap-3 tw:transition-colors"
-                        :class="selectedLocation === loc.hash ? 'tw:border-primary tw:bg-surface-container-low' : 'tw:border-outline-variant tw:bg-surface'"
+                        :class="locationCardClass(loc)"
                     >
                         <div class="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-3">
                             <div class="tw:grid tw:gap-1 tw:min-w-0 tw:flex-1">
@@ -856,13 +857,13 @@
                                     <span x-show="loc.is_default" x-cloak class="ui-status-chip ui-status-chip--info">
                                         {{ __('shipments.preshipment.location_default_tag') }}
                                     </span>
-                                    <span x-show="selectedLocation === loc.hash" x-cloak class="ui-status-chip ui-status-chip--success">
+                                    <span x-show="isLocationInUse(loc)" x-cloak class="ui-status-chip ui-status-chip--success">
                                         {{ __('shipments.preshipment.location_in_use_tag') }}
                                     </span>
                                 </div>
-                                <div class="tw:text-ui-xs tw:text-on-surface tw:font-semibold" x-text="[loc.city, loc.country_label].filter(Boolean).join(', ')"></div>
+                                <div class="tw:text-ui-xs tw:text-on-surface tw:font-semibold" x-text="locMetaLine(loc)"></div>
                                 <div class="tw:text-ui-xs tw:text-on-surface-variant tw:break-words" x-text="loc.address"></div>
-                                <div class="tw:text-ui-xs tw:text-on-surface-variant" x-show="loc.contact || loc.telephone || loc.email" x-text="[loc.contact, loc.telephone, loc.email].filter(Boolean).join(' · ')"></div>
+                                <div class="tw:text-ui-xs tw:text-on-surface-variant" x-show="hasLocContactLine(loc)" x-text="locContactLine(loc)"></div>
                             </div>
 
                             <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
@@ -870,7 +871,7 @@
                                     type="button"
                                     variant="primary"
                                     size="sm"
-                                    @click="useLocationForShipment(loc.hash, $refs.locationSelect, {{ \Illuminate\Support\Js::from(__('shipments.preshipment.location_default_tag')) }}); $nextTick(() => { scrollDialogTop($el); $refs.locationSelect?.focus(); })"
+                                    @click="useLocationFromEl(loc, $event)"
                                     x-bind:disabled="manageBusy"
                                     class="tw:min-h-[44px] tw:sm:min-h-0"
                                 >
@@ -881,9 +882,9 @@
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    @click="startEditLocation(loc); $nextTick(() => { scrollDialogTop($el); $refs.manageLocName?.focus(); })"
+                                    @click="startEditLocationFromEl(loc, $event)"
                                     x-bind:disabled="manageBusy"
-                                    x-bind:aria-label="{{ \Illuminate\Support\Js::from(__('shipments.preshipment.locations_edit')) }} + ' ' + loc.name"
+                                    x-bind:aria-label="locEditAriaLabel(loc)"
                                     class="tw:min-h-[44px] tw:sm:min-h-0"
                                 >
                                     {{ __('shipments.preshipment.locations_edit') }}
@@ -892,8 +893,8 @@
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    x-show="!loc.is_default"
-                                    @click="setLocationAsDefault(loc, $refs.locationSelect, {{ \Illuminate\Support\Js::from(__('shipments.preshipment.location_default_tag')) }})"
+                                    x-show="isLocNotDefault(loc)"
+                                    @click="setDefaultFromEl(loc)"
                                     x-bind:disabled="manageBusy"
                                     class="tw:min-h-[44px] tw:sm:min-h-0"
                                 >
@@ -903,9 +904,9 @@
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    @click="requestDeleteLocation(loc.hash)"
+                                    @click="requestDeleteForLoc(loc)"
                                     x-bind:disabled="manageBusy"
-                                    x-bind:aria-label="{{ \Illuminate\Support\Js::from(__('shipments.mtc.remove')) }} + ' ' + loc.name"
+                                    x-bind:aria-label="locDeleteAriaLabel(loc)"
                                     class="tw:text-error tw:hover:bg-error-container/40 tw:min-h-[44px] tw:sm:min-h-0"
                                 >
                                     {{ __('shipments.mtc.remove') }}
@@ -915,7 +916,7 @@
 
                         {{-- Inline Delete Confirmation (no stacked confirmation modal over dialog) --}}
                         <div
-                            x-show="deleteConfirmHash === loc.hash"
+                            x-show="isDeleteConfirmFor(loc)"
                             x-cloak
                             role="region"
                             aria-label="{{ __('shipments.preshipment.locations_delete_confirm_title') }}"
@@ -930,7 +931,7 @@
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    @click="cancelDeleteLocation()"
+                                    @click="cancelDeleteLocation"
                                     x-bind:disabled="manageBusy"
                                     class="tw:min-h-[44px] tw:sm:min-h-0"
                                 >
@@ -940,11 +941,11 @@
                                     type="button"
                                     variant="danger"
                                     size="sm"
-                                    @click="confirmDeleteLocation(loc, $refs.locationSelect, {{ \Illuminate\Support\Js::from(__('shipments.preshipment.location_default_tag')) }})"
+                                    @click="confirmDeleteFromEl(loc)"
                                     x-bind:disabled="manageBusy"
                                     class="tw:min-h-[44px] tw:sm:min-h-0"
                                 >
-                                    <span x-show="manageBusy && manageBusyAction === 'delete' && manageBusyHash === loc.hash" x-cloak class="ui-spinner" aria-hidden="true"></span>
+                                    <span x-show="isDeletingLoc(loc)" x-cloak class="ui-spinner" aria-hidden="true"></span>
                                     <span>{{ __('shipments.mtc.remove') }}</span>
                                 </x-ui.button>
                             </div>
@@ -955,15 +956,15 @@
         </div>
 
         {{-- Create / Edit Location Form Step (HTML5/FormData isolated from parent form) --}}
-        <div x-show="manageStep === 'form'" x-cloak class="tw:grid tw:gap-4 tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface tw:p-4">
+        <div x-show="isManageForm" x-cloak class="tw:grid tw:gap-4 tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface tw:p-4">
             <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:border-b tw:border-outline-variant tw:pb-2.5">
                 <h4
                     class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface"
-                    x-text="manageForm.mode === 'edit' ? @js(__('shipments.preshipment.locations_edit')) : @js(__('shipments.preshipment.locations_add'))"
+                    x-text="manageFormTitle"
                 ></h4>
                 <button
                     type="button"
-                    @click="cancelLocationForm(); $nextTick(() => ($refs.manageAddBtn || $refs.manageBackBtn)?.focus())"
+                    @click="cancelLocationFormFromEl"
                     class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:min-h-[44px] tw:sm:min-h-[32px] tw:px-2 tw:text-ui-xs tw:font-semibold tw:text-primary tw:hover:bg-surface-container tw:cursor-pointer"
                 >
                     <x-ui.icon name="arrow-left" size="xs" />
@@ -981,15 +982,15 @@
                         id="{{ $idPrefix }}_manage_loc_name"
                         x-ref="manageLocName"
                         x-model="manageForm.fields.name"
-                        @input="delete manageFieldErrors.name"
-                        @keydown.enter.prevent="submitLocationForm($refs.locationSelect, @js(__('shipments.preshipment.location_default_tag')))"
+                        @input="clearNameError"
+                        @keydown.enter.prevent="submitLocationFormFromEl"
                         maxlength="191"
-                        :aria-invalid="manageFieldErrors.name ? 'true' : 'false'"
-                        :aria-describedby="manageFieldErrors.name ? '{{ $idPrefix }}_manage_loc_name_error' : null"
-                        :class="{ 'is-invalid': Boolean(manageFieldErrors.name) }"
+                        :aria-invalid="manageNameInvalid"
+                        :aria-describedby="manageNameDescribedBy"
+                        :class="manageNameErrorClass"
                         class="ui-input ui-input--sm tw:min-h-[2.5rem]"
                     >
-                    <div x-show="manageFieldErrors.name" x-cloak id="{{ $idPrefix }}_manage_loc_name_error" class="ui-field-error" role="alert" x-text="manageFieldErrors.name"></div>
+                    <div x-show="manageNameError" x-cloak id="{{ $idPrefix }}_manage_loc_name_error" class="ui-field-error" role="alert" x-text="manageNameError"></div>
                 </div>
 
                 <div class="tw:sm:col-span-2">
@@ -1000,14 +1001,14 @@
                         type="text"
                         id="{{ $idPrefix }}_manage_loc_contact"
                         x-model="manageForm.fields.contact"
-                        @input="delete manageFieldErrors.contact"
-                        @keydown.enter.prevent="submitLocationForm($refs.locationSelect, @js(__('shipments.preshipment.location_default_tag')))"
+                        @input="clearContactError"
+                        @keydown.enter.prevent="submitLocationFormFromEl"
                         maxlength="150"
-                        :aria-invalid="manageFieldErrors.contact ? 'true' : 'false'"
-                        :class="{ 'is-invalid': Boolean(manageFieldErrors.contact) }"
+                        :aria-invalid="manageContactInvalid"
+                        :class="manageContactErrorClass"
                         class="ui-input ui-input--sm tw:min-h-[2.5rem]"
                     >
-                    <div x-show="manageFieldErrors.contact" x-cloak class="ui-field-error" role="alert" x-text="manageFieldErrors.contact"></div>
+                    <div x-show="manageContactError" x-cloak class="ui-field-error" role="alert" x-text="manageContactError"></div>
                 </div>
 
                 <div class="tw:sm:col-span-2">
@@ -1017,17 +1018,17 @@
                     <textarea
                         id="{{ $idPrefix }}_manage_loc_address"
                         x-model="manageForm.fields.address"
-                        @input="delete manageFieldErrors.address"
+                        @input="clearAddressError"
                         rows="2"
                         maxlength="1000"
-                        :aria-invalid="manageFieldErrors.address ? 'true' : 'false'"
-                        :class="{ 'is-invalid': Boolean(manageFieldErrors.address) }"
+                        :aria-invalid="manageAddressInvalid"
+                        :class="manageAddressErrorClass"
                         class="ui-textarea"
                     ></textarea>
-                    <div x-show="manageFieldErrors.address" x-cloak class="ui-field-error" role="alert" x-text="manageFieldErrors.address"></div>
+                    <div x-show="manageAddressError" x-cloak class="ui-field-error" role="alert" x-text="manageAddressError"></div>
                 </div>
 
-                <div @change="if ($event.target?.tagName === 'SELECT') { manageForm.fields.country = $event.target.value; manageForm.fields.country_unmapped = ''; delete manageFieldErrors.country; }">
+                <div @change="handleManageCountryChange($event)">
                     <x-ui.searchable-select
                         :name="$manageCountrySelectName"
                         :id="$idPrefix.'_manage_loc_country'"
@@ -1040,9 +1041,9 @@
                         :disabled="true"
                         :show-sublabel-on-trigger="false"
                     />
-                    <p x-show="manageForm.fields.country_unmapped" x-cloak class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-warning"
-                       x-text="@js(__('shipments.preshipment.legacy_country_notice', ['value' => ':val'])).replace(':val', manageForm.fields.country_unmapped)"></p>
-                    <div x-show="manageFieldErrors.country" x-cloak class="tw:mt-1 tw:text-ui-xs tw:font-semibold tw:text-error" role="alert" x-text="manageFieldErrors.country"></div>
+                    <p x-show="hasManageCountryUnmapped" x-cloak class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-warning"
+                       x-text="manageCountryUnmappedText"></p>
+                    <div x-show="manageCountryError" x-cloak class="tw:mt-1 tw:text-ui-xs tw:font-semibold tw:text-error" role="alert" x-text="manageCountryError"></div>
                 </div>
 
                 <div>
@@ -1053,14 +1054,14 @@
                         type="text"
                         id="{{ $idPrefix }}_manage_loc_city"
                         x-model="manageForm.fields.city"
-                        @input="delete manageFieldErrors.city"
-                        @keydown.enter.prevent="submitLocationForm($refs.locationSelect, @js(__('shipments.preshipment.location_default_tag')))"
+                        @input="clearCityError"
+                        @keydown.enter.prevent="submitLocationFormFromEl"
                         maxlength="120"
-                        :aria-invalid="manageFieldErrors.city ? 'true' : 'false'"
-                        :class="{ 'is-invalid': Boolean(manageFieldErrors.city) }"
+                        :aria-invalid="manageCityInvalid"
+                        :class="manageCityErrorClass"
                         class="ui-input ui-input--sm tw:min-h-[2.5rem]"
                     >
-                    <div x-show="manageFieldErrors.city" x-cloak class="ui-field-error" role="alert" x-text="manageFieldErrors.city"></div>
+                    <div x-show="manageCityError" x-cloak class="ui-field-error" role="alert" x-text="manageCityError"></div>
                 </div>
 
                 <div>
@@ -1072,15 +1073,15 @@
                         inputmode="tel"
                         id="{{ $idPrefix }}_manage_loc_telephone"
                         x-model="manageForm.fields.telephone"
-                        @input="delete manageFieldErrors.telephone"
-                        @keydown.enter.prevent="submitLocationForm($refs.locationSelect, @js(__('shipments.preshipment.location_default_tag')))"
+                        @input="clearTelephoneError"
+                        @keydown.enter.prevent="submitLocationFormFromEl"
                         maxlength="30"
                         placeholder="{{ __('shipments.preshipment.phone_placeholder') }}"
-                        :aria-invalid="manageFieldErrors.telephone ? 'true' : 'false'"
-                        :class="{ 'is-invalid': Boolean(manageFieldErrors.telephone) }"
+                        :aria-invalid="manageTelephoneInvalid"
+                        :class="manageTelephoneErrorClass"
                         class="ui-input ui-input--sm tw:min-h-[2.5rem]"
                     >
-                    <div x-show="manageFieldErrors.telephone" x-cloak class="ui-field-error" role="alert" x-text="manageFieldErrors.telephone"></div>
+                    <div x-show="manageTelephoneError" x-cloak class="ui-field-error" role="alert" x-text="manageTelephoneError"></div>
                 </div>
 
                 <div>
@@ -1092,15 +1093,15 @@
                         inputmode="tel"
                         id="{{ $idPrefix }}_manage_loc_mobile"
                         x-model="manageForm.fields.mobile"
-                        @input="delete manageFieldErrors.mobile"
-                        @keydown.enter.prevent="submitLocationForm($refs.locationSelect, @js(__('shipments.preshipment.location_default_tag')))"
+                        @input="clearMobileError"
+                        @keydown.enter.prevent="submitLocationFormFromEl"
                         maxlength="30"
                         placeholder="{{ __('shipments.preshipment.phone_placeholder') }}"
-                        :aria-invalid="manageFieldErrors.mobile ? 'true' : 'false'"
-                        :class="{ 'is-invalid': Boolean(manageFieldErrors.mobile) }"
+                        :aria-invalid="manageMobileInvalid"
+                        :class="manageMobileErrorClass"
                         class="ui-input ui-input--sm tw:min-h-[2.5rem]"
                     >
-                    <div x-show="manageFieldErrors.mobile" x-cloak class="ui-field-error" role="alert" x-text="manageFieldErrors.mobile"></div>
+                    <div x-show="manageMobileError" x-cloak class="ui-field-error" role="alert" x-text="manageMobileError"></div>
                 </div>
 
                 <div>
@@ -1112,15 +1113,15 @@
                         inputmode="tel"
                         id="{{ $idPrefix }}_manage_loc_fax"
                         x-model="manageForm.fields.fax"
-                        @input="delete manageFieldErrors.fax"
-                        @keydown.enter.prevent="submitLocationForm($refs.locationSelect, @js(__('shipments.preshipment.location_default_tag')))"
+                        @input="clearFaxError"
+                        @keydown.enter.prevent="submitLocationFormFromEl"
                         maxlength="30"
                         placeholder="{{ __('shipments.preshipment.phone_placeholder') }}"
-                        :aria-invalid="manageFieldErrors.fax ? 'true' : 'false'"
-                        :class="{ 'is-invalid': Boolean(manageFieldErrors.fax) }"
+                        :aria-invalid="manageFaxInvalid"
+                        :class="manageFaxErrorClass"
                         class="ui-input ui-input--sm tw:min-h-[2.5rem]"
                     >
-                    <div x-show="manageFieldErrors.fax" x-cloak class="ui-field-error" role="alert" x-text="manageFieldErrors.fax"></div>
+                    <div x-show="manageFaxError" x-cloak class="ui-field-error" role="alert" x-text="manageFaxError"></div>
                 </div>
 
                 <div>
@@ -1131,14 +1132,14 @@
                         type="email"
                         id="{{ $idPrefix }}_manage_loc_email"
                         x-model="manageForm.fields.email"
-                        @input="delete manageFieldErrors.email"
-                        @keydown.enter.prevent="submitLocationForm($refs.locationSelect, @js(__('shipments.preshipment.location_default_tag')))"
+                        @input="clearEmailError"
+                        @keydown.enter.prevent="submitLocationFormFromEl"
                         maxlength="191"
-                        :aria-invalid="manageFieldErrors.email ? 'true' : 'false'"
-                        :class="{ 'is-invalid': Boolean(manageFieldErrors.email) }"
+                        :aria-invalid="manageEmailInvalid"
+                        :class="manageEmailErrorClass"
                         class="ui-input ui-input--sm tw:min-h-[2.5rem]"
                     >
-                    <div x-show="manageFieldErrors.email" x-cloak class="ui-field-error" role="alert" x-text="manageFieldErrors.email"></div>
+                    <div x-show="manageEmailError" x-cloak class="ui-field-error" role="alert" x-text="manageEmailError"></div>
                 </div>
             </div>
 
@@ -1159,7 +1160,7 @@
                     type="button"
                     variant="outline"
                     size="sm"
-                    @click="cancelLocationForm(); $nextTick(() => ($refs.manageAddBtn || $refs.manageBackBtn)?.focus())"
+                    @click="cancelLocationFormFromEl"
                     x-bind:disabled="manageBusy"
                     class="tw:min-h-[44px] tw:sm:min-h-0"
                 >
@@ -1169,12 +1170,12 @@
                     type="button"
                     variant="primary"
                     size="sm"
-                    @click="submitLocationForm($refs.locationSelect, {{ \Illuminate\Support\Js::from(__('shipments.preshipment.location_default_tag')) }})"
+                    @click="submitLocationFormFromEl"
                     x-bind:disabled="manageBusy"
                     class="tw:min-h-[44px] tw:sm:min-h-0"
                 >
-                    <span x-show="manageBusy && manageBusyAction === 'save'" x-cloak class="ui-spinner" aria-hidden="true"></span>
-                    <span x-text="manageForm.mode === 'edit' ? @js(__('shipments.preshipment.save_changes')) : @js(__('shipments.preshipment.save_and_use_location'))"></span>
+                    <span x-show="isSavingManage" x-cloak class="ui-spinner" aria-hidden="true"></span>
+                    <span x-text="manageSubmitLabel"></span>
                 </x-ui.button>
             </div>
         </div>

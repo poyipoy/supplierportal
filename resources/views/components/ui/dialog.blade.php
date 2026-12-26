@@ -22,91 +22,17 @@
 
 <div
     data-ui-dialog="{{ $name }}"
-    x-data="{
-        dialogName: @js((string) $name),
-        open: @js($show),
-        closeOnBackdrop: @js($closeOnBackdrop),
-        actionsHidden: false,
-        modalityAcquired: false,
-        returnFocus: null,
-        focusables() {
-            return [...this.$refs.panel.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\'-1\'])')]
-                .filter((el) => el.offsetParent !== null);
-        },
-        focusInitial(attempt = 0) {
-            if (!this.open) return;
-            const preferred = this.$refs.panel?.querySelector('[data-dialog-initial-focus]:not([disabled]), [autofocus]:not([disabled])');
-            const initialTarget = preferred && preferred.offsetParent !== null
-                ? preferred
-                : (this.focusables()[0] || this.$refs.panel);
-            initialTarget?.focus?.({ preventScroll: true });
-            if (!this.$refs.panel?.contains(document.activeElement) && attempt < 3) {
-                window.requestAnimationFrame(() => this.focusInitial(attempt + 1));
-            }
-        },
-        openDialog() {
-            this.returnFocus = document.activeElement;
-            this.actionsHidden = false;
-            this.open = true;
-            if (window.AdasiOverlayModality) {
-                this.modalityAcquired = true;
-                window.AdasiOverlayModality.acquire(this.$root, { triggerEl: this.returnFocus });
-            } else {
-                document.body?.classList?.add('ui-dialog-open');
-            }
-            this.$nextTick(() => this.focusInitial(0));
-        },
-        closeDialog(dispatchCloseEvent = true, { restoreFocus = true } = {}) {
-            if (!this.open) return;
-            this.open = false;
-            this.actionsHidden = false;
-            this.modalityAcquired = false;
-            const targetFocus = this.returnFocus;
-            this.returnFocus = null;
-            if (window.AdasiOverlayModality) {
-                window.AdasiOverlayModality.release(this.$root, { restoreFocus });
-            } else {
-                document.body?.classList?.remove('ui-dialog-open');
-                if (restoreFocus && targetFocus && targetFocus.isConnected !== false) {
-                    targetFocus.focus?.({ preventScroll: true });
-                }
-            }
-            if (dispatchCloseEvent) {
-                window.dispatchEvent(new CustomEvent('close-ui-dialog', { detail: { name: this.dialogName, fromDialog: true } }));
-            }
-        },
-        destroy() {
-            const shouldRelease = this.modalityAcquired || this.open;
-            this.open = false;
-            this.modalityAcquired = false;
-            this.returnFocus = null;
-            if (shouldRelease) {
-                window.AdasiOverlayModality?.release(this.$root, { restoreFocus: false });
-            }
-        },
-        trapFocus(event) {
-            const items = this.focusables();
-            if (!items.length) {
-                event.preventDefault();
-                this.$refs.panel?.focus?.();
-                return;
-            }
-            const first = items[0];
-            const last = items[items.length - 1];
-            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-        },
-    }"
-    x-init="if (open) { if (window.AdasiOverlayModality) { modalityAcquired = true; window.AdasiOverlayModality.acquire($root); } else { document.body?.classList?.add('ui-dialog-open'); } $nextTick(() => focusInitial(0)); }"
-    x-on:open-ui-dialog.window="if ($event.detail === dialogName || $event.detail?.name === dialogName) openDialog()"
-    x-on:close-ui-dialog.window="if (($event.detail === dialogName || $event.detail?.name === dialogName) && !$event.detail?.fromDialog) closeDialog(false, { restoreFocus: $event.detail?.restoreFocus !== false })"
-    x-on:ui-dialog-actions.window="if ($event.detail?.name === dialogName) actionsHidden = Boolean($event.detail?.hidden)"
-    x-on:keydown.escape.window="if (open) closeDialog()"
+    x-data="adasiDialog"
+    data-alpine-config="{{ json_encode(['name' => (string) $name, 'show' => (bool) $show, 'closeOnBackdrop' => (bool) $closeOnBackdrop]) }}"
+    x-on:open-ui-dialog.window="handleOpenEvent($event)"
+    x-on:close-ui-dialog.window="handleCloseEvent($event)"
+    x-on:ui-dialog-actions.window="handleActionsEvent($event)"
+    x-on:keydown.escape.window="handleEscape()"
     x-show="open"
     x-cloak
     {{ $attributes->class(['tw:fixed tw:inset-0 tw:z-modal tw:overflow-y-auto tw:overscroll-contain tw:p-4']) }}
 >
-    <div class="ui-scrim tw:fixed tw:inset-0" @click="if (closeOnBackdrop) closeDialog()" aria-hidden="true"></div>
+    <div class="ui-scrim tw:fixed tw:inset-0" x-on:click="handleBackdropClick()" aria-hidden="true"></div>
     <div class="tw:flex tw:min-h-full tw:items-center tw:justify-center">
         <section
             x-ref="panel"
@@ -139,7 +65,7 @@
                 </header>
             @endif
             <div class="tw:max-h-[min(70vh,42rem)] tw:overflow-y-auto tw:overscroll-contain tw:p-5">{{ $slot }}</div>
-            @isset($actions)<footer x-show="!actionsHidden" class="tw:flex tw:flex-col-reverse tw:gap-2 tw:border-t tw:border-dialog-divider tw:p-4 tw:sm:flex-row tw:sm:justify-end">{{ $actions }}</footer>@endisset
+            @isset($actions)<footer x-show="actionsVisible" class="tw:flex tw:flex-col-reverse tw:gap-2 tw:border-t tw:border-dialog-divider tw:p-4 tw:sm:flex-row tw:sm:justify-end">{{ $actions }}</footer>@endisset
         </section>
     </div>
 </div>

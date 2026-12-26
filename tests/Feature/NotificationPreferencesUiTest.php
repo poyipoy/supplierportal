@@ -29,8 +29,8 @@ class NotificationPreferencesUiTest extends TestCase
 
         $inboxBoxes = $xpath->query(self::INBOX);
         $popupBoxes = $xpath->query(self::POPUP);
-        $this->assertCount(19, $inboxBoxes);
-        $this->assertCount(19, $popupBoxes);
+        $this->assertCount(20, $inboxBoxes);
+        $this->assertCount(20, $popupBoxes);
 
         /** @var DOMElement $checkbox */
         foreach ($inboxBoxes as $checkbox) {
@@ -80,7 +80,7 @@ class NotificationPreferencesUiTest extends TestCase
 
         // Every event row is a labelled group whose accessible name is the event label
         $rows = $xpath->query('//div[@role="group" and @data-event-key]');
-        $this->assertCount(19, $rows);
+        $this->assertCount(20, $rows);
         /** @var DOMElement $row */
         foreach ($rows as $row) {
             $labelId = $row->getAttribute('aria-labelledby');
@@ -163,7 +163,7 @@ class NotificationPreferencesUiTest extends TestCase
         $filterGroup = $xpath->query('//div[@role="group" and @aria-label="Filter notifications"]')->item(0);
         $this->assertNotNull($filterGroup);
         $this->assertCount(3, $xpath->query('.//button', $filterGroup));
-        foreach ([['All', 'all', 'true', '19'], ['Off', 'off', 'false', '0'], ['Inbox only', 'inbox', 'false', '0']] as [$label, $value, $initial, $count]) {
+        foreach ([['All', 'all', 'true', '20'], ['Off', 'off', 'false', '0'], ['Inbox only', 'inbox', 'false', '0']] as [$label, $value, $initial, $count]) {
             $button = $xpath->query('.//button[normalize-space(.)="'.$label.' '.$count.'" and @*[name()=":aria-pressed"]="filter === \''.$value.'\' ? \'true\' : \'false\'"]', $filterGroup);
             $this->assertCount(1, $button, 'Missing filter button '.$label.' with its count '.$count);
             $this->assertSame($initial, $button->item(0)->getAttribute('aria-pressed'));
@@ -191,7 +191,7 @@ class NotificationPreferencesUiTest extends TestCase
         }
 
         // Server-rendered summary: X of Y on · N inbox only · M off
-        $response->assertSeeText('19 of 19 on · 0 inbox only · 0 off');
+        $response->assertSeeText('20 of 20 on · 0 inbox only · 0 off');
 
         // Header bulk checkboxes: two per category (Inbox and Popup) with descriptive names
         $sections = $xpath->query('//section[@data-category]');
@@ -347,8 +347,8 @@ class NotificationPreferencesUiTest extends TestCase
         $response->assertDontSeeText('Required notifications');
 
         $xpath = $this->xpathFromHtml($response->getContent());
-        $this->assertCount(19, $xpath->query(self::INBOX));
-        $this->assertCount(19, $xpath->query(self::POPUP));
+        $this->assertCount(20, $xpath->query(self::INBOX));
+        $this->assertCount(20, $xpath->query(self::POPUP));
 
         // Header bulk checkboxes are the only other checkboxes and carry no name
         $unnamed = $xpath->query('//input[@type="checkbox" and not(@name)]');
@@ -357,7 +357,7 @@ class NotificationPreferencesUiTest extends TestCase
             $xpath->query('//section[@data-category]')->length * 2,
             $unnamed->length,
         );
-        $this->assertCount(19 + 19 + $unnamed->length, $xpath->query('//input[@type="checkbox"]'));
+        $this->assertCount(20 + 20 + $unnamed->length, $xpath->query('//input[@type="checkbox"]'));
 
         // Supplier audit events are part of the local supplier audience
         foreach (['supplier_audit_assigned', 'supplier_audit_result_published', 'supplier_audit_invoice_blocked'] as $key) {
@@ -496,7 +496,7 @@ class NotificationPreferencesUiTest extends TestCase
         $this->assertCount(0, $xpath->query('//select[starts-with(@name, "notification_delivery[")]'));
         $this->assertCount(0, $xpath->query('//form[@action="'.route('profile.notifications.update').'"]//select'));
         $this->assertCount(0, $xpath->query('//option[@value="normal" or @value="silent"]'));
-        $this->assertCount(19, $xpath->query(self::POPUP));
+        $this->assertCount(20, $xpath->query(self::POPUP));
 
         // The old option wording is gone, and this page's own copy contains no em dash
         $response->assertDontSee('Normal —', false);
@@ -679,7 +679,7 @@ class NotificationPreferencesUiTest extends TestCase
         $response->assertSeeText('Pop-up');
         $response->assertSeeText('Hanya kotak masuk');
         $response->assertSeeText('Pengaturan cepat');
-        $response->assertSeeText('19 dari 19 aktif · 0 hanya kotak masuk · 0 nonaktif');
+        $response->assertSeeText('20 dari 20 aktif · 0 hanya kotak masuk · 0 nonaktif');
         $response->assertDontSeeText('Inbox only');
         $response->assertDontSeeText('Quick setup');
         $response->assertDontSee('placeholder="Search notifications..."', false);

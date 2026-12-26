@@ -10,12 +10,13 @@ use App\Models\PaymentBatch;
 use App\Models\PaymentGroup;
 use App\Models\PaymentItem;
 use App\Models\User;
+use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use RuntimeException;
 
-class PaymentBatchDrpExport implements \Illuminate\Contracts\Translation\HasLocalePreference, GeneratesWorkbook, TracksExportProgress
+class PaymentBatchDrpExport implements GeneratesWorkbook, HasLocalePreference, TracksExportProgress
 {
     use InteractsWithExportProgress;
 
@@ -153,7 +154,7 @@ class PaymentBatchDrpExport implements \Illuminate\Contracts\Translation\HasLoca
     {
         $actor = User::find($this->actorId);
 
-        if ($actor === null || (! $actor->isFinance() && ! $actor->isAdmin())) {
+        if ($actor === null || ! $actor->isAuthenticationEligible() || (! $actor->isFinance() && ! $actor->isAdmin())) {
             throw new RuntimeException('Unauthorized actor for DRP export.');
         }
     }

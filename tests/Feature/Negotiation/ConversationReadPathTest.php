@@ -82,8 +82,8 @@ class ConversationReadPathTest extends TestCase
         $this->actingAs($this->purchasing)
             ->getJson(route('conversations.messages.latest', $conversation))
             ->assertOk()
-            ->assertJsonPath('messages.0.read_at_display', '2:35 PM WIB')
-            ->assertJsonPath('read_receipts.0.read_at_display', '2:35 PM WIB');
+            ->assertJsonPath('messages.0.read_at_display', 'Fri, 06 Nov 2026, 2:35 PM WIB')
+            ->assertJsonPath('read_receipts.0.read_at_display', 'Fri, 06 Nov 2026, 2:35 PM WIB');
     }
 
     public function test_drawer_query_count_is_constant_and_mutes_are_read_once(): void

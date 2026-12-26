@@ -24,10 +24,10 @@
             x-transition:leave-start="adasi-toast-leave-start"
             x-transition:leave-end="adasi-toast-leave-end"
             class="adasi-toast"
-            :class="[`adasi-toast--${toast.type}`, { 'adasi-toast--restored': toast.restored }]"
+            :class="toastClass(toast)"
             :data-toast-id="toast.id"
-            :role="toast.type === 'error' ? 'alert' : 'status'"
-            :aria-live="hasDedicatedAnnouncer ? 'off' : (toast.type === 'error' ? 'assertive' : 'polite')"
+            :role="toastRole(toast)"
+            :aria-live="toastAriaLive(toast)"
             aria-atomic="true"
             @mouseenter="pause(toast.id)"
             @mouseleave="resume(toast.id)"
@@ -36,15 +36,15 @@
         >
             <div class="adasi-toast__header">
                 <span class="adasi-toast__icon" aria-hidden="true">
-                    <x-ui.icon name="circle-check" x-show="toast.icon === 'circle-check'" />
-                    <x-ui.icon name="circle-x" x-show="toast.icon === 'circle-x'" />
-                    <x-ui.icon name="triangle-alert" x-show="toast.icon === 'triangle-alert'" />
-                    <x-ui.icon name="info" x-show="toast.icon === 'info'" />
-                    <x-ui.icon name="message-square-text" x-show="toast.icon === 'message-square-text'" />
+                    <x-ui.icon name="circle-check" x-show="toastIconIs(toast, 'circle-check')" />
+                    <x-ui.icon name="circle-x" x-show="toastIconIs(toast, 'circle-x')" />
+                    <x-ui.icon name="triangle-alert" x-show="toastIconIs(toast, 'triangle-alert')" />
+                    <x-ui.icon name="info" x-show="toastIconIs(toast, 'info')" />
+                    <x-ui.icon name="message-square-text" x-show="toastIconIs(toast, 'message-square-text')" />
                     <span
-                        x-show="toast.icon === 'loader-circle'"
+                        x-show="toastIconIs(toast, 'loader-circle')"
                         class="adasi-toast__progress-ring"
-                        :class="{ 'adasi-toast__progress-ring--indeterminate': toast.indeterminate }"
+                        :class="progressRingClass(toast)"
                     >
                         <svg viewBox="0 0 20 20" focusable="false">
                             <circle class="adasi-toast__progress-ring-track" cx="10" cy="10" r="8"></circle>
@@ -53,7 +53,7 @@
                                 cx="10"
                                 cy="10"
                                 r="8"
-                                :style="toast.indeterminate ? null : `stroke-dashoffset: ${50.265 * (1 - toast.progress / 100)}`"
+                                :style="progressRingStyle(toast)"
                             ></circle>
                         </svg>
                     </span>
@@ -80,35 +80,35 @@
                 <div class="adasi-toast__progress-meta">
                     <span x-text="toast.progressLabel"></span>
                     <span
-                        x-show="!toast.indeterminate"
+                        x-show="isDeterminate(toast)"
                         class="adasi-toast__progress-value ui-tabular-nums"
-                        x-text="`${toast.progress}%`"
+                        x-text="progressPercentText(toast)"
                     ></span>
                 </div>
 
                 <div
                     class="adasi-toast__progress"
-                    :class="{ 'adasi-toast__progress--indeterminate': toast.indeterminate }"
+                    :class="progressBarWrapClass(toast)"
                     role="progressbar"
                     aria-valuemin="0"
                     aria-valuemax="100"
-                    :aria-valuenow="toast.indeterminate ? null : toast.progress"
-                    :aria-label="toast.progressLabel || toast.title"
+                    :aria-valuenow="progressValueNow(toast)"
+                    :aria-label="progressAriaLabel(toast)"
                 >
                     <span
                         class="adasi-toast__progress-bar"
-                        :style="toast.indeterminate ? null : `transform: scaleX(${toast.progress / 100})`"
+                        :style="progressBarStyle(toast)"
                     ></span>
                 </div>
             </div>
 
-            <div x-show="toast.actions.length" class="adasi-toast__actions">
+            <div x-show="hasActions(toast)" class="adasi-toast__actions">
                 <span class="tw:sr-only">{{ __('js.toast.actions_available') }}</span>
-                <template x-for="(action, index) in toast.actions" :key="`${toast.id}-action-${index}`">
+                <template x-for="(action, index) in toast.actions" :key="actionKey(toast, index)">
                     <button
                         type="button"
                         class="adasi-toast__action ui-focus-ring"
-                        :class="`adasi-toast__action--${action.variant}`"
+                        :class="actionClass(action)"
                         :disabled="action.disabled"
                         @click="runAction(toast.id, action)"
                         x-text="action.label"

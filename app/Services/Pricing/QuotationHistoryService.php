@@ -82,6 +82,7 @@ class QuotationHistoryService
         $quotations = Quotation::query()
             ->where('pr_id', $pr->id)
             ->whereIn('status', self::STATUSES)
+            ->unsealed()
             ->with(['supplier:id,name', 'supplier.supplier:id,user_id,company_name', 'items', 'exchange_rate'])
             ->orderBy('id')
             ->get();

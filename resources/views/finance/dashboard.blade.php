@@ -76,7 +76,28 @@
 
         <x-slot:forecast>
 {{-- Payment Forecast Module --}}
-    <div x-data="paymentForecastModule()">
+    @php
+        $paymentForecastConfig = [
+            'selectedMonth' => $selectedMonth,
+            'forecastUrl' => route('finance.forecast'),
+            'weeklyData' => $weeklyForecast,
+            'monthlyData' => $monthlyForecast,
+            'summary' => $readyToPaySummary,
+            'labels' => [
+                'accumulatedUntil' => __('finance.review.accumulated_until'),
+                'loadFailed' => __('charts.load_failed'),
+                'weeks' => __('finance.review.weeks'),
+                'months' => __('finance.review.months'),
+                'dateRange' => __('finance.review.date_range'),
+                'accumulation' => __('finance.labels.accumulation'),
+                'periodAmount' => __('finance.review.period_amount'),
+                'amountTooltip' => __('finance.review.amount_tooltip'),
+                'cumulativeTooltip' => __('finance.review.cumulative_tooltip'),
+            ],
+        ];
+    @endphp
+    <div x-data="paymentForecastModule">
+        <script type="application/json" data-alpine-config>{!! json_encode($paymentForecastConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
         <x-ui.card padding="none">
             <x-slot:header>
                 <div class="tw:flex tw:flex-col tw:sm:flex-row tw:sm:items-center tw:sm:justify-between tw:gap-3 tw:w-full">
@@ -89,34 +110,34 @@
                         <div class="tw:inline-flex tw:h-8 tw:items-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:p-0.5 tw:shrink-0" role="group" aria-label="{{ __('finance.review.forecast_period') }}">
                             <button
                                 type="button"
-                                @click="setMode('weekly')"
-                                :class="mode === 'weekly' ? 'tw:bg-surface tw:text-primary tw:shadow-ui-surface tw:font-semibold' : 'tw:bg-transparent tw:text-on-surface-variant tw:hover:text-on-surface tw:font-semibold'"
+                                x-on:click="setWeeklyMode"
+                                :class="weeklyButtonClass"
                                 class="ui-focus-ring tw:border-0 tw:h-full tw:w-20 tw:flex tw:items-center tw:justify-center tw:text-ui-xs tw:rounded-ui-sm tw:transition-colors tw:cursor-pointer"
-                                :aria-pressed="mode === 'weekly'"
+                                :aria-pressed="isWeekly"
                             >
                                 {{ __('finance.review.weekly') }}
                             </button>
                             <button
                                 type="button"
-                                @click="setMode('monthly')"
-                                :class="mode === 'monthly' ? 'tw:bg-surface tw:text-primary tw:shadow-ui-surface tw:font-semibold' : 'tw:bg-transparent tw:text-on-surface-variant tw:hover:text-on-surface tw:font-semibold'"
+                                x-on:click="setMonthlyMode"
+                                :class="monthlyButtonClass"
                                 class="ui-focus-ring tw:border-0 tw:h-full tw:w-20 tw:flex tw:items-center tw:justify-center tw:text-ui-xs tw:rounded-ui-sm tw:transition-colors tw:cursor-pointer"
-                                :aria-pressed="mode === 'monthly'"
+                                :aria-pressed="isMonthly"
                             >
                                 {{ __('finance.labels.monthly') }}
                             </button>
                         </div>
 
                         {{-- Dropdown Bulan untuk Mode Mingguan (tampil di sebelah kanan toggle) --}}
-                        <div x-show="mode === 'weekly'" x-transition class="ui-select-leading-icon tw:relative tw:inline-flex tw:items-center tw:shrink-0">
+                        <div x-show="isWeekly" x-transition class="ui-select-leading-icon tw:relative tw:inline-flex tw:items-center tw:shrink-0">
                             <x-ui.icon name="calendar" size="xs" class="tw:absolute tw:left-2.5 tw:pointer-events-none tw:text-on-surface-variant tw:z-10" />
                             <label for="forecastMonthSelect" class="tw:sr-only">{{ __('common.calendar.select_months') }}</label>
                             <select
                                 id="forecastMonthSelect"
                                 x-model="selectedMonth"
-                                @change="changeMonth($event.target.value)"
+                                x-on:change="handleMonthChange($event)"
                                 :disabled="isLoading"
-                                class="ui-select ui-select--sm ui-focus-ring tw:h-8 tw:min-w-[195px] tw:text-ui-xs tw:pr-8tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:font-semibold tw:hover:border-primary tw:focus:border-primary tw:shadow-none"
+                                class="ui-select ui-select--sm ui-focus-ring tw:h-8 tw:min-w-[195px] tw:text-ui-xs tw:pr-8 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:font-semibold tw:hover:border-primary tw:focus:border-primary tw:shadow-none"
                             >
                                 @foreach($availableMonths as $m)
                                     <option value="{{ $m['key'] }}">
@@ -129,7 +150,7 @@
                 </div>
             </x-slot:header>
 
-            <div class="tw:p-4 tw:shell:p-5 tw:transition-opacity tw:duration-200" :class="isLoading ? 'tw:opacity-50 tw:pointer-events-none' : ''">
+            <div class="tw:p-4 tw:shell:p-5 tw:transition-opacity tw:duration-200" :class="containerLoadingClass">
                 {{-- Metrics Summary Grid --}}
                 <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-3 tw:gap-4 tw:mb-6">
                     {{-- Primary: Total Akumulasi Periode --}}
@@ -138,11 +159,11 @@
                             <span class="tw:text-ui-xs tw:font-semibold tw:text-primary tw:tracking-wide tw:uppercase">{{ __('finance.labels.accumulated_period') }}</span>
                             <x-ui.icon name="trending-up" class="tw:text-primary" size="sm" />
                         </div>
-                        <div class="tw:text-xl tw:lg:text-2xl tw:font-bold ui-tabular-nums tw:text-on-surface tw:tracking-tight" x-text="formatRupiah(totalAccumulation)">
+                        <div class="tw:text-xl tw:lg:text-2xl tw:font-bold ui-tabular-nums tw:text-on-surface tw:tracking-tight" x-text="totalAccumulationText">
                             Rp {{ $regionalFormatter->number(number_format(end($weeklyForecast)['cumulative_amount'] ?? 0, 0, ',', '.'), 'indonesian') }}
                         </div>
                         <span class="tw:block tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">
-                            <span x-text="@js(__('finance.review.accumulated_until')).replace(':period', latestPeriodLabel)">{{ __('finance.review.accumulated_until', ['period' => end($weeklyForecast)['label'] ?? __('finance.review.last_period')]) }}</span>
+                            <span x-text="accumulatedUntilText">{{ __('finance.review.accumulated_until', ['period' => end($weeklyForecast)['label'] ?? __('finance.review.last_period')]) }}</span>
                         </span>
                     </div>
 
@@ -169,12 +190,12 @@
                             <x-ui.icon name="inbox" class="tw:text-info" size="sm" />
                         </div>
                         <div class="tw:flex tw:items-baseline tw:gap-2">
-                            <span class="tw:text-xl tw:lg:text-2xl tw:font-bold ui-tabular-nums tw:text-on-surface tw:tracking-tight" x-text="formatRupiah(currentPeriodAmount)">
+                            <span class="tw:text-xl tw:lg:text-2xl tw:font-bold ui-tabular-nums tw:text-on-surface tw:tracking-tight" x-text="currentPeriodAmountText">
                                 Rp {{ $regionalFormatter->number(number_format(end($weeklyForecast)['period_amount'] ?? 0, 0, ',', '.'), 'indonesian') }}
                             </span>
                         </div>
                         <span class="tw:block tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">
-                            <span x-text="window.AdasiI18n.choice('js.finance.current_period_count', currentPeriodCount)">{{ trans_choice('finance.review.current_period_count', end($weeklyForecast)['count'] ?? 0) }}</span>
+                            <span x-text="currentPeriodCountText">{{ trans_choice('finance.review.current_period_count', end($weeklyForecast)['count'] ?? 0) }}</span>
                         </span>
                     </div>
                 </div>
@@ -197,8 +218,8 @@
                             </span>
                         </div>
                     </div>
-                    <x-ui.chart id="paymentForecastChart" :label="__('finance.labels.ready_graph')" plot-class="tw:h-[300px]" x-bind:class="isLoading ? 'tw:opacity-60' : ''" />
-                    <p class="tw:m-0 tw:mt-2 tw:text-ui-xs tw:text-error" role="status" x-text="loadError ? @js(__('charts.load_failed')) : ''"></p>
+                    <x-ui.chart id="paymentForecastChart" :label="__('finance.labels.ready_graph')" plot-class="tw:h-[300px]" x-bind:class="chartLoadingClass" />
+                    <p class="tw:m-0 tw:mt-2 tw:text-ui-xs tw:text-error" role="status" x-text="loadErrorText"></p>
                 </div>
 
                 {{-- Fallback / Detail Data Table --}}
@@ -207,7 +228,7 @@
                         <h3 class="tw:text-ui-sm tw:font-bold tw:text-on-surface tw:m-0">
                             {{ __('finance.labels.period_detail') }}
                         </h3>
-                        <span class="tw:text-ui-xs tw:text-on-surface-variant" x-text="(mode === 'weekly' ? @js(__('finance.review.weeks')) : @js(__('finance.review.months'))).replaceAll(':count', String(currentData.length))">
+                        <span class="tw:text-ui-xs tw:text-on-surface-variant" x-text="periodDetailCountText">
                             {{ __('finance.review.weeks', ['count' => count($weeklyForecast)]) }}
                         </span>
                     </div>
@@ -223,26 +244,26 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                <template x-for="(row, idx) in currentData" :key="row.start + '_' + mode">
+                                <template x-for="(row, idx) in currentData" :key="rowKey(row)">
                                     <tr>
                                         <td>
-                                            <span class="tw:font-semibold tw:text-on-surface" x-text="row.week || row.month || row.label"></span>
-                                            <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant" x-text="@js(__('finance.review.date_range')).replace(':start', formatDate(row.start)).replace(':end', formatDate(row.end))"></span>
+                                            <span class="tw:font-semibold tw:text-on-surface" x-text="rowTitle(row)"></span>
+                                            <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant" x-text="rowDateRange(row)"></span>
                                         </td>
                                         <td class="tw:text-center">
                                             <span class="tw:inline-flex tw:items-center tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold"
-                                                  :class="row.count > 0 ? 'tw:bg-primary/10 tw:text-primary' : 'tw:bg-surface-container tw:text-on-surface-variant'"
-                                                  x-text="window.AdasiI18n.choice('js.finance.invoice_count', row.count)">
+                                                  :class="rowCountClass(row)"
+                                                  x-text="rowInvoiceCountText(row)">
                                             </span>
                                         </td>
-                                        <td class="tw:text-end ui-tabular-nums tw:font-semibold tw:text-on-surface" x-text="formatRupiah(row.period_amount)">
+                                        <td class="tw:text-end ui-tabular-nums tw:font-semibold tw:text-on-surface" x-text="rowPeriodAmountText(row)">
                                         </td>
-                                        <td class="tw:text-end ui-tabular-nums tw:font-bold tw:text-primary" x-text="formatRupiah(row.cumulative_amount)">
+                                        <td class="tw:text-end ui-tabular-nums tw:font-bold tw:text-primary" x-text="rowCumulativeAmountText(row)">
                                         </td>
                                     </tr>
                                 </template>
                                 @foreach($weeklyForecast as $w)
-                                    <tr class="forecast-ssr-row" x-show="false">
+                                    <tr class="forecast-ssr-row" x-show="ssrRowVisible">
                                         <td>
                                             <span class="tw:font-semibold tw:text-on-surface">{{ $w['week'] ?? $w['label'] }}</span>
                                             <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums">{{ __('finance.review.date_range', ['start' => $regionalFormatter->date($w['start'], 'iso'), 'end' => $regionalFormatter->date($w['end'], 'iso')]) }}</span>
@@ -411,178 +432,4 @@
 
 @push('scripts')
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js" integrity="sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ" crossorigin="anonymous"></script>
-<script>
-window.paymentForecastModule = function() {
-    // Outside Alpine state: a reactive Proxy around a Chart.js instance recurses forever on update().
-    let forecastChart = null;
-
-    return {
-        mode: 'weekly',
-        selectedMonth: '{{ $selectedMonth }}',
-        weeklyData: @json($weeklyForecast),
-        monthlyData: @json($monthlyForecast),
-        summary: @json($readyToPaySummary),
-        isLoading: false,
-        loadError: false,
-
-        get currentData() {
-            return this.mode === 'weekly' ? this.weeklyData : this.monthlyData;
-        },
-
-        get latestPeriod() {
-            return this.currentData.length > 0 ? this.currentData[this.currentData.length - 1] : null;
-        },
-
-        get totalAccumulation() {
-            return this.latestPeriod ? this.latestPeriod.cumulative_amount : 0;
-        },
-
-        get latestPeriodLabel() {
-            return this.latestPeriod ? (this.latestPeriod.label || this.latestPeriod.week || this.latestPeriod.month) : '-';
-        },
-
-        get currentPeriodCount() {
-            return this.latestPeriod ? this.latestPeriod.count : 0;
-        },
-
-        get currentPeriodAmount() {
-            return this.latestPeriod ? this.latestPeriod.period_amount : 0;
-        },
-
-        formatNumber(text, profile = 'plain') {
-            return window.AdasiPreferences?.displayNumber ? window.AdasiPreferences.displayNumber(text, profile) : text;
-        },
-
-        formatDate(value) {
-            return window.AdasiPreferences?.displayDate ? window.AdasiPreferences.displayDate(value, 'iso') : value;
-        },
-
-        formatRupiah(val) {
-            const num = Number(val) || 0;
-            return 'Rp ' + this.formatNumber(num.toLocaleString('id-ID'), 'indonesian');
-        },
-
-        setMode(newMode) {
-            if (this.mode === newMode) return;
-            this.mode = newMode;
-            this.updateChart();
-        },
-
-        async changeMonth(month) {
-            this.selectedMonth = month;
-            this.isLoading = true;
-            this.loadError = false;
-            try {
-                const response = await fetch(`{{ route('finance.forecast') }}?month=${month}`);
-                if (!response.ok) throw new Error();
-                const data = await response.json();
-                this.weeklyData = data.weekly;
-                if (this.mode === 'weekly') {
-                    this.updateChart();
-                }
-            } catch (err) {
-                // The previous render stays on screen; the status line says it is not the new month.
-                this.loadError = true;
-                window.AdasiDebug?.error('Failed to load forecast for month', month, err);
-            } finally {
-                this.isLoading = false;
-            }
-        },
-
-        init() {
-            this.$nextTick(() => {
-                this.initChart();
-            });
-        },
-
-        initChart() {
-            const canvas = document.getElementById('paymentForecastChart');
-            const theme = window.AdasiChart;
-            if (!canvas || !theme) return;
-
-            const labels = this.currentData.map(d => d.short_label || d.label || d.week || d.month);
-            const periodAmounts = this.currentData.map(d => d.period_amount);
-            const cumulativeAmounts = this.currentData.map(d => d.cumulative_amount);
-            const self = this;
-            const scales = theme.getScales({
-                yMaxTicks: 5,
-                yBeginAtZero: true,
-                yFormat: theme.compactTicks('Rp '),
-            });
-
-            forecastChart = new Chart(canvas, {
-                data: {
-                    labels: labels,
-                    datasets: [
-                        {
-                            type: 'line',
-                            label: @js(__('finance.labels.accumulation')),
-                            data: cumulativeAmounts,
-                            order: 1,
-                            ...theme.lineDataset({ color: theme.color('series-3'), pointStyle: 'circle', multi: false }),
-                        },
-                        {
-                            type: 'bar',
-                            label: @js(__('finance.review.period_amount')),
-                            data: periodAmounts,
-                            order: 2,
-                            ...theme.barDataset({ index: 0 }),
-                        },
-                    ]
-                },
-                options: {
-                    interaction: {
-                        mode: 'index',
-                        intersect: false,
-                    },
-                    plugins: {
-                        legend: { display: false },
-                        adasiA11y: {
-                            format: (value) => self.formatRupiah(value),
-                            formatLabel: (label, index) => {
-                                const item = self.currentData[index];
-                                return item ? (item.label || item.week || item.month) : label;
-                            },
-                        },
-                        tooltip: theme.getTooltip({
-                            callbacks: {
-                                title: function(items) {
-                                    if (!items || !items.length) return '';
-                                    const item = self.currentData[items[0].dataIndex];
-                                    return item ? (item.label || item.week || item.month) : items[0].label;
-                                },
-                                label: function(context) {
-                                    const item = self.currentData[context.dataIndex];
-                                    if (!item) return '';
-                                    if (context.dataset.type === 'bar') {
-                                        return [
-                                            window.AdasiI18n.choice('js.finance.invoices_tooltip', item.count),
-                                            @js(__('finance.review.amount_tooltip')).replace(':amount', self.formatRupiah(item.period_amount))
-                                        ];
-                                    }
-                                    return @js(__('finance.review.cumulative_tooltip')).replace(':amount', self.formatRupiah(item.cumulative_amount));
-                                }
-                            }
-                        }),
-                    },
-                    scales,
-                }
-            });
-        },
-
-        updateChart() {
-            if (!forecastChart) return;
-
-            const labels = this.currentData.map(d => d.short_label || d.label || d.week || d.month);
-            const periodAmounts = this.currentData.map(d => d.period_amount);
-            const cumulativeAmounts = this.currentData.map(d => d.cumulative_amount);
-
-            forecastChart.data.labels = labels;
-            forecastChart.data.datasets[0].data = cumulativeAmounts;
-            forecastChart.data.datasets[1].data = periodAmounts;
-            forecastChart.update();
-        }
-    };
-};
-</script>
 @endpush

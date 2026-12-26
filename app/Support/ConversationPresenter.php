@@ -10,6 +10,7 @@ use App\Models\Quotation;
 use App\Models\User;
 use App\Services\RegionalDisplayFormatter;
 use App\Support\Negotiation\OfferVersionSnapshot;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
@@ -46,6 +47,18 @@ class ConversationPresenter
 
         if ($conversable instanceof PurchaseRequisition) {
             $conversable->loadMissing(['period', 'items']);
+            $isSealed = $quotation?->isSealedFor($viewer) === true;
+            $status = $isSealed ? Quotation::STATUS_SUBMITTED : $quotation?->status;
+            $statusLabel = $isSealed ? StatusHelper::quotationLabel(Quotation::STATUS_SUBMITTED) : $quotation?->statusLabel();
+            // While sealed, the chat context says only that the supplier answered.
+            $offerFields = $isSealed ? [
+                ['label' => __('purchasing.sealed.field'), 'value' => __('purchasing.sealed.status')],
+            ] : [
+                ['label' => __('purchasing.copy.currency'), 'value' => $quotation?->currency],
+                ['label' => __('purchasing.copy.total_quotation'), 'value' => $quotation ? self::quotationTotal($quotation) : null],
+                ['label' => __('purchasing.copy.estimated_delivery'), 'value' => self::formatDate($quotation?->estimated_delivery)],
+                ['label' => __('purchasing.copy.valid_until'), 'value' => self::formatDate($quotation?->validity_period)],
+            ];
 
             return [
                 'type' => 'PR',
@@ -56,18 +69,15 @@ class ConversationPresenter
                 'fields' => array_values(array_filter([
                     ['label' => __('purchasing.copy.supplier'), 'value' => self::supplierName($conversation->supplierUser)],
                     ['label' => __('purchasing.copy.material'), 'value' => trans_choice('common.chat.material_count', $conversable->items->count())],
-                    ['label' => __('purchasing.copy.quotation_status'), 'value' => $quotation?->statusLabel() ?? __('purchasing.copy.none')],
-                    ['label' => __('purchasing.copy.currency'), 'value' => $quotation?->currency],
-                    ['label' => __('purchasing.copy.total_quotation'), 'value' => $quotation ? self::quotationTotal($quotation) : null],
-                    ['label' => __('purchasing.copy.estimated_delivery'), 'value' => self::formatDate($quotation?->estimated_delivery)],
-                    ['label' => __('purchasing.copy.valid_until'), 'value' => self::formatDate($quotation?->validity_period)],
+                    ['label' => __('purchasing.copy.quotation_status'), 'value' => $statusLabel ?? __('purchasing.copy.none')],
+                    ...$offerFields,
                 ], fn ($field) => filled($field['value'] ?? null))),
                 'quotation' => $quotation ? [
                     'id' => $quotation->id,
-                    'status' => $quotation->status,
-                    'status_label' => $quotation->statusLabel(),
-                    'currency' => $quotation->currency,
-                    'is_expired' => $quotation->isExpired(),
+                    'status' => $status,
+                    'status_label' => $statusLabel,
+                    'currency' => $isSealed ? null : $quotation->currency,
+                    'is_expired' => ! $isSealed && $quotation->isExpired(),
                     'show_url' => self::quotationUrl($viewer, $quotation),
                     'edit_url' => $viewer->role === 'supplier' && Route::has('supplier.quotations.create')
                         ? route('supplier.quotations.create', $quotation->purchaseRequisition)
@@ -131,7 +141,9 @@ class ConversationPresenter
             ]];
         }
 
-        if ($viewer->role !== 'purchasing' || ! Gate::forUser($viewer)->allows('decide', $conversation)) {
+        // Every Purchasing action is a decision on the offer, refused while sealed.
+        if ($viewer->role !== 'purchasing' || ! Gate::forUser($viewer)->allows('decide', $conversation)
+            || $quotation->isSealedFor($viewer)) {
             return [];
         }
         $primary = $quotation->negotiationThread?->conversation_id;
@@ -230,13 +242,13 @@ class ConversationPresenter
                     && (array_key_exists('grid_can_approve', $conversation->getAttributes())
                         ? (bool) $conversation->grid_can_approve
                         : Gate::forUser($viewer)->allows('approve', $thread)));
-            $hours = $thread->turn_started_at?->diffInHours(now()) ?? 0;
             $overdue = $needsReply && config('sla_monitors.rules.negotiation_turn_overdue.enabled', true)
                 && ! in_array($status->value, ['AGREED', 'REJECTED', 'EXPIRED'], true)
-                && $hours >= config('sla_monitors.rules.negotiation_turn_overdue.reminder_hours', 24)
+                && self::waitedPastReminder($thread->turn_started_at)
                 && (array_key_exists('grid_negotiation_locked', $conversation->getAttributes())
                     ? ! $conversation->grid_negotiation_locked
-                    : $thread->lockReason() === null);
+                    // Purchasing cannot act on a sealed offer, so it is not late.
+                    : $thread->lockReason() === null && $thread->quotation?->isSealedFor($viewer) !== true);
 
             return [
                 'label' => $overdue ? __('purchasing.conversation.overdue') : $conversation->statusLabelFor($viewer),
@@ -267,11 +279,8 @@ class ConversationPresenter
         }
 
         $needsViewerResponse = $latest->sender_id !== $viewer->id;
-        $hours = $latest->created_at instanceof Carbon
-            ? $latest->created_at->diffInHours(now())
-            : 0;
 
-        if ($needsViewerResponse && $hours >= config('sla_monitors.rules.negotiation_turn_overdue.reminder_hours', 24)) {
+        if ($needsViewerResponse && self::waitedPastReminder($latest->created_at)) {
             return [
                 'label' => __('purchasing.conversation.overdue'),
                 'class' => 'bg-danger',
@@ -295,6 +304,14 @@ class ConversationPresenter
             'description' => __('purchasing.copy.the_latest_message_has_been_sent_and_is_waiting_for_the_other_party_response'),
             'is_overdue' => false,
         ];
+    }
+
+    /** The cutoff of the watchdog's negotiation reminder. */
+    private static function waitedPastReminder(?CarbonInterface $since): bool
+    {
+        $hours = max(1, (int) config('sla_monitors.rules.negotiation_turn_overdue.reminder_hours', 24));
+
+        return $since !== null && $since->lte(app(BusinessCalendar::class)->slaCutoff(BusinessTime::now(), $hours));
     }
 
     private static function contextUrl(User $viewer, Conversation $conversation, ?Quotation $quotation): ?string

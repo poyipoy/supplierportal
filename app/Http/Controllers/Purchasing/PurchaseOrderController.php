@@ -7,6 +7,7 @@ use App\Exceptions\BusinessRuleArgumentException;
 use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Export\Filters\PurchaseOrderExportFilters;
+use App\Http\Requests\Procurement\ShortClosePurchaseOrderRequest;
 use App\Models\MaterialClaim;
 use App\Models\PrItemAward;
 use App\Models\PurchaseOrder;
@@ -18,6 +19,7 @@ use App\Services\MaterialProgressService;
 use App\Services\NotificationService;
 use App\Services\Procurement\PoAcknowledgementService;
 use App\Services\Procurement\PurchaseOrderDeliveryMetricsService;
+use App\Services\Procurement\PurchaseOrderShortCloseService;
 use App\Services\Procurement\PurchaseOrderStateEngine;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
@@ -1002,6 +1004,7 @@ class PurchaseOrderController extends Controller
             'referencePriceSnapshots.alternativeCalculationSnapshot.sources',
             'supplierSalesContractAttachment',
             'purchasingSalesContractAttachment',
+            'shortClosedBy:id,name',
         ])->findOrFail($id);
 
         // Collect rates per quotation for display
@@ -1287,5 +1290,41 @@ class PurchaseOrderController extends Controller
 
         return redirect()->route('purchasing.purchase-orders.show', $updatedPo)
             ->with('success', __('purchasing.copy.sales_contract_status_revision_requested'));
+    }
+
+    public function shortClose(
+        ShortClosePurchaseOrderRequest $request,
+        $id,
+        PurchaseOrderShortCloseService $service,
+    ) {
+        $po = PurchaseOrder::findOrFail($id);
+        Gate::authorize('shortClose', $po);
+
+        try {
+            $updatedPo = $service->shortClose(
+                $po,
+                $request->user(),
+                (string) $request->validated('short_close_reason'),
+            );
+        } catch (BusinessRuleArgumentException|BusinessRuleException $e) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $e->getMessage(),
+                    'errors' => ['short_close_reason' => [$e->getMessage()]],
+                ], 422);
+            }
+
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        $message = __('purchasing.short_close.feedback.completed', ['po' => $updatedPo->po_number]);
+        if ($request->expectsJson()) {
+            $request->session()->flash('success', $message);
+
+            return response()->json(['redirect' => route('purchasing.purchase-orders.show', $updatedPo)]);
+        }
+
+        return redirect()->route('purchasing.purchase-orders.show', $updatedPo)
+            ->with('success', $message);
     }
 }

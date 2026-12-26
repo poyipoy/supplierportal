@@ -86,7 +86,7 @@ class PasswordConfirmationTest extends TestCase
             ->postJson(route('profile.two-factor.start'));
 
         $response->assertStatus(423)
-            ->assertJson(['message' => 'Password confirmation required.'])
+            ->assertJson(['message' => 'Confirm your password.'])
             ->assertSessionMissing(PasswordConfirmationContinuationService::SESSION_KEY);
     }
 

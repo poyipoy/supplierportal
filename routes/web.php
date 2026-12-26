@@ -34,6 +34,7 @@ use App\Http\Controllers\Auth\SsoCallbackController;
 use App\Http\Controllers\Auth\SsoEntryController;
 use App\Http\Controllers\Auth\SupplierRegistrationController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
+use App\Http\Controllers\BusinessHolidayController;
 use App\Http\Controllers\ContextSmartPanelController;
 use App\Http\Controllers\ConversationMessageController;
 use App\Http\Controllers\ConversationParticipantController;
@@ -66,11 +67,15 @@ use App\Http\Controllers\Ga\GaController;
 use App\Http\Controllers\Ga\PaymentVoucherController as GaPaymentVoucherController;
 use App\Http\Controllers\Ga\SelfServiceClaimController;
 use App\Http\Controllers\GaClaimDocumentController;
+use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\GridRecordDetailController;
+use App\Http\Controllers\ImportSupplierLegalDocumentController;
+use App\Http\Controllers\ImportSupplierScorecardController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\LocalGoodsReceiptTableController;
 use App\Http\Controllers\LocalInvoiceDocumentController;
 use App\Http\Controllers\LocalInvoiceLineDetailController;
+use App\Http\Controllers\LocalInvoicePaymentAdviceController;
 use App\Http\Controllers\LocalInvoiceReceiptController;
 use App\Http\Controllers\LocalSupplier\InformationController;
 use App\Http\Controllers\LocalSupplier\InvoiceController as LocalSupplierInvoiceController;
@@ -88,6 +93,7 @@ use App\Http\Controllers\PortalPageController;
 use App\Http\Controllers\PrintPreviewController;
 use App\Http\Controllers\ProfileAvatarController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Purchasing\ArrivalScheduleController as PurchasingArrivalScheduleController;
 use App\Http\Controllers\Purchasing\AwardConsolidationController;
 use App\Http\Controllers\Purchasing\ConversationController;
 use App\Http\Controllers\Purchasing\ExportController;
@@ -108,6 +114,8 @@ use App\Http\Controllers\Purchasing\PoShipmentDocumentStatusController;
 use App\Http\Controllers\Purchasing\PriceComparisonAwardController;
 use App\Http\Controllers\Purchasing\PrItemController;
 use App\Http\Controllers\Purchasing\PurchaseOrderController;
+use App\Http\Controllers\Purchasing\PurchaseRequisitionDeadlineController;
+use App\Http\Controllers\Purchasing\PurchaseRequisitionOfferOpeningController;
 use App\Http\Controllers\Purchasing\PurchaseRequisitionSupplierController;
 use App\Http\Controllers\Purchasing\PurchasingController;
 use App\Http\Controllers\Purchasing\PurchasingDrpController;
@@ -121,6 +129,7 @@ use App\Http\Controllers\Qc\DashboardController;
 use App\Http\Controllers\Qc\QcExportController;
 use App\Http\Controllers\Qc\QcInspectionController;
 use App\Http\Controllers\ReceiptVerificationController;
+use App\Http\Controllers\Supplier\ArrivalScheduleController as SupplierArrivalScheduleController;
 use App\Http\Controllers\Supplier\ClaimController;
 use App\Http\Controllers\Supplier\ExportController as SupplierExportController;
 use App\Http\Controllers\Supplier\GoodsLocationController;
@@ -190,6 +199,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/invoices/{invoice}/receipt', [LocalInvoiceReceiptController::class, 'show'])->name('invoices.receipt');
         // Name ends in ".print" so LimitOperationalRequests applies the pdf budget.
         Route::get('/invoices/{invoice}/receipt/print', [LocalInvoiceReceiptController::class, 'pdf'])->name('invoices.receipt.print');
+        Route::get('/invoices/{invoice}/payment-advice/print', [LocalInvoicePaymentAdviceController::class, 'pdf'])
+            ->middleware('no-store')
+            ->name('invoices.payment-advice.print');
         Route::get('/vendor-profile', [VendorProfileController::class, 'show'])->name('vendor-profile.show');
         Route::get('/vendor-profile/bank-accounts/{vendorBankAccount}', [VendorLineDetailController::class, 'showOwnBankAccount'])
             ->name('vendor-profile.bank-accounts.show');
@@ -235,6 +247,10 @@ Route::prefix(PortalPath::prefix())->group(function () {
         ->middleware(['auth', 'throttle:120,1'])
         ->whereIn('entityType', ['import-pr', 'import-po', 'local-po', 'local-invoice', 'payment-batch'])
         ->name('context-panel.show');
+    Route::get('/context-panel/{entityType}/{hash}/timeline', [ContextSmartPanelController::class, 'timeline'])
+        ->middleware(['auth', 'throttle:120,1', 'no-store'])
+        ->whereIn('entityType', ['import-pr', 'import-po', 'local-po', 'local-invoice', 'payment-batch'])
+        ->name('context-panel.timeline');
 
     /*
     |--------------------------------------------------------------------------
@@ -274,6 +290,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
     Route::middleware(['auth', 'role:finance,admin,purchasing'])->prefix('finance')->name('finance.')->group(function () {
         Route::get('/invoices/{invoice}/receipt', [LocalInvoiceReceiptController::class, 'show'])->name('invoices.receipt');
         Route::get('/invoices/{invoice}/receipt/print', [LocalInvoiceReceiptController::class, 'pdf'])->name('invoices.receipt.print');
+        Route::get('/invoices/{invoice}/payment-advice/print', [LocalInvoicePaymentAdviceController::class, 'pdf'])
+            ->middleware('no-store')
+            ->name('invoices.payment-advice.print');
     });
 
     Route::middleware(['auth', 'role:finance,admin'])->prefix('finance')->name('finance.')->group(function () {
@@ -362,6 +381,15 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->scopeBindings()
             ->middleware('throttle:30,1')
             ->name('employees.bank-accounts.toggle-status');
+
+        // Office holidays (shared with Admin)
+        Route::prefix('business-holidays')->name('business-holidays.')->controller(BusinessHolidayController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/grid-data', 'gridData')->middleware('no-store')->name('grid-data');
+            Route::post('/', 'store')->middleware('throttle:30,1')->name('store');
+            Route::put('/{businessHoliday}', 'update')->middleware('throttle:30,1')->name('update');
+            Route::delete('/{businessHoliday}', 'destroy')->middleware('throttle:30,1')->name('destroy');
+        });
 
         // Master Department (shared with Admin and Purchasing)
         Route::prefix('departments')->name('departments.')->controller(DepartmentController::class)->group(function () {
@@ -594,7 +622,7 @@ Route::match(['get', 'post'], '/locale/{locale?}', [LocaleController::class, 'sw
     ->name('locale.switch');
 
 // Supplier Public Registration & Status Tracking
-Route::prefix(PortalPath::prefix())->middleware('no-store')->group(function () {
+Route::prefix(PortalPath::prefix())->middleware(['no-store', 'registration.geo'])->group(function () {
     Route::get('/supplier/register', [SupplierRegistrationController::class, 'create'])->name('supplier.register');
     Route::post('/supplier/register', [SupplierRegistrationController::class, 'store'])
         ->middleware('throttle:10,1')
@@ -692,7 +720,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
             Route::delete('/{printKey}', [PrintPreviewController::class, 'destroyDefaults'])->where('printKey', '[A-Za-z0-9._-]{1,80}')->name('destroy');
         });
         Route::middleware('no-store')->prefix('print')->name('print-preview.')->group(function () {
-            Route::post('/list-report', [PrintPreviewController::class, 'listReport'])->name('list-report');
+            Route::post('/list-report', [PrintPreviewController::class, 'listReport'])
+                ->middleware('throttle:print-list-report')
+                ->name('list-report');
             Route::get('/preview/{printJob}', [PrintPreviewController::class, 'show'])->where('printJob', '[a-z0-9]{16,64}')->name('show');
         });
         Route::middleware('no-store')->prefix('grid')->name('grid-record-detail.')->group(function () {
@@ -724,6 +754,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->where('entity', '[a-z_]+')
             ->middleware(['no-store', 'throttle:120,1'])
             ->name('ui.lookups.index');
+        Route::get('/search/documents', [GlobalSearchController::class, 'index'])
+            ->middleware(['no-store', 'throttle:60,1,global-search'])
+            ->name('global-search.index');
         Route::get('/attachments/{attachment}', [AttachmentController::class, 'show'])->name('attachments.show');
 
         Route::middleware('role:admin,purchasing,supplier,qc,accounting,finance,ga')->group(function () {
@@ -823,6 +856,17 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/negotiation-settings', [NegotiationSettingController::class, 'edit'])->middleware('password.confirm')->name('negotiation-settings.edit');
         Route::put('/negotiation-settings', [NegotiationSettingController::class, 'update'])->middleware(['password.confirm', 'throttle:30,1'])->name('negotiation-settings.update');
         Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
+        Route::get('/supplier-scorecards', [ImportSupplierScorecardController::class, 'index'])->name('supplier-scorecards.index');
+        Route::match(['get', 'post'], '/supplier-scorecards/export', [ImportSupplierScorecardController::class, 'export'])
+            ->middleware('throttle:20,1')
+            ->name('supplier-scorecards.export');
+        Route::get('/supplier-scorecards/{vendor}', [ImportSupplierScorecardController::class, 'show'])->name('supplier-scorecards.show');
+        Route::post('/import-suppliers/{vendor}/legal-documents', [ImportSupplierLegalDocumentController::class, 'storeByInternal'])
+            ->middleware('throttle:20,1')
+            ->name('import-suppliers.legal-documents.store');
+        Route::post('/import-suppliers/legal-documents/{legalDocument}/review', [ImportSupplierLegalDocumentController::class, 'review'])
+            ->middleware('throttle:30,1')
+            ->name('import-suppliers.legal-documents.review');
         Route::get('/material-hs-code', [MaterialHsCodeController::class, 'index'])->name('material-hs-code.index');
         Route::get('/master-data-quality', [MaterialHsCodeController::class, 'quality'])->name('master-data-quality.index');
         Route::get('/material-masters/grid-data', [MaterialMasterController::class, 'gridData'])
@@ -884,6 +928,15 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('exchange-rates/grid-data', [ExchangeRateController::class, 'gridData'])->middleware('no-store')->name('exchange-rates.grid-data');
         Route::post('exchange-rates/annual', [ExchangeRateController::class, 'storeAnnual'])->name('exchange-rates.annual.store');
         Route::resource('exchange-rates', ExchangeRateController::class)->only(['index', 'store']);
+
+        // Office holidays (shared with Finance)
+        Route::prefix('business-holidays')->name('business-holidays.')->controller(BusinessHolidayController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/grid-data', 'gridData')->middleware('no-store')->name('grid-data');
+            Route::post('/', 'store')->middleware('throttle:30,1')->name('store');
+            Route::put('/{businessHoliday}', 'update')->middleware('throttle:30,1')->name('update');
+            Route::delete('/{businessHoliday}', 'destroy')->middleware('throttle:30,1')->name('destroy');
+        });
 
         // Master Department (shared with Purchasing and Finance)
         Route::prefix('departments')->name('departments.')->controller(DepartmentController::class)->group(function () {
@@ -1062,6 +1115,12 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::delete('/requisitions/{requisition}/suppliers/{supplier}', [PurchaseRequisitionSupplierController::class, 'destroy'])
             ->middleware('throttle:30,1,purchasing.requisitions.suppliers')
             ->name('requisitions.suppliers.destroy');
+        Route::post('/requisitions/{requisition}/deadline', [PurchaseRequisitionDeadlineController::class, 'store'])
+            ->middleware('throttle:30,1,purchasing.requisitions.deadline')
+            ->name('requisitions.deadline.extend');
+        Route::post('/requisitions/{requisition}/open-offers', [PurchaseRequisitionOfferOpeningController::class, 'store'])
+            ->middleware('throttle:30,1,purchasing.requisitions.open-offers')
+            ->name('requisitions.open-offers');
         Route::get('/requisitions/grid-data', [App\Http\Controllers\Purchasing\PurchaseRequisitionController::class, 'gridData'])
             ->middleware('no-store')
             ->name('requisitions.grid-data');
@@ -1083,6 +1142,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/purchase-orders/consolidate-awards', [AwardConsolidationController::class, 'store'])->name('purchase-orders.consolidate-awards.store');
         Route::get('/purchase-orders/{id}/satellite', [PurchaseOrderController::class, 'satellite'])->name('purchase-orders.satellite');
         Route::get('/purchase-orders/{id}', [PurchaseOrderController::class, 'show'])->name('purchase-orders.show');
+        Route::post('/purchase-orders/{id}/short-close', [PurchaseOrderController::class, 'shortClose'])->middleware('throttle:30,1')->name('purchase-orders.short-close');
         Route::post('/purchase-orders/{id}/respond-promise-change', [PurchaseOrderController::class, 'respondPromiseChange'])->middleware('throttle:30,1')->name('purchase-orders.respond-promise-change');
         Route::post('/purchase-orders/{id}/sales-contract/signed', [PurchaseOrderController::class, 'uploadSignedSalesContract'])->middleware('throttle:30,1')->name('purchase-orders.sales-contract.sign');
         Route::post('/purchase-orders/{id}/sales-contract/revision', [PurchaseOrderController::class, 'requestSalesContractRevision'])->middleware('throttle:30,1')->name('purchase-orders.sales-contract.revision');
@@ -1102,6 +1162,13 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/shipments/{shipment}/lines/{shipmentItem}', [ShipmentController::class, 'showLine'])
             ->name('shipments.lines.show');
         Route::resource('shipments', ShipmentController::class)->only(['index', 'show']);
+        Route::get('/arrival-schedule', [PurchasingArrivalScheduleController::class, 'index'])->name('arrival-schedule.index');
+        Route::get('/arrival-schedule/po/grid-data', [PurchasingArrivalScheduleController::class, 'poGridData'])
+            ->middleware('no-store')
+            ->name('arrival-schedule.po.grid-data');
+        Route::get('/arrival-schedule/shipment/grid-data', [PurchasingArrivalScheduleController::class, 'shipmentGridData'])
+            ->middleware('no-store')
+            ->name('arrival-schedule.shipment.grid-data');
         Route::post('/shipments/{id}/confirm-arrival', [ShipmentController::class, 'confirmArrival'])->name('shipments.confirm-arrival');
         Route::put('/shipments/{id}/documents/batch-status', [ShipmentController::class, 'updateDocumentStatusesBatch'])->name('shipments.documents.batch-status');
         Route::post('/shipments/{id}/documents/verify-all', [ShipmentController::class, 'verifyAllDocuments'])->name('shipments.documents.verify-all');
@@ -1190,6 +1257,12 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/local-vendors/change-requests/{request}/approve', [PurchasingLocalVendorController::class, 'approveChange'])->name('local-vendors.change-requests.approve');
         Route::post('/local-vendors/change-requests/{request}/reject', [PurchasingLocalVendorController::class, 'rejectChange'])->name('local-vendors.change-requests.reject');
         Route::get('/local-invoices/{invoice}', [PurchasingLocalVendorController::class, 'showInvoice'])->name('local-invoices.show');
+        // Import supplier performance scorecard dashboard & detail
+        Route::get('/supplier-scorecards', [ImportSupplierScorecardController::class, 'index'])->name('supplier-scorecards.index');
+        Route::match(['get', 'post'], '/supplier-scorecards/export', [ImportSupplierScorecardController::class, 'export'])
+            ->middleware('throttle:20,1')
+            ->name('supplier-scorecards.export');
+        Route::get('/supplier-scorecards/{vendor}', [ImportSupplierScorecardController::class, 'show'])->name('supplier-scorecards.show');
         // Import supplier directory & contact person review
         Route::get('/import-suppliers', [ImportSupplierController::class, 'index'])->name('import-suppliers.index');
         Route::get('/import-suppliers/grid-data', [ImportSupplierController::class, 'gridData'])
@@ -1203,6 +1276,12 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/import-suppliers/{vendor}/history/{changeRequest}', [VendorLineDetailController::class, 'showContactHistory'])
             ->name('import-suppliers.history.show');
         Route::patch('/import-suppliers/{vendor}/contact', [ImportSupplierController::class, 'updateContact'])->middleware('throttle:30,1')->name('import-suppliers.contact.update');
+        Route::post('/import-suppliers/{vendor}/legal-documents', [ImportSupplierLegalDocumentController::class, 'storeByInternal'])
+            ->middleware('throttle:20,1')
+            ->name('import-suppliers.legal-documents.store');
+        Route::post('/import-suppliers/legal-documents/{legalDocument}/review', [ImportSupplierLegalDocumentController::class, 'review'])
+            ->middleware('throttle:30,1')
+            ->name('import-suppliers.legal-documents.review');
 
         Route::prefix('local-procurement')->name('local-procurement.')->controller(LocalProcurementController::class)->group(function () {
             Route::get('/imports', [LocalProcurementImportController::class, 'index'])->name('imports.index');
@@ -1358,6 +1437,13 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/purchase-orders/{po_id}/items/progress/bulk', [App\Http\Controllers\Supplier\PoItemProgressController::class, 'bulkUpdate'])->name('purchase-orders.item-progress.bulk-update');
         Route::post('/purchase-orders/{po_id}/items/{award_id}/progress', [App\Http\Controllers\Supplier\PoItemProgressController::class, 'update'])->name('purchase-orders.item-progress.update');
         Route::get('/purchase-orders/{po_id}/items/{award_id}/progress/history', [App\Http\Controllers\Supplier\PoItemProgressController::class, 'history'])->name('purchase-orders.item-progress.history');
+        Route::get('/arrival-schedule', [SupplierArrivalScheduleController::class, 'index'])->name('arrival-schedule.index');
+        Route::get('/arrival-schedule/po/grid-data', [SupplierArrivalScheduleController::class, 'poGridData'])
+            ->middleware('no-store')
+            ->name('arrival-schedule.po.grid-data');
+        Route::get('/arrival-schedule/shipment/grid-data', [SupplierArrivalScheduleController::class, 'shipmentGridData'])
+            ->middleware('no-store')
+            ->name('arrival-schedule.shipment.grid-data');
         // Shipments
         Route::get('/shipments/grid-data', [SupplierShipmentController::class, 'gridData'])
             ->middleware('no-store')
@@ -1420,8 +1506,12 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->name('announcements.grid-data');
         Route::get('/announcements/{announcement}', [App\Http\Controllers\Supplier\AnnouncementController::class, 'show'])->name('announcements.show');
         // Company profile & contact person
+        Route::get('/scorecard', [ImportSupplierScorecardController::class, 'supplierShow'])->name('scorecard.show');
         Route::get('/company-profile', [SupplierCompanyProfileController::class, 'show'])->name('company-profile.show');
         Route::post('/company-profile/contact-requests', [SupplierCompanyProfileController::class, 'storeContactRequest'])->middleware('throttle:10,1')->name('company-profile.contact-requests.store');
+        Route::post('/company-profile/legal-documents', [ImportSupplierLegalDocumentController::class, 'storeBySupplier'])
+            ->middleware('throttle:10,1')
+            ->name('company-profile.legal-documents.store');
     });
 
     /*
@@ -1585,8 +1675,14 @@ Route::middleware('auth')->group(function () {
     });
 });
 
-// Compatibility only matches paths. Session/security middleware runs on the destination.
-Route::fallback(PortalLegacyPathController::class)->withoutMiddleware('web');
+// Compatibility only matches paths. Global AddSecurityHeaders runs automatically;
+// throttle guards fallback 404/OPTIONS/405 against route-scan floods.
+Route::fallback(PortalLegacyPathController::class)
+    ->withoutMiddleware('web')
+    ->middleware('throttle:120,1');
 // Laravel otherwise treats the GET fallback as an available verb for every OPTIONS path.
 Route::options('/{portalOptionsPath}', [PortalLegacyPathController::class, 'options'])
-    ->where('portalOptionsPath', '.*')->fallback()->withoutMiddleware('web');
+    ->where('portalOptionsPath', '.*')
+    ->fallback()
+    ->withoutMiddleware('web')
+    ->middleware('throttle:120,1');

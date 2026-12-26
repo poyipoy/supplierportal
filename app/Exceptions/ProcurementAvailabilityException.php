@@ -12,6 +12,8 @@ class ProcurementAvailabilityException extends DomainException
 
     public const CODE_PR_UNAVAILABLE = 'pr_unavailable';
 
+    public const CODE_DEADLINE_PASSED = 'deadline_passed';
+
     public function __construct(
         public readonly string $errorCode,
         string $message,

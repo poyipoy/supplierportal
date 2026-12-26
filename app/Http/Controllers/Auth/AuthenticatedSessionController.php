@@ -12,6 +12,7 @@ use App\Services\Auth\SessionReconnectService;
 use App\Services\Auth\SessionRevocationService;
 use App\Services\Auth\TurnstileVerifier;
 use App\Services\Auth\TwoFactorService;
+use App\Services\Geo\RegistrationGeoGate;
 use App\Support\PortalPath;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -26,11 +27,12 @@ class AuthenticatedSessionController extends Controller
     /**
      * Display the login view.
      */
-    public function create(Request $request, TurnstileVerifier $turnstile): View
+    public function create(Request $request, TurnstileVerifier $turnstile, RegistrationGeoGate $geoGate): View
     {
         return view('auth.login', [
             'turnstileRequired' => $turnstile->configured() && $request->session()->get('auth_turnstile_required', false),
             'turnstileSiteKey' => config('auth_security.turnstile.site_key'),
+            'registrationAllowed' => $geoGate->allowsRequest($request),
         ]);
     }
 

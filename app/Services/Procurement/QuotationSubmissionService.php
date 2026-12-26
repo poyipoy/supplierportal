@@ -6,6 +6,7 @@ use App\Enums\PurchaseRequisitionStatus;
 use App\Enums\QuotationStatus;
 use App\Exceptions\ProcurementAvailabilityException;
 use App\Models\Attachment;
+use App\Models\DocumentTimelineEvent;
 use App\Models\ExchangeRate;
 use App\Models\PrItem;
 use App\Models\PurchaseRequisition;
@@ -16,6 +17,7 @@ use App\Services\FileSecurity\FileInspectionService;
 use App\Services\Materials\MaterialWeightCalculator;
 use App\Services\Negotiation\AuditContext;
 use App\Services\Negotiation\OfferVersionRecorder;
+use App\Services\Timeline\DocumentTimelineRecorder;
 use App\Support\Materials\DimensionRange;
 use App\Support\Procurement\ProcurementFeatures;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -115,6 +117,13 @@ class QuotationSubmissionService
             }
 
             $submitting = $validated['action'] === 'submitted';
+            // Decided on the locked row. A draft save and a requested revision stay possible.
+            if ($submitting && ! $wasRevisionRequested && $pr->isQuotationClosed()) {
+                throw new ProcurementAvailabilityException(
+                    ProcurementAvailabilityException::CODE_DEADLINE_PASSED,
+                    __('supplier.errors.deadline_passed'),
+                );
+            }
             $currentPrItemIds = $lockedPrItems->pluck('id')
                 ->map(fn ($id) => (int) $id)
                 ->sort()
@@ -168,6 +177,9 @@ class QuotationSubmissionService
             $quotationAttributes = [
                 ...$header,
                 'submitted_at' => $submitting ? now() : $quotation?->submitted_at,
+                'first_submitted_at' => $submitting
+                    ? ($quotation?->first_submitted_at ?? now())
+                    : $quotation?->first_submitted_at,
                 'exchange_rate_id' => $exchangeRateId,
             ];
 
@@ -178,6 +190,7 @@ class QuotationSubmissionService
                     'supplier_id' => $supplierId,
                     'status' => $nextStatus,
                 ]);
+                app(DocumentTimelineRecorder::class)->created(DocumentTimelineEvent::SUBJECT_QUOTATION, $quotation, auth()->user());
             } else {
                 $nextStatusEnum = QuotationStatus::tryFromWithLegacy($nextStatus);
                 if ($quotation->statusEnum() !== $nextStatusEnum) {

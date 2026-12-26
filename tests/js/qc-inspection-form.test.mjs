@@ -4,6 +4,7 @@ import test from 'node:test';
 
 import {
     checkMeasurement,
+    checkQtySplit,
     compareToOrder,
     errorTarget,
     fillText,
@@ -94,4 +95,13 @@ test('the form is sent through requestSubmit, so a refused save keeps the photos
     assert.match(source, /\.requestSubmit\(\)/);
     assert.doesNotMatch(source, /\bform\.submit\(\)/, 'form.submit() skips the file-preserving submit and reloads the page');
     assert.doesNotMatch(source, /innerHTML/);
+});
+
+test('good_qty and ng_qty split enforces OK vs NG invariants', () => {
+    assert.deepEqual(checkQtySplit({ goodValue: '15', ngValue: '0', isNg: false }), []);
+    assert.deepEqual(checkQtySplit({ goodValue: '14', ngValue: '1', isNg: true }), []);
+    assert.deepEqual(checkQtySplit({ goodValue: '0', ngValue: '5', isNg: true }), []);
+    assert.deepEqual(checkQtySplit({ goodValue: '14', ngValue: '1', isNg: false }), [{ field: 'ng', kind: 'ngQtyMustBeZero' }]);
+    assert.deepEqual(checkQtySplit({ goodValue: '15', ngValue: '0', isNg: true }), [{ field: 'ng', kind: 'ngQtyRequired' }]);
+    assert.deepEqual(checkQtySplit({ goodValue: '-1', ngValue: '0', isNg: false }), [{ field: 'good', kind: 'qtyRange' }]);
 });

@@ -6,6 +6,7 @@ use App\Data\FileSecurity\FileInspectionResult;
 use App\Models\FileInspection;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -17,6 +18,8 @@ class FileInspectionService
     private float $scopeStarted = 0;
 
     private array $uploadedPaths = [];
+
+    private ?string $lastRejectionReason = null;
 
     public function __construct(private NativeArchiveInspector $archives) {}
 
@@ -54,6 +57,7 @@ class FileInspectionService
      */
     public function inspectPath(string $path, string $originalName, string $profile, string $field = 'file', bool $deferOffice = false): FileInspectionResult
     {
+        $this->lastRejectionReason = null;
         $this->scopeBudget($field);
         try {
             $result = $this->inspectPathUnchecked($path, $originalName, $profile, $field, $deferOffice);
@@ -92,14 +96,28 @@ class FileInspectionService
                 $this->reject($field, 'corrupt');
             }
         } catch (ValidationException $exception) {
-            $serverErrors = array_map(fn (string $reason) => __('file_security.errors.'.$reason), ['timeout', 'disk', 'write', 'read']);
-            if (! in_array($exception->errors()[$field][0] ?? null, $serverErrors, true)) {
-                $inspection->update(['status' => 'REJECTED', 'error_code' => 'content_rejected']);
+            if (! in_array($this->lastRejectionReason, ['timeout', 'disk', 'write', 'read'], true)) {
+                DB::transaction(function () use ($inspection): void {
+                    $locked = FileInspection::whereKey($inspection->id)->lockForUpdate()->first();
+                    if ($locked && $locked->status === 'PENDING') {
+                        $locked->update(['status' => 'REJECTED', 'error_code' => 'content_rejected']);
+                    }
+                });
             }
             throw $exception;
         }
-        $inspection->update(['status' => $result->status, 'policy_version' => $result->policyVersion,
-            'file_type' => $result->mimeType, 'inspected_at' => now()]);
+
+        DB::transaction(function () use ($inspection, $result): void {
+            $locked = FileInspection::whereKey($inspection->id)->lockForUpdate()->first();
+            if ($locked && $locked->status === 'PENDING') {
+                $locked->update([
+                    'status' => $result->status,
+                    'policy_version' => $result->policyVersion,
+                    'file_type' => $result->mimeType,
+                    'inspected_at' => now(),
+                ]);
+            }
+        });
     }
 
     private function inspectPathUnchecked(string $path, string $originalName, string $profile, string $field, bool $deferOffice): FileInspectionResult
@@ -139,7 +157,7 @@ class FileInspectionService
             'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip', 'application/octet-stream'],
             'xls' => ['application/vnd.ms-excel', 'application/x-ole-storage', 'application/CDFV2', 'application/octet-stream'],
             'doc' => ['application/msword', 'application/x-ole-storage', 'application/CDFV2', 'application/octet-stream'],
-            'csv' => ['text/plain', 'text/csv', 'text/tab-separated-values', 'application/csv', 'application/octet-stream'],
+            'csv' => ['text/plain', 'text/csv', 'text/tab-separated-values', 'application/csv'],
         ];
         if (! is_string($mime) || ! in_array($mime, $types[$extension] ?? [], true)) {
             $this->reject($field, 'type');
@@ -182,12 +200,20 @@ class FileInspectionService
                         }
                         app(OleContainerInspector::class)->inspect($path, $extension);
                         $mime = $types[$extension][0];
-                    } elseif ((str_starts_with($header, "PK\x03\x04") || str_starts_with($header, "PK\x05\x06")) || str_starts_with($header, '%PDF-')
-                        || str_starts_with($header, "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1")
-                        || preg_match('/^\s*(?:<!doctype\b|<html\b|<table\b|<\?xml\b|<\?php\b)/i', $header)
-                        || (str_contains($header, "\0") && ! str_starts_with($header, "\xFF\xFE") && ! str_starts_with($header, "\xFE\xFF"))) {
-                        $this->reject($field, 'type');
                     } else {
+                        $isUtf16Le = str_starts_with($header, "\xFF\xFE");
+                        $isUtf16Be = str_starts_with($header, "\xFE\xFF");
+                        $decodedSample = $header;
+                        if ($isUtf16Le || $isUtf16Be) {
+                            $encoding = $isUtf16Le ? 'UTF-16LE' : 'UTF-16BE';
+                            $decodedSample = mb_convert_encoding(substr($header, 2), 'UTF-8', $encoding);
+                        }
+                        if ((str_starts_with($header, "PK\x03\x04") || str_starts_with($header, "PK\x05\x06")) || str_starts_with($header, '%PDF-')
+                            || str_starts_with($header, "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1")
+                            || preg_match('/^\s*(?:<!doctype\b|<html\b|<table\b|<\?xml\b|<\?php\b|<\?=)/i', $decodedSample)
+                            || (str_contains($header, "\0") && ! $isUtf16Le && ! $isUtf16Be)) {
+                            $this->reject($field, 'type');
+                        }
                         $mime = 'text/csv';
                     }
                 } finally {
@@ -230,6 +256,35 @@ class FileInspectionService
             $xref = fread($handle, 64);
             if (! is_string($xref) || ! preg_match('/^(?:xref\s|\d+\s+\d+\s+obj\b)/', $xref)) {
                 throw ValidationException::withMessages(['file' => __('file_security.errors.pdf')]);
+            }
+
+            // Scan bounded prefix for active PDF actions/scripting (including #xx name obfuscation).
+            if (fseek($handle, 0) !== 0) {
+                throw ValidationException::withMessages(['file' => __('file_security.errors.read')]);
+            }
+            $scanLimit = min($size, 10 * 1024 * 1024);
+            $remaining = $scanLimit;
+            $overlap = '';
+            while ($remaining > 0 && ! feof($handle)) {
+                $chunk = fread($handle, min(65536, $remaining));
+                if (! is_string($chunk) || $chunk === '') {
+                    break;
+                }
+                $remaining -= strlen($chunk);
+                $window = $overlap.$chunk;
+                $normalized = preg_replace_callback(
+                    '/\/[A-Za-z0-9_#]+/',
+                    static fn (array $m): string => (string) preg_replace_callback(
+                        '/#([0-9A-Fa-f]{2})/',
+                        static fn (array $hex): string => chr((int) hexdec($hex[1])),
+                        $m[0]
+                    ),
+                    $window
+                ) ?? $window;
+                if (preg_match('/\/(?:JavaScript|JS|OpenAction|AA|Launch|EmbeddedFiles|XFA|RichMedia|SubmitForm|GoToR|ImportData)(?=[\s\/\(\[\<]|$)/', $normalized) === 1) {
+                    throw ValidationException::withMessages(['file' => __('file_security.errors.pdf')]);
+                }
+                $overlap = substr($window, -128);
             }
         } finally {
             fclose($handle);
@@ -345,6 +400,8 @@ class FileInspectionService
 
     private function reject(string $field, string $reason): never
     {
+        $this->lastRejectionReason = $reason;
+
         throw ValidationException::withMessages([$field => __('file_security.errors.'.$reason)]);
     }
 }

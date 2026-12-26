@@ -12,7 +12,9 @@ class QuotationPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->role === 'supplier';
+        return $user->isAuthenticationEligible()
+            && $user->role === 'supplier'
+            && $user->hasSupplierScope('import');
     }
 
     /**
@@ -20,7 +22,10 @@ class QuotationPolicy
      */
     public function view(User $user, Quotation $quotation): bool
     {
-        return $user->role === 'supplier' && $user->id === $quotation->supplier_id;
+        return $user->isAuthenticationEligible()
+            && $user->role === 'supplier'
+            && $user->hasSupplierScope('import')
+            && (int) $user->id === (int) $quotation->supplier_id;
     }
 
     /**
@@ -28,7 +33,9 @@ class QuotationPolicy
      */
     public function create(User $user): bool
     {
-        return $user->role === 'supplier';
+        return $user->isAuthenticationEligible()
+            && $user->role === 'supplier'
+            && $user->hasSupplierScope('import');
     }
 
     /**
@@ -36,7 +43,9 @@ class QuotationPolicy
      */
     public function update(User $user, Quotation $quotation): bool
     {
-        return $quotation->canEditBy($user);
+        return $user->isAuthenticationEligible()
+            && $user->hasSupplierScope('import')
+            && $quotation->canEditBy($user);
     }
 
     /**

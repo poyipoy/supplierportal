@@ -283,6 +283,11 @@ class User extends Authenticatable implements OAuthenticatable
         return $this->hasMany(SupplierMasterDocument::class, 'supplier_id');
     }
 
+    public function importLegalDocuments(): HasMany
+    {
+        return $this->hasMany(SupplierImportLegalDocument::class, 'supplier_id');
+    }
+
     public function quotations(): HasMany
     {
         return $this->hasMany(Quotation::class, 'supplier_id');

@@ -163,9 +163,11 @@ class SupplierRegistrationPkpTest extends TestCase
     {
         $dynamic = Blade::render('<x-ui.file-upload name="sppkp_file" required-when="formData.is_pkp" :required="true" />');
         $this->assertSame(1, substr_count($dynamic, 'type="file"'));
-        $this->assertStringContainsString(':required="(formData.is_pkp) && existingFiles.length === 0"', html_entity_decode($dynamic));
+        $this->assertStringContainsString('x-data="adasiFileUploadComponent"', $dynamic);
+        $this->assertStringContainsString('"requiredWhenPath":"formData.is_pkp"', html_entity_decode($dynamic));
+        $this->assertStringContainsString(':required="requiredWhenInputRequired"', html_entity_decode($dynamic));
         $static = Blade::render('<x-ui.file-upload name="plain" :required="true" />');
-        $this->assertStringNotContainsString(':required=', $static);
+        $this->assertStringContainsString(':required="noExistingFiles"', $static);
         $this->assertStringContainsString('required', $static);
     }
 }

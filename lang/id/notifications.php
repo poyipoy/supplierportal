@@ -116,6 +116,18 @@ return [
             'label' => 'Undangan requisition dibatalkan',
             'description' => 'Undangan Anda untuk mengirim penawaran pada purchase requisition telah dibatalkan.',
         ],
+        'pr_deadline_extended' => [
+            'label' => 'Batas penawaran berubah',
+            'description' => 'Purchasing menetapkan atau memperpanjang batas requisition yang terbuka untuk Anda.',
+        ],
+        'pr_deadline_reminder' => [
+            'label' => 'Pengingat batas penawaran',
+            'description' => 'Requisition yang belum Anda jawab akan segera ditutup untuk penawaran.',
+        ],
+        'pr_deadline_closed' => [
+            'label' => 'Batas penawaran sudah lewat',
+            'description' => 'Requisition yang Anda buat sudah berhenti menerima penawaran.',
+        ],
         'pr_cancelled' => [
             'label' => 'Purchase requisition dibatalkan',
             'description' => 'Purchase requisition yang terbuka bagi Anda telah dibatalkan oleh Purchasing.',
@@ -260,6 +272,10 @@ return [
             'label' => 'Pengingat pengiriman berkas',
             'description' => 'Jadwal penyerahan berkas fisik invoice Anda sudah dekat.',
         ],
+        'local_invoice_delivery_date_closed' => [
+            'label' => 'Kantor tutup pada tanggal penyerahan',
+            'description' => 'Kantor tutup pada tanggal yang Anda jadwalkan untuk menyerahkan dokumen invoice.',
+        ],
         'supplier_registration_submitted' => [
             'label' => 'Pendaftaran supplier diajukan',
             'description' => 'Supplier mengajukan pendaftaran baru.',
@@ -390,6 +406,11 @@ return [
                 'title' => 'Pengingat penyerahan berkas fisik',
                 'message' => ':submission - Jadwal penyerahan berkas fisik invoice :invoice sudah dekat.',
             ],
+            'delivery_date_closed' => [
+                'title' => 'Kantor tutup pada tanggal penyerahan Anda',
+                'message' => 'Kantor tutup pada :closed_date (:holiday) sehingga dokumen tidak dapat diserahkan pada hari itu. Jumlah invoice terjadwal pada tanggal tersebut: :count. Rabu berikutnya yang tersedia adalah :next_date.',
+                'message_no_next' => 'Kantor tutup pada :closed_date (:holiday) sehingga dokumen tidak dapat diserahkan pada hari itu. Jumlah invoice terjadwal pada tanggal tersebut: :count.',
+            ],
             'delivery_missed' => [
                 'title' => 'Penyerahan berkas terlewat',
                 'message' => ':submission - Jadwal penyerahan berkas fisik invoice :invoice terlewat.',
@@ -421,6 +442,12 @@ return [
         ],
         'confirmation' => [
             'message' => ':submission - :invoice',
+        ],
+    ],
+    'business_holidays' => [
+        'missing_year' => [
+            'title' => 'Hari libur tahun depan belum diisi',
+            'message' => 'Belum ada hari libur kantor untuk tahun :year. Isi agar tanggal penyerahan dan jam kerja tetap benar.',
         ],
     ],
     'security' => [

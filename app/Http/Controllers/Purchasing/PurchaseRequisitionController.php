@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Purchasing;
 
+use App\Exceptions\BusinessRuleException;
 use App\Exports\PrFormExport;
 use App\Exports\PrImportTemplateExport;
 use App\Http\Controllers\Controller;
@@ -19,6 +20,7 @@ use App\Services\Materials\PurchaseRequisitionItemSynchronizer;
 use App\Services\NotificationService;
 use App\Services\Procurement\PurchaseRequisitionCancellationService;
 use App\Services\Procurement\PurchaseRequisitionSubmissionService;
+use App\Services\Procurement\QuotationDeadlineService;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
 use App\Support\BusinessTime;
@@ -31,12 +33,15 @@ use App\Support\Grid\GridFilterCriterion;
 use App\Support\Grid\GridQueryApplier;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
+use App\Support\Grid\QuotationDeadlineGrid;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\HashidCodec;
 use App\Support\Money;
 use App\Support\NumberFormat;
 use App\Support\PortalPath;
 use App\Support\Procurement\LogisticsTerms;
+use App\Support\Procurement\QuotationDeadline;
+use App\Support\Procurement\SealedOffers;
 use App\Support\PurchasingNavigation;
 use App\Support\SpreadsheetImportReader;
 use DomainException;
@@ -245,6 +250,7 @@ class PurchaseRequisitionController extends Controller
                         tone: $statusMeta['tone'],
                         tooltip: $statusMeta['tooltip'],
                     ),
+                    'quotation_deadline_at' => QuotationDeadlineGrid::cell($pr->quotation_deadline_at, (string) $pr->status, $regionalFormatter),
                     'created_at' => GridCells::datetime(
                         raw: $pr->created_at,
                         formatted: $pr->created_at ? BusinessTime::format($pr->created_at, 'd M Y, H:i') : '—',
@@ -372,6 +378,7 @@ class PurchaseRequisitionController extends Controller
                 'purchase_requisitions.notes',
                 'purchase_requisitions.status',
                 'purchase_requisitions.created_at',
+                'purchase_requisitions.quotation_deadline_at',
             ])
             ->with([
                 'period:id,name,month,year',
@@ -483,6 +490,7 @@ class PurchaseRequisitionController extends Controller
                 sortable: true,
                 filterable: true,
             ),
+            QuotationDeadlineGrid::column(),
             GridColumn::datetime(
                 key: 'created_at',
                 dbColumn: 'purchase_requisitions.created_at',
@@ -585,6 +593,7 @@ class PurchaseRequisitionController extends Controller
                     ['value' => 'cancelled', 'label' => __('status.pr.cancelled')],
                 ],
             ],
+            QuotationDeadlineGrid::definition(),
             [
                 'field' => 'created_at',
                 'headerName' => __('purchasing.copy.date_created'),
@@ -761,7 +770,7 @@ class PurchaseRequisitionController extends Controller
 
     public function importPreview(Request $request)
     {
-        $validator = Validator::make($request->all(), [
+        $validator = Validator::make(['import_file' => $request->file('import_file')], [
             'import_file' => [
                 'required',
                 File::types(['xlsx', 'xls', 'csv'])->max(10240),
@@ -813,9 +822,11 @@ class PurchaseRequisitionController extends Controller
         }
 
         // The list quick-submit posts no form fields; the draft must already
-        // carry both logistics terms (decision 12, shared submit guard).
+        // carry both logistics terms (decision 12, shared submit guard) and a
+        // quotation deadline that has not passed.
         try {
             LogisticsTerms::assertSubmittable($pr->port_of_discharge, $pr->incoterm);
+            QuotationDeadline::assertSubmittable($pr->quotation_deadline_at, $pr->is_sealed);
         } catch (ValidationException $exception) {
             $message = (string) collect($exception->errors())->flatten()->first();
             if ($request->expectsJson()) {
@@ -916,7 +927,7 @@ class PurchaseRequisitionController extends Controller
         // stored Offer Amount (with the model's documented legacy fallback).
         $quotations = $pr->quotations;
 
-        $lowestTotalIdr = $quotations
+        $lowestTotalIdr = $pr->hasSealedOffers() ? null : $quotations
             ->pluck('total_idr')
             ->filter(fn ($total) => $total !== null && $total > 0)
             ->min();
@@ -986,7 +997,11 @@ class PurchaseRequisitionController extends Controller
             'cancelledSupplierIds',
             'invitationEvents',
             'recordNav',
-        ));
+        ) + [
+            'sealedState' => $pr->is_sealed ? SealedOffers::statusText($pr) : null,
+            'canOpenOffers' => auth()->user()->role === 'purchasing' && $pr->hasSealedOffers()
+                && in_array($pr->status, QuotationDeadlineService::EXTENDABLE_STATUSES, true),
+        ]);
     }
 
     public function showLine(
@@ -1182,7 +1197,7 @@ class PurchaseRequisitionController extends Controller
 
             return redirect(PurchasingNavigation::backUrl('purchasing.requisitions.index'))->with('success', $message);
 
-        } catch (ValidationException $exception) {
+        } catch (ValidationException|BusinessRuleException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
             report($exception);

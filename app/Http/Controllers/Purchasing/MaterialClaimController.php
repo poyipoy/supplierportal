@@ -6,6 +6,7 @@ use App\Enums\MaterialClaimStatus;
 use App\Exceptions\BusinessRuleException;
 use App\Exceptions\BusinessRuleViolation;
 use App\Http\Controllers\Controller;
+use App\Models\DocumentTimelineEvent;
 use App\Models\MaterialClaim;
 use App\Models\PurchaseOrder;
 use App\Models\QcInspection;
@@ -13,6 +14,7 @@ use App\Models\User;
 use App\Services\NotificationService;
 use App\Services\Procurement\MaterialClaimStateEngine;
 use App\Services\RegionalDisplayFormatter;
+use App\Services\Timeline\DocumentTimelineRecorder;
 use App\Services\UserPreferenceService;
 use App\Support\BusinessTime;
 use App\Support\Grid\GridAction;
@@ -27,6 +29,7 @@ use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\NotificationCategory;
 use App\Support\PortalPath;
+use App\Support\Procurement\ClaimDraftBuilder;
 use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Carbon\Carbon;
@@ -477,7 +480,7 @@ class MaterialClaimController extends Controller
 
     public function create($inspection_id)
     {
-        $inspection = QcInspection::with(['purchaseOrder.supplier', 'items.prItem', 'attachments'])
+        $inspection = QcInspection::with(['purchaseOrder.supplier', 'attachments', ...ClaimDraftBuilder::relations()])
             ->findOrFail($inspection_id);
 
         if ($inspection->status !== 'ng') {
@@ -489,16 +492,28 @@ class MaterialClaimController extends Controller
             return redirect(PurchasingNavigation::backUrl('purchasing.claims.index'))->with('error', __('claims.copy.a_claim_has_already_been_created_for_this_inspection'));
         }
 
-        return view('purchasing.claims.create', compact('inspection'));
+        if (! $inspection->purchaseOrder) {
+            return redirect(PurchasingNavigation::backUrl('purchasing.claims.index'))->with('error', __('claims.copy.inspection_po_was_not_found'));
+        }
+
+        return view('purchasing.claims.create', [
+            'inspection' => $inspection,
+            'materials' => ClaimDraftBuilder::materials($inspection),
+            'draft' => ClaimDraftBuilder::draft($inspection),
+            'minDeadline' => BusinessTime::today()->addDay()->toDateString(),
+        ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request, RegionalDisplayFormatter $regionalFormatter)
     {
+        $today = BusinessTime::today();
         $request->validate([
-            'inspection_id' => 'required|exists:qc_inspections,id',
-            'description' => 'required|string',
-            'resolution_expected' => 'required|string',
-            'deadline' => 'required|date|after:today',
+            'inspection_id' => ['bail', 'required', 'integer', 'exists:qc_inspections,id'],
+            'description' => ['bail', 'required', 'string', MaterialClaim::fitsTextColumn()],
+            'resolution_expected' => ['bail', 'required', 'string', MaterialClaim::fitsTextColumn()],
+            'deadline' => ['bail', 'required', 'date_format:Y-m-d', 'after:'.$today->toDateString()],
+        ], [
+            'deadline.after' => __('claims.validation.deadline_after_today', ['date' => $regionalFormatter->date($today, 'human')]),
         ]);
 
         $inspectionReference = QcInspection::findOrFail($request->inspection_id);
@@ -537,6 +552,7 @@ class MaterialClaimController extends Controller
                 'resolution_expected' => $request->resolution_expected,
                 'deadline' => $request->deadline,
             ]);
+            app(DocumentTimelineRecorder::class)->created(DocumentTimelineEvent::SUBJECT_CLAIM, $claim, auth()->user());
 
             $po->reconcileOperationalStatus();
 
@@ -578,10 +594,11 @@ class MaterialClaimController extends Controller
     {
         $claim = MaterialClaim::with([
             'purchaseOrder.supplier',
-            'inspection.items.prItem',
+            ...ClaimDraftBuilder::relations('inspection.'),
             'inspection.attachments',
             'submitter',
         ])->findOrFail($id);
+        $materials = $claim->inspection ? ClaimDraftBuilder::materials($claim->inspection) : [];
 
         $recordNav = PurchasingNavigation::recordWindowNavigation(
             'purchasing.claims.index',
@@ -589,7 +606,7 @@ class MaterialClaimController extends Controller
             $claim->getRouteKey(),
         );
 
-        return view('purchasing.claims.show', compact('claim', 'recordNav'));
+        return view('purchasing.claims.show', compact('claim', 'materials', 'recordNav'));
     }
 
     public function resolve($id)

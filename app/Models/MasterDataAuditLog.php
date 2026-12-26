@@ -27,6 +27,8 @@ class MasterDataAuditLog extends Model
 
     public const ENTITY_DEPARTMENT = 'department';
 
+    public const ENTITY_BUSINESS_HOLIDAY = 'business_holiday';
+
     public const CREATED = 'created';
 
     public const UPDATED = 'updated';
@@ -59,6 +61,7 @@ class MasterDataAuditLog extends Model
             $entity instanceof HistoricalBenchmarkLine => self::ENTITY_HISTORICAL_BENCHMARK_LINE,
             $entity instanceof ReferencePriceImport => self::ENTITY_REFERENCE_PRICE_IMPORT,
             $entity instanceof Department => self::ENTITY_DEPARTMENT,
+            $entity instanceof BusinessHoliday => self::ENTITY_BUSINESS_HOLIDAY,
             default => throw new InvalidArgumentException('Unsupported master data audit entity: '.$entity::class),
         };
 

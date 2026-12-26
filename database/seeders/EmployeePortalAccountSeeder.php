@@ -10,6 +10,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 class EmployeePortalAccountSeeder extends Seeder
 {
@@ -22,6 +23,10 @@ class EmployeePortalAccountSeeder extends Seeder
      */
     public function run(PasswordHistoryService $passwordHistory): void
     {
+        if (app()->isProduction()) {
+            throw new RuntimeException('EmployeePortalAccountSeeder must not run in production.');
+        }
+
         $created = 0;
         $updated = 0;
         $skippedNonEmployee = 0;

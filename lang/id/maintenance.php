@@ -105,6 +105,7 @@ return [
             'ga_claims' => 'Klaim GA',
             'ga_employees' => 'Master Data Karyawan',
             'departments' => 'Master Departemen',
+            'business_calendar' => 'Hari Libur Kantor',
             'materials' => 'Material dan Kode HS',
             'reference_prices' => 'Harga Referensi',
             'exchange_rates' => 'Kurs',

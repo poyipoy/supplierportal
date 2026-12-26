@@ -5,6 +5,8 @@
  * and asynchronous contextual suggestions.
  */
 
+import { readAlpineConfig } from './alpine/config-reader.js';
+
 const VIEWPORT_PADDING = 8;
 const ANCHOR_GAP = 6;
 const SUGGESTION_DEBOUNCE_MS = 150;
@@ -101,11 +103,18 @@ function positionPopoverFallback(trigger, popover, listEl, win) {
     return openUp;
 }
 
-export function searchableSelect(config = {}) {
+export function searchableSelect(initialConfig = null) {
+    const hasFactoryConfig = initialConfig !== null && initialConfig !== undefined;
+    const config = hasFactoryConfig ? initialConfig : {};
     return {
         open: false,
         openUpwards: false,
         search: '',
+        targetName: String(config.name ?? ''),
+        targetId: String(config.id ?? ''),
+        baseDescribedBy: String(config.describedBy ?? ''),
+        asyncDescribedBy: String(config.asyncDescribedBy ?? ''),
+        serverInvalid: Boolean(config.serverInvalid),
         selectedValue: String(config.selectedValue ?? ''),
         options: Array.isArray(config.options) ? config.options : [],
         highlightedIndex: -1,
@@ -130,7 +139,29 @@ export function searchableSelect(config = {}) {
         _dialogCleanup: null,
         _nativeSelectCleanup: null,
 
+        applyConfig(cfg = {}) {
+            if (!cfg || typeof cfg !== 'object') return;
+            this.targetName = String(cfg.name ?? '');
+            this.targetId = String(cfg.id ?? '');
+            this.baseDescribedBy = String(cfg.describedBy ?? '');
+            this.asyncDescribedBy = String(cfg.asyncDescribedBy ?? '');
+            this.serverInvalid = Boolean(cfg.serverInvalid);
+            this.selectedValue = String(cfg.selectedValue ?? '');
+            this.options = Array.isArray(cfg.options) ? cfg.options : [];
+            this.allowCustom = Boolean(cfg.allowCustom);
+            this.clearable = cfg.clearable !== false;
+            this.placeholderText = String(cfg.placeholder ?? '');
+            this.suggestionsUrl = cfg.suggestionsUrl || null;
+            this.remoteSearch = Boolean(cfg.remoteSearch);
+            this.preloadOnOpen = Boolean(cfg.preloadOnOpen);
+            this.exportFilterContext = Boolean(cfg.exportFilterContext);
+            this.isDisabled = Boolean(cfg.disabled);
+        },
+
         init() {
+            if (!hasFactoryConfig && this.$el) {
+                this.applyConfig(readAlpineConfig(this.$el, {}));
+            }
             this.$watch('selectedValue', (val) => {
                 if (this.$refs?.nativeSelect && this.$refs.nativeSelect.value !== String(val ?? '')) {
                     this.syncNativeSelect(val);
@@ -578,6 +609,10 @@ export function searchableSelect(config = {}) {
             return this.options.find((opt) => String(opt.value) === String(this.selectedValue)) || null;
         },
 
+        get noSelectedOption() {
+            return !this.selectedOption;
+        },
+
         get hasExactMatch() {
             const q = this.search.trim().toLowerCase();
             if (!q) return true;
@@ -873,6 +908,198 @@ export function searchableSelect(config = {}) {
             } else if (this.showCustomOption && this.filteredOptions.length === 0) {
                 this.selectCustom(this.search.trim());
             }
+        },
+
+        get triggerDescribedByAttr() {
+            if (this.hasAsyncError) return this.asyncDescribedBy || null;
+            return this.baseDescribedBy || null;
+        },
+
+        get triggerInvalidAttr() {
+            return (this.serverInvalid || this.hasAsyncError) ? 'true' : null;
+        },
+
+        get triggerTooltipText() {
+            return this.selectedOption?.label || '';
+        },
+
+        get triggerBorderClass() {
+            if (this.serverInvalid || this.hasAsyncError) return 'tw:border-error';
+            if (this.open) return 'tw:border-primary tw:ring-2 tw:ring-primary/20';
+            return 'tw:border-outline-strong';
+        },
+
+        get triggerInnerPadClass() {
+            return this.shouldShowClear ? 'tw:pe-8' : '';
+        },
+
+        get shouldShowClear() {
+            return this.clearable && this.selectedValue !== '' && Boolean(this.selectedOption) && !this.isDisabled;
+        },
+
+        get selectedLabelClass() {
+            return this.selectedValue === '' ? 'tw:font-normal tw:text-on-surface-variant' : 'tw:font-semibold tw:text-on-surface';
+        },
+
+        get chevronClass() {
+            return this.open ? 'tw:rotate-180' : '';
+        },
+
+        get listboxId() {
+            return `${this.targetId}-listbox`;
+        },
+
+        get searchActivedescendantAttr() {
+            if (this.highlightedIndex < 0) return null;
+            if (this.showCustomOption && this.highlightedIndex === this.filteredOptions.length) {
+                return `${this.targetId}-opt-custom`;
+            }
+            return `${this.targetId}-opt-${this.highlightedIndex}`;
+        },
+
+        get hasSearchText() {
+            return this.search.length > 0;
+        },
+
+        get trimmedSearch() {
+            return this.search.trim();
+        },
+
+        get showLoadingState() {
+            return this.loadingSuggestions && this.filteredOptions.length === 0;
+        },
+
+        get showEmptyState() {
+            return !this.loadingSuggestions && this.filteredOptions.length === 0 && !this.showCustomOption;
+        },
+
+        get customOptionClass() {
+            return this.highlightedIndex === this.filteredOptions.length ? 'tw:ring-1 tw:ring-primary tw:bg-primary/10' : '';
+        },
+
+        optionId(idx) {
+            return `${this.targetId}-opt-${idx}`;
+        },
+
+        isOptionSelected(opt) {
+            return String(opt?.value) === String(this.selectedValue);
+        },
+
+        optionRowClass(idx, opt) {
+            const selected = this.isOptionSelected(opt);
+            if (selected && idx === this.highlightedIndex) {
+                return 'tw:bg-primary-container tw:text-on-primary-container tw:ring-1 tw:ring-primary';
+            }
+            if (selected) {
+                return 'tw:bg-primary-container tw:text-on-primary-container';
+            }
+            if (idx === this.highlightedIndex) {
+                return 'tw:bg-surface-container-high tw:text-on-surface';
+            }
+            return 'tw:hover:bg-surface-container-high';
+        },
+
+        optionLabelClass(opt) {
+            return this.isOptionSelected(opt) ? 'tw:text-on-primary-container' : 'tw:text-on-surface';
+        },
+
+        optionBadgeClass(opt) {
+            if (opt?.badgeTone === 'success' || opt?.badge === 'OPEN') return 'tw:bg-success-container tw:text-on-success-container';
+            if (opt?.badgeTone === 'warning') return 'tw:bg-warning-container tw:text-on-warning-container';
+            if (opt?.badgeTone === 'error') return 'tw:bg-error-container tw:text-on-error-container';
+            return 'tw:bg-surface-container tw:text-on-surface-variant';
+        },
+
+        highlightIndex(idx) {
+            this.highlightedIndex = idx;
+        },
+
+        highlightCustom() {
+            this.highlightedIndex = this.filteredOptions.length;
+        },
+
+        matchesWindowEvent(event) {
+            const detail = event?.detail;
+            if (!detail) return false;
+            if (this.targetName && detail.name === this.targetName) return true;
+            return Boolean(this.targetId && detail.id === this.targetId);
+        },
+
+        handleWindowPointerDown(event) {
+            const el = this.$root || this.$el;
+            if (this.open && el && !el.contains(event?.target)) {
+                this.close(false);
+            }
+        },
+
+        handleWindowDismiss() {
+            if (this.open) this.close(false);
+        },
+
+        handleFocusOut(event) {
+            const el = this.$root || this.$el;
+            if (event?.relatedTarget && el && !el.contains(event.relatedTarget)) {
+                this.close(false);
+            }
+        },
+
+        handleSetValueEvent(event) {
+            if (this.matchesWindowEvent(event)) {
+                this.setExternalValue(event.detail.value, Boolean(event.detail?.silent));
+            }
+        },
+
+        handleSetOptionsEvent(event) {
+            if (this.matchesWindowEvent(event)) {
+                this.setExternalOptions(event.detail.options, event.detail);
+            }
+        },
+
+        handleSetDisabledEvent(event) {
+            if (this.matchesWindowEvent(event)) {
+                this.isDisabled = Boolean(event.detail.disabled);
+                if (this.isDisabled) this.close(false);
+            }
+        },
+
+        handleNativeFocus() {
+            if (!this.open) {
+                safeFocus(this.$refs?.triggerButton);
+            }
+        },
+
+        focusTrigger() {
+            safeFocus(this.$refs?.triggerButton);
+        },
+
+        handleTriggerDown() {
+            if (this.open) this.navigate(1);
+            else this.openPopover();
+        },
+
+        handleTriggerUp() {
+            if (this.open) this.navigate(-1);
+            else this.openPopover();
+        },
+
+        clearAndFocusTrigger() {
+            this.clear();
+            this.$nextTick?.(() => safeFocus(this.$refs?.triggerButton));
+        },
+
+        clearSearchAndFocus() {
+            this.search = '';
+            safeFocus(this.$refs?.searchInput);
+        },
+
+        handleSearchEnter(event) {
+            if (event && (event.isComposing || event.keyCode === 229)) return;
+            event?.preventDefault?.();
+            this.selectHighlighted(event);
+        },
+
+        selectCustomFromSearch() {
+            this.selectCustom(this.search.trim());
         },
     };
 }

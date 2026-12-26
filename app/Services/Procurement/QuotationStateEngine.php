@@ -5,8 +5,10 @@ namespace App\Services\Procurement;
 use App\Enums\QuotationStatus;
 use App\Events\QuotationStatusTransitioned;
 use App\Exceptions\InvalidStateTransitionException;
+use App\Models\DocumentTimelineEvent;
 use App\Models\Quotation;
 use App\Models\User;
+use App\Services\Timeline\DocumentTimelineRecorder;
 use Illuminate\Support\Facades\DB;
 
 class QuotationStateEngine
@@ -52,6 +54,21 @@ class QuotationStateEngine
                 $model->setAttribute($key, $value);
             }
             $model->syncOriginal();
+
+            // The reviewer's note on a refusal is the one quotation reason the supplier already reads.
+            $note = in_array($target, [QuotationStatus::REVISION_REQUESTED, QuotationStatus::REJECTED], true)
+                ? ($attributes['reviewer_notes'] ?? null)
+                : null;
+            app(DocumentTimelineRecorder::class)->record(
+                DocumentTimelineEvent::SUBJECT_QUOTATION,
+                $quotation,
+                DocumentTimelineEvent::STATUS_CHANGED,
+                $current->value,
+                $target->value,
+                $actor,
+                $note ?? $reason,
+                $note !== null,
+            );
 
             QuotationStatusTransitioned::dispatch(
                 $quotation,

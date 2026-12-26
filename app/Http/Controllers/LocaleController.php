@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\Geo\RegistrationGeoGate;
 use App\Services\QuickAccessService;
 use App\Services\UserPreferenceService;
 use App\Support\JsTranslations;
@@ -17,7 +18,7 @@ class LocaleController extends Controller
     /**
      * Switch the application locale between 'en' and 'id'.
      */
-    public function switch(Request $request, UserPreferenceService $preferences, string $locale = ''): Response
+    public function switch(Request $request, UserPreferenceService $preferences, RegistrationGeoGate $geoGate, string $locale = ''): Response
     {
         $targetLocale = $locale !== '' ? $locale : $request->input('locale');
         $validLocale = UserPreferenceService::normalizeLocale($targetLocale);
@@ -64,13 +65,19 @@ class LocaleController extends Controller
         if ($returnTo !== null) {
             $strippedReturn = $this->safeReturnPath(PortalPath::stripBaseUrl($returnTo, $request));
             if ($strippedReturn !== null) {
+                if (! ($user instanceof User) && $this->isPublicRegistrationPath($strippedReturn) && ! $geoGate->allowsRequest($request)) {
+                    return redirect()->route('login');
+                }
+
                 return redirect()->to($strippedReturn);
             }
         }
 
         return $user instanceof User
             ? redirect()->to(PortalContext::dashboard($user))
-            : redirect()->route('supplier.register');
+            : ($geoGate->allowsRequest($request)
+                ? redirect()->route('supplier.register')
+                : redirect()->route('login'));
     }
 
     /**
@@ -118,11 +125,20 @@ class LocaleController extends Controller
         }
 
         $decoded = $returnTo;
-        for ($index = 0; $index < 3; $index++) {
-            $decoded = rawurldecode($decoded);
-            if (preg_match('/[\x00-\x1F\x7F\\\\]/', $decoded) === 1) {
+        for ($index = 0; $index < 6; $index++) {
+            $next = rawurldecode($decoded);
+            if (preg_match('/[\x00-\x1F\x7F\\\\]/', $next) === 1) {
                 return null;
             }
+            if ($next === $decoded) {
+                break;
+            }
+            $decoded = $next;
+        }
+
+        // Reject excessively nested percent-encoding that still did not stabilize.
+        if (rawurldecode($decoded) !== $decoded) {
+            return null;
         }
 
         if (str_starts_with($decoded, '//')) {
@@ -145,5 +161,16 @@ class LocaleController extends Controller
         }
 
         return $returnTo;
+    }
+
+    private function isPublicRegistrationPath(string $path): bool
+    {
+        $pathOnly = (string) (parse_url($path, PHP_URL_PATH) ?? '');
+        $normalized = strtolower(PortalPath::strip($pathOnly));
+
+        return $normalized === '/supplier/register'
+            || str_starts_with($normalized, '/supplier/register/')
+            || $normalized === '/supplier/registration'
+            || str_starts_with($normalized, '/supplier/registration/');
     }
 }

@@ -294,7 +294,7 @@ return [
     'local_import.queued_help' => 'File sudah diterima dan sedang menunggu giliran diperiksa. Anda boleh menutup jendela ini.',
     'local_import.saving_help' => 'Record sedang diproses. Perubahan baru final setelah seluruh import selesai.',
     'local_import.ready_help' => 'Periksa hasilnya, lalu pilih Simpan. Belum ada data yang disimpan.',
-    'local_import.stale_progress' => 'Progres belum diperbarui baru-baru ini. Jumlah terakhir tetap ditampilkan sementara status import masih diperiksa.',
+    'local_import.stale_progress' => 'Progres belum diperbarui dalam beberapa waktu. Jumlah terakhir tetap tampil selama status impor masih diperiksa.',
     'local_import.phase.WAITING_SAVE' => 'Menunggu penyimpanan',
     'local_import.phase.PREPARING' => 'Menyiapkan record',
     'local_import.phase.SAVING' => 'Menyimpan record',

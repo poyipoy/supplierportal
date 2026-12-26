@@ -129,6 +129,14 @@ return [
         'query_allowlist' => ['page', 'supplier_id', 'status', 'search', 'shipment_number', 'start_date', 'end_date', 'date_from', 'date_to'],
         'description' => 'Shipments',
     ],
+    'purarrs000m000' => [
+        'route' => 'purchasing.arrival-schedule.index',
+        'logical_id' => 'purchasing',
+        'params' => [],
+        // No free-text search: it must not travel in a context URL.
+        'query_allowlist' => ['tab', 'month', 'supplier'],
+        'description' => 'Arrival Schedule',
+    ],
     'purshps410m000' => [
         'route' => 'purchasing.shipments.show',
         'logical_id' => 'purchasing',
@@ -238,8 +246,22 @@ return [
         'route' => 'purchasing.import-suppliers.show',
         'logical_id' => 'purchasing',
         'params' => ['vendor'],
-        'query_allowlist' => [],
+        'query_allowlist' => ['period'],
         'description' => 'Import Supplier Details',
+    ],
+    'purscor000m000' => [
+        'route' => 'purchasing.supplier-scorecards.index',
+        'logical_id' => 'purchasing',
+        'params' => [],
+        'query_allowlist' => ['period', 'grade', 'page'],
+        'description' => 'Import Supplier Performance Dashboard',
+    ],
+    'purscor410m000' => [
+        'route' => 'purchasing.supplier-scorecards.show',
+        'logical_id' => 'purchasing',
+        'params' => ['vendor'],
+        'query_allowlist' => ['period', 'tab'],
+        'description' => 'Import Supplier Scorecard Details',
     ],
     'purlpro000m000' => [
         'route' => 'purchasing.local-procurement.index',
@@ -380,7 +402,7 @@ return [
         'route' => 'supplier.dashboard',
         'logical_id' => 'supplier',
         'params' => [],
-        'query_allowlist' => [],
+        'query_allowlist' => ['period'],
         'description' => 'Supplier Dashboard',
     ],
     'supoutmt00m000' => [
@@ -452,6 +474,13 @@ return [
         'params' => [],
         'query_allowlist' => ['page', 'status', 'search', 'shipment_number', 'date_from', 'date_to', 'start_date', 'end_date'],
         'description' => 'Supplier Shipments',
+    ],
+    'suparrs000m000' => [
+        'route' => 'supplier.arrival-schedule.index',
+        'logical_id' => 'supplier',
+        'params' => [],
+        'query_allowlist' => ['tab', 'month'],
+        'description' => 'Supplier Arrival Schedule',
     ],
     'supshps100m000' => [
         'route' => 'supplier.shipments.create',
@@ -543,6 +572,13 @@ return [
         'params' => [],
         'query_allowlist' => [],
         'description' => 'Company Profile',
+    ],
+    'supscor410m000' => [
+        'route' => 'supplier.scorecard.show',
+        'logical_id' => 'supplier',
+        'params' => [],
+        'query_allowlist' => ['period', 'tab'],
+        'description' => 'Supplier Performance Scorecard Details',
     ],
 
     // Local Supplier (13)
@@ -806,6 +842,13 @@ return [
         'params' => ['employee'],
         'query_allowlist' => [],
         'description' => 'Employee Bank Accounts',
+    ],
+    'finhol000m000' => [
+        'route' => 'finance.business-holidays.index',
+        'logical_id' => 'finance',
+        'params' => [],
+        'query_allowlist' => ['page'],
+        'description' => 'Office Holidays',
     ],
     'findept000m000' => [
         'route' => 'finance.departments.index',
@@ -1076,12 +1119,33 @@ return [
         'query_allowlist' => [],
         'description' => 'User Details',
     ],
+    'admscor000m000' => [
+        'route' => 'admin.supplier-scorecards.index',
+        'logical_id' => 'admin',
+        'params' => [],
+        'query_allowlist' => ['period', 'grade', 'page'],
+        'description' => 'Admin Import Supplier Performance Dashboard',
+    ],
+    'admscor410m000' => [
+        'route' => 'admin.supplier-scorecards.show',
+        'logical_id' => 'admin',
+        'params' => ['vendor'],
+        'query_allowlist' => ['period', 'tab'],
+        'description' => 'Admin Import Supplier Scorecard Details',
+    ],
     'admdrex000m000' => [
         'route' => 'admin.exchange-rates.index',
         'logical_id' => 'admin',
         'params' => [],
         'query_allowlist' => ['tab', 'page', 'currency', 'annual_year', 'annual_new_year', 'annual_edit_year', 'annual_new'],
         'description' => 'Exchange Rates',
+    ],
+    'admhol000m000' => [
+        'route' => 'admin.business-holidays.index',
+        'logical_id' => 'admin',
+        'params' => [],
+        'query_allowlist' => ['page'],
+        'description' => 'Office Holidays',
     ],
     'admdept000m000' => [
         'route' => 'admin.departments.index',

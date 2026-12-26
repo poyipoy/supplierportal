@@ -118,8 +118,8 @@
                 </div>
             </fieldset>
 
-            <div class="tw:min-w-0 tw:col-span-12 tw:mt-2 tw:mb-0" x-data="{ dimOpen: @js(request()->hasAny(['thickness', 'd_inner', 'd_outer', 'width', 'length'])) }">
-                <button type="button" x-on:click="dimOpen = !dimOpen" x-bind:aria-expanded="dimOpen.toString()" aria-expanded="{{ request()->hasAny(['thickness', 'd_inner', 'd_outer', 'width', 'length']) ? 'true' : 'false' }}" aria-controls="dimensionFilters" class="ui-focus-ring tw:rounded-ui-xs tw:border-0 tw:bg-transparent tw:p-0 tw:no-underline tw:text-ui-xs tw:font-semibold tw:inline-flex tw:items-center tw:gap-1 tw:text-on-surface-variant tw:hover:text-primary">
+            <div class="tw:min-w-0 tw:col-span-12 tw:mt-2 tw:mb-0" x-data="adasiDimFilterToggle" data-alpine-config="{{ json_encode(['dimOpen' => request()->hasAny(['thickness', 'd_inner', 'd_outer', 'width', 'length'])], JSON_UNESCAPED_UNICODE) }}">
+                <button type="button" x-on:click="toggle" x-bind:aria-expanded="expandedAttr" aria-expanded="{{ request()->hasAny(['thickness', 'd_inner', 'd_outer', 'width', 'length']) ? 'true' : 'false' }}" aria-controls="dimensionFilters" class="ui-focus-ring tw:rounded-ui-xs tw:border-0 tw:bg-transparent tw:p-0 tw:no-underline tw:text-ui-xs tw:font-semibold tw:inline-flex tw:items-center tw:gap-1 tw:text-on-surface-variant tw:hover:text-primary">
                             <x-ui.icon name="sliders-horizontal" size="sm" />
                     <span>{{ __('supplier.copy.filter_by_target_dimensions_optional') }}</span>
                             <x-ui.icon name="chevron-down" size="sm" />

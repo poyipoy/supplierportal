@@ -20,6 +20,7 @@ use App\Services\Procurement\QuotationStateEngine;
 use App\Support\BusinessTime;
 use App\Support\Negotiation\CanonicalOfferPayload;
 use App\Support\Negotiation\OfferVersionSnapshot;
+use App\Support\Procurement\SealedOffers;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -63,7 +64,7 @@ class NegotiationDecisionService
     {
         $expected = self::expectedVersion($request);
         $actor = $request->user();
-        abort_unless($actor?->role === 'purchasing', 403);
+        abort_unless($actor?->isAuthenticationEligible() && $actor->role === 'purchasing', 403);
         $key = RequireIdempotencyKey::keyFrom($request);
         $fingerprint = RequireIdempotencyKey::fingerprintFrom($request);
         $fromChat = $request->routeIs('conversations.quick-action');
@@ -100,6 +101,7 @@ class NegotiationDecisionService
             if ($pr->isCancelled()) {
                 $this->refuse('purchasing.copy.pr_cancelled_action_blocked', 'negotiation_locked');
             }
+            SealedOffers::assertOpened($pr);
             if ($locked->isDraft()) {
                 $this->refuse('notifications.conversation.no_quotation');
             }
@@ -149,9 +151,12 @@ class NegotiationDecisionService
                     'purchasing_user_id' => $actor->id,
                     'supplier_user_id' => $locked->supplier_id,
                 ]);
+                Gate::forUser($actor)->authorize('decide', $chat);
+                if (NegotiationThread::where('conversation_id', $chat->id)->where('id', '!=', $thread->id)->exists()) {
+                    $this->refuse('notifications.conversation.quotation_in_use', 'negotiation_locked');
+                }
             }
-            if ($chat !== null && $thread->conversation_id === null
-                && ! NegotiationThread::where('conversation_id', $chat->id)->exists()) {
+            if ($chat !== null && $thread->conversation_id === null) {
                 $thread->update(['conversation_id' => $chat->id]);
             }
 

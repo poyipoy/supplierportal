@@ -22,6 +22,8 @@ class QcItem extends Model
         'actual_length',
         'actual_weight',
         'status',
+        'good_qty',
+        'ng_qty',
         'notes',
     ];
 
@@ -34,11 +36,13 @@ class QcItem extends Model
             'actual_width' => 'decimal:4',
             'actual_length' => 'decimal:4',
             'actual_weight' => 'decimal:4',
+            'good_qty' => 'integer',
+            'ng_qty' => 'integer',
         ];
     }
 
     /**
-     * Measured against ordered, per dimension the shape uses plus weight per unit. Ordered is the size the PO
+     * Measured against ordered, per dimension the shape uses plus weight per unit. Ordered is the size and weight the PO
      * buys (QC-01: the offer when it differs from the request); a row without a shipment line uses the PR.
      * A dimension outside the shape only appears when an older inspection measured it anyway.
      *
@@ -47,7 +51,8 @@ class QcItem extends Model
     public function measurements(): array
     {
         $prItem = $this->prItem;
-        $specification = $this->shipmentItem?->quotationItem?->orderedSpecification() ?? [];
+        $quotationItem = $this->shipmentItem?->quotationItem;
+        $specification = $quotationItem === null ? [] : [...$quotationItem->orderedSpecification(), 'weight' => $quotationItem->orderedWeight()];
         $relevant = PrItem::relevantDimensionFields(PrItem::canonicalShape($prItem?->shape));
         $normalize = fn ($value): ?string => $value === null || $value === '' ? null : NumberFormat::maxDecimals($value, 4);
 

@@ -11,12 +11,13 @@ use App\Models\SupplierScope;
 use App\Models\User;
 use App\Services\LocalInvoice\InvoicePhysicalReceiptService;
 use App\Services\LocalInvoice\InvoiceSubmissionService;
+use App\Support\BusinessCalendar;
 use App\Support\BusinessTime;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\URL;
+use RuntimeException;
 
 class ThreeWayMatchDemoSeeder extends Seeder
 {
@@ -25,6 +26,10 @@ class ThreeWayMatchDemoSeeder extends Seeder
      */
     public function run(): void
     {
+        if (app()->isProduction()) {
+            throw new RuntimeException('ThreeWayMatchDemoSeeder must not run in production.');
+        }
+
         $this->command?->info('Seeding 3-Way Match showcase data for ADASI Supplier Portal...');
 
         // Allow batch file processing in CLI seeder execution
@@ -98,12 +103,8 @@ class ThreeWayMatchDemoSeeder extends Seeder
         // 3. Clean up only existing 3-Way demo records (idempotent re-seed)
         $this->cleanExistingDemoRecords();
 
-        // 4. Resolve delivery Wednesday (today if Wed, or next Wed)
-        $targetWed = BusinessTime::today();
-        if ($targetWed->dayOfWeek !== CarbonImmutable::WEDNESDAY) {
-            $targetWed = $targetWed->next(CarbonImmutable::WEDNESDAY);
-        }
-        $wedDate = $targetWed->toDateString();
+        // 4. Resolve delivery Wednesday (today, or the next one the office is open)
+        $wedDate = app(BusinessCalendar::class)->nextDeliveryDate(BusinessTime::today()->subDay())->toDateString();
         $todayDate = BusinessTime::today()->toDateString();
 
         $submitService = app(InvoiceSubmissionService::class);

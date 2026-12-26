@@ -7,6 +7,7 @@ use App\Services\MenuAccess\MenuAccessService;
 use App\Services\QuickAccessService;
 use App\Services\UserPreferenceService;
 use Illuminate\Http\Request;
+use Illuminate\Routing\CompiledRouteCollection;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route as RouteFacade;
@@ -102,6 +103,7 @@ class WorkspaceShell
         '*.search',
         // JSON endpoints that are not pages (they return data, never HTML).
         'ui.lookups.*',
+        'global-search.*',
         'finance.invoices.summary',
         '*.eligible-prs',
         '*.po-suggestions',
@@ -546,6 +548,7 @@ class WorkspaceShell
                 'overpayments' => 'overpayments',
                 'employees' => 'employees',
                 'departments' => 'departments',
+                'business-holidays' => 'business-holidays',
                 'inspections' => 'inspections',
                 'requests' => 'requests',
                 'conversations' => 'conversations',
@@ -595,6 +598,7 @@ class WorkspaceShell
             'admin.exchange-rates.index' => __('navigation.exchange_rates'),
             'admin.departments.index' => __('navigation.departments'),
             'admin.departments.show' => __('navigation.departments'),
+            'admin.business-holidays.index' => __('navigation.business_holidays'),
             'admin.reference-prices.index' => __('materials.reference_prices.nav'),
             'admin.material-hs-code.index' => __('navigation.materials'),
             'admin.material-masters.index' => __('navigation.materials'),
@@ -622,6 +626,7 @@ class WorkspaceShell
             'finance.employees.show' => __('navigation.employee_bank_accounts'),
             'finance.departments.index' => __('navigation.departments'),
             'finance.departments.show' => __('navigation.departments'),
+            'finance.business-holidays.index' => __('navigation.business_holidays'),
             'ga.dashboard' => __('navigation.dashboard'),
             'ga.employees.index' => __('navigation.employee_master'),
             'ga.employees.show' => __('navigation.employee_bank_accounts'),
@@ -650,6 +655,7 @@ class WorkspaceShell
             'purchasing.comparison.vs-best' => __('navigation.price_comparison'),
             'purchasing.purchase-orders.index' => __('navigation.purchase_order'),
             'purchasing.shipments.index' => __('navigation.shipment_logistics_short'),
+            'purchasing.arrival-schedule.index' => __('arrival_schedule.title'),
             'purchasing.local-vendors.index' => __('navigation.local_vendors'),
             'purchasing.supplier-audits.index' => __('navigation.supplier_audit'),
             'purchasing.local-procurement.index' => __('navigation.local_po_gr'),
@@ -676,6 +682,7 @@ class WorkspaceShell
             'supplier.requests.index' => __('navigation.purchasing_requests'),
             'supplier.purchase-orders.index' => __('navigation.purchase_order'),
             'supplier.shipments.index' => __('navigation.shipments_deliveries_short'),
+            'supplier.arrival-schedule.index' => __('arrival_schedule.title'),
             'supplier.goods-locations.index' => __('shipments.preshipment.locations_title'),
             'supplier.conversations.index' => __('common.chat.title'),
             'supplier.claims.index' => __('navigation.material_claim'),
@@ -731,7 +738,7 @@ class WorkspaceShell
         $routes = RouteFacade::getRoutes();
         $memoKey = implode('|', [
             (string) spl_object_id($routes),
-            (string) count($routes->getRoutes()),
+            self::routeCountToken($routes),
             $locale,
             $httpBase,
             $rawPrefix,
@@ -833,6 +840,17 @@ class WorkspaceShell
     }
 
     /**
+     * Route count for memo keys. A cached route table never changes during a request, and asking it for its
+     * routes builds one Route object per route, so it is identified by its class instead of being counted.
+     */
+    public static function routeCountToken(object $routes): string
+    {
+        return $routes instanceof CompiledRouteCollection
+            ? 'compiled'
+            : (string) count($routes->getRoutes());
+    }
+
+    /**
      * Reset in-process lookup caches (used when routes or page registry config change in tests).
      */
     public static function resetCaches(): void
@@ -882,7 +900,7 @@ class WorkspaceShell
     {
         $httpBase = PortalPath::baseUrl($request);
         $rawPrefix = trim(PortalPath::prefix(), '/');
-        $routeCount = count(RouteFacade::getRoutes()->getRoutes());
+        $routeCount = self::routeCountToken(RouteFacade::getRoutes());
         $memoKey = $httpBase.'|'.$rawPrefix.'|'.$routeCount.'|'.count($pathMap);
 
         if (isset(self::$staticIndexPathsCache[$memoKey])) {
@@ -1164,6 +1182,11 @@ class WorkspaceShell
                 'serverTabsTimeoutMs' => self::serverTabsTimeoutMs(),
                 'slowLoaderThresholdMs' => max(0, (int) config('ui.navigation.slow_loader_threshold_ms', 2500)),
                 'pageFadeMs' => max(0, (int) config('ui.navigation.page_fade_ms', 500)),
+                'menuPreload' => [
+                    'enabled' => (bool) config('ui.navigation.menu_preload.enabled', false),
+                    'dwellMs' => max(0, (int) config('ui.navigation.menu_preload.dwell_ms', 65)),
+                    'ttlMs' => max(1000, (int) config('ui.navigation.menu_preload.ttl_ms', 10000)),
+                ],
                 'embedParam' => self::EMBED_QUERY_PARAM,
                 'basePath' => $basePath,
                 'pathPrefix' => $pathPrefix,

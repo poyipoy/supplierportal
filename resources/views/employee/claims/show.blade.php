@@ -263,25 +263,31 @@
         <x-ui.record-pane id="claim-resubmit" :active="$topActive === 'claim-resubmit'">
             <h2 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('ga.detail.resubmit') }}</h2>
             <div class="tw:max-w-4xl">
+                        @php
+                            $resubmitFormConfig = [
+                                'claimType' => $resubmitType,
+                                'updPeriod' => (string) old('upd_period', $resubmitPrefill['upd_period']),
+                                'updNpk' => (string) old('upd_npk', $resubmitPrefill['upd_npk']),
+                                'updItems' => $resubmitUpdItems,
+                                'defaultDate' => $resubmitToday,
+                                'labels' => [
+                                    'updLineCount' => __('ga.upd.line_count', ['count' => ':count']),
+                                    'updRowHeading' => __('ga.upd.row_heading', ['index' => ':index']),
+                                    'updRowAdded' => __('ga.upd.row_added'),
+                                    'updRowRemoved' => __('ga.upd.row_removed'),
+                                    'updRemoveRow' => __('ga.upd.remove_row'),
+                                ],
+                            ];
+                        @endphp
                         <form
                             method="POST"
                             action="{{ route($routePrefix.'.resubmit', $claim) }}"
                             enctype="multipart/form-data"
                             data-async-submit
                             class="tw:grid tw:gap-4"
-                            x-data="gaClaimForm({
-                                claimType: @js($resubmitType),
-                                updPeriod: @js((string) old('upd_period', $resubmitPrefill['upd_period'])),
-                                updNpk: @js((string) old('upd_npk', $resubmitPrefill['upd_npk'])),
-                                updItems: @js($resubmitUpdItems),
-                                defaultDate: @js($resubmitToday),
-                                labels: {
-                                    updRowAdded: @js(__('ga.upd.row_added')),
-                                    updRowRemoved: @js(__('ga.upd.row_removed')),
-                                    updRemoveRow: @js(__('ga.upd.remove_row')),
-                                }
-                            })"
+                            x-data="gaClaimForm"
                         >
+                            <script type="application/json" data-alpine-config>{!! json_encode($resubmitFormConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
                             @csrf
                             <x-ga.claim-bank-picker :claim="$claim" id-prefix="ss-resubmit" />
                             <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-4">
@@ -308,7 +314,7 @@
                                     @enderror
                                 </div>
 
-                                <div x-show="!isUpd" x-bind:class="isUpd ? 'tw:hidden' : ''">
+                                <div x-show="isNotUpd" x-bind:class="updHiddenClass">
                                     <x-ui.date-picker
                                         name="claim_date"
                                         id="resubmit-claim-date"
@@ -320,7 +326,7 @@
                                 </div>
                             </div>
 
-                            <div x-show="!isUpd">
+                            <div x-show="isNotUpd">
                                 <x-ui.input
                                     name="amount"
                                     type="number"
@@ -335,7 +341,7 @@
                                 />
                             </div>
 
-                            <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isUpd" x-cloak x-bind:disabled="!isUpd">
+                            <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isUpd" x-cloak x-bind:disabled="isNotUpd">
                                 <legend class="tw:sr-only">{{ __('ga.upd.section_title') }}</legend>
                                 @include('ga.claims.partials.upd-fields', [
                                     'prefill' => $resubmitPrefill,

@@ -279,4 +279,74 @@ class RegionalDisplayFormatterTest extends TestCase
             $this->assertSame($formatter, $view->getData()['regionalFormatter'] ?? null, $name);
         }
     }
+
+    public function test_chat_timestamp_and_date_labels_follow_locale_regional_formats_and_display_timezone(): void
+    {
+        $previousLocale = app()->getLocale();
+        $source = Carbon::parse('2026-12-25T16:30:00Z');
+        $before = [$source->format('c'), $source->getTimezone()->getName(), $source->getTimestamp()];
+
+        try {
+            // Default system falls back to business timezone (Asia/Jakarta, WIB)
+            $system = new RegionalDisplayFormatter([]);
+            app()->setLocale('en');
+            $this->assertSame('Fri, 25 Dec 2026, 23:30 WIB', $system->chatTimestamp($source));
+            $this->assertSame('Fri, 25 Dec 2026, 23:30 WIB', $system->chatTimestamp('2026-12-25 16:30:00'));
+            $this->assertSame('2026-12-25', $system->chatDateKey($source));
+            $this->assertSame('Today, Friday, 25 Dec 2026', $system->chatDateLabel($source, Carbon::parse('2026-12-25T10:00:00Z')));
+            $this->assertSame('Yesterday, Friday, 25 Dec 2026', $system->chatDateLabel($source, Carbon::parse('2026-12-26T10:00:00Z')));
+            $this->assertSame('Friday, 25 Dec 2026', $system->chatDateLabel($source, Carbon::parse('2026-12-28T10:00:00Z')));
+            $this->assertSame('', $system->chatTimestamp(null));
+            $this->assertSame('', $system->chatTimestamp('   '));
+            $this->assertSame('', $system->chatTimestamp('not-a-date'));
+            $this->assertNull($system->chatDateKey(''));
+            $this->assertNull($system->chatDateKey('   '));
+            $this->assertNull($system->chatDateKey('not-a-date'));
+            $this->assertSame('', $system->chatDateLabel(null));
+            $this->assertSame('', $system->chatDateLabel('   '));
+            $this->assertSame('', $system->chatDateLabel('not-a-date'));
+
+            app()->setLocale('id');
+            $this->assertSame('Jum, 25 Des 2026, 23:30 WIB', $system->chatTimestamp($source));
+            $this->assertSame('Hari Ini, Jumat, 25 Des 2026', $system->chatDateLabel($source, Carbon::parse('2026-12-25T10:00:00Z')));
+            $this->assertSame('Kemarin, Jumat, 25 Des 2026', $system->chatDateLabel($source, Carbon::parse('2026-12-26T10:00:00Z')));
+            $this->assertSame('Jumat, 25 Des 2026', $system->chatDateLabel($source, Carbon::parse('2026-12-28T10:00:00Z')));
+
+            // Midnight rollover in Import Supplier zone (Asia/Shanghai = UTC+08:00)
+            $shanghai = new RegionalDisplayFormatter([
+                'display_timezone' => 'Asia/Shanghai',
+                'date_format' => 'human',
+                'time_format' => '12h',
+            ]);
+            app()->setLocale('en');
+            $this->assertSame('Sat, 26 Dec 2026, 12:30 AM UTC+08:00', $shanghai->chatTimestamp($source));
+            $this->assertSame('2026-12-26', $shanghai->chatDateKey($source));
+            $this->assertSame('Today, Saturday, 26 Dec 2026', $shanghai->chatDateLabel($source, Carbon::parse('2026-12-25T17:00:00Z')));
+
+            // Regional date formats (dmy, iso) apply to both timestamp and divider
+            $dmy = new RegionalDisplayFormatter(['date_format' => 'dmy', 'time_format' => '24h', 'timezone' => 'Asia/Jakarta']);
+            $this->assertSame('Jum, 25/12/2026, 23:30 WIB', (function () use ($dmy, $source): string {
+                app()->setLocale('id');
+
+                return $dmy->chatTimestamp($source);
+            })());
+            $this->assertSame('Jumat, 25/12/2026', $dmy->chatDateLabel($source, Carbon::parse('2026-12-28T10:00:00Z')));
+
+            $iso = new RegionalDisplayFormatter(['date_format' => 'iso', 'time_format' => '24h', 'timezone' => 'Asia/Jakarta']);
+            app()->setLocale('en');
+            $this->assertSame('Fri, 2026-12-25, 23:30 WIB', $iso->chatTimestamp($source));
+            $this->assertSame('Friday, 2026-12-25', $iso->chatDateLabel($source, Carbon::parse('2026-12-28T10:00:00Z')));
+
+            // DST boundary check: America/New_York spring-forward day (2026-03-08)
+            $ny = new RegionalDisplayFormatter(['display_timezone' => 'America/New_York', 'date_format' => 'human', 'time_format' => '24h']);
+            $this->assertSame('Yesterday, Sunday, 08 Mar 2026', $ny->chatDateLabel(
+                Carbon::parse('2026-03-08T15:00:00Z'),
+                Carbon::parse('2026-03-09T04:30:00Z'), // 00:30 EDT on 2026-03-09
+            ));
+
+            $this->assertSame($before, [$source->format('c'), $source->getTimezone()->getName(), $source->getTimestamp()]);
+        } finally {
+            app()->setLocale($previousLocale);
+        }
+    }
 }

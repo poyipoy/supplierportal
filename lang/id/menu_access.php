@@ -3,7 +3,7 @@
 return [
     'page_title' => 'Manajemen Akses Menu',
     'session_code' => 'admmnu0000m000',
-    'subtitle' => 'Atur baseline akses menu per role dan override khusus per akun di seluruh portal.',
+    'subtitle' => 'Atur akses menu bawaan tiap role dan pengecualian akses tiap akun di seluruh portal.',
 
     'tabs' => [
         'by_role' => 'Berdasarkan Role',
@@ -125,7 +125,7 @@ return [
         'no_menus_match' => 'Tidak ada item menu yang cocok dengan pencarian atau filter saat ini.',
         'no_scopes' => 'Akun supplier ini belum memiliki scope portal yang ditetapkan.',
         'no_audit_logs' => 'Belum ada riwayat perubahan akses menu yang tercatat.',
-        'no_audit_logs_hint' => 'Pembaruan baseline role, override per akun, dan reset akan tercatat otomatis di sini.',
+        'no_audit_logs_hint' => 'Perubahan akses bawaan role, pengecualian akses akun, dan pengaturan ulang akan tercatat otomatis di sini.',
     ],
 
     'confirm' => [

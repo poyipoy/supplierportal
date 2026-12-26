@@ -14,6 +14,7 @@ use App\Models\QuotationItem;
 use App\Models\Shipment;
 use App\Models\ShipmentDocument;
 use App\Models\SupplierAudit;
+use App\Models\SupplierImportLegalDocument;
 use App\Models\SupplierOverpaymentRefund;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
@@ -27,6 +28,10 @@ class AttachmentPolicy
      */
     public function view(User $user, Attachment $attachment): bool
     {
+        if (! $user->isAuthenticationEligible()) {
+            return false;
+        }
+
         $attachable = $attachment->attachable;
 
         if (! $attachable) {
@@ -45,6 +50,16 @@ class AttachmentPolicy
             return $user->role !== 'supplier'
                 || ($attachable->status === SupplierAudit::STATUS_RESULT_PUBLISHED
                     && (int) $attachable->resultAttachments()->value('id') === (int) $attachment->id);
+        }
+
+        // A sealed offer's files are part of the offer: only its own supplier reads them.
+        $offer = match (true) {
+            $attachable instanceof Quotation => $attachable,
+            $attachable instanceof QuotationItem => $attachable->quotation,
+            default => null,
+        };
+        if ($offer?->isSealedFor($user) === true) {
+            return false;
         }
 
         // Admin & Purchasing: akses penuh
@@ -76,23 +91,33 @@ class AttachmentPolicy
         // ── Supplier ── hanya data milik sendiri
         if ($user->role === 'supplier') {
             return match ($type) {
-                Quotation::class => (int) $attachable->supplier_id === (int) $user->id,
+                Quotation::class => $user->hasSupplierScope('import')
+                    && (int) $attachable->supplier_id === (int) $user->id,
 
-                QuotationItem::class => $attachable->quotation
+                QuotationItem::class => $user->hasSupplierScope('import')
+                    && $attachable->quotation
                     && (int) $attachable->quotation->supplier_id === (int) $user->id,
 
-                PurchaseOrder::class => (int) $attachable->supplier_id === (int) $user->id,
+                PurchaseOrder::class => $user->hasSupplierScope('import')
+                    && (int) $attachable->supplier_id === (int) $user->id,
 
-                QcInspection::class => $attachable->purchaseOrder
+                QcInspection::class => $user->hasSupplierScope('import')
+                    && $attachable->purchaseOrder
                     && (int) $attachable->purchaseOrder->supplier_id === (int) $user->id,
 
-                MaterialClaim::class => (int) $attachable->supplier_id === (int) $user->id,
+                MaterialClaim::class => $user->hasSupplierScope('import')
+                    && (int) $attachable->supplier_id === (int) $user->id,
 
-                ShipmentDocument::class => $attachable->shipment
+                ShipmentDocument::class => $user->hasSupplierScope('import')
+                    && $attachable->shipment
                     && (int) $attachable->shipment->supplier_id === (int) $user->id,
 
                 // Q6B: shipment MTC, owner only.
-                Shipment::class => (int) $attachable->supplier_id === (int) $user->id,
+                Shipment::class => $user->hasSupplierScope('import')
+                    && (int) $attachable->supplier_id === (int) $user->id,
+
+                SupplierImportLegalDocument::class => $user->hasSupplierScope('import')
+                    && (int) $attachable->supplier_id === (int) $user->id,
 
                 SupplierOverpaymentRefund::class, LocalPurchaseOrder::class => $user->hasSupplierScope('local')
                     && (int) $attachable->supplier_id === (int) $user->id,

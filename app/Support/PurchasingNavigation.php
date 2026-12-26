@@ -26,6 +26,7 @@ class PurchasingNavigation
         'purchasing.comparison.vs-best',
         'purchasing.purchase-orders.index',
         'purchasing.shipments.index',
+        'purchasing.arrival-schedule.index',
         'purchasing.import-suppliers.index',
         'purchasing.local-vendors.index',
         'purchasing.supplier-audits.index',
@@ -220,7 +221,7 @@ class PurchasingNavigation
         return request()->fullUrlWithoutQuery([self::RETURN_URL_KEY, WorkspaceShell::EMBED_QUERY_PARAM]);
     }
 
-    public static function isSafeUrl(?string $url): bool
+    public static function isSafeUrl(mixed $url): bool
     {
         if (! is_string($url) || trim($url) === '') {
             return false;

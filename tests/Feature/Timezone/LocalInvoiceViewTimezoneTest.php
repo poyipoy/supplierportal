@@ -186,7 +186,9 @@ class LocalInvoiceViewTimezoneTest extends TestCase
         $response = $this->actingAs($purchasing)->get(route('purchasing.purchase-orders.show', $po));
         $response->assertOk();
         $timestamp = "//*[@id='sec-timeline']//time[@datetime='".$po->created_at->toIso8601String()."']";
-        $this->assertSame('14 Oct 2026, '.$expectedTime, $this->nodeText($response->getContent(), $timestamp));
+        // The timeline is a time the reader acts on: without a chosen zone it names business time.
+        $expected = $timezone === 'system' ? '09:00 WIB' : $expectedTime;
+        $this->assertSame('14 Oct 2026, '.$expected, $this->nodeText($response->getContent(), $timestamp));
         $this->assertSame('2026-10-14 02:00:00', $po->fresh()->getRawOriginal('created_at'));
     }
 

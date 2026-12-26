@@ -10,12 +10,15 @@ use App\Models\LocalInvoice;
 use App\Models\NegotiationThread;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
+use App\Models\Quotation;
 use App\Models\SlaEscalationLog;
 use App\Models\User;
 use App\Services\Ga\GaClaimService;
 use App\Services\NotificationService;
+use App\Support\BusinessCalendar;
 use App\Support\BusinessTime;
 use App\Support\NotificationCategory;
+use App\Support\Procurement\SealedOffers;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 
@@ -23,6 +26,8 @@ class SlaWatchdogService
 {
     public function __construct(
         private readonly NotificationService $notifications,
+        private readonly BusinessCalendar $calendar,
+        private readonly QuotationDeadlineService $deadlines,
     ) {}
 
     /**
@@ -44,6 +49,7 @@ class SlaWatchdogService
             'by_rule' => [
                 'import_po_unacknowledged' => ['reminder' => 0, 'escalation' => 0],
                 'pr_bidding_stale' => ['reminder' => 0, 'escalation' => 0],
+                'pr_quotation_deadline' => ['reminder' => 0, 'escalation' => 0],
                 'qc_waiting_inspection' => ['reminder' => 0, 'escalation' => 0],
                 'local_invoice_verification_pending' => ['reminder' => 0, 'escalation' => 0],
                 'ga_advance_settlement_overdue' => ['reminder' => 0, 'escalation' => 0],
@@ -51,8 +57,14 @@ class SlaWatchdogService
             ],
         ];
 
+        // Nothing is claimed either, so a stage falling due now goes out at the next run in office hours.
+        if (config('business_calendar.sla_enabled') && ! $this->calendar->isWithinOfficeHours()) {
+            return $summary;
+        }
+
         $this->evaluateImportPoUnacknowledged($summary);
         $this->evaluatePrBiddingStale($summary);
+        $this->evaluatePrQuotationDeadline($summary);
         $this->evaluateQcWaitingInspection($summary);
         $this->evaluateLocalInvoiceVerificationPending($summary);
         $this->evaluateGaAdvanceSettlementOverdue($summary);
@@ -73,8 +85,8 @@ class SlaWatchdogService
         }
 
         $now = BusinessTime::now();
-        $reminderCutoff = $now->subHours(max(1, (int) ($config['reminder_hours'] ?? 48)));
-        $escalationCutoff = $now->subHours(max(1, (int) ($config['escalation_hours'] ?? 96)));
+        $reminderCutoff = BusinessTime::toStorage($this->calendar->slaCutoff($now, max(1, (int) ($config['reminder_hours'] ?? 48))));
+        $escalationCutoff = $this->calendar->slaCutoff($now, max(1, (int) ($config['escalation_hours'] ?? 96)));
 
         $pos = PurchaseOrder::query()
             ->with(['supplier', 'creator'])
@@ -153,12 +165,14 @@ class SlaWatchdogService
         }
 
         $now = BusinessTime::now();
-        $reminderCutoff = $now->subHours(max(1, (int) ($config['reminder_hours'] ?? 72)));
-        $escalationCutoff = $now->subHours(max(1, (int) ($config['escalation_hours'] ?? 120)));
+        $reminderCutoff = BusinessTime::toStorage($this->calendar->slaCutoff($now, max(1, (int) ($config['reminder_hours'] ?? 72))));
+        $escalationCutoff = $this->calendar->slaCutoff($now, max(1, (int) ($config['escalation_hours'] ?? 120)));
 
         $prs = PurchaseRequisition::query()
             ->with(['invitedSuppliers', 'quotations', 'creator'])
             ->where('status', 'bidding')
+            // A requisition with a deadline is covered by pr_quotation_deadline.
+            ->whereNull('quotation_deadline_at')
             ->where('created_at', '<=', $reminderCutoff)
             ->get();
 
@@ -227,6 +241,117 @@ class SlaWatchdogService
     }
 
     /**
+     * Before the deadline: a reminder to the suppliers who may quote and have not answered, once per
+     * stage (the last one only, when both are already due). After it: one notice to the creator,
+     * reported as the escalation. The stage carries the deadline, so a new one starts over.
+     *
+     * @param  array{dispatched: int, by_rule: array<string, array{reminder: int, escalation: int}>}  $summary
+     */
+    private function evaluatePrQuotationDeadline(array &$summary): void
+    {
+        $ruleKey = 'pr_quotation_deadline';
+        $config = config("sla_monitors.rules.{$ruleKey}", []);
+        if (! ($config['enabled'] ?? true)) {
+            return;
+        }
+
+        $now = BusinessTime::now();
+        $firstHours = max(1, (int) ($config['reminder_hours'] ?? 48));
+        $finalHours = min($firstHours, max(1, (int) ($config['final_reminder_hours'] ?? 24)));
+
+        PurchaseRequisition::query()
+            ->with(['quotations', 'creator'])
+            ->whereIn('status', QuotationDeadlineService::EXTENDABLE_STATUSES)
+            // Leaves room for a stopped scheduler without rereading every old requisition each hour.
+            ->where('quotation_deadline_at', '>=', now()->subDays(30))
+            ->chunkById(200, function (Collection $prs) use ($ruleKey, $now, $firstHours, $finalHours, &$summary): void {
+                foreach ($prs as $pr) {
+                    $deadline = $pr->quotation_deadline_at;
+                    $suffix = '@'.$deadline->getTimestamp();
+
+                    if ($pr->isQuotationClosed($now)) {
+                        $this->notifyDeadlinePassed($ruleKey, $pr, $suffix, $summary);
+
+                        continue;
+                    }
+
+                    $hours = match (true) {
+                        $this->calendar->slaCutoff($deadline, $finalHours)->lte($now) => $finalHours,
+                        $this->calendar->slaCutoff($deadline, $firstHours)->lte($now) => $firstHours,
+                        default => null,
+                    };
+                    if ($hours === null) {
+                        continue;
+                    }
+
+                    $answered = $pr->quotations->where('status', '!=', Quotation::STATUS_DRAFT)->pluck('supplier_id')->map(fn ($id) => (int) $id)->all();
+                    $pending = $this->deadlines->suppliersWhoMayQuote($pr)
+                        ->reject(fn (User $supplier) => in_array((int) $supplier->id, $answered, true))
+                        ->values();
+
+                    if ($pending->isEmpty() || ! $this->claimEscalationStage($ruleKey, PurchaseRequisition::class, (int) $pr->id, SlaEscalationLog::STAGE_REMINDER.'_'.$hours.$suffix, null, 'supplier', ['pr_number' => $pr->pr_number])) {
+                        continue;
+                    }
+
+                    $this->notifications->send(
+                        $pending,
+                        "sla.{$ruleKey}.reminder",
+                        "sla.{$ruleKey}.reminder.{$pr->id}.{$hours}{$suffix}",
+                        'sla.notifications.pr_deadline_reminder_title',
+                        'sla.notifications.pr_deadline_reminder_body',
+                        route('supplier.quotations.create', ['pr_id' => $pr->hashid], false),
+                        'clock',
+                        [
+                            'pr_id' => $pr->id,
+                            'category' => NotificationCategory::QUOTATION,
+                            'domain' => 'import',
+                        ],
+                        ['number' => $pr->pr_number, 'deadline' => BusinessTime::format($deadline, 'd/m/Y H:i')],
+                    );
+                    $summary['dispatched']++;
+                    $summary['by_rule'][$ruleKey]['reminder']++;
+                }
+            });
+    }
+
+    /**
+     * @param  array{dispatched: int, by_rule: array<string, array{reminder: int, escalation: int}>}  $summary
+     */
+    private function notifyDeadlinePassed(string $ruleKey, PurchaseRequisition $pr, string $suffix, array &$summary): void
+    {
+        $creator = $pr->creator;
+        if (! $creator instanceof User || ! $creator->isAuthenticationEligible()
+            || ! $this->claimEscalationStage($ruleKey, PurchaseRequisition::class, (int) $pr->id, SlaEscalationLog::STAGE_ESCALATION.$suffix, (int) $creator->id, $creator->role, ['pr_number' => $pr->pr_number])) {
+            return;
+        }
+
+        // A count only: offer values stay where they are reviewed. While sealed, "all
+        // unavailable" counts too, or the number would tell that a supplier offers nothing.
+        $isSealed = $pr->hasSealedOffers();
+        $offers = $pr->quotations->whereNotIn('status', $isSealed
+            ? [Quotation::STATUS_DRAFT]
+            : [Quotation::STATUS_DRAFT, Quotation::STATUS_ALL_UNAVAILABLE])->count();
+
+        $this->notifications->send(
+            $creator,
+            "sla.{$ruleKey}.closed",
+            "sla.{$ruleKey}.closed.{$pr->id}{$suffix}",
+            'sla.notifications.pr_deadline_closed_title',
+            $isSealed ? 'sla.notifications.pr_deadline_closed_sealed_body' : 'sla.notifications.pr_deadline_closed_body',
+            route($creator->role === 'admin' ? 'admin.requisitions.show' : 'purchasing.requisitions.show', $pr, false),
+            'clock',
+            [
+                'pr_id' => $pr->id,
+                'category' => NotificationCategory::QUOTATION,
+                'domain' => 'import',
+            ],
+            ['number' => $pr->pr_number, 'count' => $offers],
+        );
+        $summary['dispatched']++;
+        $summary['by_rule'][$ruleKey]['escalation']++;
+    }
+
+    /**
      * @param  array{dispatched: int, by_rule: array<string, array{reminder: int, escalation: int}>}  $summary
      */
     private function evaluateQcWaitingInspection(array &$summary): void
@@ -238,8 +363,8 @@ class SlaWatchdogService
         }
 
         $now = BusinessTime::now();
-        $reminderCutoff = $now->subHours(max(1, (int) ($config['reminder_hours'] ?? 48)));
-        $escalationCutoff = $now->subHours(max(1, (int) ($config['escalation_hours'] ?? 96)));
+        $reminderCutoff = BusinessTime::toStorage($this->calendar->slaCutoff($now, max(1, (int) ($config['reminder_hours'] ?? 48))));
+        $escalationCutoff = $this->calendar->slaCutoff($now, max(1, (int) ($config['escalation_hours'] ?? 96)));
 
         $pos = PurchaseOrder::query()
             ->where('status', 'waiting_qc')
@@ -313,8 +438,8 @@ class SlaWatchdogService
         }
 
         $now = BusinessTime::now();
-        $reminderCutoff = $now->subHours(max(1, (int) ($config['reminder_hours'] ?? 72)));
-        $escalationCutoff = $now->subHours(max(1, (int) ($config['escalation_hours'] ?? 120)));
+        $reminderCutoff = BusinessTime::toStorage($this->calendar->slaCutoff($now, max(1, (int) ($config['reminder_hours'] ?? 72))));
+        $escalationCutoff = $this->calendar->slaCutoff($now, max(1, (int) ($config['escalation_hours'] ?? 120)));
 
         $invoices = LocalInvoice::query()
             ->where('status', LocalInvoice::STATUS_UNDER_VERIFICATION)
@@ -439,12 +564,14 @@ class SlaWatchdogService
         $now = BusinessTime::now();
         $reminderHours = max(1, (int) ($config['reminder_hours'] ?? 24));
         $escalationHours = max($reminderHours, (int) ($config['escalation_hours'] ?? 48));
-        $escalationCutoff = $now->subHours($escalationHours);
+        $escalationCutoff = $this->calendar->slaCutoff($now, $escalationHours);
 
         NegotiationThread::query()
             ->with(['purchaseRequisition', 'quotation', 'supplier', 'conversation.purchasingUser', 'conversation.participants.user'])
             ->whereIn('status', [NegotiationStatus::SUBMITTED->value, NegotiationStatus::COUNTERED->value, NegotiationStatus::PENDING_APPROVAL->value])
-            ->where('turn_started_at', '<=', BusinessTime::toStorage($now->subHours($reminderHours)))
+            ->where('turn_started_at', '<=', BusinessTime::toStorage($this->calendar->slaCutoff($now, $reminderHours)))
+            // Nobody can act on a sealed offer, so no turn is overdue yet.
+            ->tap(fn ($query) => SealedOffers::whereUnsealed($query, 'negotiation_threads.pr_id'))
             ->chunkById(200, function (Collection $threads) use ($ruleKey, $now, $escalationCutoff, &$summary): void {
                 foreach ($threads as $thread) {
                     if ($thread->effectiveStatus() !== $thread->status || $thread->lockReason() !== null) {

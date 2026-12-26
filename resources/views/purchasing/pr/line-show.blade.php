@@ -125,6 +125,8 @@
                         @foreach($quotationItems as $qi)
                             @php
                                 $q = $qi->quotation;
+                                // While sealed the row only says who answered.
+                                $isSealed = $pr->hasSealedOffers();
                                 $supName = $q?->supplier?->supplier?->company_name ?: ($q?->supplier?->name ?? '-');
                                 $qUrl = $q ? \App\Support\PortalPath::routePath('purchasing.quotations.show', $q, request()) : null;
                             @endphp
@@ -138,14 +140,21 @@
                                 </td>
                                 <td>
                                     @if($q)
-                                        <x-ui.status-chip :tone="\App\Support\StatusHelper::quotationTone($q->status)" size="sm">
-                                            {{ \App\Support\StatusHelper::quotationLabel($q->status) }}
+                                        @php $rowStatus = $isSealed && $q->status !== \App\Models\Quotation::STATUS_DRAFT ? \App\Models\Quotation::STATUS_SUBMITTED : $q->status; @endphp
+                                        <x-ui.status-chip :tone="\App\Support\StatusHelper::quotationTone($rowStatus)" size="sm">
+                                            {{ \App\Support\StatusHelper::quotationLabel($rowStatus) }}
                                         </x-ui.status-chip>
                                     @endif
                                 </td>
-                                <td class="tw:text-end ui-tabular-nums">{{ $qi->is_available ? ($qi->available_qty ?? $prItem->quantity_value).' '.($prItem->unit ?: \App\Models\PrItem::DEFAULT_UNIT) : __('procurement.quotation.not_available') }}</td>
-                                <td class="tw:text-end ui-tabular-nums">{{ $qi->price_per_kg !== null ? ($q?->currency ?? '').' '.\App\Support\NumberFormat::maxDecimals($qi->price_per_kg) : '-' }}</td>
-                                <td class="tw:text-end ui-tabular-nums">{{ $qi->amount !== null ? ($q?->currency ?? '').' '.\App\Support\NumberFormat::maxDecimals($qi->amount) : '-' }}</td>
+                                @if($isSealed)
+                                    <td class="tw:text-end">{{ __('purchasing.sealed.status') }}</td>
+                                    <td class="tw:text-end">{{ __('purchasing.sealed.status') }}</td>
+                                    <td class="tw:text-end">{{ __('purchasing.sealed.status') }}</td>
+                                @else
+                                    <td class="tw:text-end ui-tabular-nums">{{ $qi->is_available ? ($qi->available_qty ?? $prItem->quantity_value).' '.($prItem->unit ?: \App\Models\PrItem::DEFAULT_UNIT) : __('procurement.quotation.not_available') }}</td>
+                                    <td class="tw:text-end ui-tabular-nums">{{ $qi->price_per_kg !== null ? ($q?->currency ?? '').' '.\App\Support\NumberFormat::maxDecimals($qi->price_per_kg) : '-' }}</td>
+                                    <td class="tw:text-end ui-tabular-nums">{{ $qi->amount !== null ? ($q?->currency ?? '').' '.\App\Support\NumberFormat::maxDecimals($qi->amount) : '-' }}</td>
+                                @endif
                             </tr>
                         @endforeach
                     </tbody>

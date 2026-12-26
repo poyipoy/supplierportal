@@ -1,5 +1,10 @@
 @php
     $isFlush = \App\Support\Ui\Surface::flush();
+    $profileNameConfig = [
+        'initial' => (string) $user->name,
+        'current' => (string) old('name', $user->name),
+        'hasErrors' => $errors->has('name'),
+    ];
 @endphp
 
 <section aria-labelledby="profile-name-title">
@@ -9,40 +14,9 @@
         action="{{ route('profile.update') }}"
         data-track-unsaved="true"
         class="{{ $isFlush ? 'ui-profile-split' : 'tw:grid tw:gap-4 tw:lg:grid-cols-[18rem_minmax(0,32rem)] tw:lg:items-start tw:lg:gap-8' }}"
-        x-data="{
-            initial: @js((string) $user->name),
-            current: @js((string) old('name', $user->name)),
-            hasErrors: @js($errors->has('name')),
-            focused: false,
-            get isDirty() { return this.current.trim() !== this.initial.trim(); },
-            get canSave() { return (this.isDirty || this.hasErrors) && this.current.trim().length > 0; },
-            get showCounter() { return this.focused || this.current.length >= 180; },
-            emitPreview() {
-                window.dispatchEvent(new CustomEvent('adasi:profile-name-preview', {
-                    detail: { name: this.current.trim() || this.initial },
-                }));
-            },
-            discard() {
-                this.current = this.initial;
-                window.AdasiUnsaved?.markClean?.();
-                this.emitPreview();
-            },
-            handleKeydown(event) {
-                if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-                    event.preventDefault();
-                    if (this.canSave) {
-                        this.$refs.profileNameForm.requestSubmit();
-                    }
-                    return;
-                }
-                if (event.key === 'Escape' && this.isDirty) {
-                    event.preventDefault();
-                    this.discard();
-                }
-            },
-        }"
-        x-init="$watch('current', () => emitPreview())"
-        x-on:keydown.window="if ((($event.ctrlKey || $event.metaKey) && $event.key.toLowerCase() === 's') && canSave) { $event.preventDefault(); $refs.profileNameForm.requestSubmit(); }"
+        x-data="adasiProfileNameForm"
+        data-alpine-config="{{ json_encode($profileNameConfig, JSON_UNESCAPED_UNICODE) }}"
+        x-on:keydown.window="handleWindowKeydown($event)"
     >
         @csrf
         @method('PATCH')
@@ -70,8 +44,8 @@
                 autocomplete="name"
                 required
                 x-model="current"
-                x-on:focus="focused = true"
-                x-on:blur="focused = false"
+                x-on:focus="onFocus()"
+                x-on:blur="onBlur()"
                 x-on:keydown="handleKeydown($event)"
                 aria-describedby="profile-name-help{{ $errors->has('name') ? ' name-error' : '' }}"
             />
@@ -84,8 +58,8 @@
                     x-show="showCounter"
                     x-cloak
                     class="ui-tabular-nums tw:ms-auto tw:text-ui-xs"
-                    x-bind:class="current.length >= 240 ? 'tw:font-semibold tw:text-warning' : 'tw:text-on-surface-variant'"
-                    x-text="`${current.length} / 255`"
+                    x-bind:class="counterClass"
+                    x-text="counterText"
                 ></span>
             </div>
 
@@ -95,14 +69,14 @@
                         <span class="tw:h-2 tw:w-2 tw:rounded-full tw:bg-warning" aria-hidden="true"></span>
                         <span>{{ __('profile.unsaved_changes') }}</span>
                     </span>
-                    <span x-show="!isDirty" class="tw:text-on-surface-variant">{{ __('profile.no_changes') }}</span>
+                    <span x-show="isClean" class="tw:text-on-surface-variant">{{ __('profile.no_changes') }}</span>
                 </span>
 
                 <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                    <x-ui.button type="button" variant="ghost" size="sm" x-on:click="discard()" x-bind:disabled="!isDirty" disabled>
+                    <x-ui.button type="button" variant="ghost" size="sm" x-on:click="discard()" x-bind:disabled="isClean" disabled>
                         {{ __('profile.discard') }}
                     </x-ui.button>
-                    <x-ui.button type="submit" size="sm" x-bind:disabled="!canSave">
+                    <x-ui.button type="submit" size="sm" x-bind:disabled="saveDisabled">
                         <x-slot:leading><x-ui.icon name="check" size="xs" /></x-slot:leading>
                         {{ __('common.review.save_profile') }}
                     </x-ui.button>

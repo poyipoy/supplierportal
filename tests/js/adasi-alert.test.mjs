@@ -439,3 +439,18 @@ test('sequential alerts replace prior open dialog cleanly and flash tags flush t
     assert.equal(flashEl.removed, true);
 });
 
+test('alert({ html }) never assigns raw unsanitized HTML when DOMParser is unavailable', async () => {
+    const { win, body } = createDomEnv();
+    const payload = '<img src=x onerror=alert(1)><script>alert(2)</script><b>Safe</b>';
+    const promise = win.AdasiAlert.alert({ title: 'HTML Test', html: payload });
+
+    const dialog = body.querySelector('[data-adasi-alert-dialog]');
+    const htmlEl = dialog.querySelector('.adasi-alert-html');
+    assert.ok(htmlEl);
+    assert.equal(htmlEl.textContent, payload);
+    assert.equal(htmlEl.children.length, 0);
+
+    dialog.querySelector('.adasi-alert-btn--primary').click();
+    await promise;
+});
+

@@ -90,6 +90,7 @@ function makeElement(tagName, { attrs = {}, classes = [], children = [], dataset
                 if (selector === '.lang-toggle-track' && node.classList?.contains('lang-toggle-track')) results.push(node);
                 if (selector === '.lang-pill-btn' && node.classList?.contains('lang-pill-btn')) results.push(node);
                 if (selector === 'option' && node.tagName === 'OPTION') results.push(node);
+                if (selector === 'select' && node.tagName === 'SELECT') results.push(node);
                 (node.childNodes || []).forEach(visit);
             };
             visit(this);
@@ -243,6 +244,25 @@ test('morphDomTree updates server text and translated attributes while preservin
     assert.equal(liveTextInput.value, 'PT Maju Jaya');
     assert.deepEqual(liveFileInput.files, [fileStub]);
     assert.equal(liveSelect.value, 'raw_material');
+});
+
+test('morphDomTree updates enhanced select options without replacing the control or its selected value', () => {
+    const option = makeElement('option', { attrs: { value: 'PT' }, children: [makeTextNode('PT (Limited Liability Company)')] });
+    const select = makeElement('select', { attrs: { id: 'legal_form' }, value: 'PT', children: [option] });
+    const trigger = makeElement('button');
+    const wrapper = makeElement('span', { attrs: { 'data-adasi-select': '' }, children: [select, trigger] });
+    const live = makeElement('div', { children: [wrapper] });
+    const server = makeElement('div', { children: [makeElement('select', {
+        attrs: { id: 'legal_form' },
+        children: [makeElement('option', { attrs: { value: 'PT' }, children: [makeTextNode('PT (Perseroan Terbatas)')] })],
+    })] });
+
+    morphDomTree(live, server);
+
+    assert.equal(option.textContent, 'PT (Perseroan Terbatas)');
+    assert.equal(select.value, 'PT');
+    assert.equal(live.childNodes[0], wrapper);
+    assert.equal(wrapper.childNodes[1], trigger);
 });
 
 test('bootLocaleSwitcher rolls back optimistic pill state and shows toast error when POST /locale fails', async () => {

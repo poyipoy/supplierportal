@@ -178,17 +178,69 @@ class ManualPaymentVoucherPdfTest extends TestCase
             ->assertHeader('Content-Security-Policy', "frame-ancestors 'self'")
             ->assertHeader('X-Content-Type-Options', 'nosniff');
 
-        $downloadPurchasing = $this->actingAs($purchasing)->get(route('purchasing.payment-vouchers.print', ['paymentVoucher' => $voucher, 'download' => 1]));
-        $downloadPurchasing->assertOk()
-            ->assertHeader('Content-Type', 'application/pdf');
-        $this->assertStringContainsString('attachment', (string) $downloadPurchasing->headers->get('Content-Disposition'));
+        // Purchasing & GA cannot print a Finance department voucher (SEC-123)
+        $this->actingAs($purchasing)
+            ->get(route('purchasing.payment-vouchers.print', ['paymentVoucher' => $voucher, 'download' => 1]))
+            ->assertForbidden();
 
         $ga = User::factory()->create([
             'role' => 'ga',
             'is_active' => true,
             'account_status' => User::ACCOUNT_STATUS_ACTIVE,
         ]);
-        $inlineGa = $this->actingAs($ga)->get(route('ga.payment-vouchers.print', $voucher));
+        $this->actingAs($ga)
+            ->get(route('ga.payment-vouchers.print', $voucher))
+            ->assertForbidden();
+
+        // Each department can still print & download its own voucher
+        $purchasingVoucher = PaymentVoucher::create([
+            'voucher_number' => 'VC/2611/0100',
+            'voucher_date' => '2026-11-11',
+            'source_department' => PaymentVoucher::DEPT_PURCHASING,
+            'status' => PaymentVoucher::STATUS_FINAL,
+            'payment_method' => PaymentVoucher::METHOD_BANK,
+            'payee_type' => PaymentVoucher::PAYEE_MANUAL,
+            'payee_name_snapshot' => 'Kurir Pengadaan',
+            'bank_name_snapshot' => 'BANK BCA',
+            'bank_account_snapshot' => '1122334455',
+            'bank_account_holder_snapshot' => 'Kurir Pengadaan',
+            'description' => 'Biaya kirim dokumen pengadaan',
+            'dpp_amount' => '150000.00',
+            'ppn_amount' => '0.00',
+            'pph_amount' => '0.00',
+            'bank_fee' => '0.00',
+            'net_amount' => '150000.00',
+            'terbilang_snapshot' => 'Seratus Lima Puluh Ribu Rupiah',
+            'created_by' => $purchasing->id,
+            'issued_at' => now(),
+        ]);
+        $downloadPurchasing = $this->actingAs($purchasing)->get(route('purchasing.payment-vouchers.print', ['paymentVoucher' => $purchasingVoucher, 'download' => 1]));
+        $downloadPurchasing->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringContainsString('attachment', (string) $downloadPurchasing->headers->get('Content-Disposition'));
+
+        $gaVoucher = PaymentVoucher::create([
+            'voucher_number' => 'VC/2611/0101',
+            'voucher_date' => '2026-11-11',
+            'source_department' => PaymentVoucher::DEPT_GA,
+            'status' => PaymentVoucher::STATUS_FINAL,
+            'payment_method' => PaymentVoucher::METHOD_BANK,
+            'payee_type' => PaymentVoucher::PAYEE_MANUAL,
+            'payee_name_snapshot' => 'Vendor Kebersihan GA',
+            'bank_name_snapshot' => 'BANK BCA',
+            'bank_account_snapshot' => '2233445566',
+            'bank_account_holder_snapshot' => 'Vendor Kebersihan GA',
+            'description' => 'Biaya operasional GA',
+            'dpp_amount' => '150000.00',
+            'ppn_amount' => '0.00',
+            'pph_amount' => '0.00',
+            'bank_fee' => '0.00',
+            'net_amount' => '150000.00',
+            'terbilang_snapshot' => 'Seratus Lima Puluh Ribu Rupiah',
+            'created_by' => $ga->id,
+            'issued_at' => now(),
+        ]);
+        $inlineGa = $this->actingAs($ga)->get(route('ga.payment-vouchers.print', $gaVoucher));
         $inlineGa->assertOk()
             ->assertHeader('Content-Type', 'application/pdf')
             ->assertHeader('X-Frame-Options', 'SAMEORIGIN')

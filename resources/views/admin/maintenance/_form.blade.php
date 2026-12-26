@@ -13,7 +13,7 @@
     $endLocal = $record?->estimated_end_at ? BusinessTime::toBusiness($record->estimated_end_at) : null;
 @endphp
 
-<form method="POST" action="{{ $action }}" id="maintenanceForm" class="tw:grid tw:gap-5" x-data="{ type: @js($type) }" data-maintenance-form="{{ $stage }}">
+<form method="POST" action="{{ $action }}" id="maintenanceForm" class="tw:grid tw:gap-5" x-data="adasiMaintenanceForm" data-alpine-config="{{ json_encode(['type' => $type], JSON_UNESCAPED_UNICODE) }}" data-maintenance-form="{{ $stage }}">
     @csrf
     @if($method !== 'POST') @method($method) @endif
 
@@ -51,7 +51,7 @@
     </x-ui.form-section>
 
     @if($type === MaintenanceRecord::TYPE_MODULE || $isPlan)
-        <x-ui.form-section :title="__('maintenance.form.section_modules')" :description="$isActive ? __('maintenance.form.modules_active_help') : __('maintenance.form.section_modules_description')" x-show="type === 'module'" :x-cloak="$type === \App\Models\MaintenanceRecord::TYPE_GLOBAL ? true : null" data-maintenance-modules>
+        <x-ui.form-section :title="__('maintenance.form.section_modules')" :description="$isActive ? __('maintenance.form.modules_active_help') : __('maintenance.form.section_modules_description')" x-show="isModuleType" :x-cloak="$type === \App\Models\MaintenanceRecord::TYPE_GLOBAL ? true : null" data-maintenance-modules>
             @if($isCompleted)
                 <ul class="tw:m-0 tw:grid tw:list-none tw:gap-1 tw:p-0">
                     @foreach($record->modules as $moduleRow)
@@ -62,38 +62,38 @@
             @else
                 <div class="tw:grid tw:gap-5">
                     @foreach($registry->grouped() as $scope => $moduleKeys)
-                        @php $groupId = 'maintenanceModules-'.$scope; @endphp
-                        <fieldset
-                            @class(['tw:m-0 tw:min-w-0 tw:border-0 tw:p-0', 'tw:border-t tw:border-outline-variant tw:pt-5' => ! $loop->first])
-                            aria-describedby="{{ $groupId }}-help {{ $groupId }}-count"
-                            data-maintenance-module-group="{{ $scope }}"
-                            x-data="{
-                                count: 0,
-                                total: {{ count($moduleKeys) }},
-                                labels: @js([
+                        @php
+                            $groupId = 'maintenanceModules-'.$scope;
+                            $groupConfig = [
+                                'total' => count($moduleKeys),
+                                'labels' => [
                                     'count' => __('maintenance.form.selected_count'),
                                     'selectAll' => __('maintenance.form.select_all'),
                                     'clearAll' => __('maintenance.form.clear_selection'),
                                     'selectAllIn' => __('maintenance.form.select_all_in', ['group' => $registry->scopeLabel($scope)]),
                                     'clearAllIn' => __('maintenance.form.clear_selection_in', ['group' => $registry->scopeLabel($scope)]),
-                                ]),
-                                sync() { this.count = $el.querySelectorAll('input[type=checkbox]:checked').length },
-                                setAll(on) { $el.querySelectorAll('input[type=checkbox]').forEach((box) => { box.checked = on }); this.sync() },
-                            }"
-                            x-init="sync()"
-                            x-on:change="sync()"
+                                ],
+                            ];
+                        @endphp
+                        <fieldset
+                            @class(['tw:m-0 tw:min-w-0 tw:border-0 tw:p-0', 'tw:border-t tw:border-outline-variant tw:pt-5' => ! $loop->first])
+                            aria-describedby="{{ $groupId }}-help {{ $groupId }}-count"
+                            data-maintenance-module-group="{{ $scope }}"
+                            x-data="adasiMaintenanceModuleGroup"
+                            data-alpine-config="{{ json_encode($groupConfig, JSON_UNESCAPED_UNICODE) }}"
+                            x-on:change="sync"
                         >
                             <legend class="tw:sr-only">{{ $registry->scopeLabel($scope) }}</legend>
                             <div class="tw:mb-1 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-x-4 tw:gap-y-1">
                                 <div class="tw:flex tw:flex-wrap tw:items-baseline tw:gap-x-3">
                                     <span class="tw:text-ui-sm tw:font-semibold tw:text-on-surface" aria-hidden="true">{{ $registry->scopeLabel($scope) }}</span>
                                     <span id="{{ $groupId }}-count" class="tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums" aria-live="polite"
-                                        x-text="labels.count.replace(':count', count).replace(':total', total)">{{ __('maintenance.form.selected_count', ['count' => count(array_intersect($moduleKeys, $selectedModules)), 'total' => count($moduleKeys)]) }}</span>
+                                        x-text="selectedCountText">{{ __('maintenance.form.selected_count', ['count' => count(array_intersect($moduleKeys, $selectedModules)), 'total' => count($moduleKeys)]) }}</span>
                                 </div>
-                                <x-ui.button type="button" variant="ghost" size="sm" x-on:click="setAll(count < total)"
-                                    x-text="count < total ? labels.selectAll : labels.clearAll"
+                                <x-ui.button type="button" variant="ghost" size="sm" x-on:click="toggleAll"
+                                    x-text="toggleLabel"
                                     :aria-label="__('maintenance.form.select_all_in', ['group' => $registry->scopeLabel($scope)])"
-                                    x-bind:aria-label="count < total ? labels.selectAllIn : labels.clearAllIn">{{ __('maintenance.form.select_all') }}</x-ui.button>
+                                    x-bind:aria-label="toggleAriaLabel">{{ __('maintenance.form.select_all') }}</x-ui.button>
                             </div>
                             <p id="{{ $groupId }}-help" class="tw:m-0 tw:mb-3 tw:text-ui-xs tw:text-on-surface-variant">{{ __('maintenance.scope_help.'.$scope) }}</p>
                             <div class="tw:grid tw:gap-2 tw:sm:grid-cols-2 tw:xl:grid-cols-3">

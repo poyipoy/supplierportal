@@ -8,6 +8,8 @@
  * - Dua skema mengikuti template audit: `scale` (satu `rating` '0'–'4' atau 'NA' per kriteria)
  *   dan `yes_no` (Ya/Tidak, Ya diberi Score 1–5).
  */
+import { readAlpineConfig } from './alpine/config-reader.js';
+
 const DEBOUNCE_MS = 800;
 const RETRY_DELAYS = [2000, 5000, 15000];
 const RATING_NA = 'NA';
@@ -17,13 +19,14 @@ const isBlank = (value) => value === null || value === undefined || value === ''
 const sameEntry = (a, b) => Object.keys(a).length === Object.keys(b).length
     && Object.keys(a).every((key) => a[key] === b[key]);
 
-export function supplierAuditForm(config) {
+export function supplierAuditForm(initialConfig = null) {
+    const config = initialConfig || {};
     return {
         scheme: config.scheme === 'scale' ? 'scale' : 'yes_no',
-        answers: config.answers,
-        sections: config.sections,
-        labels: config.labels,
-        autosaveUrl: config.autosaveUrl,
+        answers: config.answers || {},
+        sections: Array.isArray(config.sections) ? config.sections : [],
+        labels: config.labels || {},
+        autosaveUrl: config.autosaveUrl || '',
         pending: {},
         inflight: false,
         timer: null,
@@ -32,7 +35,7 @@ export function supplierAuditForm(config) {
         savedLabel: config.savedLabel || '',
         serverErrors: {},
         showIncomplete: false,
-        activeSection: config.sections[0]?.code ?? null,
+        activeSection: config.sections?.[0]?.code ?? null,
         submitting: false,
         confirming: false,
         initialized: false,
@@ -40,6 +43,16 @@ export function supplierAuditForm(config) {
 
         init() {
             if (this.initialized) return;
+            if (!initialConfig) {
+                const cfg = readAlpineConfig(this.$el, {});
+                this.scheme = cfg.scheme === 'scale' ? 'scale' : 'yes_no';
+                this.answers = cfg.answers && typeof cfg.answers === 'object' ? cfg.answers : {};
+                this.sections = Array.isArray(cfg.sections) ? cfg.sections : [];
+                this.labels = cfg.labels && typeof cfg.labels === 'object' ? cfg.labels : {};
+                this.autosaveUrl = String(cfg.autosaveUrl || '');
+                this.savedLabel = String(cfg.savedLabel || '');
+                this.activeSection = this.sections[0]?.code ?? null;
+            }
             this.initialized = true;
             this.observeSections();
             const unwatch = this.$watch('activeSection', (code) => this.revealNavItem(code));
@@ -112,6 +125,85 @@ export function supplierAuditForm(config) {
         },
         rowError(id) { return this.serverErrors[id] || ''; },
         rowFlagged(id) { return this.rowError(id) !== '' || (this.showIncomplete && !this.isComplete(id)); },
+
+        // ─── CSP-safe getters & helpers ───
+        get progressFraction() { return `${this.filled}/${this.total}`; },
+        get maxTotal() { return Math.max(1, this.total); },
+        get isAllComplete() { return this.filled === this.total; },
+        get jumpButtonLabel() {
+            return this.isAllComplete
+                ? String(this.labels.allComplete || '')
+                : String(this.labels.jumpUnanswered || '');
+        },
+        get saveStatusClass() {
+            return (this.saveState === 'failed' || this.saveState === 'expired')
+                ? 'tw:font-semibold tw:text-error'
+                : 'tw:text-on-surface-variant';
+        },
+        get isSaveFailed() { return this.saveState === 'failed'; },
+        get isSaveExpired() { return this.saveState === 'expired'; },
+        get submitDisabled() { return this.submitting || this.saveState === 'expired'; },
+        reloadPage() { globalThis.window?.location?.reload?.(); },
+        openSectionsDialog() { this.$dispatch?.('open-ui-dialog', 'supplier-audit-sections'); },
+        navLinkClass(code) {
+            return this.activeSection === code
+                ? 'tw:bg-primary-container tw:font-semibold tw:text-on-primary-container'
+                : 'tw:text-on-surface-variant tw:hover:bg-surface-container tw:hover:text-on-surface';
+        },
+        navAriaCurrent(code) { return this.activeSection === code ? 'location' : null; },
+        mobileSectionClass(code) {
+            return this.activeSection === code
+                ? 'tw:border-primary tw:bg-primary-container tw:font-semibold'
+                : 'tw:border-outline-variant tw:hover:bg-surface-container';
+        },
+        sectionStateByIndex(idx) {
+            const sec = this.sections[idx];
+            return sec ? this.sectionState(sec) : 'empty';
+        },
+        sectionIsDone(idx) { return this.sectionStateByIndex(idx) === 'done'; },
+        sectionIsError(idx) { return this.sectionStateByIndex(idx) === 'error'; },
+        sectionIsPartial(idx) { return this.sectionStateByIndex(idx) === 'partial'; },
+        sectionDotClass(idx) {
+            const st = this.sectionStateByIndex(idx);
+            return {
+                'tw:border-success tw:bg-success tw:text-success-foreground': st === 'done',
+                'tw:border-error tw:bg-error-container tw:text-error': st === 'error',
+                'tw:border-primary tw:text-primary': st === 'partial',
+                'tw:border-outline-strong': st === 'empty',
+            };
+        },
+        sectionCountClass(idx) { return this.sectionIsDone(idx) ? 'tw:text-success' : ''; },
+        sectionFraction(idx, totalCount) {
+            const sec = this.sections[idx];
+            return `${sec ? this.sectionFilled(sec) : 0}/${totalCount}`;
+        },
+        sectionStateLabelByIndex(idx) {
+            const sec = this.sections[idx];
+            return sec ? this.sectionStateLabel(sec) : '';
+        },
+        sectionMobileMeta(idx, totalCount) {
+            const sec = this.sections[idx];
+            if (!sec) return `0/${totalCount}`;
+            return `${this.sectionFilled(sec)}/${totalCount} · ${this.sectionStateLabel(sec)}`;
+        },
+        rowBgClass(id) { return this.rowFlagged(id) ? 'tw:bg-error-container' : ''; },
+        rowInvalidAttr(id) { return this.rowFlagged(id) ? 'true' : 'false'; },
+        rowDescribedBy(id) { return this.rowFlagged(id) ? `crit-${id}-error` : null; },
+        ratingChecked(id, val) { return this.answers[id]?.rating === val; },
+        answerYesChecked(id) { return this.answers[id]?.answer === 'YES'; },
+        answerNoChecked(id) { return this.answers[id]?.answer === 'NO'; },
+        isYesAnswer(id) { return this.answers[id]?.answer === 'YES'; },
+        ynInvalidAttr(id) { return (this.rowFlagged(id) && !this.answers[id]?.answer) ? 'true' : 'false'; },
+        ynDescribedBy(id) { return (this.rowFlagged(id) && !this.answers[id]?.answer) ? `crit-${id}-error` : null; },
+        ynInvalidClass(id) { return (this.rowFlagged(id) && !this.answers[id]?.answer) ? 'ui-audit-yn--invalid' : ''; },
+        scoreInvalidAttr(id) { return (this.rowFlagged(id) && this.answers[id]?.answer === 'YES') ? 'true' : 'false'; },
+        scoreDescribedBy(id) { return (this.rowFlagged(id) && this.answers[id]?.answer === 'YES') ? `crit-${id}-error` : null; },
+        scoreChecked(id, score) { return Number(this.answers[id]?.score) === Number(score); },
+        scoreDisabled(id) { return this.answers[id]?.answer !== 'YES'; },
+        ratingErrorText(id, fallback) { return this.rowError(id) || fallback; },
+        ynErrorText(id, scoreReq, ansReq) {
+            return this.rowError(id) || (this.answers[id]?.answer === 'YES' ? scoreReq : ansReq);
+        },
 
         // ─── Perubahan jawaban ───
         setAnswer(id, value) {

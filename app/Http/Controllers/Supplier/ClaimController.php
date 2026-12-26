@@ -28,6 +28,7 @@ use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\NotificationCategory;
 use App\Support\PortalPath;
+use App\Support\Procurement\ClaimDraftBuilder;
 use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
@@ -250,7 +251,7 @@ class ClaimController extends Controller
     {
         $claim = MaterialClaim::with([
             'purchaseOrder',
-            'inspection.items.prItem',
+            ...ClaimDraftBuilder::relations('inspection.'),
             'inspection.attachments',
         ])->findOrFail($id);
 
@@ -258,9 +259,10 @@ class ClaimController extends Controller
             abort(403, __('claims.copy.access_denied'));
         }
 
+        $materials = $claim->inspection ? ClaimDraftBuilder::materials($claim->inspection) : [];
         $recordNav = PurchasingNavigation::recordWindowNavigation('supplier.claims.index', 'supplier.claims.show', $claim->getRouteKey());
 
-        return view('supplier.claims.show', compact('claim', 'recordNav'));
+        return view('supplier.claims.show', compact('claim', 'materials', 'recordNav'));
     }
 
     public function respond(Request $request, $id)
@@ -272,7 +274,7 @@ class ClaimController extends Controller
         }
 
         $request->validate([
-            'supplier_response' => 'required|string',
+            'supplier_response' => ['bail', 'required', 'string', MaterialClaim::fitsTextColumn()],
             'attachments.*' => 'nullable|file|mimes:jpg,jpeg,png,pdf,xlsx,doc,docx|max:10240',
         ]);
 

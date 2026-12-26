@@ -217,10 +217,10 @@ class MaintenanceModuleRegistryTest extends TestCase
 
     public function test_module_keys_are_scoped_and_labelled_in_both_locales(): void
     {
-        $this->assertCount(28, $this->registry->keys());
+        $this->assertCount(29, $this->registry->keys());
         $this->assertCount(10, $this->registry->grouped()[MaintenanceModuleRegistry::SCOPE_IMPORT]);
         $this->assertCount(5, $this->registry->grouped()[MaintenanceModuleRegistry::SCOPE_LOCAL]);
-        $this->assertCount(13, $this->registry->grouped()[MaintenanceModuleRegistry::SCOPE_STAFF]);
+        $this->assertCount(14, $this->registry->grouped()[MaintenanceModuleRegistry::SCOPE_STAFF]);
 
         foreach (array_keys($this->registry->grouped()) as $scope) {
             foreach (['en', 'id'] as $locale) {

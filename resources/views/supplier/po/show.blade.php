@@ -33,33 +33,6 @@
     }
     $bottomTabs[] = ['id' => 'po-timeline', 'label' => __('common.record_workspace.tab_timeline')];
     $bottomActive = $pendingClaim ? 'po-claims' : 'po-materials';
-
-    // Timeline: the former 4-key date strip, as label/value rows with a state.
-    $arrived = (bool) $po->actual_arrival;
-    $stateDone = ['tone' => 'success', 'label' => __('common.record_workspace.step_done')];
-    $statePending = ['tone' => 'neutral', 'label' => __('common.record_workspace.step_pending')];
-    $timeline = [
-        [
-            'label' => __('purchasing.po_record.pr_created'),
-            'detail' => $firstPr?->created_at ? $regionalFormatter->timestamp($firstPr->created_at, 'date') : '-',
-            'state' => $firstPr?->created_at ? $stateDone : $statePending,
-        ],
-        [
-            'label' => __('purchasing.copy.po_created'),
-            'detail' => $regionalFormatter->timestamp($po->created_at, 'date'),
-            'state' => $stateDone,
-        ],
-        [
-            'label' => __('purchasing.po_record.target_arrival'),
-            'detail' => ($po->estimated_arrival ? $regionalFormatter->date($po->estimated_arrival) : '-').' · '.__('supplier.copy.purchasing_target_at_adsi'),
-            'state' => $arrived ? $stateDone : ($po->is_overdue ? ['tone' => 'error', 'label' => __('supplier.copy.overdue')] : $statePending),
-        ],
-        [
-            'label' => __('purchasing.po_record.actual_arrival'),
-            'detail' => $arrived ? $regionalFormatter->date($po->actual_arrival) : '-',
-            'state' => $arrived ? $stateDone : ['tone' => 'info', 'label' => __('supplier.copy.in_transit')],
-        ],
-    ];
 @endphp
 
 <x-ui.record-workspace
@@ -177,7 +150,7 @@
                     <x-ui.record-field :label="__('purchasing.po_ack.fields.promised_date')" :value="$po->supplier_promised_date ? $regionalFormatter->date($po->supplier_promised_date) : null" :numeric="true" />
                 </x-ui.record-fields>
                 <x-ui.record-fields>
-                    <x-ui.record-field :label="__('purchasing.po_ack.fields.acknowledged_at')" :value="$po->acknowledged_at ? $regionalFormatter->timestamp($po->acknowledged_at, 'datetime') : null" :numeric="true" />
+                    <x-ui.record-field :label="__('purchasing.po_ack.fields.acknowledged_at')" :value="$po->acknowledged_at ? $regionalFormatter->zonedTimestamp($po->acknowledged_at, 'datetime') : null" :numeric="true" />
                     @if($po->acknowledgement_notes)
                         <x-ui.record-field :label="__('purchasing.po_ack.fields.notes')" :value="$po->acknowledgement_notes" :wide="true" />
                     @endif
@@ -435,7 +408,7 @@
                                         </td>
                                         <td class="tw:text-center tw:text-on-surface-variant" style="font-size: 0.75rem;">
                                             @if($p['last_progress_update_at'])
-                                                <div>{{ $regionalFormatter->timestamp($p['last_progress_update_at'], 'datetime') }}</div>
+                                                <div>{{ $regionalFormatter->zonedTimestamp($p['last_progress_update_at'], 'datetime') }}</div>
                                                 <div class="tw:text-on-surface-variant">{{ $p['last_updated_by'] ?? __('supplier.copy.supplier') }}</div>
                                             @else
                                                 <span class="tw:text-on-surface-variant">{{ __('supplier.copy.no_updates') }}</span>
@@ -518,16 +491,9 @@
             </x-ui.record-pane>
         @endif
 
-        {{-- Satellite: order timeline (replaces the former 4-key date strip) --}}
+        {{-- Satellite: order timeline --}}
         <x-ui.record-pane id="po-timeline">
-            <x-ui.record-fields :title="__('common.record_workspace.tab_timeline')">
-                @foreach($timeline as $step)
-                    <x-ui.record-field :label="$step['label']">
-                        <x-ui.status-chip :tone="$step['state']['tone']" size="sm">{{ $step['state']['label'] }}</x-ui.status-chip>
-                        <span class="tw:ms-2 tw:font-normal tw:text-on-surface-variant ui-tabular-nums">{{ $step['detail'] }}</span>
-                    </x-ui.record-field>
-                @endforeach
-            </x-ui.record-fields>
+            <x-ui.timeline type="po" :document="$po" heading-level="h2" />
         </x-ui.record-pane>
     </x-slot:bottom>
 </x-ui.record-workspace>

@@ -25,6 +25,7 @@ class AuthAuditLogger
         'method',
         'count',
         'client_id',
+        'reference',
     ];
 
     public function write(

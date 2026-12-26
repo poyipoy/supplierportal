@@ -9,6 +9,7 @@ use App\Models\PurchaseOrder;
 use App\Support\BusinessTime;
 use App\Support\Grid\GridQueryApplier;
 use App\Support\Pricing\EvaluationContext;
+use App\Support\Procurement\SealedOffers;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -133,6 +134,7 @@ class VsBestPriceQueryService
                     ->whereRaw("best_choice.shape_key = COALESCE(current_pr_items.shape, '')");
             })
             ->whereIn('current_quotes.status', $currentStatuses)
+            ->tap(fn (Builder $query) => SealedOffers::whereUnsealed($query, 'current_quotes.pr_id'))
             ->whereNull('current_quotes.deleted_at')
             ->whereNull('current_pr.deleted_at')
             ->where(function ($query) {
@@ -282,6 +284,7 @@ class VsBestPriceQueryService
                     ->join('pr_items as current_pr_items', 'current_items.pr_item_id', '=', 'current_pr_items.id')
                     ->join('purchase_requisitions as current_pr', 'current_pr_items.pr_id', '=', 'current_pr.id')
                     ->whereIn('current_quotes.status', ['submitted', 'accepted'])
+                    ->tap(fn (Builder $query) => SealedOffers::whereUnsealed($query, 'current_quotes.pr_id'))
                     ->whereNull('current_quotes.deleted_at')
                     ->whereNull('current_pr.deleted_at')
                     ->where(fn ($query) => $query->whereNull('current_items.is_available')->orWhere('current_items.is_available', true))

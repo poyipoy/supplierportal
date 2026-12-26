@@ -110,8 +110,19 @@ class PaymentForecastService
         if ($month instanceof CarbonInterface) {
             return $this->businessRef($month);
         }
-        if (is_string($month) && ! empty($month)) {
-            return Carbon::parse($month, BusinessTime::tz())->startOfMonth();
+        if (is_string($month) && $month !== '') {
+            if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) === 1) {
+                $parsed = Carbon::createFromFormat('!Y-m', $month, BusinessTime::tz());
+                if ($parsed !== false) {
+                    return $parsed->startOfMonth();
+                }
+            }
+            if (preg_match('/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/', $month) === 1) {
+                $parsed = Carbon::createFromFormat('!Y-m-d', $month, BusinessTime::tz());
+                if ($parsed !== false && $parsed->format('Y-m-d') === $month) {
+                    return $parsed->startOfMonth();
+                }
+            }
         }
 
         return $this->businessRef($referenceDate);

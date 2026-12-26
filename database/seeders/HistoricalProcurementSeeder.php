@@ -149,6 +149,10 @@ class HistoricalProcurementSeeder extends Seeder
 
     public function run(): void
     {
+        if (app()->isProduction()) {
+            throw new RuntimeException('HistoricalProcurementSeeder must not run in production.');
+        }
+
         DB::disableQueryLog();
         mt_srand(20261127);
 

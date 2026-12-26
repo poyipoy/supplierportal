@@ -31,11 +31,18 @@
         ];
     $filterCounts = array_fill_keys(array_keys($filterLabels), 0);
     $sectionFilterCounts = [];
+    $parentSiblingsMap = [];
+    $rowMatchesMap = [];
     foreach ($sections as $section) {
+        if ($section['parent_code'] !== null) {
+            $parentSiblingsMap[$section['parent_code']][] = $section['code'];
+        }
         $counts = array_fill_keys(array_keys($filterLabels), 0);
         $counts['all'] = $section['answers']->count();
-        foreach ($section['answers'] as $answer) {
-            foreach ($rowMatches($answer) as $key => $match) {
+        foreach ($section['answers'] as $answerIdx => $answer) {
+            $matches = $rowMatches($answer);
+            $rowMatchesMap[$section['code'].':'.$answerIdx] = $matches;
+            foreach ($matches as $key => $match) {
                 $counts[$key] += $match ? 1 : 0;
             }
         }
@@ -44,47 +51,53 @@
             $filterCounts[$key] += $value;
         }
     }
+    $answersConfig = [
+        'sectionCounts' => $sectionFilterCounts,
+        'counts' => $filterCounts,
+        'parentSiblings' => $parentSiblingsMap,
+        'rowMatchesMap' => $rowMatchesMap,
+    ];
     $lastParent = null;
 @endphp
-<div class="tw:grid tw:gap-3" x-data="{ filter: 'all', sectionCounts: @js($sectionFilterCounts), counts: @js($filterCounts) }" data-supplier-audit-answers>
+<div class="tw:grid tw:gap-3" x-data="adasiSupplierAuditAnswers" data-supplier-audit-answers>
+    <script type="application/json" data-alpine-config>{!! json_encode($answersConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
     <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
         <div class="tw:flex tw:flex-wrap tw:gap-1" role="group" aria-label="{{ __('supplier_audit.answer_filters.label') }}">
             @foreach($filterLabels as $key => $label)
-                <button type="button" x-on:click="filter = '{{ $key }}'" :aria-pressed="filter === '{{ $key }}' ? 'true' : 'false'" aria-pressed="{{ $key === 'all' ? 'true' : 'false' }}"
+                <button type="button" x-on:click="setFilter(@js($key))" :aria-pressed="isFilterActive(@js($key))" aria-pressed="{{ $key === 'all' ? 'true' : 'false' }}"
                     class="ui-focus-ring tw:inline-flex tw:min-h-8 tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:px-2.5 tw:text-ui-xs tw:font-semibold"
                     style="transition-property: background-color, border-color, color; transition-duration: 150ms;"
-                    :class="filter === '{{ $key }}' ? 'tw:border-primary tw:bg-primary-container tw:text-on-primary-container' : 'tw:border-outline-variant tw:text-on-surface-variant tw:hover:bg-surface-container'"
+                    :class="filterBtnClass(@js($key))"
                     data-answer-filter="{{ $key }}">
                     <span>{{ $label }}</span>
-                    <span :class="filter === '{{ $key }}' ? 'tw:text-on-primary-container' : 'tw:text-on-surface-variant'" style="font-variant-numeric: tabular-nums;">{{ $filterCounts[$key] }}</span>
+                    <span :class="filterCountClass(@js($key))" style="font-variant-numeric: tabular-nums;">{{ $filterCounts[$key] }}</span>
                 </button>
             @endforeach
         </div>
         <div class="tw:flex tw:gap-1">
-            <x-ui.button type="button" variant="ghost" size="sm" x-on:click="$root.querySelectorAll('details[data-answer-section]').forEach((d) => d.open = true)">{{ __('supplier_audit.answer_filters.expand_all') }}</x-ui.button>
-            <x-ui.button type="button" variant="ghost" size="sm" x-on:click="$root.querySelectorAll('details[data-answer-section]').forEach((d) => d.open = false)">{{ __('supplier_audit.answer_filters.collapse_all') }}</x-ui.button>
+            <x-ui.button type="button" variant="ghost" size="sm" x-on:click="expandAll">{{ __('supplier_audit.answer_filters.expand_all') }}</x-ui.button>
+            <x-ui.button type="button" variant="ghost" size="sm" x-on:click="collapseAll">{{ __('supplier_audit.answer_filters.collapse_all') }}</x-ui.button>
         </div>
     </div>
 
-    <p class="tw:m-0 tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:p-4 tw:text-center tw:text-ui-sm tw:text-on-surface-variant" x-show="counts[filter] === 0" x-cloak role="status">
+    <p class="tw:m-0 tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:p-4 tw:text-center tw:text-ui-sm tw:text-on-surface-variant" x-show="hasNoMatches" x-cloak role="status">
         {{ __('supplier_audit.answer_filters.none_match') }}
     </p>
 
     @foreach($sections as $section)
         @if($section['parent_code'] !== null && $section['parent_code'] !== $lastParent)
             @php
-                $siblingCodes = collect($sections)->where('parent_code', $section['parent_code'])->pluck('code')->values();
                 $lastParent = $section['parent_code'];
             @endphp
             <h3 class="tw:m-0 tw:mt-2 tw:text-ui-sm tw:font-semibold tw:text-on-surface" style="text-wrap: balance;"
-                x-show="filter === 'all' || @js($siblingCodes).some((code) => sectionCounts[code][filter] > 0)">
+                x-show="parentVisible(@js($section['parent_code']))">
                 {{ $section['parent_code'] }}. {{ $section['parent_title'] }}
             </h3>
         @elseif($section['parent_code'] === null)
             @php $lastParent = $section['code']; @endphp
         @endif
 
-        <details open data-answer-section class="tw:group tw:overflow-hidden tw:rounded-ui-sm tw:border tw:border-outline-variant" x-show="sectionCounts['{{ $section['code'] }}'][filter] > 0">
+        <details open data-answer-section class="tw:group tw:overflow-hidden tw:rounded-ui-sm tw:border tw:border-outline-variant" x-show="sectionVisible(@js($section['code']))">
             <summary class="ui-focus-ring tw:flex tw:cursor-pointer tw:list-none tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:bg-surface-container tw:px-4 tw:py-2.5">
                 <span class="tw:flex tw:items-center tw:gap-2">
                     <x-ui.icon name="chevron-right" size="sm" class="tw:shrink-0 tw:text-on-surface-variant tw:transition-transform tw:group-open:rotate-90" />
@@ -128,9 +141,9 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach($section['answers'] as $answer)
+                        @foreach($section['answers'] as $answerIdx => $answer)
                             @php $matches = $rowMatches($answer); @endphp
-                            <tr x-show="filter === 'all' || @js($matches)[filter]" data-answer="{{ $answer->answer ?? 'EMPTY' }}" data-score="{{ $answer->score }}">
+                            <tr x-show="rowVisible(@js($section['code'].':'.$answerIdx))" data-answer="{{ $answer->answer ?? 'EMPTY' }}" data-score="{{ $answer->score }}">
                                 <td style="font-variant-numeric: tabular-nums;">{{ $scale ? $section['code'].'.'.$answer->criterion_number_snapshot : $answer->criterion_number_snapshot }}</td>
                                 <td class="ui-col-data-name" style="text-wrap: pretty;">{{ $answer->criterion_text_snapshot }}</td>
                                 @if($scale)

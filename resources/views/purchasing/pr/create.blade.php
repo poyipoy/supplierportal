@@ -204,10 +204,10 @@
             </x-slot:left>
 
             <x-slot:right>
-                <x-ui.button type="button" variant="outline" size="sm" id="btnSaveDraft" onclick="submitForm('draft')">
+                <x-ui.button type="button" variant="outline" size="sm" id="btnSaveDraft">
                     <span>{{ __('purchasing.copy.save_draft') }}</span>
                 </x-ui.button>
-                <x-ui.button type="button" size="sm" id="btnSubmitPr" onclick="confirmSubmit()">
+                <x-ui.button type="button" size="sm" id="btnSubmitPr">
                     <x-ui.icon name="send" size="sm" />
                     <span>{{ __('purchasing.copy.submit_requisition') }}</span>
                 </x-ui.button>
@@ -368,6 +368,17 @@
     (function() {
         function bootPrCreate() {
             document.getElementById('btnAddRow')?.addEventListener('click', () => addRow());
+            document.getElementById('btnSaveDraft')?.addEventListener('click', () => submitForm('draft'));
+            document.getElementById('btnSubmitPr')?.addEventListener('click', () => confirmSubmit());
+            document.getElementById('itemsBody')?.addEventListener('click', (event) => {
+                const actionBtn = event.target instanceof Element ? event.target.closest('[data-pr-row-action]') : null;
+                if (!actionBtn) return;
+                if (actionBtn.dataset.prRowAction === 'duplicate') {
+                    duplicateRow(actionBtn);
+                } else if (actionBtn.dataset.prRowAction === 'remove') {
+                    removeRow(actionBtn);
+                }
+            });
 
             if (!document.querySelector('#itemsBody tr')) {
                 if (window.innerWidth >= 768) {

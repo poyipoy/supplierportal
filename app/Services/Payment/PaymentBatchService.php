@@ -13,6 +13,7 @@ use App\Models\LocalInvoice;
 use App\Models\PaymentBatch;
 use App\Models\PaymentGroup;
 use App\Models\PaymentItem;
+use App\Models\SupplierBankAccount;
 use App\Models\User;
 use App\Services\Ga\GaVerificationService;
 use App\Services\LocalInvoice\LocalFinanceAuditService;
@@ -31,9 +32,7 @@ class PaymentBatchService
      */
     public function createSupplierBatch(User $actor, array $invoiceIds, ?string $notes = null): PaymentBatch
     {
-        if (! $actor->isFinance() && ! $actor->isAdmin()) {
-            throw new BusinessRuleArgumentException(__('finance.batch_validation.supplier_role'));
-        }
+        $this->assertFinanceActor($actor, 'finance.batch_validation.supplier_role');
 
         if (empty($invoiceIds)) {
             throw new BusinessRuleArgumentException(__('finance.batch_validation.invoice_select'));
@@ -170,9 +169,7 @@ class PaymentBatchService
      */
     public function createGaBatch(User $actor, array $claimIds, ?string $notes = null): PaymentBatch
     {
-        if (! $actor->isFinance() && ! $actor->isAdmin()) {
-            throw new BusinessRuleArgumentException(__('finance.batch_validation.ga_role'));
-        }
+        $this->assertFinanceActor($actor, 'finance.batch_validation.ga_role');
 
         if (empty($claimIds)) {
             throw new BusinessRuleArgumentException(__('finance.batch_validation.claim_select'));
@@ -323,6 +320,8 @@ class PaymentBatchService
      */
     public function removeItem(PaymentItem $item, User $actor, string $reason): void
     {
+        $this->assertFinanceActor($actor, 'finance.batch_validation.finalize_role');
+
         if (trim($reason) === '') {
             throw new BusinessRuleArgumentException(__('finance.batch_validation.removal_reason'));
         }
@@ -407,9 +406,7 @@ class PaymentBatchService
      */
     public function cancelBatch(PaymentBatch $batch, User $actor, string $reason): PaymentBatch
     {
-        if (! $actor->isFinance() && ! $actor->isAdmin()) {
-            throw new BusinessRuleArgumentException(__('finance.batch_validation.cancel_role'));
-        }
+        $this->assertFinanceActor($actor, 'finance.batch_validation.cancel_role');
 
         if (trim($reason) === '') {
             throw new BusinessRuleArgumentException(__('finance.batch_validation.cancel_reason'));
@@ -492,9 +489,7 @@ class PaymentBatchService
      */
     public function overrideGroupFee(PaymentGroup $group, string|int|float $newFee, string $reason, User $actor): PaymentGroup
     {
-        if (! $actor->is_active || (! $actor->isFinance() && ! $actor->isAdmin())) {
-            throw new BusinessRuleArgumentException(__('finance.batch_validation.finalize_role'));
-        }
+        $this->assertFinanceActor($actor, 'finance.batch_validation.finalize_role');
 
         if (trim($reason) === '') {
             throw new BusinessRuleArgumentException(__('finance.batch_validation.fee_reason'));
@@ -541,9 +536,7 @@ class PaymentBatchService
      */
     public function finalizeBatch(PaymentBatch $batch, User $actor, ?string $overrideReason = null): PaymentBatch
     {
-        if (! $actor->isFinance() && ! $actor->isAdmin()) {
-            throw new BusinessRuleArgumentException(__('finance.batch_validation.finalize_role'));
-        }
+        $this->assertFinanceActor($actor, 'finance.batch_validation.finalize_role');
 
         return DB::transaction(function () use ($batch, $actor) {
             /** @var PaymentBatch $b */
@@ -567,9 +560,13 @@ class PaymentBatchService
             // 2. Each payable must still be in READY_TO_PAY status
             foreach ($activeItems as $item) {
                 if ($item->payable_type === LocalInvoice::class) {
-                    $inv = LocalInvoice::find($item->payable_id);
+                    $inv = LocalInvoice::whereKey($item->payable_id)->lockForUpdate()->first();
                     if (! $inv || ! $inv->isReadyToPay()) {
                         throw new BusinessRuleException(__('finance.batch_validation.finalize_invoice', ['number' => $inv?->invoice_number ?? $item->payable_id]));
+                    }
+                    $lockedBank = SupplierBankAccount::findActiveVerifiedForSupplier((int) $inv->supplier_id, true);
+                    if (! SupplierBankAccount::matchesPaymentGroupSnapshot($lockedBank, $item->group)) {
+                        throw new BusinessRuleException(__('finance_controls.bank_snapshot'));
                     }
                 } elseif ($item->payable_type === GaClaim::class) {
                     $employeeId = GaClaim::whereKey($item->payable_id)->value('employee_id');
@@ -608,5 +605,12 @@ class PaymentBatchService
 
             return $b->fresh(['groups.items']);
         });
+    }
+
+    private function assertFinanceActor(User $actor, string $messageKey): void
+    {
+        if (! $actor->isAuthenticationEligible() || (! $actor->isFinance() && ! $actor->isAdmin())) {
+            throw new BusinessRuleArgumentException(__($messageKey));
+        }
     }
 }

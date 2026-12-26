@@ -52,7 +52,7 @@ class SupplierRegistrationLocaleTest extends TestCase
             ->assertSee('Status Non-PKP', false)
             ->assertSee('js.validation.digit_progress', false);
         $this->assertSame(':count/:max digit', app(JsTranslations::class)->payload()['messages']['js.validation.digit_progress']);
-        $responseId->assertSee("currentLocale: 'id'", false);
+        $responseId->assertSee('"locale":"id"', false);
 
         // 2. Visit in English
         $responseEn = $this->withSession(['locale' => 'en'])->get(route('supplier.register'));
@@ -66,7 +66,7 @@ class SupplierRegistrationLocaleTest extends TestCase
             ->assertSee('Non-PKP status', false)
             ->assertSee('js.validation.digit_progress', false);
         $this->assertSame(':count/:max digits', app(JsTranslations::class)->payload()['messages']['js.validation.digit_progress']);
-        $responseEn->assertSee("currentLocale: 'en'", false);
+        $responseEn->assertSee('"locale":"en"', false);
     }
 
     public function test_guest_registration_uses_safe_autocomplete_and_search_control_identifiers(): void
@@ -81,7 +81,7 @@ class SupplierRegistrationLocaleTest extends TestCase
             ->assertSee('autocomplete="name"', false)
             ->assertSee('id="bank_select-search"', false)
             ->assertDontSee('name="bank_select-search"', false)
-            ->assertSee('min-width: 0;', false);
+            ->assertSee('tw:min-w-0', false);
     }
 
     public function test_authenticated_user_persists_locale_preference_when_switching(): void

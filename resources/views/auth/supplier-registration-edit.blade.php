@@ -90,7 +90,20 @@
     </div>
 @endif
 
-<form id="supplierRegistrationReviseForm" method="POST" action="{{ route('supplier.registration.resubmit') }}" enctype="multipart/form-data" class="tw:grid tw:gap-6" data-async-submit x-data="{ companyTitle: '{{ old('company_title', $supplier?->company_title ?? 'PT') }}', isOtherTitle: {{ in_array(old('company_title', $supplier?->company_title), ['PT', 'CV', 'UD', 'PD', 'VPD', 'Firma', 'Koperasi', 'Yayasan', 'Company']) ? 'false' : 'true' }}, isPkp: @js((bool) old('is_pkp', $supplier?->is_pkp)) }">
+@php
+    $selectedCompanyTitle = (string) old('company_title', $supplier?->company_title ?? 'PT');
+    $knownCompanyTitles = ['PT', 'CV', 'UD', 'PD', 'VPD', 'Firma', 'Koperasi', 'Yayasan', 'Company'];
+    $registrationEditConfig = [
+        'companyTitle' => $selectedCompanyTitle,
+        'isOtherTitle' => ! in_array($selectedCompanyTitle, $knownCompanyTitles, true),
+        'isPkp' => (bool) old('is_pkp', $supplier?->is_pkp),
+        'hasReusableSppkp' => (bool) $hasReusableSppkp,
+        'requiredLabel' => __('common.upload.required'),
+        'optionalLabel' => __('common.fields.optional'),
+    ];
+@endphp
+
+<form id="supplierRegistrationReviseForm" method="POST" action="{{ route('supplier.registration.resubmit') }}" enctype="multipart/form-data" class="tw:grid tw:gap-6" data-async-submit x-data="adasiRegistrationEdit" data-alpine-config="{{ json_encode($registrationEditConfig, JSON_UNESCAPED_UNICODE) }}">
     @csrf
 
     {{-- Async (file-preserving) validation summary is rendered here by async-form-submit.js --}}
@@ -109,7 +122,7 @@
                 <select
                     id="company_title_select"
                     x-model="companyTitle"
-                    @change="isOtherTitle = (companyTitle === 'Other')"
+                    @change="onTitleChange()"
                     class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:border-outline-variant"
                 >
                     <option value="PT">{{ __('registration.legal.pt') }}</option>
@@ -134,12 +147,12 @@
                     name="custom_company_title"
                     class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:border-outline-variant"
                     placeholder="{{ __('registration.legal_example_edit') }}"
-                    x-on:input="companyTitle = $el.value"
+                    x-on:input="onCustomTitleInput($event)"
                     value="{{ old('custom_company_title', $supplier?->company_title) }}"
                 >
             </div>
 
-            <div class="tw:grid tw:content-start tw:gap-1.5" :class="isOtherTitle ? 'tw:md:col-span-2' : ''">
+            <div class="tw:grid tw:content-start tw:gap-1.5" :class="companyNameColClass">
                 <label for="company_name" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('registration.company') }} <span class="tw:text-error">*</span></label>
                 <input
                     id="company_name"
@@ -324,8 +337,6 @@
                 >
                 @error('pic_phone')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
             </div>
-                @error('pic_phone')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
-            </div>
         </div>
     </div>
 
@@ -356,21 +367,8 @@
 
         <div
             class="tw:grid tw:gap-4 tw:md:grid-cols-3 tw:items-start"
-            x-data="{
-                bankSelect: @js(old('bank_select', $initialBankSelect)),
-                otherBankName: @js(old('other_bank_name', $initialOtherBankName)),
-                get finalBankName() {
-                    return this.bankSelect === 'OTHER' ? this.otherBankName : this.bankSelect;
-                },
-                onBankChange(event) {
-                    this.bankSelect = event.target.value;
-                    if (this.bankSelect === 'OTHER') {
-                        this.$nextTick(() => {
-                            this.$refs.otherBankInput?.focus();
-                        });
-                    }
-                }
-            }"
+            x-data="adasiRegistrationBank"
+            data-alpine-config="{{ json_encode(['bankSelect' => (string) old('bank_select', $initialBankSelect), 'otherBankName' => (string) old('other_bank_name', $initialOtherBankName)], JSON_UNESCAPED_UNICODE) }}"
         >
             <div class="tw:grid tw:content-start tw:gap-1.5">
                 <input type="hidden" name="bank_name" :value="finalBankName">
@@ -417,7 +415,7 @@
 
             {{-- Expandable Custom Bank Input with smooth transition --}}
             <div
-                x-show="bankSelect === 'OTHER'"
+                x-show="isOtherBank"
                 x-cloak
                 x-transition:enter="ui-motion tw:transition-all tw:ease-out tw:duration-200"
                 x-transition:enter-start="tw:opacity-0 tw:-translate-y-2"
@@ -439,7 +437,7 @@
                     x-model="otherBankName"
                     class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('bank_name') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
                     placeholder="{{ __('registration.bank_example_edit') }}"
-                    :required="bankSelect === 'OTHER'"
+                    :required="isOtherBank"
                 >
                 <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">
                     {{ __('registration.other_bank_edit_help') }}
@@ -498,12 +496,12 @@
             {{-- SPPKP File --}}
             <div class="tw:grid tw:content-start tw:gap-1.5">
                 <div class="tw:flex tw:items-center tw:justify-between">
-                    <label for="sppkp_file" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('registration.sppkp') }} <span x-text="isPkp ? @js(__('common.upload.required')) : @js(__('common.fields.optional'))"></span></label>
+                    <label for="sppkp_file" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('registration.sppkp') }} <span x-text="sppkpRequirementLabel"></span></label>
                     @if ($hasReusableSppkp)
                         <span class="tw:text-ui-xs tw:text-success tw:font-semibold">{{ __('common.review.current_file') }} {{ $documents['SPPKP']->original_filename }}</span>
                     @endif
                 </div>
-                <input id="sppkp_file" type="file" name="sppkp_file" accept=".pdf,.jpg,.jpeg,.png" :required="isPkp && !@js($hasReusableSppkp)" :aria-required="isPkp" @required(old('is_pkp', $supplier?->is_pkp) && !$hasReusableSppkp) class="ui-motion tw:block tw:w-full tw:text-ui-xs tw:text-on-surface-variant tw:file:mr-3 tw:file:py-2 tw:file:px-3 tw:file:rounded-ui-xs tw:file:border-0 tw:file:text-ui-xs tw:file:font-semibold tw:file:bg-surface-container-high tw:file:text-on-surface tw:hover:file:bg-surface-container-highest">
+                <input id="sppkp_file" type="file" name="sppkp_file" accept=".pdf,.jpg,.jpeg,.png" :required="sppkpRequired" :aria-required="isPkp" @required(old('is_pkp', $supplier?->is_pkp) && !$hasReusableSppkp) class="ui-motion tw:block tw:w-full tw:text-ui-xs tw:text-on-surface-variant tw:file:mr-3 tw:file:py-2 tw:file:px-3 tw:file:rounded-ui-xs tw:file:border-0 tw:file:text-ui-xs tw:file:font-semibold tw:file:bg-surface-container-high tw:file:text-on-surface tw:hover:file:bg-surface-container-highest">
                 <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('registration.sppkp_help') }}</p>
                 @error('sppkp_file')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
             </div>

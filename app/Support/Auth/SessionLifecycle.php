@@ -12,6 +12,9 @@ final class SessionLifecycle
 
     public const SESSION_MUTATED_ATTR = 'auth_security.session_mutated';
 
+    /** Set by MarkWorkspacePreload: a menu page loaded ahead of the click. */
+    public const PRELOAD_ATTR = 'workspace.preload';
+
     public const PASSIVE_CHECK_HEADER = 'X-Adasi-Session-Check';
 
     public const RECONNECT_HEADER = 'X-Adasi-Reconnect';
@@ -81,6 +84,11 @@ final class SessionLifecycle
     public static function isPassiveRequest(Request $request): bool
     {
         if ($request->routeIs(...self::PASSIVE_POLL_ROUTES)) {
+            return true;
+        }
+
+        // A page loaded ahead of the click must not leave a trace in the session until it is opened.
+        if ($request->attributes->get(self::PRELOAD_ATTR) === true) {
             return true;
         }
 

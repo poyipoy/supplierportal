@@ -257,6 +257,15 @@ export function mountNegotiationDialogs(rootEl, {
         dialog.addEventListener('adasi:modal-hidden', onHidden);
         cleanups.push(() => dialog.removeEventListener('adasi:modal-hidden', onHidden));
 
+        const dialogForm = dialog.querySelector('form');
+        if (dialogForm) {
+            const onFormSubmit = (event) => {
+                event.preventDefault();
+            };
+            dialogForm.addEventListener('submit', onFormSubmit);
+            cleanups.push(() => dialogForm.removeEventListener('submit', onFormSubmit));
+        }
+
         return dialog;
     };
 
@@ -387,7 +396,7 @@ export function mountNegotiationDialogs(rootEl, {
             }
 
             if (!response.ok) {
-                setDialogFeedback(dialog, extractErrorMessage(body, 'Action was rejected by the server.'), 'error');
+                setDialogFeedback(dialog, extractErrorMessage(body, 'The server rejected the action.'), 'error');
                 return;
             }
 

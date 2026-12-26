@@ -17,7 +17,7 @@ return [
     'open_detail_label' => 'Open :label :reference',
     'retry' => 'Try again',
     'loading_preview' => 'Loading document preview...',
-    'empty_chain' => 'No linked documents were found in this workflow chain yet.',
+    'empty_chain' => 'No linked documents in this workflow chain yet.',
     'empty_sla' => 'No SLA or timeline summary metrics are available for this document yet.',
     'tabs' => [
         'chain' => 'Document Chain',

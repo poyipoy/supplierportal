@@ -107,7 +107,7 @@ class GaAdvanceSettlementService
 
         $rules = [
             'realization_amount' => ['required', ClaimRules::AMOUNT_REGEX],
-            'refund_transfer_date' => [Rule::requiredIf($outcome === GaAdvanceSettlement::OUTCOME_REFUND), 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'refund_transfer_date' => [Rule::requiredIf($outcome === GaAdvanceSettlement::OUTCOME_REFUND), 'nullable', 'date_format:Y-m-d', 'before_or_equal:'.BusinessTime::today()->toDateString()],
             'shortfall_bank_account_id' => [Rule::requiredIf($outcome === GaAdvanceSettlement::OUTCOME_SHORTFALL), 'nullable', 'integer'],
             'shortfall_note' => ['nullable', 'string', 'max:1000'],
             'remarks' => ['nullable', 'string', 'max:1000'],

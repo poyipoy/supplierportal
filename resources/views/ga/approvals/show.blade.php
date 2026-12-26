@@ -30,6 +30,8 @@
         'removeEvent' => __('ga.entertainment.remove_event_aria', ['index' => ':index']),
         'eventAdded' => __('ga.entertainment.event_added'),
         'eventRemoved' => __('ga.entertainment.event_removed'),
+        'eventsUnit' => __('ga.entertainment.events_unit'),
+        'relationsUnit' => __('ga.entertainment.relations_unit'),
         'relationAdded' => __('ga.entertainment.relation_added'),
         'relationRemoved' => __('ga.entertainment.relation_removed'),
         'rowLabel' => __('ga.entertainment.row_label'),
@@ -38,10 +40,37 @@
         'updRowAdded' => __('ga.upd.row_added'),
         'updRowRemoved' => __('ga.upd.row_removed'),
         'updRemoveRow' => __('ga.upd.remove_row'),
+        'updLineCount' => __('ga.upd.line_count', ['count' => ':count']),
+        'updRowHeading' => __('ga.upd.row_heading', ['index' => ':index']),
         'outcomeRefund' => __('ga.settlement.outcome_refund'),
         'outcomeShortfall' => __('ga.settlement.outcome_shortfall'),
         'outcomeBalanced' => __('ga.settlement.outcome_balanced'),
         'outcomePending' => __('ga.settlement.outcome_pending'),
+    ];
+    $gaSettlementEditConfig = [
+        'advanceAmount' => (string) $claim->amount,
+        'realization' => (string) old('realization_amount', $editPrefill['realization_amount'] ?? ''),
+        'isEntertainment' => true,
+        'hasRefundProof' => (bool) ($hasRefundProof ?? false),
+        'otherType' => (string) config('ga_claims.entertainment_other_type', 'other'),
+        'items' => $initialEditEntertainmentItems,
+        'maxItems' => (int) config('ga_claims.max_entertainment_items', 25),
+        'maxRelations' => (int) config('ga_claims.max_relations', 20),
+        'relationSearchUrl' => $relationSearchUrl,
+        'labels' => $editJsLabels,
+    ];
+    $gaClaimEditConfig = [
+        'claimType' => $claim->claim_type,
+        'otherType' => (string) config('ga_claims.entertainment_other_type', 'other'),
+        'items' => $initialEditEntertainmentItems,
+        'maxItems' => (int) config('ga_claims.max_entertainment_items', 25),
+        'maxRelations' => (int) config('ga_claims.max_relations', 20),
+        'relationSearchUrl' => $relationSearchUrl,
+        'updPeriod' => (string) old('upd_period', $editPrefill['upd_period'] ?? ''),
+        'updNpk' => (string) old('upd_npk', $editPrefill['upd_npk'] ?? ''),
+        'updItems' => $initialEditUpdItems,
+        'defaultDate' => $editToday,
+        'labels' => $editJsLabels,
     ];
     $isEditedByGa = $claim->isEditedByGa() || ($settlement?->isEditedByGa() ?? false);
     $editedByName = $isSettlementSubject
@@ -315,20 +344,11 @@
                         action="{{ route('ga.approvals.update', $claim) }}"
                         data-async-submit
                         class="tw:grid tw:gap-5"
-                        x-data="gaSettlementForm({
-                            advanceAmount: @js((string) $claim->amount),
-                            realization: @js((string) old('realization_amount', $editPrefill['realization_amount'] ?? '')),
-                            isEntertainment: true,
-                            otherType: @js((string) config('ga_claims.entertainment_other_type', 'other')),
-                            items: @js($initialEditEntertainmentItems),
-                            maxItems: @js((int) config('ga_claims.max_entertainment_items', 25)),
-                            maxRelations: @js((int) config('ga_claims.max_relations', 20)),
-                            relationSearchUrl: @js($relationSearchUrl),
-                            labels: @js($editJsLabels)
-                        })"
-                        x-on:input.debounce.200ms="refresh()"
-                        x-on:change="$event.target.name === 'relation_lookup' ? pickSuggestion($event) : refresh()"
+                        x-data="gaSettlementForm"
+                        x-on:input.debounce.200ms="refresh"
+                        x-on:change="handleRelationSearchChange($event)"
                     >
+                        <script type="application/json" data-alpine-config>{!! json_encode($gaSettlementEditConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
                         @csrf
                         @method('PUT')
                         <input type="hidden" name="_ga_edit_form" value="1">
@@ -351,7 +371,7 @@
                         ])
 
                         {{-- Shortfall destination bank + note when realization exceeds advance --}}
-                        <div x-show="outcome === 'SHORTFALL'" x-cloak class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-4 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3.5">
+                        <div x-show="isShortfall" x-cloak class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-4 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3.5">
                             <div class="tw:grid tw:gap-1.5">
                                 <label for="ga-edit-shortfall-bank" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                     {{ __('ga.settlement.shortfall_account') }}
@@ -381,7 +401,7 @@
                         </div>
 
                         {{-- Refund date + warning when realization < advance --}}
-                        <div x-show="outcome === 'REFUND'" x-cloak class="tw:grid tw:gap-3">
+                        <div x-show="isRefund" x-cloak class="tw:grid tw:gap-3">
                             <div class="tw:sm:max-w-xs">
                                 <x-ui.date-picker
                                     name="refund_transfer_date"
@@ -430,7 +450,7 @@
                         </div>
 
                         <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-outline-variant tw:pt-3.5">
-                            <x-ui.button type="button" variant="ghost" size="sm" x-on:click="const t = document.getElementById('gaa-record-tab'); t?.click(); t?.focus()">
+                            <x-ui.button type="button" variant="ghost" size="sm" x-on:click="closeApprovalEditPanel">
                                 {{ __('ga.ga_approval.edit.close_button') }}
                             </x-ui.button>
                             <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
@@ -438,7 +458,7 @@
                                     <x-slot:leading><x-ui.icon name="save" size="sm" /></x-slot:leading>
                                     {{ __('ga.ga_approval.edit.save_only') }}
                                 </x-ui.button>
-                                <template x-if="outcome === 'REFUND' && !@js($hasRefundProof)">
+                                <template x-if="showRefundReturnButton">
                                     <x-ui.button type="submit" name="save_action" value="save_and_return" variant="danger-outline" size="sm">
                                         <x-slot:leading><x-ui.icon name="rotate-ccw" size="sm" /></x-slot:leading>
                                         {{ __('ga.ga_approval.edit.save_and_return') }}
@@ -457,22 +477,11 @@
                         action="{{ route('ga.approvals.update', $claim) }}"
                         data-async-submit
                         class="tw:grid tw:gap-5"
-                        x-data="gaClaimForm({
-                            claimType: @js($claim->claim_type),
-                            otherType: @js((string) config('ga_claims.entertainment_other_type', 'other')),
-                            items: @js($initialEditEntertainmentItems),
-                            maxItems: @js((int) config('ga_claims.max_entertainment_items', 25)),
-                            maxRelations: @js((int) config('ga_claims.max_relations', 20)),
-                            relationSearchUrl: @js($relationSearchUrl),
-                            updPeriod: @js((string) old('upd_period', $editPrefill['upd_period'] ?? '')),
-                            updNpk: @js((string) old('upd_npk', $editPrefill['upd_npk'] ?? '')),
-                            updItems: @js($initialEditUpdItems),
-                            defaultDate: @js($editToday),
-                            labels: @js($editJsLabels)
-                        })"
-                        x-on:input.debounce.200ms="refresh()"
-                        x-on:change="$event.target.name === 'relation_lookup' ? pickSuggestion($event) : refresh()"
+                        x-data="gaClaimForm"
+                        x-on:input.debounce.200ms="refresh"
+                        x-on:change="handleRelationSearchChange($event)"
                     >
+                        <script type="application/json" data-alpine-config>{!! json_encode($gaClaimEditConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
                         @csrf
                         @method('PUT')
                         <input type="hidden" name="_ga_edit_form" value="1">
@@ -547,7 +556,7 @@
                         </div>
 
                         <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-outline-variant tw:pt-3.5">
-                            <x-ui.button type="button" variant="ghost" size="sm" x-on:click="const t = document.getElementById('gaa-record-tab'); t?.click(); t?.focus()">
+                            <x-ui.button type="button" variant="ghost" size="sm" x-on:click="closeApprovalEditPanel">
                                 {{ __('ga.ga_approval.edit.close_button') }}
                             </x-ui.button>
                             <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">

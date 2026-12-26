@@ -8,6 +8,7 @@ import {
     paneRatioFromPointer,
 } from '../../resources/js/splitter.js';
 import {
+    recordFillFooter,
     recordTabStorageKey,
     resolveHashTarget,
     resolveRecordFillHeight,
@@ -213,6 +214,17 @@ test('tab storage keys and hash targets', () => {
     assert.deepEqual(resolveHashTarget('#documents'), { paneId: null, elementId: 'documents' });
     assert.equal(resolveHashTarget('#"><img>'), null);
     assert.equal(resolveHashTarget(''), null);
+});
+
+test('a scroll region that is not a grid fills its pane, with no room kept for a grid footer', () => {
+    const region = { getBoundingClientRect: () => ({ top: 400, bottom: 912 }), closest: () => null };
+    assert.equal(recordFillFooter(region), 0);
+    const grid = { getBoundingClientRect: () => ({ bottom: 940 }) };
+    assert.equal(recordFillFooter({ ...region, closest: () => grid }), 28);
+
+    const module = read('resources/js/record-workspace.js');
+    assert.ok(module.includes("'.ui-ag-grid__viewport, [data-record-fill-scroll]'"));
+    assert.ok(read('resources/views/claims/_ng-comparison.blade.php').includes('data-record-fill-scroll'));
 });
 
 test('record workspace markup carries the ARIA and hook contract', () => {

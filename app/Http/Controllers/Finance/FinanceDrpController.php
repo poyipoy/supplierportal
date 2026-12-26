@@ -176,9 +176,8 @@ class FinanceDrpController extends Controller
     public function removeItem(PaymentItem $item, Request $request, PaymentBatchService $service)
     {
         $batch = $item->group?->batch;
-        if ($batch instanceof PaymentBatch) {
-            $this->authorizeBatchMenu($request, $batch, allowPaidView: false);
-        }
+        abort_unless($batch instanceof PaymentBatch, 404);
+        $this->authorizeBatchMenu($request, $batch, allowPaidView: false);
 
         $request->validate(['reason' => 'required|string|max:500']);
         $service->removeItem($item, $request->user(), $request->input('reason'));
@@ -200,9 +199,8 @@ class FinanceDrpController extends Controller
     public function overrideFee(PaymentGroup $group, Request $request, PaymentBatchService $service)
     {
         $batch = $group->batch;
-        if ($batch instanceof PaymentBatch) {
-            $this->authorizeBatchMenu($request, $batch, allowPaidView: false);
-        }
+        abort_unless($batch instanceof PaymentBatch, 404);
+        $this->authorizeBatchMenu($request, $batch, allowPaidView: false);
 
         $request->validate([
             'bank_fee' => 'required|numeric|min:0',
@@ -217,9 +215,8 @@ class FinanceDrpController extends Controller
     public function assignVoucher(PaymentGroup $group, Request $request, PaymentVoucherService $service)
     {
         $batch = $group->batch;
-        if ($batch instanceof PaymentBatch) {
-            $this->authorizeBatchMenu($request, $batch, allowPaidView: false);
-        }
+        abort_unless($batch instanceof PaymentBatch, 404);
+        $this->authorizeBatchMenu($request, $batch, allowPaidView: false);
 
         $request->validate([
             'voucher_number' => 'required|string|max:100',

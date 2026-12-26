@@ -10,7 +10,9 @@ class NegotiationThreadPolicy
 {
     public function evidence(User $user, NegotiationThread $thread): bool
     {
-        return $user->isAuthenticationEligible() && ($user->isAdmin() || $this->view($user, $thread));
+        // Evidence carries every offer value, so it waits for the opening; Admin included.
+        return $user->isAuthenticationEligible() && ($user->isAdmin() || $this->view($user, $thread))
+            && ! $thread->quotation?->isSealedFor($user);
     }
 
     public function view(User $user, NegotiationThread $thread): bool

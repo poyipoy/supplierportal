@@ -6,6 +6,7 @@ use App\Enums\PoSalesContractStatus;
 use App\Enums\PurchaseRequisitionStatus;
 use App\Enums\QuotationStatus;
 use App\Exceptions\PoGenerationDisabledException;
+use App\Models\DocumentTimelineEvent;
 use App\Models\ExchangeRate;
 use App\Models\PoDocument;
 use App\Models\PoItemProgressUpdate;
@@ -21,11 +22,13 @@ use App\Services\Negotiation\NegotiationAwardGuard;
 use App\Services\Pricing\ReferencePriceSnapshotService;
 use App\Services\Procurement\PurchaseRequisitionStateEngine;
 use App\Services\Procurement\QuotationStateEngine;
+use App\Services\Timeline\DocumentTimelineRecorder;
 use App\Support\BusinessTime;
 use App\Support\Money;
 use App\Support\NotificationCategory;
 use App\Support\Procurement\LogisticsTerms;
 use App\Support\Procurement\ProcurementFeatures;
+use App\Support\Procurement\SealedOffers;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -116,6 +119,7 @@ class PurchaseOrderGenerationService
             if ($lockedRequisitions->contains(fn (PurchaseRequisition $pr) => $pr->status === PurchaseRequisition::STATUS_CANCELLED)) {
                 throw new InvalidArgumentException(__('purchasing.copy.pr_cancelled_action_blocked'));
             }
+            $lockedRequisitions->each(SealedOffers::assertOpened(...));
 
             $prItemIds = $awardReferences->pluck('pr_item_id')->unique()->sort()->values()->all();
             PrItem::query()
@@ -298,6 +302,7 @@ class PurchaseOrderGenerationService
                     'port_of_discharge' => $portOfDischarge,
                     'incoterm' => $incoterm,
                 ]);
+                app(DocumentTimelineRecorder::class)->created(DocumentTimelineEvent::SUBJECT_PO, $po, $creator);
 
                 // 2. Attach quotations to PO via pivot po_quotations
                 $po->quotations()->attach(collect($quotationIds)->mapWithKeys(

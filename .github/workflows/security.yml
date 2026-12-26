@@ -3,6 +3,8 @@ name: Security checks
 on:
   pull_request:
   push:
+  schedule:
+    - cron: '0 2 * * 1'
 
 permissions:
   contents: read

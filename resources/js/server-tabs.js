@@ -381,20 +381,42 @@ function navigate(selector, url, { pushHistory = true } = {}) {
  * @param {string} rawHtml
  * @returns {string}
  */
+function isSafeFragmentUrl(rawValue) {
+    const normalized = String(rawValue ?? '')
+        .replace(/[\u0000-\u001f\u007f]+/g, '')
+        .trim();
+    if (normalized === '' || normalized.startsWith('#')) return true;
+    if (normalized.startsWith('//')) return false;
+    if (normalized.startsWith('/')) return true;
+    if (/^(https?|mailto|tel):/i.test(normalized)) return true;
+    const firstDelim = normalized.search(/[/?#]/);
+    const colonIdx = normalized.indexOf(':');
+    return colonIdx === -1 || (firstDelim !== -1 && colonIdx > firstDelim);
+}
+
+function fallbackSanitizeFragment(rawHtml) {
+    return rawHtml
+        .replace(/<(script|iframe|object|embed|style|base|meta|template|applet|foreignobject|svg|math)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+        .replace(/<(iframe|object|embed|style|base|meta|link|template|applet|foreignobject|svg|math)\b[^>]*\/?>/gi, '')
+        .replace(/\s+(?:on[a-z0-9_-]+|srcdoc|formaction)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        .replace(/\b(?:javascript|vbscript):/gi, '')
+        .replace(/\bdata:(?:text\/html|image\/svg\+xml)/gi, '');
+}
+
 function sanitizeServerFragment(rawHtml) {
     if (typeof rawHtml !== 'string' || rawHtml === '') {
         return '';
     }
 
     if (typeof DOMParser === 'undefined') {
-        return rawHtml;
+        return fallbackSanitizeFragment(rawHtml);
     }
 
     const isTableChild = /^\s*<(?:thead|tbody|tfoot|tr|caption|colgroup)\b/i.test(rawHtml);
     const wrappedHtml = isTableChild ? `<table>${rawHtml}</table>` : rawHtml;
     const doc = new DOMParser().parseFromString(wrappedHtml, 'text/html');
 
-    doc.querySelectorAll('script, iframe, object, embed, applet, base, meta[http-equiv], foreignobject, animate, animatemotion, animatetransform, set, handler').forEach((node) => {
+    doc.querySelectorAll('script, iframe, object, embed, style, base, meta, link, template, applet, foreignobject, animate, animatemotion, animatetransform, set, handler').forEach((node) => {
         if (
             node.tagName.toLowerCase() === 'script'
             && String(node.getAttribute('type') || '').toLowerCase() === 'application/json'
@@ -429,16 +451,13 @@ function sanitizeServerFragment(rawHtml) {
     root.querySelectorAll('*').forEach((el) => {
         for (const attr of Array.from(el.attributes)) {
             const name = attr.name.toLowerCase();
-            if (name.startsWith('on')) {
+            if (name.startsWith('on') || name === 'srcdoc' || name === 'formaction') {
                 el.removeAttribute(attr.name);
                 continue;
             }
 
-            if (name === 'href' || name === 'src' || name === 'action' || name === 'formaction' || name === 'xlink:href') {
-                const normalized = String(attr.value || '')
-                    .replace(/[\u0000-\u0020]+/g, '')
-                    .toLowerCase();
-                if (normalized.startsWith('javascript:') || normalized.startsWith('vbscript:') || normalized.startsWith('data:text/html')) {
+            if (name === 'href' || name === 'src' || name === 'action' || name === 'xlink:href' || name === 'poster') {
+                if (!isSafeFragmentUrl(attr.value)) {
                     el.removeAttribute(attr.name);
                 }
             }

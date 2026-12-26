@@ -12,7 +12,12 @@
         :description="__('supplier.copy.focus_on_open_quotation_opportunities_active_orders_and_quality_claims_requiring_your_response')"
     />
 
-    <x-ui.supplier-scorecard :supplier="auth()->user()" scope="import" />
+    <x-ui.supplier-scorecard
+        :scorecard="$scorecard ?? null"
+        :supplier="auth()->user()"
+        :detail-url="route('supplier.scorecard.show', ['period' => $scorecard?->period->months ?? 12])"
+        :period-base-url="route('supplier.dashboard')"
+    />
 
     {{-- Operational Action Banner if unresponded PRs exist --}}
     @if($belumDirespons > 0)
@@ -66,6 +71,7 @@
                             <th scope="col">{{ __('supplier.copy.period') }}</th>
                             <th scope="col" class="tw:text-center">{{ __('supplier.copy.items') }}</th>
                             <th scope="col">{{ __('supplier.copy.date_issued') }}</th>
+                            <th scope="col">{{ __('procurement.deadline.label') }}</th>
                             <th scope="col" class="tw:text-end" style="width: 140px;">{{ __('common.table.action') }}</th>
                         </tr>
                     </thead>
@@ -76,6 +82,7 @@
                                 <td class="tw:font-semibold tw:text-on-surface">{{ $pr->period->display_label ?? $pr->period->name }}</td>
                                 <td class="tw:text-center tw:font-semibold ui-tabular-nums">{{ trans_choice('purchasing.copy.item_count', $pr->items->count(), ['count' => $pr->items->count()]) }}</td>
                                 <td class="tw:text-on-surface-variant ui-tabular-nums">{{ $regionalFormatter->timestamp($pr->created_at, 'date') }}</td>
+                                <td><x-procurement.quotation-deadline :pr="$pr" /></td>
                                 <td class="tw:text-end">
                                     <x-ui.button :href="route('supplier.quotations.create', $pr)" size="sm">
                                         <x-ui.icon name="square-pen" size="sm" />
@@ -98,6 +105,9 @@
                             </x-ui.mobile-card-row>
                             <x-ui.mobile-card-row :label="__('supplier.copy.date_issued')">
                                 {{ $regionalFormatter->timestamp($pr->created_at, 'date') }}
+                            </x-ui.mobile-card-row>
+                            <x-ui.mobile-card-row :label="__('procurement.deadline.label')">
+                                <x-procurement.quotation-deadline :pr="$pr" />
                             </x-ui.mobile-card-row>
                             <x-slot:actions>
                                 <x-ui.button :href="route('supplier.quotations.create', $pr)" size="sm" class="tw:w-full tw:justify-center tw:min-h-11">

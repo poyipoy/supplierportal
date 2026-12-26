@@ -2,7 +2,6 @@
 
 namespace App\Policies;
 
-use App\Models\ExchangeRate;
 use App\Models\User;
 
 class ExchangeRatePolicy

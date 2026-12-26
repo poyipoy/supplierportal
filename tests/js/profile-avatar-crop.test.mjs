@@ -170,7 +170,7 @@ test('normalizeAvatarMime accepts JPEG/PNG with parameters and rejects unsupport
 
 test('avatar cropper Blade and CSS respect ADASI dialog, icon, and token contracts', () => {
     const blade = read('resources/views/profile/partials/update-profile-avatar-form.blade.php');
-    assert.match(blade, /x-data="profileAvatarForm\(/);
+    assert.match(blade, /x-data="profileAvatarForm"/);
     assert.match(blade, /id="profile-avatar-crop-dialog"/);
     assert.match(blade, /closedby="closerequest"/);
     assert.match(blade, /id="profile-avatar-lightbox-dialog"/);
@@ -178,13 +178,13 @@ test('avatar cropper Blade and CSS respect ADASI dialog, icon, and token contrac
     assert.match(blade, /data-profile-avatar-lightbox-edit/);
     assert.match(blade, /name="pencil"/);
     assert.match(blade, /id="profile-avatar-input"[\s\S]*?tabindex="-1"[\s\S]*?aria-hidden="true"/);
-    assert.match(blade, /x-bind:aria-valuetext="zoomPercent \+ '%'"/);
+    assert.match(blade, /x-bind:aria-valuetext="zoomValueText"/);
     assert.match(blade, /aria-live="polite"/);
     assert.match(blade, /id="profile-avatar-lightbox-dialog"[\s\S]*?modal-dialog-scrollable/);
-    assert.match(blade, /panBy\(-12,\s*0\)/);
-    assert.match(blade, /panBy\(12,\s*0\)/);
-    assert.match(blade, /panBy\(0,\s*-12\)/);
-    assert.match(blade, /panBy\(0,\s*12\)/);
+    assert.match(blade, /x-on:click="panLeft\(\)"/);
+    assert.match(blade, /x-on:click="panUp\(\)"/);
+    assert.match(blade, /x-on:click="panDown\(\)"/);
+    assert.match(blade, /x-on:click="panRight\(\)"/);
     assert.match(blade, /icon="arrow-left"/);
     assert.match(blade, /icon="arrow-up"/);
     assert.match(blade, /icon="arrow-down"/);
@@ -199,6 +199,10 @@ test('avatar cropper Blade and CSS respect ADASI dialog, icon, and token contrac
     assert.doesNotMatch(editBlade, /<x-lucide-|bi bi-/);
 
     const cropperJs = read('resources/js/profile-avatar-cropper.js');
+    assert.match(cropperJs, /panBy\(-12,\s*0\)/);
+    assert.match(cropperJs, /panBy\(12,\s*0\)/);
+    assert.match(cropperJs, /panBy\(0,\s*-12\)/);
+    assert.match(cropperJs, /panBy\(0,\s*12\)/);
     assert.doesNotMatch(cropperJs, /backdrop:\s*['"]static['"]/, 'must preserve closedby contract for Escape dismissal');
     assert.match(cropperJs, /fetch\(actionUrl,\s*\{[\s\S]*?credentials:\s*['"]same-origin['"]/, 'applyCrop must save directly via same-origin fetch');
     assert.match(cropperJs, /resolveEmbedSafeNavigation\(/, 'direct save redirect must stay embed-safe inside Workspace Shell');

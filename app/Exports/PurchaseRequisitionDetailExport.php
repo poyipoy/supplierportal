@@ -5,16 +5,23 @@ namespace App\Exports;
 use App\Contracts\TracksExportProgress;
 use App\Exports\Concerns\InteractsWithExportProgress;
 use App\Models\PurchaseRequisition;
+use App\Models\User;
 use App\Support\SpreadsheetCellSanitizer;
+use Illuminate\Contracts\Translation\HasLocalePreference;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithColumnWidths;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 
-class PurchaseRequisitionDetailExport implements \Illuminate\Contracts\Translation\HasLocalePreference, FromCollection, TracksExportProgress, WithColumnWidths, WithHeadings
+class PurchaseRequisitionDetailExport implements FromCollection, HasLocalePreference, TracksExportProgress, WithColumnWidths, WithHeadings
 {
     use InteractsWithExportProgress;
 
     public function __construct(private readonly int $prId) {}
+
+    public function authorizeUser(User $user): void
+    {
+        abort_unless($user->isAuthenticationEligible() && in_array($user->role, ['admin', 'purchasing'], true), 403);
+    }
 
     public function collection()
     {

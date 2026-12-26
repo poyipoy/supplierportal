@@ -218,6 +218,12 @@ class LocalInvoice extends Model
         return $this->hasOne(SupplierOverpaymentRefund::class, 'local_invoice_id');
     }
 
+    /** A payment advice needs a recorded transfer; invoices paid before per-invoice settlement have none. */
+    public function hasPaymentAdvice(): bool
+    {
+        return $this->payment?->transfers->isNotEmpty() ?? false;
+    }
+
     public function statusEnum(): LocalInvoiceStatus
     {
         return LocalInvoiceStatus::tryFromWithLegacy((string) $this->status);

@@ -9,11 +9,16 @@ use App\Services\LocalInvoice\LocalProcurementMasterService;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 class LocalProcurementDummySeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->isProduction()) {
+            throw new RuntimeException('LocalProcurementDummySeeder must not run in production.');
+        }
+
         $admin = User::where('role', 'admin')->first()
             ?? User::where('role', 'finance')->first();
 

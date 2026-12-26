@@ -1,11 +1,65 @@
+import { readAlpineConfig } from './alpine/config-reader.js';
+
 // Opt-in editable combobox. Typed text is always the submitted value.
-export function searchableFreeInput(config, dependencies = {}) {
+export function searchableFreeInput(initialConfig = null, dependencies = {}) {
+    const hasFactoryConfig = initialConfig !== null && initialConfig !== undefined;
+    let config = hasFactoryConfig ? initialConfig : { value: '', url: '', id: '', messages: {} };
     const request = dependencies.fetch ?? ((...args) => fetch(...args));
     const schedule = dependencies.schedule ?? setTimeout;
     const cancel = dependencies.cancel ?? clearTimeout;
     return {
         value: String(config.value ?? ''), options: [], open: false, loading: false,
         failed: false, highlighted: -1, generation: 0, timer: null, controller: null,
+        resolvedId: String(config.id ?? ''),
+        init() {
+            if (!hasFactoryConfig && this.$el) {
+                const loaded = readAlpineConfig(this.$el, {});
+                config = {
+                    value: loaded.value ?? '',
+                    url: loaded.url ?? '',
+                    id: loaded.id ?? '',
+                    messages: loaded.messages ?? {},
+                };
+                this.value = String(config.value);
+                this.resolvedId = String(config.id);
+            }
+        },
+        get chevronClass() {
+            return this.open ? 'is-open' : '';
+        },
+        get activedescendantAttr() {
+            return (this.open && this.highlighted >= 0) ? `${this.resolvedId}-option-${this.highlighted}` : null;
+        },
+        optionId(index) {
+            return `${this.resolvedId}-option-${index}`;
+        },
+        isHighlighted(index) {
+            return this.highlighted === index;
+        },
+        isSelectedValue(number) {
+            return this.value === number;
+        },
+        optionClass(number, index) {
+            return {
+                'is-highlighted': this.highlighted === index,
+                'is-selected': this.value === number,
+            };
+        },
+        highlightIndex(index) {
+            this.highlighted = index;
+        },
+        handleInputEvent(event) {
+            this.input(event?.target?.value ?? '');
+        },
+        handleWindowPointerDown(event) {
+            const el = this.$root || this.$el;
+            if (this.open && el && !el.contains(event?.target)) {
+                this.close();
+            }
+        },
+        handleWindowDismiss() {
+            if (this.open) this.close();
+        },
         get status() {
             if (!this.open) return '';
             if (this.loading) return config.messages.loading;

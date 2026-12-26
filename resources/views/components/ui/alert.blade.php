@@ -17,7 +17,7 @@
 @endphp
 
 <div
-    @if($dismissible) x-data="{ visible: true }" x-show="visible" @endif
+    @if($dismissible) x-data="adasiDismissible" x-show="visible" @endif
     role="{{ $tone === 'error' ? 'alert' : 'status' }}"
     {{ $attributes->class([$alertBaseClass, $toneClasses]) }}
 >
@@ -29,7 +29,7 @@
         <div class="tw:text-ui-sm tw:leading-normal tw:text-pretty @if($title) tw:mt-0.5 @endif">{{ $slot }}</div>
     </div>
     @if($dismissible)
-        <button type="button" class="ui-focus-ring tw:inline-flex tw:h-11 tw:w-11 tw:-my-2 tw:-me-2 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:text-current tw:transition-colors tw:duration-fast tw:hover:bg-current/10" @click="visible = false" aria-label="{{ __('common.actions.dismiss') }}">
+        <button type="button" class="ui-focus-ring tw:inline-flex tw:h-11 tw:w-11 tw:-my-2 tw:-me-2 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:text-current tw:transition-colors tw:duration-fast tw:hover:bg-current/10" x-on:click="dismiss()" aria-label="{{ __('common.actions.dismiss') }}">
             <x-ui.icon name="x" size="sm" />
         </button>
     @endif

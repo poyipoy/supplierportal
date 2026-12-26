@@ -8,8 +8,6 @@ use App\Services\SupplierAudit\SupplierAuditReviewService;
 use App\Support\BusinessTime;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Js;
-use Illuminate\Support\Str;
 use Tests\Support\NativeFileFixtures;
 
 class SupplierAuditUxTest extends SupplierAuditTestCase
@@ -156,8 +154,8 @@ class SupplierAuditUxTest extends SupplierAuditTestCase
 
         $this->actingAs($supplier)->get(route('local-supplier.supplier-audits.edit', $audit))
             ->assertOk()
-            // The URL is embedded in the @js() Alpine config, so compare it in the same encoding.
-            ->assertSee(Str::between((string) Js::from(['autosaveUrl' => route('local-supplier.supplier-audits.autosave', $audit)]), "JSON.parse('{", "}')"), false)
+            // The URL is embedded in the JSON data-alpine-config script island.
+            ->assertSee(trim(json_encode(['autosaveUrl' => route('local-supplier.supplier-audits.autosave', $audit)], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE), '{}'), false)
             ->assertSee('data-autosave-status', false)
             ->assertSee(__('supplier_audit.scale.title'))
             ->assertSee(__('supplier_audit.form.jump_unanswered'))

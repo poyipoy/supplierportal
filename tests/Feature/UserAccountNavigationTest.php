@@ -37,7 +37,7 @@ class UserAccountNavigationTest extends TestCase
         foreach ($actions as $action) {
             $labels[] = preg_replace('/\s+/', ' ', trim($action->textContent));
         }
-        $this->assertSame(['My Profile', 'Security', 'Notification Settings', 'Customization', 'Logout'], $labels);
+        $this->assertSame(['My Profile', 'Security', 'Notification Settings', 'Customization', 'Sign out'], $labels);
         $themeButtons = $xpath->query('.//form[@data-quick-theme-form]//button[@type="submit"][@data-theme-option]', $menu);
         $this->assertCount(3, $themeButtons);
         $this->assertSame(route('profile.edit'), $actions->item(0)->getAttribute('href'));

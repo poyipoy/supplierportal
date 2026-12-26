@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Purchasing;
 
+use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Purchasing\Concerns\PriceComparisonSharedTrait;
 use App\Models\PrItem;
@@ -13,6 +14,7 @@ use App\Services\PrItemAwardService;
 use App\Services\PurchaseOrderGenerationService;
 use App\Support\Procurement\LogisticsTerms;
 use App\Support\Procurement\OrderSelectionInput;
+use App\Support\Procurement\SealedOffers;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -35,10 +37,10 @@ class PriceComparisonAwardController extends Controller
 
         $request->validate([
             'pr_id' => 'required',
-            'awards' => 'required|array|min:1',
+            'awards' => 'required|array|min:1|max:500',
             'awards.*' => 'required|integer|distinct|exists:quotation_items,id',
             'action' => 'nullable|string|in:save,generate_pos',
-            'notes' => 'nullable|string',
+            'notes' => 'nullable|string|max:5000',
             'estimated_arrival' => 'nullable|date',
             'port_of_discharge' => [$requiresPortConfirmation ? 'required' : 'nullable', Rule::in(LogisticsTerms::ports())],
             'confirm_port_of_discharge' => $requiresPortConfirmation ? 'accepted' : 'nullable',
@@ -66,6 +68,8 @@ class PriceComparisonAwardController extends Controller
                     $lockedPr = PurchaseRequisition::whereKey($pr->id)
                         ->lockForUpdate()
                         ->firstOrFail();
+                    // Before any offer check: their messages name a quotation status.
+                    SealedOffers::assertOpened($lockedPr);
 
                     $prItemIds = array_keys($selections);
                     sort($prItemIds);
@@ -147,7 +151,7 @@ class PriceComparisonAwardController extends Controller
             $awardService->awardBatch($pr, $selections, auth()->user(), $orderSelections);
 
             return back()->with('success', __('purchasing.copy.selected_item_offers_saved_successfully'));
-        } catch (ValidationException $e) {
+        } catch (ValidationException|BusinessRuleException $e) {
             throw $e;
         } catch (\InvalidArgumentException $e) {
             return back()->withInput()->with('error', $e->getMessage());

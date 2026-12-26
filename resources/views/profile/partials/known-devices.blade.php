@@ -33,7 +33,7 @@
                             type="button"
                             variant="danger-outline"
                             size="sm"
-                            x-on:click="$dispatch('open-ui-dialog', '{{ $deviceDialogName }}')"
+                            data-open-ui-dialog="{{ $deviceDialogName }}"
                         >
                             <x-slot:leading><x-ui.icon name="trash-2" size="xs" /></x-slot:leading>
                             {{ __('security.remove_device') }}
@@ -47,7 +47,7 @@
                             {{ __('security.confirm_remove_device_help', ['device' => $device->device_label]) }}
                         </p>
                         <x-slot:actions>
-                            <x-ui.button type="button" variant="outline" x-on:click="$dispatch('close-ui-dialog', '{{ $deviceDialogName }}')">
+                            <x-ui.button type="button" variant="outline" data-close-ui-dialog="{{ $deviceDialogName }}">
                                 {{ __('common.actions.cancel') }}
                             </x-ui.button>
                             <x-ui.button type="submit" form="revoke-device-form-{{ $loop->index }}" variant="danger">

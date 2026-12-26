@@ -86,8 +86,33 @@ class CalendarController {
         this.draft = this.cloneValue(this.committed);
         this.allowedDays = this.parseAllowedDays(wrapper.dataset.calendarAllowedDays);
         this.allowedDaysMessage = wrapper.dataset.calendarAllowedDaysMessage || '';
+        this.closedDates = this.parseClosedDates(wrapper.dataset.calendarClosedDates);
+        this.closedMessage = wrapper.dataset.calendarClosedMessage || '';
+        this.closedDayLabel = wrapper.dataset.calendarClosedDayLabel || '';
+        this.closedListLabel = wrapper.dataset.calendarClosedListLabel || '';
 
         this.panel.before(this.placeholder);
+    }
+
+    /** `{ "Y-m-d": "holiday name" }`, or null when there is nothing readable. */
+    parseClosedDates(raw) {
+        if (!raw) return null;
+        try {
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+        } catch {
+            return null;
+        }
+    }
+
+    closureName(iso) {
+        return this.closedDates && Object.hasOwn(this.closedDates, iso) ? String(this.closedDates[iso]) : null;
+    }
+
+    closedError(iso) {
+        return this.closedMessage
+            .replace(':date', () => formatDateDisplay(iso))
+            .replace(':name', () => this.closureName(iso));
     }
 
     parseAllowedDays(raw) {
@@ -128,6 +153,7 @@ class CalendarController {
         this.nativeContainer.hidden = true;
         this.enhanced.hidden = false;
         this.wrapper.dataset.calendarEnhanced = 'true';
+        this.syncExternalLabels();
         this.wrapper.closest('form')?.querySelectorAll('[data-calendar-native-submit]').forEach((button) => {
             button.hidden = true;
         });
@@ -138,6 +164,19 @@ class CalendarController {
         }
         this.installListeners();
         this.installFormValidation();
+    }
+
+    /** Retarget external `<label for="native-id">` to the visible enhanced trigger so label clicks focus it. */
+    syncExternalLabels() {
+        const nativeId = this.native[0]?.id;
+        const triggerId = this.trigger?.id;
+        if (!nativeId || !triggerId) return;
+        const scope = this.wrapper.closest('form') || document;
+        const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(nativeId) : nativeId.replace(/["\\]/g, '\\$&');
+        scope.querySelectorAll(`label[for="${escaped}"]`).forEach((label) => {
+            if (this.nativeContainer && this.nativeContainer.contains(label)) return;
+            label.setAttribute('for', triggerId);
+        });
     }
 
     installListeners() {
@@ -218,6 +257,10 @@ class CalendarController {
         this.daysGrid?.addEventListener('click', (event) => {
             const button = event.target.closest('[data-calendar-day]');
             if (!button || button.disabled) return;
+            if (button.getAttribute('aria-disabled') === 'true') {
+                this.announce(this.closedError(button.dataset.calendarDay));
+                return;
+            }
             this.draft = button.dataset.calendarDay || '';
             this.commitSingle();
         });
@@ -316,27 +359,38 @@ class CalendarController {
         }
 
         // Current month days
+        const closedShown = [];
         for (let d = 1; d <= daysInMonth; d++) {
             const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
             const classes = ['ui-calendar-day'];
             const todayMatch = isToday(d);
             const selectedMatch = (this.draft === iso);
-            const disabledMatch = this.isDayDisallowed(iso);
+            const offerable = this.isDayOfferable(iso);
+            const closure = offerable ? this.closureName(iso) : null;
 
             if (todayMatch) classes.push('is-today');
             if (selectedMatch) classes.push('is-selected');
-            if (disabledMatch) classes.push('is-disabled');
+            if (!offerable) classes.push('is-disabled');
+            if (closure !== null) classes.push('is-closed');
 
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = classes.join(' ');
             btn.dataset.calendarDay = iso;
-            btn.setAttribute('aria-label', `${d} ${MONTH_NAMES[month]} ${year}`);
-            if (disabledMatch) {
+            const dateName = `${d} ${MONTH_NAMES[month]} ${year}`;
+            btn.setAttribute('aria-label', closure === null
+                ? dateName
+                : `${dateName}, ${this.closedDayLabel.replace(':name', () => closure)}`);
+            if (!offerable) {
                 btn.disabled = true;
                 btn.tabIndex = -1;
             } else {
                 btn.tabIndex = 0;
+            }
+            // Closed days stay focusable so keyboard users can reach the reason.
+            if (closure !== null) {
+                btn.setAttribute('aria-disabled', 'true');
+                closedShown.push(iso);
             }
             if (selectedMatch) {
                 btn.setAttribute('aria-selected', 'true');
@@ -359,22 +413,44 @@ class CalendarController {
         }
 
         this.daysGrid.replaceChildren(fragment);
+        this.renderClosedList(closedShown);
 
+        // A closed today keeps the button usable: pressing it says why.
         if (this.todayBtn) {
-            const todayDisallowed = this.isDayDisallowed(localToday());
+            const todayDisallowed = !this.isDayOfferable(localToday());
             this.todayBtn.disabled = todayDisallowed;
             this.todayBtn.classList.toggle('is-disabled', todayDisallowed);
         }
     }
 
+    /** One line under the grid naming the closed days of the shown month. */
+    renderClosedList(dates) {
+        if (!this.closedDates || !this.calendarBody) return;
+        if (!this.closedLine) {
+            this.closedLine = document.createElement('p');
+            this.closedLine.className = 'ui-calendar-closed';
+            this.calendarBody.appendChild(this.closedLine);
+        }
+        const list = dates.map((iso) => `${formatDateDisplay(iso)} (${this.closureName(iso)})`).join('; ');
+        this.closedLine.hidden = list === '';
+        this.closedLine.textContent = list === '' ? '' : `${this.closedListLabel} ${list}`;
+        if (this.isOpen) this.reposition();
+    }
+
     onTodayClick() {
         const todayIso = localToday();
-        if (this.isDayDisallowed(todayIso)) {
+        const [y, m, d] = todayIso.split('-').map(Number);
+        if (!this.isDayOfferable(todayIso)) {
             this.setError(this.allowedDaysMessage || t('js.calendar.today_outside'));
             return;
         }
+        if (this.closureName(todayIso) !== null) {
+            this.viewDate = new Date(y, m - 1, 1);
+            this.renderSingleCalendar();
+            this.setError(this.closedError(todayIso));
+            return;
+        }
         this.draft = todayIso;
-        const [y, m, d] = todayIso.split('-').map(Number);
         this.viewDate = new Date(y, m - 1, d);
         this.commitSingle();
     }
@@ -633,6 +709,7 @@ class CalendarController {
         if (!this.isOpen) return;
         if (event.key === 'Escape') {
             event.preventDefault();
+            event.stopPropagation();
             const monthYearPanel = this.panel.querySelector('[data-calendar-year-panel]') || this.yearPanel;
             if (monthYearPanel && !monthYearPanel.hidden) {
                 if (this.type === 'single') this.toggleYearPanel(false);
@@ -693,9 +770,11 @@ class CalendarController {
         this.isOpen = true;
         this.wrapper.dataset.calendarOpen = 'true';
         this.panel.hidden = false;
+        this.syncPopoverLayer();
         this.syncPanel();
         this.updateTriggerBoundaries();
         this.reposition();
+        this.bindHostDialogClose();
         this.announce(this.type === 'range' ? t('js.calendar.select_' + this.activeBoundary + '_' + (this.granularity === 'month' ? 'month' : 'date')) : t('js.calendar.select_date'));
 
         window.requestAnimationFrame(() => {
@@ -708,8 +787,10 @@ class CalendarController {
         if (!this.isOpen) return;
 
         this.isOpen = false;
+        this.unbindHostDialogClose();
         this.wrapper.dataset.calendarOpen = 'false';
         this.panel.classList.remove('is-open');
+        this.hidePopoverLayer();
         this.trigger?.setAttribute('aria-expanded', 'false');
         this.boundaryTriggers.forEach((button) => {
             button.setAttribute('aria-expanded', 'false');
@@ -742,6 +823,50 @@ class CalendarController {
         }, this.prefersReducedMotion() ? 0 : 160);
         if (activeController === this) activeController = null;
         if (restoreFocus) this.focusTrigger();
+    }
+
+    supportsPopover(el = this.panel) {
+        return typeof el?.showPopover === 'function' && typeof el?.hidePopover === 'function';
+    }
+
+    syncPopoverLayer() {
+        if (!this.supportsPopover(this.panel)) return;
+        if (this.isMobile()) {
+            this.hidePopoverLayer();
+            this.panel.removeAttribute('popover');
+            return;
+        }
+        if (!this.panel.hasAttribute('popover')) {
+            this.panel.setAttribute('popover', 'manual');
+        }
+        try {
+            if (!this.panel.matches?.(':popover-open')) this.panel.showPopover();
+        } catch {}
+    }
+
+    hidePopoverLayer() {
+        if (!this.supportsPopover(this.panel)) return;
+        try {
+            if (this.panel.matches?.(':popover-open')) this.panel.hidePopover();
+        } catch {}
+    }
+
+    bindHostDialogClose() {
+        this.unbindHostDialogClose();
+        const dialog = this.wrapper?.closest?.('dialog[open]') || null;
+        if (!dialog) return;
+        this._hostDialog = dialog;
+        this._onHostDialogClose = () => this.close({ restoreFocus: false });
+        dialog.addEventListener('close', this._onHostDialogClose);
+        dialog.addEventListener('adasi:dialog-drag-start', this._onHostDialogClose);
+    }
+
+    unbindHostDialogClose() {
+        if (!this._hostDialog || !this._onHostDialogClose) return;
+        this._hostDialog.removeEventListener('close', this._onHostDialogClose);
+        this._hostDialog.removeEventListener('adasi:dialog-drag-start', this._onHostDialogClose);
+        this._hostDialog = null;
+        this._onHostDialogClose = null;
     }
 
     resolveLayerHost() {
@@ -799,19 +924,25 @@ class CalendarController {
             : rect.bottom + gap;
         const top = Math.max(gap, Math.min(preferredTop, maxTop));
         const left = Math.max(gap, Math.min(rect.left, maxLeft));
-        this.panel.style.top = `${Math.round(top)}px`;
-        this.panel.style.left = `${Math.round(left)}px`;
+        const movedHost = !this.supportsPopover(this.panel) ? this.panel.closest?.('[data-dialog-moved]') : null;
+        const offsetTop = movedHost ? movedHost.getBoundingClientRect().top : 0;
+        const offsetLeft = movedHost ? movedHost.getBoundingClientRect().left : 0;
+        this.panel.style.top = `${Math.round(top - offsetTop)}px`;
+        this.panel.style.left = `${Math.round(left - offsetLeft)}px`;
     }
 
     handleViewportChange() {
         if (!this.isOpen) return;
         if (this.isMobile()) {
+            this.hidePopoverLayer();
+            this.panel.removeAttribute('popover');
             this.movePanelToLayer();
         } else {
             document.body.classList.remove('ui-calendar-sheet-open');
             const scrim = ensureMobileScrim();
             scrim.classList.remove('is-open');
             scrim.hidden = true;
+            this.syncPopoverLayer();
         }
         this.reposition();
     }
@@ -863,6 +994,7 @@ class CalendarController {
                     return this.allowedDaysMessage || t('js.calendar.allowed_day');
                 }
             }
+            if (this.closureName(value) !== null) return this.closedError(value);
         }
         if (this.type === 'range' && values[0] && values[1] && compareIso(values[1], values[0]) < 0) {
             return t('js.calendar.end_before_start');
@@ -871,21 +1003,26 @@ class CalendarController {
     }
 
     isDayDisallowed(value) {
-        if (!isIsoDate(value)) return true;
+        return !this.isDayOfferable(value) || this.closureName(value) !== null;
+    }
+
+    /** Within the picker's own range and weekday rules, holidays aside. */
+    isDayOfferable(value) {
+        if (!isIsoDate(value)) return false;
         const input = this.type === 'single'
             ? this.native[0]
             : this.native[this.activeBoundary === 'end' ? 1 : 0];
-        if (input?.min && compareIso(value, input.min) < 0) return true;
-        if (input?.max && compareIso(value, input.max) > 0) return true;
+        if (input?.min && compareIso(value, input.min) < 0) return false;
+        if (input?.max && compareIso(value, input.max) > 0) return false;
         if (this.allowedDays && this.allowedDays.length) {
             const [y, m, d] = value.split('-').map(Number);
             const dayOfWeek = new Date(y, m - 1, d).getDay();
-            if (!this.allowedDays.includes(dayOfWeek)) return true;
+            if (!this.allowedDays.includes(dayOfWeek)) return false;
         }
-        return this.type === 'range'
+        return !(this.type === 'range'
             && this.activeBoundary === 'end'
             && Boolean(this.draft.start)
-            && compareIso(value, this.draft.start) < 0;
+            && compareIso(value, this.draft.start) < 0);
     }
 
     setNativeValue(input, value) {

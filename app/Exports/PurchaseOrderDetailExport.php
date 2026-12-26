@@ -5,15 +5,18 @@ namespace App\Exports;
 use App\Contracts\TracksExportProgress;
 use App\Exports\Concerns\InteractsWithExportProgress;
 use App\Models\PurchaseOrder;
+use App\Models\User;
+use App\Support\BusinessTime;
 use App\Support\Procurement\LogisticsTerms;
 use App\Support\SpreadsheetCellSanitizer;
 use App\Support\StatusHelper;
+use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithColumnWidths;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 
-class PurchaseOrderDetailExport implements \Illuminate\Contracts\Translation\HasLocalePreference, FromCollection, TracksExportProgress, WithColumnWidths, WithHeadings
+class PurchaseOrderDetailExport implements FromCollection, HasLocalePreference, TracksExportProgress, WithColumnWidths, WithHeadings
 {
     use InteractsWithExportProgress;
 
@@ -21,6 +24,24 @@ class PurchaseOrderDetailExport implements \Illuminate\Contracts\Translation\Has
         private readonly int $purchaseOrderId,
         private readonly ?int $forcedSupplierId = null,
     ) {}
+
+    public function authorizeUser(User $user): void
+    {
+        abort_unless($user->isAuthenticationEligible(), 403);
+
+        if ($user->isSupplier()) {
+            abort_unless(
+                $user->hasSupplierScope('import')
+                && $this->forcedSupplierId !== null
+                && (int) $this->forcedSupplierId === (int) $user->id,
+                403
+            );
+
+            return;
+        }
+
+        abort_unless(in_array($user->role, ['admin', 'purchasing', 'qc'], true), 403);
+    }
 
     public function collection(): Collection
     {
@@ -133,7 +154,7 @@ class PurchaseOrderDetailExport implements \Illuminate\Contracts\Translation\Has
                     $rate,
                     $rate === null ? null : $amount * $rate,
                     $poStatus,
-                    $po->created_at ? \App\Support\BusinessTime::format($po->created_at, 'Y-m-d H:i:s', false) : '-',
+                    $po->created_at ? BusinessTime::format($po->created_at, 'Y-m-d H:i:s', false) : '-',
                     $po->estimated_arrival?->format('Y-m-d') ?? '-',
                     $po->actual_arrival?->format('Y-m-d') ?? '-',
                     SpreadsheetCellSanitizer::text($po->notes),
@@ -142,9 +163,9 @@ class PurchaseOrderDetailExport implements \Illuminate\Contracts\Translation\Has
                     $documentStatus('packing_list'),
                     $documentStatus('form_e'),
                     $qcStatus,
-                    $latestInspection?->inspected_at ? \App\Support\BusinessTime::format($latestInspection->inspected_at, 'Y-m-d H:i:s', false) : '-',
+                    $latestInspection?->inspected_at ? BusinessTime::format($latestInspection->inspected_at, 'Y-m-d H:i:s', false) : '-',
                     $claimStatus,
-                    $latestClaim?->updated_at ? \App\Support\BusinessTime::format($latestClaim->updated_at, 'Y-m-d H:i:s', false) : '-',
+                    $latestClaim?->updated_at ? BusinessTime::format($latestClaim->updated_at, 'Y-m-d H:i:s', false) : '-',
                     $item->is_available ? __('status.availability.available') : __('status.availability.not_available'),
                     $item->offered_quantity,
                     SpreadsheetCellSanitizer::text($item->offered_dimension_label !== '-' ? $item->offered_dimension_label : null),
@@ -181,7 +202,7 @@ class PurchaseOrderDetailExport implements \Illuminate\Contracts\Translation\Has
             __('exports.headings.exchange_rate'),
             __('exports.headings.total_idr'),
             __('exports.headings.po_status'),
-            __('exports.headings.created_at').' ('.\App\Support\BusinessTime::label().')',
+            __('exports.headings.created_at').' ('.BusinessTime::label().')',
             __('exports.headings.estimated_arrival'),
             __('exports.headings.actual_arrival'),
             __('exports.headings.remark'),
@@ -190,9 +211,9 @@ class PurchaseOrderDetailExport implements \Illuminate\Contracts\Translation\Has
             __('exports.headings.packing_list_status'),
             __('exports.headings.form_e_status'),
             __('exports.headings.qc_status'),
-            __('exports.headings.qc_inspected_at').' ('.\App\Support\BusinessTime::label().')',
+            __('exports.headings.qc_inspected_at').' ('.BusinessTime::label().')',
             __('exports.headings.claim_status'),
-            __('exports.headings.claim_updated_at').' ('.\App\Support\BusinessTime::label().')',
+            __('exports.headings.claim_updated_at').' ('.BusinessTime::label().')',
             __('exports.headings.availability'),
             __('exports.headings.offered_quantity'),
             __('exports.headings.offered_dimensions'),

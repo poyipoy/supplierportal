@@ -11,13 +11,13 @@
     data-sidebar-scope="{{ $sidebarScope }}"
     data-sidebar-actions-label="{{ __('navigation.sidebar_tree.menu_item_actions') }}"
     data-sidebar-pending-template="{{ __('navigation.sidebar_tree.has_notifications') }}"
-    x-bind:class="{ 'collapsed': desktopCollapsed, 'show': mobileOpen }"
-    x-bind:data-state="viewportIsDesktop ? (desktopCollapsed ? 'collapsed' : 'expanded') : (mobileOpen ? 'open' : 'closed')"
-    x-bind:aria-hidden="viewportIsDesktop ? 'false' : (!mobileOpen).toString()"
-    x-bind:inert="!viewportIsDesktop && !mobileOpen"
-    x-bind:role="(!viewportIsDesktop && mobileOpen) ? 'dialog' : null"
-    x-bind:aria-modal="(!viewportIsDesktop && mobileOpen) ? 'true' : null"
-    x-on:click="if (!viewportIsDesktop && $event.target.closest('a[href]')) closeMobileSidebar(false)"
+    x-bind:class="sidebarClass"
+    x-bind:data-state="sidebarDataState"
+    x-bind:aria-hidden="sidebarAriaHidden"
+    x-bind:inert="sidebarIsInert"
+    x-bind:role="sidebarRoleAttr"
+    x-bind:aria-modal="sidebarAriaModal"
+    x-on:click="handleSidebarClick($event)"
     aria-label="{{ __('navigation.primary') }}"
 >
     {{-- Mobile Drawer Context Header --}}
@@ -103,13 +103,13 @@
                 x-model="menuSearchQuery"
                 x-on:input="filterSidebarMenu()"
                 x-on:keydown.escape="clearMenuSearch($event)"
-                x-bind:tabindex="(viewportIsDesktop && desktopCollapsed) ? '-1' : '0'"
+                x-bind:tabindex="searchInputTabIndex"
                 data-sidebar-search-input
             />
             <button
                 type="button"
                 class="sidebar-search__clear ui-focus-ring"
-                x-show="menuSearchQuery.trim().length > 0"
+                x-show="hasMenuSearchQuery"
                 x-cloak
                 x-on:click="clearMenuSearch()"
                 aria-label="{{ __('navigation.clear_menu_search') }}"
@@ -275,7 +275,7 @@
 
         <div
             class="sidebar-search-empty"
-            x-show="menuSearchQuery.trim().length > 0 && menuSearchMatchCount === 0"
+            x-show="hasMenuSearchNoResults"
             x-cloak
             data-sidebar-search-empty
         >
@@ -333,7 +333,7 @@
     :valuetext="__('navigation.sidebar_width_value', ['width' => 256])"
     :label="__('navigation.resize_sidebar')"
     data-sidebar-splitter
-    x-bind:hidden="!viewportIsDesktop"
-    x-bind:aria-disabled="!viewportIsDesktop ? 'true' : 'false'"
-    x-bind:tabindex="viewportIsDesktop ? '0' : '-1'"
+    x-bind:hidden="splitterHidden"
+    x-bind:aria-disabled="splitterAriaDisabled"
+    x-bind:tabindex="splitterTabIndex"
 />

@@ -15,6 +15,7 @@ use App\Services\Auth\LoginRateLimiter;
 use App\Services\Auth\TurnstileVerifier;
 use App\Services\FileSecurity\FileAccessGuard;
 use App\Services\SupplierRegistrationService;
+use App\Support\Security\InlinePreviewResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
@@ -203,12 +204,19 @@ class SupplierRegistrationController extends Controller
         ]);
 
         $ip = $request->ip();
-        $throttleKey = 'reg_access:'.Str::lower(trim($request->reference)).'|'.$ip;
+        $normalizedReference = Str::lower(trim((string) $request->input('reference')));
+        $throttleKey = 'reg_access:'.$normalizedReference.'|'.$ip;
+        $referenceThrottleKey = 'reg_access_ref:'.$normalizedReference;
 
-        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
-            $seconds = RateLimiter::availableIn($throttleKey);
+        if (RateLimiter::tooManyAttempts($throttleKey, 5) || RateLimiter::tooManyAttempts($referenceThrottleKey, 15)) {
+            $seconds = max(
+                RateLimiter::tooManyAttempts($throttleKey, 5) ? RateLimiter::availableIn($throttleKey) : 0,
+                RateLimiter::tooManyAttempts($referenceThrottleKey, 15) ? RateLimiter::availableIn($referenceThrottleKey) : 0,
+            );
 
-            return back()->withInput()->with('error', __('registration.feedback.too_many', ['seconds' => $seconds]));
+            return back()
+                ->withInput($request->except(['access_key']))
+                ->with('error', __('registration.feedback.too_many', ['seconds' => $seconds]));
         }
 
         $access = $this->registrationService->authenticateAccess(
@@ -218,11 +226,22 @@ class SupplierRegistrationController extends Controller
 
         if (! $access) {
             RateLimiter::hit($throttleKey, 60);
+            RateLimiter::hit($referenceThrottleKey, 300);
+            event(new AuthSecurityEvent('registration_access_failed', null, metadata: [
+                'reference' => trim((string) $request->input('reference')),
+                'reason' => 'invalid_access_key',
+            ]));
 
-            return back()->withInput()->with('error', __('registration.feedback.invalid_access'));
+            return back()
+                ->withInput($request->except(['access_key']))
+                ->with('error', __('registration.feedback.invalid_access'));
         }
 
         RateLimiter::clear($throttleKey);
+        RateLimiter::clear($referenceThrottleKey);
+        event(new AuthSecurityEvent('registration_access_succeeded', $access->user, metadata: [
+            'reference' => $access->registration_reference,
+        ]));
 
         // Establish isolated registration session (never Auth::login)
         $request->session()->regenerate(true);
@@ -359,7 +378,7 @@ class SupplierRegistrationController extends Controller
 
         return Storage::disk('private')->download(
             $document->file_path,
-            $document->original_filename,
+            InlinePreviewResponse::safeFilename($document->original_filename),
             [
                 'X-Content-Type-Options' => 'nosniff',
                 'Cache-Control' => 'no-store, private',

@@ -91,7 +91,7 @@ class SupplierVendorProfileChangeFormsTest extends TestCase
         }
         $this->assertStringNotContainsString('name="bank_name"', $profile);
         $this->assertStringContainsString(__('local_procurement.vendor_ui.submit_profile_change'), $profile);
-        $this->assertStringContainsString('x-bind:disabled="!hasChanges"', $profile);
+        $this->assertStringContainsString('x-bind:disabled="isClean"', $profile);
 
         // The bank form carries only the four bank fields, each required.
         foreach (['company_name', 'phone', 'pic_name', 'npwp'] as $profileField) {
@@ -115,7 +115,7 @@ class SupplierVendorProfileChangeFormsTest extends TestCase
 
         $this->assertStringContainsString('id="vendorBankDocumentMissing"', $bank);
         $this->assertStringContainsString(__('local_procurement.vendor_ui.open_documents_tab'), $bank);
-        $this->assertStringContainsString('openDocuments()', $bank);
+        $this->assertStringContainsString('openDocuments', $bank);
         $this->assertMatchesRegularExpression('/<button type="submit"[^>]*disabled[^>]*aria-describedby="vendorBankDocumentMissing"/', $bank);
     }
 

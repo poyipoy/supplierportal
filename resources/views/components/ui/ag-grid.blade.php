@@ -1137,3 +1137,8 @@
         <template data-adasi-grid-icon="inline-error"><x-ui.icon name="circle-alert" size="xs" /></template>
     @endonce
 </section>
+@if ($resolvedVariant === 'index' && in_array($resolvedMode, ['auto', 'records'], true) && trim((string) $dataUrl) !== '' && (bool) $autoLoad && ! (is_array($initialRows) && $initialPagination))
+    @pushOnce('early-modules', 'adasi-grid-first-rows')
+        @vite('resources/js/grid/first-rows.js')
+    @endPushOnce
+@endif

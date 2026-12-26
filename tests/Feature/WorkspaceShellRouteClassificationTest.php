@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Support\PortalPath;
 use App\Support\WorkspaceShell;
+use Illuminate\Routing\CompiledRouteCollection;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Route as RouteFacade;
 use Illuminate\Support\Str;
@@ -255,6 +256,19 @@ class WorkspaceShellRouteClassificationTest extends TestCase
         );
     }
 
+    public function test_a_cached_route_table_is_identified_without_building_every_route(): void
+    {
+        $routes = RouteFacade::getRoutes();
+        $this->assertSame((string) count($routes->getRoutes()), WorkspaceShell::routeCountToken($routes));
+
+        $cached = $this->getMockBuilder(CompiledRouteCollection::class)
+            ->setConstructorArgs([[], []])
+            ->onlyMethods(['getRoutes'])
+            ->getMock();
+        $cached->expects($this->never())->method('getRoutes');
+        $this->assertSame('compiled', WorkspaceShell::routeCountToken($cached));
+    }
+
     public function test_goods_locations_index_maps_to_shipments_module_and_menu_label(): void
     {
         $route = RouteFacade::getRoutes()->getByName('supplier.goods-locations.index');
@@ -294,6 +308,7 @@ class WorkspaceShellRouteClassificationTest extends TestCase
             'table-views.*',
             'profile.print-defaults.*',
             'ui.lookups.*',
+            'global-search.*',
             'finance.invoices.summary',
             '*.eligible-prs',
             '*.materials',

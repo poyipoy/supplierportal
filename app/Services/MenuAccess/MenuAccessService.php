@@ -38,6 +38,9 @@ class MenuAccessService
 
     private ?bool $storageReadyMemo = null;
 
+    /** @var array<string, int> Version numbers already read in this request; dropped with the other memos on every bump. */
+    private array $versionMemo = [];
+
     public static function globalCacheVersion(): int
     {
         return (int) Cache::get(self::GLOBAL_VERSION_KEY, 1);
@@ -104,6 +107,7 @@ class MenuAccessService
     {
         $this->resolvedCache = [];
         $this->storageReadyMemo = null;
+        $this->versionMemo = [];
     }
 
     public function isEnforcementEnabled(): bool
@@ -201,11 +205,22 @@ class MenuAccessService
 
         return sprintf(
             'g%d:r%d:u%d:%s',
-            self::globalCacheVersion(),
-            $profileKey !== 'none' ? self::roleCacheVersion($profileKey) : 0,
-            self::userCacheVersion((int) $user->getKey()),
+            $this->memoVersion('global', static fn (): int => self::globalCacheVersion()),
+            $profileKey !== 'none' ? $this->memoVersion('role:'.$profileKey, static fn (): int => self::roleCacheVersion($profileKey)) : 0,
+            $this->memoVersion('user:'.$user->getKey(), static fn (): int => self::userCacheVersion((int) $user->getKey())),
             $profileKey,
         );
+    }
+
+    /**
+     * Every permission check and every projected link needs these numbers, so one page used to
+     * read the same three cache keys hundreds of times.
+     *
+     * @param  \Closure(): int  $read
+     */
+    private function memoVersion(string $key, \Closure $read): int
+    {
+        return $this->versionMemo[$key] ??= $read();
     }
 
     public function isAlwaysAllowedRoute(string $routeName): bool
@@ -1113,9 +1128,9 @@ class MenuAccessService
         $cacheKey = sprintf(
             '%sg%d:r%d:u%d:%d:%s',
             self::EFFECTIVE_CACHE_PREFIX,
-            self::globalCacheVersion(),
-            self::roleCacheVersion($profileKey),
-            self::userCacheVersion($userId),
+            $this->memoVersion('global', static fn (): int => self::globalCacheVersion()),
+            $this->memoVersion('role:'.$profileKey, static fn (): int => self::roleCacheVersion($profileKey)),
+            $this->memoVersion('user:'.$userId, static fn (): int => self::userCacheVersion($userId)),
             $userId,
             $profileKey,
         );

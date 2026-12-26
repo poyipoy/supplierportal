@@ -5,8 +5,10 @@ namespace App\Services\Procurement;
 use App\Enums\ShipmentStatus;
 use App\Events\ShipmentStatusTransitioned;
 use App\Exceptions\InvalidStateTransitionException;
+use App\Models\DocumentTimelineEvent;
 use App\Models\Shipment;
 use App\Models\User;
+use App\Services\Timeline\DocumentTimelineRecorder;
 use Illuminate\Support\Facades\DB;
 
 class ShipmentStateEngine
@@ -52,6 +54,16 @@ class ShipmentStateEngine
                 $model->setAttribute($key, $value);
             }
             $model->syncOriginal();
+
+            app(DocumentTimelineRecorder::class)->record(
+                DocumentTimelineEvent::SUBJECT_SHIPMENT,
+                $shipment,
+                DocumentTimelineEvent::STATUS_CHANGED,
+                $current->value,
+                $target->value,
+                $actor,
+                $reason,
+            );
 
             ShipmentStatusTransitioned::dispatch(
                 $shipment,

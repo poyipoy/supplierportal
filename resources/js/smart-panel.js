@@ -80,6 +80,10 @@ function initSmartPanel() {
     const chainPane = document.getElementById('smart-panel-pane-chain');
     const previewPane = document.getElementById('smart-panel-pane-preview');
     const slaPane = document.getElementById('smart-panel-pane-sla');
+    const timelinePane = document.getElementById('smart-panel-pane-timeline');
+    const timelineTab = panel.querySelector('[data-smart-panel-tab="timeline"]');
+    let timelineUrl = null;
+    let timelineView = null;
     const docListEl = document.getElementById('smart-panel-doc-list');
     const expandToggleEl = document.getElementById('smart-panel-expand-toggle');
     const openExternalEl = document.getElementById('smart-panel-open-external');
@@ -96,7 +100,7 @@ function initSmartPanel() {
         currentBadge: panel.dataset?.labelCurrent || 'Current',
         readOnlyHint: panel.dataset?.labelReadOnly || 'Summary only',
         openDetailLabel: panel.dataset?.labelOpenDetail || 'Open :label :reference',
-        emptyChain: panel.dataset?.labelEmptyChain || 'No linked documents were found in this workflow chain yet.',
+        emptyChain: panel.dataset?.labelEmptyChain || 'No linked documents in this workflow chain yet.',
         emptySla: panel.dataset?.labelEmptySla || 'No SLA or timeline summary metrics are available for this document yet.',
     };
 
@@ -246,6 +250,8 @@ function initSmartPanel() {
             btn.classList.toggle('tw:text-primary-text', isSelected);
             btn.classList.toggle('tw:border-transparent', !isSelected);
             btn.classList.toggle('tw:text-on-surface-variant', !isSelected);
+            // The tab row scrolls sideways on a phone.
+            if (isSelected) btn.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
         });
 
         syncDialogWidth();
@@ -256,10 +262,37 @@ function initSmartPanel() {
             previewPane.classList.toggle('tw:flex', tabKey === 'preview');
         }
         setElementHidden(slaPane, tabKey !== 'sla');
+        setElementHidden(timelinePane, tabKey !== 'timeline');
 
         if (tabKey === 'preview') {
             syncActiveDocument();
         }
+        if (tabKey === 'timeline') {
+            showTimeline();
+        }
+    }
+
+    async function showTimeline() {
+        const url = timelineUrl;
+        if (!url || !timelinePane) return;
+        try {
+            if (!timelineView) {
+                const { createTimelineView } = await import('./smart-panel-timeline.js');
+                timelineView ||= createTimelineView(timelinePane, { normalizeTone, setElementHidden });
+            }
+        } catch {
+            setElementHidden(timelinePane.querySelector('[data-timeline-error]'), false);
+            return;
+        }
+        // The panel may have been closed or reused while the module was loading.
+        if (url === timelineUrl) timelineView.show(url);
+    }
+
+    function resetTimeline() {
+        timelineUrl = null;
+        timelineView?.reset();
+        setElementHidden(timelineTab, true);
+        setElementHidden(timelinePane, true);
     }
 
     function closePanel({ restoreFocus = true } = {}) {
@@ -270,6 +303,7 @@ function initSmartPanel() {
         }
         activeRequestId += 1;
         clearPreviewLoading();
+        resetTimeline();
         setElementHidden(panel, true);
         if (dialogEl) dialogEl.setAttribute('aria-busy', 'false');
         if (typeof window !== 'undefined' && window.AdasiOverlayModality) {
@@ -563,6 +597,7 @@ function initSmartPanel() {
         chainPane?.replaceChildren?.();
         docListEl?.replaceChildren?.();
         slaPane?.replaceChildren?.();
+        resetTimeline();
 
         setElementHidden(panel, false);
         switchTab('chain');
@@ -631,6 +666,10 @@ function initSmartPanel() {
             renderChain(nodes);
             renderDocuments(documents);
             renderSla(slaSummary);
+            timelineUrl = data.timeline_url && isSameOriginHttpUrl(data.timeline_url, resolveCurrentOrigin())
+                ? data.timeline_url
+                : null;
+            setElementHidden(timelineTab, !timelineUrl);
 
             setElementHidden(loadingEl, true);
             switchTab(activeTab);
@@ -665,7 +704,8 @@ function initSmartPanel() {
 
     if (tablistEl && tabButtons.length) {
         tablistEl.addEventListener('keydown', (e) => {
-            const currentIndex = tabButtons.findIndex((btn) => btn.dataset.smartPanelTab === activeTab);
+            const tabs = tabButtons.filter((btn) => !btn.hidden);
+            const currentIndex = tabs.findIndex((btn) => btn.dataset.smartPanelTab === activeTab);
             if (currentIndex === -1) return;
 
             const isRtl = document.dir === 'rtl';
@@ -674,22 +714,28 @@ function initSmartPanel() {
             let targetIndex = null;
 
             if (e.key === nextKey) {
-                targetIndex = (currentIndex + 1) % tabButtons.length;
+                targetIndex = (currentIndex + 1) % tabs.length;
             } else if (e.key === prevKey) {
-                targetIndex = (currentIndex - 1 + tabButtons.length) % tabButtons.length;
+                targetIndex = (currentIndex - 1 + tabs.length) % tabs.length;
             } else if (e.key === 'Home') {
                 targetIndex = 0;
             } else if (e.key === 'End') {
-                targetIndex = tabButtons.length - 1;
+                targetIndex = tabs.length - 1;
             }
 
             if (targetIndex === null) return;
             e.preventDefault();
-            const targetBtn = tabButtons[targetIndex];
+            const targetBtn = tabs[targetIndex];
             switchTab(targetBtn.dataset.smartPanelTab);
             targetBtn.focus();
         });
     }
+
+    timelinePane?.querySelector('[data-timeline-retry]')?.addEventListener('click', () => {
+        // The button disappears while retrying, so focus stays on its pane.
+        timelinePane.focus();
+        showTimeline();
+    });
 
     if (expandToggleEl) {
         expandToggleEl.addEventListener('click', () => {

@@ -7,6 +7,7 @@ use App\Models\LocalInvoice;
 use App\Models\PaymentBatch;
 use App\Models\PaymentGroup;
 use App\Models\PaymentItem;
+use App\Models\SupplierBankAccount;
 use App\Models\User;
 use App\Services\Ga\GaVerificationService;
 use App\Services\LocalInvoice\LocalFinanceAuditService;
@@ -96,6 +97,11 @@ class PaymentTransferGuard
                             throw ValidationException::withMessages(['batch_ids' => __('finance_controls.bank_snapshot')]);
                         }
                         $gaVerification->assertBankSnapshot($item->payable, $employee, $item->payable->bankAccount);
+                    } elseif ($item->payable instanceof LocalInvoice && $item->payable->isReadyToPay()) {
+                        $activeBank = SupplierBankAccount::findActiveVerifiedForSupplier((int) $item->payable->supplier_id, true);
+                        if (! SupplierBankAccount::matchesPaymentGroupSnapshot($activeBank, $group)) {
+                            throw ValidationException::withMessages(['batch_ids' => __('finance_controls.bank_snapshot')]);
+                        }
                     }
                 }
                 $available = true;

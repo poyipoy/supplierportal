@@ -107,6 +107,22 @@
                 <div class="tw:mt-3">
                     @include('partials.procurement-logistics', ['port' => $pr->port_of_discharge, 'incoterm' => $pr->incoterm])
                 </div>
+
+                @php $deadlineLocks = $pr->quotation_deadline_at !== null && $quotation?->status !== 'revision_requested'; @endphp
+                <div class="tw:mt-3 tw:p-2.5 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-md">
+                    <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('procurement.deadline.label') }}</div>
+                    <div class="tw:text-on-surface tw:text-ui-sm tw:mt-0.5">
+                        <x-procurement.quotation-deadline
+                            :pr="$pr"
+                            :lock-selector="$deadlineLocks ? '#btnSubmitQuotation' : null"
+                            reason-id="quotationDeadlineReason"
+                            :reason-text="__('procurement.deadline.closed_reason')"
+                        />
+                    </div>
+                    @if($pr->hasSealedOffers())
+                        <p class="tw:m-0 tw:mt-1.5 tw:text-ui-xs tw:text-on-surface-variant">{{ __('procurement.sealed.supplier_notice') }}</p>
+                    @endif
+                </div>
             </x-ui.form-section>
 
             {{-- Section 2: Commercial Terms & Logistics --}}
@@ -681,6 +697,8 @@
                     <x-ui.icon name="arrow-left" size="sm" />
                     <span>{{ __('supplier.copy.cancel') }}</span>
                 </x-ui.button>
+                {{-- Why the submit button is off; empty while offers are open. --}}
+                <p id="quotationDeadlineReason" role="status" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $deadlineLocks && $pr->isQuotationClosed() ? __('procurement.deadline.closed_reason') : '' }}</p>
             </x-slot:left>
 
             <x-slot:right>

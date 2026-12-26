@@ -31,6 +31,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 class MaterialProcurementDummySeeder extends Seeder
 {
@@ -46,6 +47,10 @@ class MaterialProcurementDummySeeder extends Seeder
 
     public function run(): void
     {
+        if (app()->isProduction()) {
+            throw new RuntimeException('MaterialProcurementDummySeeder must not run in production.');
+        }
+
         $this->command?->info('=== Seeding Dummy Material Procurement Transactions (Core 1) ===');
 
         DB::transaction(function () {

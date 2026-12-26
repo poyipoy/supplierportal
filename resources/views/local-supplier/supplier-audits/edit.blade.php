@@ -44,6 +44,8 @@
             : __('supplier_audit.form.submit_summary', ['yes' => ':yes', 'no' => ':no']),
         'confirmYes' => __('supplier_audit.confirm.submit_confirm'),
         'cancel' => __('supplier_audit.actions.close'),
+        'allComplete' => __('supplier_audit.form.all_complete'),
+        'jumpUnanswered' => __('supplier_audit.form.jump_unanswered'),
     ];
     $config = [
         'scheme' => $scale ? 'scale' : 'yes_no',
@@ -55,7 +57,8 @@
     ];
 @endphp
 
-<div class="tw:grid tw:gap-5 tw:pb-28" x-data="supplierAuditForm(@js($config))" data-ignore-dirty="true" data-supplier-audit-form>
+<div class="tw:grid tw:gap-5 tw:pb-28" x-data="supplierAuditForm" data-ignore-dirty="true" data-supplier-audit-form>
+    <script type="application/json" data-alpine-config>{!! json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
     <x-ui.page-header :title="__('supplier_audit.title').' · '.$audit->period_label" :description="$audit->template?->title" :eyebrow="__('supplier_audit.eyebrow')">
         <x-slot:status>
             <x-ui.status-chip :tone="\App\Support\StatusHelper::supplierAuditTone($audit->status)">{{ \App\Support\StatusHelper::supplierAuditLabel($audit->status) }}</x-ui.status-chip>
@@ -90,11 +93,11 @@
     {{-- HP/tablet: pemilih bagian sticky menggantikan navigasi kiri (U5). --}}
     <div class="tw:sticky tw:top-14 tw:z-10 tw:flex tw:items-center tw:gap-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:px-3 tw:py-1.5 tw:lg:hidden">
         <button type="button" class="ui-focus-ring tw:flex tw:min-h-11 tw:min-w-0 tw:flex-1 tw:items-center tw:gap-2 tw:rounded-ui-sm tw:text-start tw:text-ui-sm tw:font-semibold tw:text-on-surface"
-            x-on:click="$dispatch('open-ui-dialog', 'supplier-audit-sections')" aria-haspopup="dialog">
+            x-on:click="openSectionsDialog" aria-haspopup="dialog">
             <span class="tw:min-w-0 tw:flex-1 tw:truncate" x-text="sectionPickerLabel"></span>
             <x-ui.icon name="chevron-down" size="sm" class="tw:shrink-0" />
         </button>
-        <span class="tw:shrink-0 tw:text-ui-xs tw:text-on-surface-variant" style="font-variant-numeric: tabular-nums;" x-text="`${filled}/${total}`">{{ $progress['filled'] }}/{{ $progress['total'] }}</span>
+        <span class="tw:shrink-0 tw:text-ui-xs tw:text-on-surface-variant" style="font-variant-numeric: tabular-nums;" x-text="progressFraction">{{ $progress['filled'] }}/{{ $progress['total'] }}</span>
     </div>
 
     <div class="tw:grid tw:gap-6 tw:lg:grid-cols-[17rem_minmax(0,1fr)]">
@@ -105,10 +108,10 @@
                 <div class="tw:grid tw:shrink-0 tw:gap-2 tw:border-b tw:border-outline-variant tw:px-3 tw:py-3">
                     <div class="tw:flex tw:items-baseline tw:justify-between tw:gap-2">
                         <h2 id="audit-nav-title" class="tw:m-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('supplier_audit.form.sections') }}</h2>
-                        <span class="tw:text-ui-xs tw:text-on-surface-variant" style="font-variant-numeric: tabular-nums;" x-text="`${filled}/${total}`">{{ $progress['filled'] }}/{{ $progress['total'] }}</span>
+                        <span class="tw:text-ui-xs tw:text-on-surface-variant" style="font-variant-numeric: tabular-nums;" x-text="progressFraction">{{ $progress['filled'] }}/{{ $progress['total'] }}</span>
                     </div>
                     <progress class="ui-progress tw:h-1.5 tw:w-full"
-                        value="{{ $progress['filled'] }}" :value="filled" max="{{ max(1, (int) $progress['total']) }}" :max="Math.max(1, total)"
+                        value="{{ $progress['filled'] }}" :value="filled" max="{{ max(1, (int) $progress['total']) }}" :max="maxTotal"
                         aria-label="{{ __('supplier_audit.fields.progress') }}"></progress>
                 </div>
 
@@ -119,34 +122,29 @@
                                 title="{{ $section['code'] }}. {{ $section['title'] }}"
                                 class="ui-focus-ring tw:flex tw:min-h-9 tw:min-w-0 tw:items-center tw:gap-2 tw:rounded-ui-sm tw:px-2 tw:py-1.5 tw:text-ui-xs tw:no-underline"
                                 style="transition-property: background-color, color; transition-duration: 150ms;"
-                                :class="activeSection === @js($section['code']) ? 'tw:bg-primary-container tw:font-semibold tw:text-on-primary-container' : 'tw:text-on-surface-variant tw:hover:bg-surface-container tw:hover:text-on-surface'"
-                                :aria-current="activeSection === @js($section['code']) ? 'location' : null">
+                                :class="navLinkClass(@js($section['code']))"
+                                :aria-current="navAriaCurrent(@js($section['code']))">
                                 <span class="tw:inline-flex tw:h-[1.125rem] tw:w-[1.125rem] tw:shrink-0 tw:items-center tw:justify-center tw:rounded-full tw:border"
-                                    :class="{
-                                        'tw:border-success tw:bg-success tw:text-success-foreground': sectionState(sections[{{ $loop->index }}]) === 'done',
-                                        'tw:border-error tw:bg-error-container tw:text-error': sectionState(sections[{{ $loop->index }}]) === 'error',
-                                        'tw:border-primary tw:text-primary': sectionState(sections[{{ $loop->index }}]) === 'partial',
-                                        'tw:border-outline-strong': sectionState(sections[{{ $loop->index }}]) === 'empty',
-                                    }" aria-hidden="true">
-                                    <span x-show="sectionState(sections[{{ $loop->index }}]) === 'done'" x-cloak class="tw:inline-flex"><x-ui.icon name="check" size="xs" /></span>
-                                    <span x-show="sectionState(sections[{{ $loop->index }}]) === 'error'" x-cloak class="tw:text-ui-xs tw:font-bold tw:leading-none">!</span>
-                                    <span x-show="sectionState(sections[{{ $loop->index }}]) === 'partial'" x-cloak class="tw:h-1.5 tw:w-1.5 tw:rounded-full tw:bg-primary"></span>
+                                    :class="sectionDotClass({{ $loop->index }})" aria-hidden="true">
+                                    <span x-show="sectionIsDone({{ $loop->index }})" x-cloak class="tw:inline-flex"><x-ui.icon name="check" size="xs" /></span>
+                                    <span x-show="sectionIsError({{ $loop->index }})" x-cloak class="tw:text-ui-xs tw:font-bold tw:leading-none">!</span>
+                                    <span x-show="sectionIsPartial({{ $loop->index }})" x-cloak class="tw:h-1.5 tw:w-1.5 tw:rounded-full tw:bg-primary"></span>
                                 </span>
                                 <span class="tw:w-5 tw:shrink-0 tw:text-end" style="font-variant-numeric: tabular-nums;">{{ $section['code'] }}</span>
                                 <span class="tw:min-w-0 tw:flex-1 tw:truncate">{{ $section['title'] }}</span>
                                 <span class="tw:shrink-0 tw:text-ui-xs" style="font-variant-numeric: tabular-nums;"
-                                    :class="sectionState(sections[{{ $loop->index }}]) === 'done' ? 'tw:text-success' : ''"
-                                    x-text="`${sectionFilled(sections[{{ $loop->index }}])}/{{ count($section['ids']) }}`">0/{{ count($section['ids']) }}</span>
-                                <span class="tw:sr-only" x-text="sectionStateLabel(sections[{{ $loop->index }}])"></span>
+                                    :class="sectionCountClass({{ $loop->index }})"
+                                    x-text="sectionFraction({{ $loop->index }}, {{ count($section['ids']) }})">0/{{ count($section['ids']) }}</span>
+                                <span class="tw:sr-only" x-text="sectionStateLabelByIndex({{ $loop->index }})"></span>
                             </a>
                         </li>
                     @endforeach
                 </ol>
 
                 <div class="tw:shrink-0 tw:border-t tw:border-outline-variant tw:p-2">
-                    <x-ui.button type="button" variant="outline" size="sm" class="tw:w-full tw:justify-center" x-on:click="jumpToUnanswered()" x-bind:disabled="filled === total">
+                    <x-ui.button type="button" variant="outline" size="sm" class="tw:w-full tw:justify-center" x-on:click="jumpToUnanswered" x-bind:disabled="isAllComplete">
                         <x-ui.icon name="arrow-down-to-line" size="sm" />
-                        <span x-text="filled === total ? @js(__('supplier_audit.form.all_complete')) : @js(__('supplier_audit.form.jump_unanswered'))">{{ __('supplier_audit.form.jump_unanswered') }}</span>
+                        <span x-text="jumpButtonLabel">{{ __('supplier_audit.form.jump_unanswered') }}</span>
                     </x-ui.button>
                 </div>
             </nav>
@@ -156,8 +154,8 @@
             {{-- Panduan Score (U4) & pintasan (U9) --}}
             <div class="tw:grid tw:items-start tw:gap-2 tw:md:grid-cols-2">
                 <details open class="tw:group tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface" data-score-guide
-                    x-data x-init="$el.open = localStorage.getItem('supplierAuditScoreGuide') !== 'closed'"
-                    x-on:toggle="localStorage.setItem('supplierAuditScoreGuide', $el.open ? 'open' : 'closed')">
+                    x-data="adasiSupplierAuditScoreGuide"
+                    x-on:toggle="handleToggle">
                     <summary class="ui-focus-ring tw:flex tw:min-h-10 tw:cursor-pointer tw:list-none tw:items-center tw:gap-2 tw:px-3 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         <x-ui.icon name="chevron-right" size="sm" class="tw:transition-transform tw:group-open:rotate-90" />
                         {{ $scale ? __('supplier_audit.scale.title') : __('supplier_audit.score_scale.title') }}
@@ -218,7 +216,7 @@
                                         <li tabindex="0" data-criterion-row="{{ $cid }}" x-on:keydown="onRowKeydown($event, '{{ $cid }}')"
                                             class="ui-audit-row tw:scroll-mt-28 tw:px-4 tw:py-3 tw:focus-within:bg-surface-container tw:focus-visible:outline-2 tw:focus-visible:outline-offset-[-2px] tw:focus-visible:outline-primary"
                                             style="transition-property: background-color; transition-duration: 150ms;"
-                                            :class="rowFlagged('{{ $cid }}') ? 'tw:bg-error-container' : ''">
+                                            :class="rowBgClass('{{ $cid }}')">
                                             <p id="crit-{{ $cid }}-text" class="tw:m-0 tw:flex tw:gap-2 tw:text-ui-sm tw:text-on-surface" style="text-wrap: pretty;">
                                                 <span class="tw:w-6 tw:shrink-0 tw:font-semibold" style="font-variant-numeric: tabular-nums;">{{ $answer->criterion_number_snapshot }}.</span>
                                                 <span>{{ $answer->criterion_text_snapshot }}</span>
@@ -231,14 +229,14 @@
                                             <div class="ui-audit-controls ui-audit-controls--scale">
                                                 <div class="ui-audit-scale tw:inline-flex tw:w-full tw:sm:w-auto tw:rounded-ui-sm tw:border tw:border-[var(--ui-input-border)] tw:aria-[invalid=true]:border-error tw:bg-surface"
                                                     role="radiogroup" aria-labelledby="crit-{{ $cid }}-text" aria-invalid="false" data-rating-group
-                                                    :aria-invalid="rowFlagged('{{ $cid }}') ? 'true' : 'false'"
-                                                    :aria-describedby="rowFlagged('{{ $cid }}') ? 'crit-{{ $cid }}-error' : null">
+                                                    :aria-invalid="rowInvalidAttr('{{ $cid }}')"
+                                                    :aria-describedby="rowDescribedBy('{{ $cid }}')">
                                                     @foreach($ratingScale as $option)
                                                         @php $optionId = 'r'.$cid.'-'.strtolower($option['value']); @endphp
                                                         <span class="ui-audit-scale__item tw:flex tw:flex-1 tw:sm:flex-none @if(! $loop->first) tw:border-s tw:border-outline-variant @endif">
                                                             <input type="radio" class="tw:sr-only tw:peer" name="answers[{{ $cid }}][rating]" id="{{ $optionId }}" value="{{ $option['value'] }}" autocomplete="off"
                                                                 @checked($answer->rating() === $option['value'])
-                                                                :checked="answers['{{ $cid }}'].rating === @js($option['value'])"
+                                                                :checked="ratingChecked('{{ $cid }}', @js($option['value']))"
                                                                 x-on:change="setRating('{{ $cid }}', @js($option['value']))">
                                                             <label class="ui-audit-scale__option tw:flex tw:w-full tw:min-h-11 tw:sm:min-h-9 tw:sm:min-w-9 tw:items-center tw:justify-center tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:transition-colors tw:cursor-pointer tw:select-none tw:hover:bg-surface-container tw:peer-checked:bg-primary tw:peer-checked:hover:bg-primary tw:peer-checked:text-primary-foreground" for="{{ $optionId }}" title="{{ $option['label'] }} — {{ $option['meaning'] }}" style="font-variant-numeric: tabular-nums;">
                                                                 <span aria-hidden="true">{{ $option['label'] }}</span>
@@ -251,7 +249,7 @@
 
                                             <p id="crit-{{ $cid }}-error" class="ui-audit-row__error tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"
                                                 x-show="rowFlagged('{{ $cid }}')" x-cloak
-                                                x-text="rowError('{{ $cid }}') || @js(__('supplier_audit.errors.rating_required', ['criterion' => $ref]))"></p>
+                                                x-text="ratingErrorText('{{ $cid }}', @js(__('supplier_audit.errors.rating_required', ['criterion' => $ref])))"></p>
                                             @else
                                             {{-- Nilai kosong dikirim lebih dulu; radio terpilih menimpanya. --}}
                                             <input type="hidden" name="answers[{{ $cid }}][answer]" value="">
@@ -259,17 +257,17 @@
 
                                             <div class="ui-audit-controls">
                                                 <div class="ui-audit-yn" role="radiogroup" aria-labelledby="crit-{{ $cid }}-text" aria-invalid="false"
-                                                    :aria-invalid="rowFlagged('{{ $cid }}') && !answers['{{ $cid }}'].answer ? 'true' : 'false'"
-                                                    :aria-describedby="rowFlagged('{{ $cid }}') && !answers['{{ $cid }}'].answer ? 'crit-{{ $cid }}-error' : null"
-                                                    :class="rowFlagged('{{ $cid }}') && !answers['{{ $cid }}'].answer ? 'ui-audit-yn--invalid' : ''">
+                                                    :aria-invalid="ynInvalidAttr('{{ $cid }}')"
+                                                    :aria-describedby="ynDescribedBy('{{ $cid }}')"
+                                                    :class="ynInvalidClass('{{ $cid }}')">
                                                     <input type="radio" class="ui-audit-yn__input" name="answers[{{ $cid }}][answer]" id="a{{ $cid }}-yes" value="YES" autocomplete="off"
-                                                        @checked($answer->answer === 'YES') :checked="answers['{{ $cid }}'].answer === 'YES'" x-on:change="setAnswer('{{ $cid }}', 'YES')">
+                                                        @checked($answer->answer === 'YES') :checked="answerYesChecked('{{ $cid }}')" x-on:change="setAnswer('{{ $cid }}', 'YES')">
                                                     <label class="ui-audit-yn__option ui-audit-yn__option--yes" for="a{{ $cid }}-yes">
                                                         <span class="ui-audit-yn__icon" aria-hidden="true"><x-ui.icon name="check" size="xs" /></span>
                                                         <span class="ui-audit-yn__label">{{ __('supplier_audit.fields.yes') }}</span>
                                                     </label>
                                                     <input type="radio" class="ui-audit-yn__input" name="answers[{{ $cid }}][answer]" id="a{{ $cid }}-no" value="NO" autocomplete="off"
-                                                        @checked($answer->answer === 'NO') :checked="answers['{{ $cid }}'].answer === 'NO'" x-on:change="setAnswer('{{ $cid }}', 'NO')">
+                                                        @checked($answer->answer === 'NO') :checked="answerNoChecked('{{ $cid }}')" x-on:change="setAnswer('{{ $cid }}', 'NO')">
                                                     <label class="ui-audit-yn__option ui-audit-yn__option--no" for="a{{ $cid }}-no">
                                                         <span class="ui-audit-yn__icon" aria-hidden="true"><x-ui.icon name="x" size="xs" /></span>
                                                         <span class="ui-audit-yn__label">{{ __('supplier_audit.fields.no') }}</span>
@@ -279,17 +277,17 @@
                                                 {{-- U3: Score hanya muncul setelah Ya; slot kanan tetap dicadangkan di desktop. --}}
                                                 <div class="ui-audit-controls__score">
                                                     <div class="ui-audit-scale tw:inline-flex tw:w-full tw:sm:w-auto tw:rounded-ui-sm tw:border tw:border-[var(--ui-input-border)] tw:aria-[invalid=true]:border-error tw:bg-surface" role="radiogroup" aria-label="{{ __('supplier_audit.fields.score') }} — {{ $ref }}" aria-invalid="false"
-                                                        :aria-invalid="rowFlagged('{{ $cid }}') && answers['{{ $cid }}'].answer === 'YES' ? 'true' : 'false'"
-                                                        :aria-describedby="rowFlagged('{{ $cid }}') && answers['{{ $cid }}'].answer === 'YES' ? 'crit-{{ $cid }}-error' : null"
-                                                        x-show="answers['{{ $cid }}'].answer === 'YES'"
+                                                        :aria-invalid="scoreInvalidAttr('{{ $cid }}')"
+                                                        :aria-describedby="scoreDescribedBy('{{ $cid }}')"
+                                                        x-show="isYesAnswer('{{ $cid }}')"
                                                         x-transition:enter="tw:transition tw:duration-150 tw:ease-out" x-transition:enter-start="tw:opacity-0" x-transition:enter-end="tw:opacity-100"
                                                         @if($answer->answer !== 'YES') style="display: none;" @endif>
                                                         @foreach($scoreScale as $score => $meaning)
                                                             <span class="ui-audit-scale__item tw:flex tw:flex-1 tw:sm:flex-none @if(! $loop->first) tw:border-s tw:border-outline-variant @endif">
                                                                 <input type="radio" class="tw:sr-only tw:peer" name="answers[{{ $cid }}][score]" id="s{{ $cid }}-{{ $score }}" value="{{ $score }}" autocomplete="off"
                                                                     @checked($answer->score === $score) @disabled($answer->answer !== 'YES')
-                                                                    :checked="Number(answers['{{ $cid }}'].score) === {{ $score }}"
-                                                                    :disabled="answers['{{ $cid }}'].answer !== 'YES'"
+                                                                    :checked="scoreChecked('{{ $cid }}', {{ $score }})"
+                                                                    :disabled="scoreDisabled('{{ $cid }}')"
                                                                     x-on:change="setScore('{{ $cid }}', {{ $score }})">
                                                                 <label class="ui-audit-scale__option tw:flex tw:w-full tw:min-h-11 tw:sm:min-h-9 tw:sm:min-w-9 tw:items-center tw:justify-center tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:transition-colors tw:cursor-pointer tw:select-none tw:hover:bg-surface-container tw:peer-checked:bg-primary tw:peer-checked:hover:bg-primary tw:peer-checked:text-primary-foreground tw:peer-disabled:opacity-50 tw:peer-disabled:cursor-not-allowed" for="s{{ $cid }}-{{ $score }}" title="{{ $score }} — {{ $meaning }}" style="font-variant-numeric: tabular-nums;">
                                                                     <span aria-hidden="true">{{ $score }}</span>
@@ -303,7 +301,7 @@
 
                                             <p id="crit-{{ $cid }}-error" class="ui-audit-row__error tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"
                                                 x-show="rowFlagged('{{ $cid }}')" x-cloak
-                                                x-text="rowError('{{ $cid }}') || (answers['{{ $cid }}'].answer === 'YES' ? @js(__('supplier_audit.errors.score_required', ['criterion' => $ref])) : @js(__('supplier_audit.errors.answer_required', ['criterion' => $ref])))"></p>
+                                                x-text="ynErrorText('{{ $cid }}', @js(__('supplier_audit.errors.score_required', ['criterion' => $ref])), @js(__('supplier_audit.errors.answer_required', ['criterion' => $ref])))"></p>
                                             @endif
                                         </li>
                                     @endforeach
@@ -319,16 +317,16 @@
     <x-ui.action-bar>
         <div class="tw:flex tw:w-full tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
             <div class="tw:flex tw:min-w-0 tw:items-center tw:gap-2 tw:text-ui-xs" role="status" aria-live="polite" data-autosave-status>
-                <span class="tw:truncate" :class="saveState === 'failed' || saveState === 'expired' ? 'tw:font-semibold tw:text-error' : 'tw:text-on-surface-variant'" x-text="saveStatusText">{{ $config['savedLabel'] ? __('supplier_audit.autosave.saved', ['time' => $config['savedLabel']]) : __('supplier_audit.autosave.idle') }}</span>
-                <x-ui.button type="button" variant="outline" size="sm" x-show="saveState === 'failed'" x-cloak x-on:click="retryNow()">{{ __('supplier_audit.autosave.retry') }}</x-ui.button>
-                <x-ui.button type="button" variant="outline" size="sm" x-show="saveState === 'expired'" x-cloak x-on:click="window.location.reload()">{{ __('supplier_audit.autosave.reload') }}</x-ui.button>
+                <span class="tw:truncate" :class="saveStatusClass" x-text="saveStatusText">{{ $config['savedLabel'] ? __('supplier_audit.autosave.saved', ['time' => $config['savedLabel']]) : __('supplier_audit.autosave.idle') }}</span>
+                <x-ui.button type="button" variant="outline" size="sm" x-show="isSaveFailed" x-cloak x-on:click="retryNow">{{ __('supplier_audit.autosave.retry') }}</x-ui.button>
+                <x-ui.button type="button" variant="outline" size="sm" x-show="isSaveExpired" x-cloak x-on:click="reloadPage">{{ __('supplier_audit.autosave.reload') }}</x-ui.button>
             </div>
             <div class="tw:flex tw:items-center tw:gap-2">
                 <span class="tw:hidden tw:text-ui-xs tw:text-on-surface-variant tw:sm:inline" style="font-variant-numeric: tabular-nums;" x-text="progressLabel">{{ __('supplier_audit.labels.progress', $progress) }}</span>
-                <x-ui.button type="button" variant="outline" class="tw:lg:hidden" x-on:click="jumpToUnanswered()" x-bind:disabled="filled === total" :label="__('supplier_audit.form.jump_unanswered')" :icon-only="true">
+                <x-ui.button type="button" variant="outline" class="tw:lg:hidden" x-on:click="jumpToUnanswered" x-bind:disabled="isAllComplete" :label="__('supplier_audit.form.jump_unanswered')" :icon-only="true">
                     <x-ui.icon name="arrow-down-to-line" size="sm" />
                 </x-ui.button>
-                <x-ui.button type="button" variant="primary" x-on:click="submit()" x-bind:disabled="submitting || saveState === 'expired'" data-supplier-audit-submit>
+                <x-ui.button type="button" variant="primary" x-on:click="submit" x-bind:disabled="submitDisabled" data-supplier-audit-submit>
                     <x-ui.icon name="send" size="sm" />
                     <span>{{ __('supplier_audit.actions.submit') }}</span>
                 </x-ui.button>
@@ -342,11 +340,11 @@
             @foreach($navSections as $section)
                 <li class="tw:min-w-0">
                     <button type="button" x-on:click="goToSection(@js($section['code']))"
-                        :aria-current="activeSection === @js($section['code']) ? 'location' : null"
-                        :class="activeSection === @js($section['code']) ? 'tw:border-primary tw:bg-primary-container tw:font-semibold' : 'tw:border-outline-variant tw:hover:bg-surface-container'"
+                        :aria-current="navAriaCurrent(@js($section['code']))"
+                        :class="mobileSectionClass(@js($section['code']))"
                         class="ui-focus-ring tw:flex tw:min-h-11 tw:w-full tw:items-center tw:gap-3 tw:rounded-ui-sm tw:border tw:px-3 tw:py-2 tw:text-start tw:text-ui-sm">
                         <span class="tw:min-w-0 tw:flex-1">{{ $section['code'] }}. {{ $section['title'] }}</span>
-                        <span class="tw:shrink-0 tw:text-ui-xs tw:text-on-surface-variant" style="font-variant-numeric: tabular-nums;" x-text="`${sectionFilled(sections[{{ $loop->index }}])}/{{ count($section['ids']) }} · ${sectionStateLabel(sections[{{ $loop->index }}])}`"></span>
+                        <span class="tw:shrink-0 tw:text-ui-xs tw:text-on-surface-variant" style="font-variant-numeric: tabular-nums;" x-text="sectionMobileMeta({{ $loop->index }}, {{ count($section['ids']) }})"></span>
                     </button>
                 </li>
             @endforeach

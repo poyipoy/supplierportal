@@ -85,6 +85,9 @@ class PurchaseOrder extends Model
         'sales_contract_notes',
         'port_of_discharge',
         'incoterm',
+        'short_closed_at',
+        'short_closed_by',
+        'short_close_reason',
     ];
 
     protected function casts(): array
@@ -98,6 +101,7 @@ class PurchaseOrder extends Model
             'estimated_arrival' => 'date',
             'supplier_promised_date' => 'date',
             'actual_arrival' => 'date',
+            'short_closed_at' => 'datetime',
         ];
     }
 
@@ -160,6 +164,53 @@ class PurchaseOrder extends Model
     public function acknowledgedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'acknowledged_by');
+    }
+
+    public function shortClosedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'short_closed_by');
+    }
+
+    public function isShortClosed(): bool
+    {
+        return $this->short_closed_at !== null;
+    }
+
+    /**
+     * Eligible for Purchasing short-close once at least one QC inspection exists,
+     * no shipment is still in transit or awaiting QC, and no material claim is open.
+     */
+    public function canBeShortClosed(): bool
+    {
+        if (! in_array((string) $this->status, ['active', 'overdue', 'claim_needed'], true)) {
+            return false;
+        }
+
+        $hasQc = $this->relationLoaded('qcInspections')
+            ? $this->qcInspections->isNotEmpty()
+            : $this->qcInspections()->exists();
+        if (! $hasQc) {
+            return false;
+        }
+
+        $hasInTransit = $this->relationLoaded('shipmentItems')
+            ? $this->shipmentItems->contains(fn ($item) => $item->shipment?->status === Shipment::STATUS_SUBMITTED)
+            : $this->shipmentItems()
+                ->whereHas('shipment', static fn ($q) => $q->where('status', Shipment::STATUS_SUBMITTED))
+                ->exists();
+        if ($hasInTransit) {
+            return false;
+        }
+
+        if ($this->hasArrivedShipmentsAwaitingQc()) {
+            return false;
+        }
+
+        $hasOpenClaim = $this->relationLoaded('materialClaims')
+            ? $this->materialClaims->contains(fn ($claim) => in_array((string) $claim->status, ['pending', 'responded', 'escalated'], true))
+            : $this->materialClaims()->whereIn('status', ['pending', 'responded', 'escalated'])->exists();
+
+        return ! $hasOpenClaim;
     }
 
     /**
@@ -285,11 +336,12 @@ class PurchaseOrder extends Model
     public function commercialQuotationItems(): Collection
     {
         $this->loadMissing(['awards', 'quotations.items.prItem', 'quotations.exchange_rate']);
-        $awardedIds = $this->awards->pluck('quotation_item_id');
+        $awardedIds = $this->awards->pluck('quotation_item_id', 'quotation_item_id');
 
         return $this->quotations->sortBy('id')->flatMap(function (Quotation $quotation) use ($awardedIds) {
-            return $quotation->items->sortBy('id')
-                ->filter(fn (QuotationItem $item) => $this->awards->isEmpty() || $awardedIds->contains($item->id))
+            return $quotation->items
+                ->filter(fn (QuotationItem $item) => $awardedIds->isEmpty() || $awardedIds->has($item->id))
+                ->sortBy('id')
                 ->map(function (QuotationItem $item) use ($quotation) {
                     return (clone $item)->setRelation('quotation', $quotation);
                 });
@@ -394,7 +446,7 @@ class PurchaseOrder extends Model
      * Reusable SQL expression shared by both the single-pass grouped derived table
      * and the legacy correlated subquery to mirror OrderedLine (I-15) and Q4C semantics.
      *
-     * @return array{ordered_amount: string, rate: string, missing_rate: string}
+     * @return array{ordered_amount: string, resolved_amount: string, rate: string, missing_rate: string}
      */
     private static function resolvedTotalIdrSqlExpressions(): array
     {
@@ -435,63 +487,69 @@ class PurchaseOrder extends Model
 
         return [
             'ordered_amount' => $orderedAmountExpression,
+            'resolved_amount' => $resolvedAmountExpression,
             'rate' => $rateExpression,
             'missing_rate' => $missingRateExpression,
         ];
     }
 
     /**
-     * Single-pass grouped derived table computing per-PO resolved IDR totals with zero
-     * row-by-row correlated loops, preserving exact OrderedLine (I-15) and Q4C semantics.
+     * Grouped derived table computing per-PO resolved IDR totals with zero row-by-row correlated loops,
+     * preserving exact OrderedLine (I-15) and Q4C semantics.
+     *
+     * Lines are summed per PO and quotation first, then multiplied by that quotation's rate once. DECIMAL
+     * sums and products are exact, so the total equals the sum of the converted lines.
      *
      * @param  list<int>|null  $poIds
      */
     public static function resolvedTotalIdrDerivedTable(?int $supplierId = null, ?array $poIds = null): QueryBuilder
     {
         $sql = self::resolvedTotalIdrSqlExpressions();
-        $poHasAwards = DB::table('pr_item_awards')
-            ->select('purchase_order_id')
-            ->whereNotNull('purchase_order_id')
-            ->distinct();
-
-        if ($poIds !== null) {
-            $poHasAwards->whereIn('purchase_order_id', $poIds);
-        } elseif ($supplierId !== null) {
-            $poHasAwards->whereIn('purchase_order_id', static function ($sub) use ($supplierId): void {
-                $sub->select('id')
+        $scopeTo = static function (QueryBuilder $lines, string $poColumn) use ($supplierId, $poIds): void {
+            if ($poIds !== null) {
+                $lines->whereIn($poColumn, $poIds);
+            } elseif ($supplierId !== null) {
+                $lines->whereIn($poColumn, static fn ($sub) => $sub->select('id')
                     ->from('purchase_orders')
-                    ->where('supplier_id', $supplierId);
-            });
-        }
+                    ->where('supplier_id', $supplierId));
+            }
+        };
 
-        $query = DB::table('po_quotations as links')
-            ->join('quotations as q', 'q.id', '=', 'links.quotation_id')
-            ->join('quotation_items as qi', 'qi.quotation_id', '=', 'q.id')
+        // A frozen amount needs nothing from the PR item, so those lines skip the lookup.
+        $awardedLines = DB::table('pr_item_awards as line_award')
+            ->join('quotation_items as qi', 'qi.id', '=', 'line_award.quotation_item_id')
+            ->leftJoin('pr_items as pi', 'pi.id', '=', DB::raw('CASE WHEN line_award.ordered_amount IS NULL THEN qi.pr_item_id END'))
+            ->whereNotNull('line_award.purchase_order_id')
+            ->groupBy('line_award.purchase_order_id', 'qi.quotation_id')
+            ->select('line_award.purchase_order_id as po_id', 'qi.quotation_id')
+            ->selectRaw("SUM({$sql['ordered_amount']}) AS amount");
+        $scopeTo($awardedLines, 'line_award.purchase_order_id');
+
+        // POs that predate awards carry every line of their quotations.
+        $legacyLines = DB::table('po_quotations as legacy_links')
+            ->join('quotation_items as qi', 'qi.quotation_id', '=', 'legacy_links.quotation_id')
             ->leftJoin('pr_items as pi', 'pi.id', '=', 'qi.pr_item_id')
-            ->leftJoin('exchange_rates as er', 'er.id', '=', 'q.exchange_rate_id')
-            ->leftJoin('pr_item_awards as line_award', function ($join): void {
-                $join->on('line_award.quotation_item_id', '=', 'qi.id')
-                    ->on('line_award.purchase_order_id', '=', 'links.po_id');
+            ->whereNotExists(static fn ($awards) => $awards->selectRaw('1')
+                ->from('pr_item_awards as po_awards')
+                ->whereColumn('po_awards.purchase_order_id', 'legacy_links.po_id'))
+            ->groupBy('legacy_links.po_id', 'qi.quotation_id')
+            ->select('legacy_links.po_id', 'qi.quotation_id')
+            ->selectRaw("SUM({$sql['resolved_amount']}) AS amount");
+        $scopeTo($legacyLines, 'legacy_links.po_id');
+
+        return DB::query()
+            ->fromSub($awardedLines->unionAll($legacyLines), 'quotation_totals')
+            ->join('po_quotations as links', static function ($join): void {
+                $join->on('links.po_id', '=', 'quotation_totals.po_id')
+                    ->on('links.quotation_id', '=', 'quotation_totals.quotation_id');
             })
-            ->leftJoinSub($poHasAwards, 'po_has_awards', 'po_has_awards.purchase_order_id', '=', 'links.po_id')
+            ->join('quotations as q', 'q.id', '=', 'links.quotation_id')
+            ->leftJoin('exchange_rates as er', 'er.id', '=', 'q.exchange_rate_id')
             ->whereNull('q.deleted_at')
-            ->where(function ($lines): void {
-                $lines->whereNotNull('line_award.id')
-                    ->orWhereNull('po_has_awards.purchase_order_id');
-            });
-
-        if ($poIds !== null) {
-            $query->whereIn('links.po_id', $poIds);
-        } elseif ($supplierId !== null) {
-            $query->join('purchase_orders as scoped_po', 'scoped_po.id', '=', 'links.po_id')
-                ->where('scoped_po.supplier_id', $supplierId);
-        }
-
-        return $query
             ->groupBy('links.po_id')
             ->select('links.po_id')
             ->selectRaw("CASE WHEN {$sql['missing_rate']} > 0 THEN 1 ELSE 0 END AS has_missing_rate")
-            ->selectRaw("CASE WHEN {$sql['missing_rate']} > 0 THEN NULL ELSE COALESCE(SUM(({$sql['ordered_amount']}) * ({$sql['rate']})), 0) END AS resolved_total_idr");
+            ->selectRaw("CASE WHEN {$sql['missing_rate']} > 0 THEN NULL ELSE COALESCE(SUM(quotation_totals.amount * ({$sql['rate']})), 0) END AS resolved_total_idr");
     }
 
     /**

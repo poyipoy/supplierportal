@@ -1,0 +1,61 @@
+<?php
+
+return [
+    'tab' => 'Linimasa',
+    'label' => 'Riwayat dokumen, dari yang terlama',
+    'loading' => 'Memuat linimasa...',
+    'error' => 'Linimasa tidak dapat dimuat. Periksa koneksi Anda lalu coba lagi.',
+    'empty' => 'Belum ada riwayat status yang tercatat untuk dokumen ini.',
+    'title' => [
+        'created' => ':document dibuat',
+        'status_changed' => 'Status :document berubah',
+        'invited' => 'Supplier diundang memberi penawaran',
+        'uninvited' => 'Undangan supplier dibatalkan',
+        'deadline_set' => 'Batas waktu penawaran ditetapkan',
+        'deadline_extended' => 'Batas waktu penawaran diperpanjang',
+        'offers_opened' => 'Penawaran tertutup dibuka',
+        'acknowledged' => 'Supplier menanggapi Purchase Order',
+        'material_progress' => 'Progres material diperbarui',
+    ],
+    'document' => [
+        'pr' => 'Permintaan pembelian',
+        'quotation' => 'Penawaran',
+        'po' => 'Purchase Order',
+        'shipment' => 'Shipment',
+        'qc' => 'Inspeksi QC',
+        'claim' => 'Klaim material',
+    ],
+    'status' => [
+        'from_to' => 'Dari :from menjadi :to',
+        'is' => 'Status: :status',
+    ],
+    'actor' => [
+        'by' => 'Oleh :actor',
+        'system' => 'Sistem',
+        'purchasing' => 'Purchasing ADASI',
+        'qc' => 'QC ADASI',
+        'finance' => 'Finance ADASI',
+        'admin' => 'Admin ADASI',
+        'other' => 'ADASI',
+        'supplier' => 'Supplier',
+    ],
+    'award' => [
+        'selection_cleared' => 'Pilihan award dibatalkan',
+        'ordered_qty_selected' => 'Kuantitas pesanan ditetapkan',
+        'spec_accepted' => 'Spesifikasi penawaran diterima',
+        'spec_acceptance_revoked' => 'Penerimaan spesifikasi dicabut',
+        'ordered_values_frozen' => 'Kuantitas dan harga pesanan dikunci pada Purchase Order',
+        'award_released_for_revision' => 'Award dilepas untuk revisi harga',
+        'other' => 'Award diperbarui',
+    ],
+    'items' => '{1} 1 item|[2,*] :count item',
+    'reason' => [
+        'label' => 'Catatan',
+        'automatic' => 'Diperbarui otomatis dari shipment, inspeksi, dan klaim.',
+    ],
+    'notice' => [
+        'truncated' => 'Hanya :count catatan terbaru yang ditampilkan. Masih ada catatan yang lebih lama.',
+        'recorded_from' => 'Rincian status tercatat sejak :date.',
+        'not_recorded' => 'Perubahan status dicatat mulai sekarang. Riwayat sebelumnya tidak tersedia.',
+    ],
+];

@@ -320,6 +320,55 @@ test('the filter-row toggle resizes the record window locally: no refetch, summa
     ctl.destroy();
 });
 
+test('rows of a fetched window that do not fit stay in reserve: closing the filter row asks the server nothing', () => {
+    const header = { ...fakeEl(), offsetHeight: 57 };
+    const scroller = { ...fakeEl(), clientHeight: 400, querySelector: (sel) => (sel === '.ag-header' ? header : null) };
+    const viewportEl = { ...fakeEl(), id: 'g-viewport', querySelector: (sel) => (sel === '.ag-grid-viewport' ? scroller : (sel === '.ag-header' ? header : null)) };
+    const container = { ...fakeEl(), id: 'g', closest: () => null, dispatchEvent() {} };
+    const observers = [];
+    const win = {
+        ResizeObserver: class { constructor(cb) { this.cb = cb; this.els = []; observers.push(this); } observe(el) { this.els.push(el); } disconnect() {} },
+        requestAnimationFrame: (cb) => cb(),
+        CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
+    };
+    let rows = [];
+    let rowHeight = 28;
+    const api = {
+        getGridOption: (key) => (key === 'rowHeight' ? rowHeight : undefined),
+        setGridOption: (key, value) => { if (key === 'rowData') rows = value; },
+        getDisplayedRowCount: () => rows.length,
+        forEachNode: (cb) => rows.forEach((data) => cb({ data })),
+        addEventListener() {},
+        removeEventListener() {},
+    };
+    let fetches = 0;
+    let onLoaded = null;
+    const state = { total: 4521, isEmpty: false };
+    const ctl = createRecordsController({
+        container, viewportEl, config: {}, state, i18n: {}, win,
+        doc: { createElement: () => fakeEl(), createTextNode: (text) => ({ text }), querySelector: () => null },
+        getGridApi: () => api,
+        transport: { fetchRecordWindow: async () => { fetches += 1; return { ok: true }; } },
+        listen: (el, type, fn) => { if (el === container && type === 'adasi:ag-grid:loaded') onLoaded = fn; },
+    });
+    ctl.remeasure();
+    assert.equal(state.windowSize, 12, 'one-line rows: (400 - 57) / 28');
+
+    // The answer holds 12 rows, but they turn out to be two-line rows: only 9 fit.
+    const answer = Array.from({ length: 12 }, (_, i) => ({ id: i }));
+    rowHeight = 36;
+    ctl.remeasure();
+    assert.equal(state.windowSize, 9, 'two-line rows: (400 - 57) / 36');
+    rows = answer.slice(0, state.windowSize);
+    onLoaded({ detail: { rows: answer } });
+
+    header.offsetHeight = 29; // filter row closed
+    observers.find((o) => o.els.includes(header)).cb();
+    assert.deepEqual(rows.map((r) => r.id), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    assert.equal(fetches, 0, 'the tenth row was already here');
+    ctl.destroy();
+});
+
 test('records scrollbar stays at rendered offset until rows apply, preserves drag preview, and has no smooth thumb transition', async () => {
     const css = fs.readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
     const thumbRule = css.match(/\.ui-ag-records-scroll__thumb\s*\{[^}]*\}/);

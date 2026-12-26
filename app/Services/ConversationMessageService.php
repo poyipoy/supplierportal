@@ -11,6 +11,7 @@ use App\Services\FileSecurity\FileInspectionService;
 use App\Services\Negotiation\ConversationMessageIdempotency;
 use App\Services\Negotiation\NegotiationDecisionService;
 use App\Support\ConversationPresenter;
+use App\Support\Procurement\SealedOffers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -79,6 +80,7 @@ class ConversationMessageService
 
         $message = DB::transaction(function () use ($conversation, $quotation, $validated, $note, $request) {
             $pr = PurchaseRequisition::whereKey($quotation->pr_id)->lockForUpdate()->firstOrFail();
+            SealedOffers::assertOpened($pr);
             $quotation = Quotation::whereKey($quotation->id)->where('pr_id', $pr->id)
                 ->lockForUpdate()->firstOrFail();
             $conversation = Conversation::query()->lockForUpdate()->findOrFail($conversation->id);

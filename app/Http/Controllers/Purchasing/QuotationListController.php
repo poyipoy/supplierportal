@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Purchasing;
 
+use App\Exceptions\BusinessRuleException;
 use App\Exceptions\Negotiation\OfferVersionConflictException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Export\Filters\QuotationExportFilters;
@@ -28,6 +29,7 @@ use App\Support\Grid\PurchasingQuotationGridBuilder;
 use App\Support\Procurement\LogisticsTerms;
 use App\Support\Procurement\OrderSelectionInput;
 use App\Support\Procurement\ProcurementFeatures;
+use App\Support\Procurement\SealedOffers;
 use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -143,6 +145,18 @@ class QuotationListController extends Controller
             'purchaseOrders',
             'reviewer',
         ])->withDisplayedOfferVersion()->where('status', '!=', Quotation::STATUS_DRAFT)->findOrFail($id);
+
+        // A separate view that prints none of the offer, so a later addition to the review page cannot leak it.
+        if ($quotation->isSealedFor(request()->user())) {
+            return view('purchasing.quotations.sealed', [
+                'quotation' => $quotation,
+                'recordNav' => PurchasingNavigation::recordWindowNavigation(
+                    'purchasing.quotations.index',
+                    'purchasing.quotations.show',
+                    $quotation->getRouteKey(),
+                ),
+            ]);
+        }
 
         // Use the quotation exchange-rate snapshot for consistent history conversion.
         $quotationRate = $quotation->exchange_rate;
@@ -280,6 +294,8 @@ class QuotationListController extends Controller
                     ->whereKey($prId)
                     ->lockForUpdate()
                     ->firstOrFail();
+                // Before any quotation check: their messages name the quotation status.
+                SealedOffers::assertOpened($lockedPr);
 
                 $lockedPrItems = PrItem::query()
                     ->where('pr_id', $lockedPr->id)
@@ -379,7 +395,7 @@ class QuotationListController extends Controller
 
                 return $purchaseOrders->firstOrFail();
             }, 3);
-        } catch (ValidationException|OfferVersionConflictException|AuthorizationException $exception) {
+        } catch (ValidationException|OfferVersionConflictException|AuthorizationException|BusinessRuleException $exception) {
             // Line-keyed order quantity / acceptance errors (M04-W).
             throw $exception;
         } catch (InvalidArgumentException $exception) {

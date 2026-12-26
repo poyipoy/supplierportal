@@ -33,6 +33,7 @@ use App\Support\PortalContext;
 use App\Support\PortalPath;
 use App\Support\Pricing\HistoricalSupplierFilter;
 use App\Support\Procurement\ComparisonEligiblePrs;
+use App\Support\Procurement\SealedOffers;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -173,7 +174,7 @@ final class LookupRegistry
         ],
         'suppliers' => [
             'admin' => ['admin.users', 'admin.supplier-registrations', 'admin.dashboard'],
-            'purchasing' => ['purchasing.import-suppliers', 'purchasing.local-vendors', 'purchasing.supplier-registrations', 'purchasing.supplier-audits', 'purchasing.requisitions', 'purchasing.quotations', 'purchasing.comparison', 'purchasing.purchase-orders', 'purchasing.outstanding-materials', 'purchasing.shipments', 'purchasing.claims', 'purchasing.local-procurement', 'purchasing.drp-supplier', 'purchasing.drp-paid', 'purchasing.payment-vouchers', 'purchasing.reports'],
+            'purchasing' => ['purchasing.import-suppliers', 'purchasing.local-vendors', 'purchasing.supplier-registrations', 'purchasing.supplier-audits', 'purchasing.requisitions', 'purchasing.quotations', 'purchasing.comparison', 'purchasing.purchase-orders', 'purchasing.outstanding-materials', 'purchasing.shipments', 'purchasing.claims', 'purchasing.local-procurement', 'purchasing.drp-supplier', 'purchasing.drp-paid', 'purchasing.payment-vouchers', 'purchasing.reports', 'purchasing.arrival-schedule'],
             'finance' => ['finance.vendor-master', 'finance.supplier-registrations', 'finance.invoices', 'finance.master-invoices', 'finance.local-procurement', 'finance.drp-supplier', 'finance.drp-paid', 'finance.payment-vouchers', 'finance.overpayments', 'finance.dashboard'],
             'ga' => ['ga.payment-vouchers', 'ga.approvals', 'ga.dashboard'],
             'qc' => ['qc.inspections', 'qc.dashboard'],
@@ -824,11 +825,18 @@ final class LookupRegistry
         string $context,
         string $valueKey,
     ): array {
-        $q = match ($context) {
+        $effectiveContext = match (true) {
+            $actor->isQc() => 'import',
+            $actor->isLocalOperator() || $actor->isGa() => 'local',
+            default => $context,
+        };
+
+        $q = match ($effectiveContext) {
             'local' => User::localEligible()->with(['supplier', 'supplierScopes']),
             'import' => User::importEligible()->with(['supplier', 'supplierScopes']),
             default => User::query()
                 ->where('role', 'supplier')
+                ->where('is_active', true)
                 ->where('account_status', User::ACCOUNT_STATUS_ACTIVE)
                 ->with(['supplier', 'supplierScopes']),
         };
@@ -1895,6 +1903,8 @@ final class LookupRegistry
 
         if ($user->isSupplier()) {
             $q->where('quotations.supplier_id', $user->id);
+        } else {
+            SealedOffers::whereUnsealed($q, 'pr_items.pr_id');
         }
 
         if ($search !== '') {

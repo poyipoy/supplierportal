@@ -6,14 +6,14 @@
             :label="__('navigation.toggle_sidebar')"
             size="lg"
             :class="'sidebar-toggle sidebar-toggle--mobile tw:text-on-surface'.(!($isWorkspaceShell ?? false) ? ' sidebar-toggle--desktop-fallback' : '')"
-            x-on:click="$dispatch('ui-sidebar-toggle', { trigger: $el })"
+            x-on:click="requestSidebarToggle($event)"
             x-bind:aria-label="sidebarToggleLabel"
             x-bind:title="sidebarToggleLabel"
-            x-bind:aria-expanded="viewportIsDesktop ? (!desktopCollapsed).toString() : mobileOpen.toString()"
+            x-bind:aria-expanded="sidebarAriaExpanded"
             aria-controls="sidebar"
         >
             <x-slot:visual>
-                <span class="sidebar-toggle-icons" x-bind:class="sidebarIsExpanded ? 'is-expanded' : 'is-collapsed'" aria-hidden="true">
+                <span class="sidebar-toggle-icons" x-bind:class="sidebarToggleIconClass" aria-hidden="true">
                     <span class="sidebar-toggle-icon sidebar-toggle-icon--collapse">
                         <x-ui.icon name="panel-left-close" size="md" />
                     </span>
@@ -65,6 +65,8 @@
 
         {{-- 2. Operational Activity & Alerts: Chat + Notifications --}}
         <div class="tw:inline-flex tw:items-center tw:gap-1">
+            <x-ui.global-search />
+
             {{-- Chat Icon (Only for Purchasing and Supplier in Material Procurement context when Chat menu is allowed) --}}
             @if((auth()->user()->isPurchasing() || \App\Support\PortalContext::isImport(auth()->user())) && app(\App\Services\MenuAccess\MenuAccessService::class)->canAccessRoute(auth()->user(), auth()->user()->role . '.conversations.index'))
                 <x-ui.icon-button

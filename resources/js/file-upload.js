@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { readAlpineConfig, evaluateAlpineBooleanPath } from './alpine/config-reader.js';
 /**
  * ADASI Portal Supplier - File Upload Dropzone & Preview Component for Alpine.js
  * Supports both Single File and Multi-File / Bulk Upload with DataTransfer sync.
@@ -34,22 +35,26 @@ export function installDocumentDropGuard(message = '', doc = (typeof document !=
     return dropGuard;
 }
 
-export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {}) {
+export function adasiFileUploadComponent(paramA = undefined, paramB = false, paramC = {}) {
+    const hasFactoryConfig = paramA !== undefined && paramA !== '';
     let isMultiple = false;
     let maxFiles = 5;
     let maxSizeMb = 5;
     let initialExisting = [];
     const options = (typeof paramA === 'object' && paramA !== null && !Array.isArray(paramA))
         ? paramA : ((typeof paramC === 'object' && paramC !== null) ? paramC : {});
-    const allowedExtensions = Array.isArray(options.allowedExtensions)
+    let allowedExtensions = Array.isArray(options.allowedExtensions)
         ? options.allowedExtensions.map(extension => String(extension).replace(/^\./, '').toLowerCase()) : [];
     // Page-scoped copy passed from Blade (keeps the global JS dictionary under its size budget).
-    const messages = (typeof options.messages === 'object' && options.messages !== null) ? options.messages : {};
+    let messages = (typeof options.messages === 'object' && options.messages !== null) ? options.messages : {};
     // Types with their own limit, e.g. { csv: 25 }; every other type uses maxSizeMb.
-    const sizeLimits = new Map(Object.entries(options.maxSizeMbByExtension ?? {}).map(([extension, size]) => [extension.toLowerCase(), Number(size)]));
+    let sizeLimits = new Map(Object.entries(options.maxSizeMbByExtension ?? {}).map(([extension, size]) => [extension.toLowerCase(), Number(size)]));
     const limitFor = file => sizeLimits.get(String(file.name).split('.').pop().toLowerCase()) || maxSizeMb;
     // Row variant: a removed stored file stays listed as excluded so the removal can be undone.
-    const undoableRemoval = Boolean(options.undoableRemoval);
+    let undoableRemoval = Boolean(options.undoableRemoval);
+    let baseDescriptionIds = String(options.baseDescriptionIds ?? '');
+    let descriptionIdsWithError = String(options.descriptionIdsWithError ?? '');
+    let showCount = Boolean(options.showCount);
     const previewUrls = new Map();
     // Component root, captured in init(): magics resolved from a removed list item no longer reach it.
     let rootElement = null;
@@ -110,13 +115,252 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
         isMultiple,
         maxFiles,
         maxSizeMb,
+        showCount,
+        baseDescriptionIds,
+        descriptionIdsWithError,
         existingFiles: initialExisting,
         stagedFiles: [],
         isDragging: false,
         dragDepth: 0,
         clientError: '',
         serverError: String(options.serverError || ''),
+        requiredWhenPath: String(options.requiredWhenPath ?? ''),
+        requiredDefault: Boolean(options.requiredDefault),
         _syncing: false,
+
+        applyConfig(cfg = {}) {
+            if (!cfg || typeof cfg !== 'object') return;
+            this.isMultiple = Boolean(cfg.multiple);
+            this.maxFiles = Number(cfg.maxFiles) || 5;
+            this.maxSizeMb = Number(cfg.maxSizeMb) || 5;
+            this.showCount = Boolean(cfg.showCount);
+            this.baseDescriptionIds = String(cfg.baseDescriptionIds ?? '');
+            this.descriptionIdsWithError = String(cfg.descriptionIdsWithError ?? '');
+            this.serverError = String(cfg.serverError || '');
+            this.requiredWhenPath = String(cfg.requiredWhenPath ?? '');
+            this.requiredDefault = Boolean(cfg.requiredDefault);
+            allowedExtensions = Array.isArray(cfg.allowedExtensions)
+                ? cfg.allowedExtensions.map(extension => String(extension).replace(/^\./, '').toLowerCase())
+                : [];
+            messages = (typeof cfg.messages === 'object' && cfg.messages !== null) ? cfg.messages : {};
+            sizeLimits = new Map(Object.entries(cfg.maxSizeMbByExtension ?? {}).map(([extension, size]) => [extension.toLowerCase(), Number(size)]));
+            undoableRemoval = Boolean(cfg.undoableRemoval);
+            if (Array.isArray(cfg.existingFiles)) {
+                this.existingFiles = cfg.existingFiles.map((f, i) => ({
+                    id: f.id ?? null,
+                    name: f.name || f.filename || t('js.upload.file', { number: i + 1 }),
+                    size: f.size || '',
+                    url: f.url || null,
+                    excluded: false,
+                }));
+            }
+        },
+
+        get hasError() {
+            return Boolean(this.clientError || this.serverError);
+        },
+
+        get errorText() {
+            return this.clientError || this.serverError;
+        },
+
+        get ariaInvalidAttr() {
+            return this.hasError ? 'true' : 'false';
+        },
+
+        get ariaDescribedByAttr() {
+            return this.hasError ? this.descriptionIdsWithError : this.baseDescriptionIds;
+        },
+
+        get triggerBtnShow() {
+            return this.isMultiple ? this.canAddMore : true;
+        },
+
+        get noExistingFiles() {
+            return this.existingFiles.length === 0;
+        },
+
+        get noIncludedExisting() {
+            return this.includedExistingCount === 0;
+        },
+
+        get isRequiredWhenActive() {
+            if (!this.requiredWhenPath) {
+                return this.requiredDefault;
+            }
+            return evaluateAlpineBooleanPath(rootElement || this.$el, this.requiredWhenPath, this.requiredDefault);
+        },
+
+        get isRequiredWhenInactive() {
+            return !this.isRequiredWhenActive;
+        },
+
+        get requiredWhenInputRequired() {
+            return this.isRequiredWhenActive && this.noExistingFiles;
+        },
+
+        get requiredWhenAriaRequired() {
+            return this.isRequiredWhenActive ? 'true' : 'false';
+        },
+
+        get badgeStatusText() {
+            return this.isExisting ? String(messages.saved || '') : String(messages.ready || '');
+        },
+
+        get inforBoxClass() {
+            return { 'is-invalid': this.hasError, 'is-dragging': this.isDragging };
+        },
+
+        get rowBoxClass() {
+            return { 'is-dragging': this.isDragging, 'is-invalid': this.hasError };
+        },
+
+        get cardBoxClass() {
+            return { 'tw:border-error tw:bg-error-container/10': this.hasError };
+        },
+
+        get dropzoneClass() {
+            return {
+                'tw:border-primary tw:bg-primary-container/20': this.isDragging,
+                'tw:border-error tw:bg-error-container/20': this.hasError,
+            };
+        },
+
+        get draggingPrimaryClass() {
+            return { 'tw:border-primary tw:bg-primary/10': this.isDragging };
+        },
+
+        get rowStatusCompleteClass() {
+            return { 'is-complete': this.totalFilesCount > 0 };
+        },
+
+        get hasTotalFiles() {
+            return this.totalFilesCount > 0;
+        },
+
+        keptKey(file) {
+            return `kept-${file.id || file.name}`;
+        },
+
+        isKept(file) {
+            return Boolean(file.id && !file.excluded);
+        },
+
+        isFileIncluded(file) {
+            return !file?.excluded;
+        },
+
+        existingRowKey(file, idx) {
+            return `row-saved-${file.id || file.name}-${idx}`;
+        },
+
+        stagedRowKey(file, idx) {
+            return `row-new-${file.name}-${file.size}-${idx}`;
+        },
+
+        inforExistKey(idx) {
+            return `infor-exist-${idx}`;
+        },
+
+        inforStagedKey(idx) {
+            return `infor-staged-${idx}`;
+        },
+
+        existKey(idx) {
+            return `exist-${idx}`;
+        },
+
+        stagedKey(idx) {
+            return `staged-${idx}`;
+        },
+
+        existingRowClass(file) {
+            return { 'is-excluded': Boolean(file.excluded) };
+        },
+
+        existingMetaText(file) {
+            return file.excluded ? String(messages.excludedNote || '') : String(messages.saved || '');
+        },
+
+        canViewExisting(file) {
+            return Boolean(file.url && !file.excluded);
+        },
+
+        fileSizeFormatted(file) {
+            return this.formatBytes(file?.size);
+        },
+
+        viewNamedLabel(file) {
+            return fill(messages.viewNamed, { name: file?.name || '' });
+        },
+
+        excludeNamedLabel(file) {
+            return fill(messages.excludeNamed, { name: file?.name || '' });
+        },
+
+        restoreNamedLabel(file) {
+            return fill(messages.restoreNamed, { name: file?.name || '' });
+        },
+
+        removeNamedLabel(file) {
+            return fill(messages.removeNamed, { name: file?.name || '' });
+        },
+
+        removeSavedNamedLabel(file) {
+            return fill(messages.removeSavedNamed, { name: file?.name || '' });
+        },
+
+        cancelFileNamedLabel(file) {
+            return fill(messages.cancelFileNamed, { name: file?.name || '' });
+        },
+
+        openPicker() {
+            this.$refs?.fileInput?.click?.();
+        },
+
+        startDrag() {
+            this.isDragging = true;
+        },
+
+        stopDrag() {
+            this.isDragging = false;
+        },
+
+        onListDragOver(event) {
+            if (this.canAddMore || !this.isMultiple) {
+                event?.preventDefault?.();
+                this.isDragging = true;
+            }
+        },
+
+        onListDrop(event) {
+            if (this.canAddMore || !this.isMultiple) {
+                event?.preventDefault?.();
+                this.handleDrop(event);
+            }
+        },
+
+        onRemoveExistingAndFocus(idx, event) {
+            const container = event?.currentTarget?.parentElement;
+            this.removeExistingFile(idx);
+            this.$nextTick?.(() => container?.querySelector?.('[data-file-restore]')?.focus?.());
+        },
+
+        onRestoreExistingAndFocus(idx, event) {
+            const container = event?.currentTarget?.parentElement;
+            const file = this.existingFiles[idx];
+            this.restoreExistingFile(idx);
+            this.$nextTick?.(() => {
+                if (file && !file.excluded) {
+                    container?.querySelector?.('[data-file-exclude]')?.focus?.();
+                }
+            });
+        },
+
+        onRemoveStagedAndFocus(idx) {
+            this.removeStagedFile(idx);
+            this.$nextTick?.(() => this.focusTrigger());
+        },
 
         formatBytes(bytes) {
             if (!bytes || bytes === 0) return '0 B';
@@ -170,8 +414,16 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
             return this.totalFilesCount > 0;
         },
 
+        get hasNoFiles() {
+            return !this.hasFiles;
+        },
+
         get canAddMore() {
             return this.isMultiple ? (this.totalFilesCount < this.maxFiles) : (this.totalFilesCount === 0);
+        },
+
+        get cannotAddMore() {
+            return !this.canAddMore;
         },
 
         // Legacy getters for backward compatibility
@@ -430,6 +682,9 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
 
         init() {
             rootElement = this.$el || null;
+            if (!hasFactoryConfig && this.$el) {
+                this.applyConfig(readAlpineConfig(this.$el, {}));
+            }
             installDocumentDropGuard(messages.dropOutside || '');
             if (typeof window !== 'undefined') {
                 window.addEventListener('pagehide', revokeAllPreviews);

@@ -283,7 +283,7 @@ class TranslationContentTest extends TestCase
         $this->assertSame('Dipilih', __('common.select.selected_state', [], 'id'));
 
         $source = file_get_contents(resource_path('views/components/ui/multi-select.blade.php'));
-        $this->assertStringContainsString("text: @js(__('common.select.selected_state'))", $source);
+        $this->assertStringContainsString("'selectedStateText' => __('common.select.selected_state')", $source);
         $this->assertStringNotContainsString("text: 'Terpilih'", $source);
     }
 
@@ -301,8 +301,8 @@ class TranslationContentTest extends TestCase
                 'local_invoice.history.expired' => 'Invoice expired after missing the scheduled physical document delivery twice.',
                 'local_invoice.history.delivery_missed' => 'Physical document delivery was missed on the scheduled date. Rescheduling is required.',
                 'local_invoice.history.rescheduled' => 'Physical document delivery was rescheduled to Wednesday, 2026-10-07.',
-                'local_invoice.history.refund_settled' => 'Overpayment refund of Rp 10 was completed by Finance ADASI.',
-                'local_invoice.history.refund_settled_with_notes' => 'Overpayment refund of Rp 10 was completed by Finance ADASI. Notes: Follow-up attached.',
+                'local_invoice.history.refund_settled' => 'ADASI Finance completed the overpayment refund of Rp 10.',
+                'local_invoice.history.refund_settled_with_notes' => 'ADASI Finance completed the overpayment refund of Rp 10. Notes: Follow-up attached.',
                 'ga.history.submitted' => 'Employee claim submitted on behalf of Employee.',
                 'ga.history.resubmitted' => 'Employee claim revised and resubmitted (revision 2).',
                 'ga.history.basic_verified' => 'Basic claim information was verified.',

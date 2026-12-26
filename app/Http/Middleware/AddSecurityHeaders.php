@@ -79,7 +79,7 @@ class AddSecurityHeaders
             ? 'Content-Security-Policy'
             : 'Content-Security-Policy-Report-Only';
 
-        $response->headers->set($cspHeader, $this->contentSecurityPolicy($nonce, $allowSameOriginFrame, $reportUri));
+        $response->headers->set($cspHeader, $this->contentSecurityPolicy($nonce, $allowSameOriginFrame, $reportUri, $request));
 
         return $response;
     }
@@ -136,7 +136,7 @@ class AddSecurityHeaders
         return in_array($scheme, ['http', 'https'], true) ? $reportUri : null;
     }
 
-    private function contentSecurityPolicy(?string $nonce = null, bool $allowSameOriginFrame = false, ?string $reportUri = null): string
+    private function contentSecurityPolicy(?string $nonce = null, bool $allowSameOriginFrame = false, ?string $reportUri = null, ?Request $request = null): string
     {
         $nonce ??= app(CspNonce::class)->get();
 
@@ -149,11 +149,15 @@ class AddSecurityHeaders
             "img-src 'self' data: blob:",
             "font-src 'self' data: https://cdn.jsdelivr.net",
             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
-            "script-src 'self' 'unsafe-eval' 'nonce-{$nonce}' https://cdn.jsdelivr.net https://challenges.cloudflare.com",
-            "script-src-attr 'unsafe-inline'",
+            "script-src 'self' 'nonce-{$nonce}' https://cdn.jsdelivr.net https://challenges.cloudflare.com",
+            "script-src-attr 'none'",
             "connect-src 'self' ws: wss: https://challenges.cloudflare.com https://*.pusher.com wss://*.pusher.com https://cdn.jsdelivr.net",
             "frame-src 'self' https://challenges.cloudflare.com blob:",
         ];
+
+        if (app()->isProduction() && $request?->isSecure()) {
+            $directives[] = 'upgrade-insecure-requests';
+        }
 
         $reportUri ??= $this->validCspReportUri();
 

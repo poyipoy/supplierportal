@@ -59,6 +59,7 @@ export function createLocalGridTransport({
     onDataLoaded = null,
     onDataReset = null,
     onStackedDetected = null,
+    onRowsDrawn = null,
 }) {
     const validSource = Array.isArray(config.initialRows);
     let sourceRows = validSource ? config.initialRows.slice() : null;
@@ -236,6 +237,7 @@ export function createLocalGridTransport({
         if (gridApi) {
             gridApi.setGridOption('rowData', rows);
             gridApi.setGridOption('pinnedBottomRowData', buildPinnedTotalsRow(config.initialTotals));
+            onRowsDrawn?.();
         }
 
         if (typeof onDataReset === 'function') {

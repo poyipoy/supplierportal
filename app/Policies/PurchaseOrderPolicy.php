@@ -48,4 +48,9 @@ class PurchaseOrderPolicy
     {
         return $user->is_active && ($user->isPurchasing() || $user->isAdmin());
     }
+
+    public function shortClose(User $user, PurchaseOrder $purchaseOrder): bool
+    {
+        return $user->isAuthenticationEligible() && ($user->isPurchasing() || $user->isAdmin());
+    }
 }

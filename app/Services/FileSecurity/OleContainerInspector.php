@@ -79,7 +79,8 @@ class OleContainerInspector
                         }
                         $root = ['start' => $this->uint($entry, 116), 'size' => $this->uint($entry, 120)];
                     }
-                    if (ord($entry[66]) !== 2) {
+                    $entryType = ord($entry[66]);
+                    if (! in_array($entryType, [1, 2], true)) {
                         continue;
                     }
                     $length = unpack('v', substr($entry, 64, 2))[1];
@@ -87,7 +88,21 @@ class OleContainerInspector
                         $this->reject();
                     }
                     $name = mb_convert_encoding(substr($entry, 0, $length - 2), 'UTF-8', 'UTF-16LE');
-                    if (in_array($name, $extension === 'xls' ? ['Workbook', 'Book'] : ['WordDocument'], true)) {
+                    $normalizedName = strtolower(ltrim($name, "\x01\x02\x03\x05"));
+                    if (in_array($normalizedName, [
+                        '_vba_project_cur',
+                        'macros',
+                        'vba',
+                        '_vba_project',
+                        'objectpool',
+                        'ole10native',
+                        'encryptioninfo',
+                        'encryptedpackage',
+                        'activex',
+                    ], true)) {
+                        $this->reject();
+                    }
+                    if ($entryType === 2 && in_array($name, $extension === 'xls' ? ['Workbook', 'Book'] : ['WordDocument'], true)) {
                         if ($this->uint($entry, 124) !== 0 || $this->uint($entry, 120) > $size || $this->uint($entry, 120) < 1) {
                             $this->reject();
                         }

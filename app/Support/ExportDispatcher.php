@@ -6,6 +6,7 @@ use App\Contracts\AcceptsExportOptions;
 use App\Contracts\GeneratesWorkbook;
 use App\Exports\AdvanceMonitoringExport;
 use App\Exports\GaEntertainmentNominativeExport;
+use App\Exports\ImportSupplierScorecardExport;
 use App\Exports\InspectionsExport;
 use App\Exports\LocalInvoicesExport;
 use App\Exports\NegotiationEvidenceExport;
@@ -57,6 +58,7 @@ class ExportDispatcher
         SupplierPriceHistoryExport::class,
         ShipmentsExport::class,
         SupplierAuditExport::class,
+        ImportSupplierScorecardExport::class,
         GaEntertainmentNominativeExport::class,
         PaymentVouchersExport::class,
         AdvanceMonitoringExport::class,
@@ -130,11 +132,9 @@ class ExportDispatcher
                     ['include_internal' => (bool) $args[3]], $thread->current_offer_version,
                 );
             }
-            if (self::isListExport($exportClass)) {
-                User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
-                if (ExportJob::query()->where('user_id', $user->getKey())->whereIn('export_class', self::LIST_EXPORT_CLASSES)->whereIn('status', [ExportJob::STATUS_QUEUED, ExportJob::STATUS_PROCESSING])->count() >= (int) config('exports.max_concurrent_per_user')) {
-                    throw ValidationException::withMessages(['options' => __('exports.advanced.concurrent_limit', ['limit' => config('exports.max_concurrent_per_user')])]);
-                }
+            User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+            if (ExportJob::query()->where('user_id', $user->getKey())->whereIn('status', [ExportJob::STATUS_QUEUED, ExportJob::STATUS_PROCESSING])->count() >= (int) config('exports.max_concurrent_per_user')) {
+                throw ValidationException::withMessages(['options' => __('exports.advanced.concurrent_limit', ['limit' => config('exports.max_concurrent_per_user')])]);
             }
             $record = ExportJob::create([
                 'user_id' => $user->getKey(),

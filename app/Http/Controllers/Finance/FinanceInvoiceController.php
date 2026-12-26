@@ -147,17 +147,18 @@ class FinanceInvoiceController extends Controller
 
     public function verifySectionB(Request $request, LocalInvoice $invoice, InvoiceVerificationService $service)
     {
+        $amountRules = ['nullable', 'numeric', 'min:0', 'max:99999999999999.99', 'regex:/^\d{1,16}(\.\d{1,2})?$/'];
         $data = $request->validate([
             'ppn_status' => 'required|in:SESUAI,TIDAK_SESUAI',
-            'verified_ppn' => 'nullable|numeric|min:0',
+            'verified_ppn' => $amountRules,
             'pph_23_applicable' => 'nullable|boolean',
-            'pph_23_base' => 'nullable|numeric|min:0',
-            'pph_23_rate' => 'nullable|numeric|min:0|max:100',
-            'pph_23_amount' => 'nullable|numeric|min:0',
+            'pph_23_base' => $amountRules,
+            'pph_23_rate' => ['nullable', 'numeric', 'min:0', 'max:100', 'regex:/^\d{1,3}(\.\d{1,4})?$/'],
+            'pph_23_amount' => $amountRules,
             'pph_4_2_applicable' => 'nullable|boolean',
-            'pph_4_2_amount' => 'nullable|numeric|min:0',
+            'pph_4_2_amount' => $amountRules,
             'pph_21_applicable' => 'nullable|boolean',
-            'pph_21_amount' => 'nullable|numeric|min:0',
+            'pph_21_amount' => $amountRules,
             'tax_notes' => 'nullable|string|max:2000',
         ]);
 

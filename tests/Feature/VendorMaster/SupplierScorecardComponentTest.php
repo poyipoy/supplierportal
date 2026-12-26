@@ -2,64 +2,126 @@
 
 namespace Tests\Feature\VendorMaster;
 
-use App\Data\VendorMaster\SupplierScorecardData;
+use App\Data\Scorecard\ImportSupplierScorecardData;
+use App\Data\Scorecard\KpiScoreResult;
+use App\Data\Scorecard\ScorecardPeriod;
+use Carbon\CarbonImmutable;
 use Tests\TestCase;
 
 class SupplierScorecardComponentTest extends TestCase
 {
-    public function test_scorecard_component_removes_grade_badge_pill_and_includes_accessibility_attributes(): void
+    public function test_v2_scorecard_component_renders_6_kpis_grade_accessibility_and_detail_link(): void
     {
-        $scorecard = new SupplierScorecardData(
-            supplierUserId: 101,
-            scope: 'import',
-            compositeScore: '85.50',
-            grade: 'A',
-            hasData: true,
-            metrics: [
-                'otd' => [
-                    'key' => 'otd',
-                    'label_key' => 'scorecard.metrics.otd',
-                    'percentage' => '90.00',
-                    'numerator' => 9,
-                    'denominator' => 10,
-                    'has_data' => true,
-                ],
-                'quality' => [
-                    'key' => 'quality',
-                    'label_key' => 'scorecard.metrics.quality',
-                    'percentage' => '100.00',
-                    'numerator' => 5,
-                    'denominator' => 5,
-                    'has_data' => true,
-                ],
+        $period = ScorecardPeriod::rolling(12, CarbonImmutable::parse('2026-12-24 10:00:00', 'Asia/Jakarta'));
+        $scorecard = new ImportSupplierScorecardData(
+            supplierId: 101,
+            supplierHash: 'abc123xy',
+            supplierName: 'PT Steel Import',
+            companyName: 'PT Steel Import Co.',
+            email: 'import@example.test',
+            period: $period,
+            evaluatedPoCount: 4,
+            kpis: [
+                'quality' => KpiScoreResult::available('quality', 20, '90', 2),
+                'quantity' => KpiScoreResult::available('quantity', 15, '100', 2),
+                'price' => KpiScoreResult::available('price', 25, '85', 4),
+                'delivery' => KpiScoreResult::available('delivery', 20, '95', 4),
+                'after_sales' => KpiScoreResult::available('after_sales', 15, '95.5', 4),
+                'legality' => KpiScoreResult::available('legality', 5, '90', 2),
             ],
+            activeWeightSum: 100,
+            isNormalized: false,
+            rawWeightedSumExact: '92.075000000000',
+            rawWeightedSumDisplay: '92.08',
+            totalScoreExact: '92.075000000000',
+            totalScoreDisplay: '92.08',
+            grade: 'A',
+            hasSufficientData: true,
+            evaluatedAt: CarbonImmutable::parse('2026-12-24 10:00:00', 'Asia/Jakarta'),
         );
 
-        $view = $this->blade('<x-ui.supplier-scorecard :scorecard="$scorecard" />', [
+        $view = $this->blade('<x-ui.supplier-scorecard :scorecard="$scorecard" detail-url="/detail-url" period-base-url="/base" />', [
             'scorecard' => $scorecard,
         ]);
 
-        // 1. Grade badge pill must not be rendered
-        $view->assertDontSee('Grade A');
-        $view->assertDontSee(__('scorecard.grade_badge', ['grade' => 'A']));
-
-        // 2. data-scorecard-grade attribute is preserved on section for backward compatibility
-        $view->assertSee('data-scorecard-grade="A"', false);
         $view->assertSee('data-supplier-scorecard="import"', false);
+        $view->assertSee('data-scorecard-grade="A"', false);
+        $view->assertSee('aria-labelledby="scorecard-title-import-101"', false);
+        $view->assertSee('92.08');
+        $view->assertSee('18.00');
+        $view->assertSee('14.33');
+        $view->assertSee('4.50');
+        $view->assertSee('/detail-url', false);
+        $view->assertSee('/base?period=3', false);
+        $view->assertSee('/base?period=6', false);
+        $view->assertSee('/base?period=12', false);
+        $view->assertSee('<progress', false);
+        $view->assertSee('aria-label="'.__('scorecard.kpis.quality').'"', false);
+    }
 
-        // 3. Screen-reader accessible composite score is present
-        $view->assertSee('<span class="tw:sr-only">'.__('scorecard.composite_score').': 85.50%</span>', false);
+    public function test_v2_scorecard_component_shows_normalization_notice_and_na_grade_states(): void
+    {
+        $period = ScorecardPeriod::rolling(12, CarbonImmutable::parse('2026-12-24 10:00:00', 'Asia/Jakarta'));
+        $normalized = new ImportSupplierScorecardData(
+            supplierId: 202,
+            supplierHash: 'norm202x',
+            supplierName: 'PT Normalized',
+            companyName: 'PT Normalized',
+            email: 'norm@example.test',
+            period: $period,
+            evaluatedPoCount: 2,
+            kpis: [
+                'quality' => KpiScoreResult::available('quality', 20, '90', 2),
+                'quantity' => KpiScoreResult::available('quantity', 15, '100', 2),
+                'price' => KpiScoreResult::unavailable('price', 25),
+                'delivery' => KpiScoreResult::available('delivery', 20, '95', 2),
+                'after_sales' => KpiScoreResult::available('after_sales', 15, '95.5', 2),
+                'legality' => KpiScoreResult::available('legality', 5, '90', 2),
+            ],
+            activeWeightSum: 75,
+            isNormalized: true,
+            rawWeightedSumExact: '70.825000000000',
+            rawWeightedSumDisplay: '70.83',
+            totalScoreExact: '94.433333333333',
+            totalScoreDisplay: '94.43',
+            grade: 'A',
+            hasSufficientData: true,
+            evaluatedAt: CarbonImmutable::parse('2026-12-24 10:00:00', 'Asia/Jakarta'),
+        );
 
-        // 4. Progress bar has role="progressbar" and WCAG attributes
-        $view->assertSee('role="progressbar"', false);
-        $view->assertSee('aria-valuenow="90"', false);
-        $view->assertSee('aria-valuemin="0"', false);
-        $view->assertSee('aria-valuemax="100"', false);
-        $view->assertSee('aria-valuetext="90.00%"', false);
-        $view->assertSee('aria-label="'.__('scorecard.metrics.otd').'"', false);
+        $viewNorm = $this->blade('<x-ui.supplier-scorecard :scorecard="$scorecard" />', ['scorecard' => $normalized]);
+        $viewNorm->assertSee('94.43');
+        $viewNorm->assertSee(__('scorecard.normalized_notice', ['active' => 75, 'raw' => '70.83']));
 
-        // 5. Section has accessible title via aria-labelledby
-        $view->assertSee('aria-labelledby="scorecard-title-import-default"', false);
-        $view->assertSee('id="scorecard-title-import-default"', false);
+        $na = new ImportSupplierScorecardData(
+            supplierId: 303,
+            supplierHash: 'na303xxx',
+            supplierName: 'PT New',
+            companyName: 'PT New',
+            email: 'new@example.test',
+            period: $period,
+            evaluatedPoCount: 0,
+            kpis: [
+                'quality' => KpiScoreResult::unavailable('quality', 20),
+                'quantity' => KpiScoreResult::unavailable('quantity', 15),
+                'price' => KpiScoreResult::unavailable('price', 25),
+                'delivery' => KpiScoreResult::unavailable('delivery', 20),
+                'after_sales' => KpiScoreResult::unavailable('after_sales', 15),
+                'legality' => KpiScoreResult::available('legality', 5, '0', 0),
+            ],
+            activeWeightSum: 5,
+            isNormalized: false,
+            rawWeightedSumExact: null,
+            rawWeightedSumDisplay: null,
+            totalScoreExact: null,
+            totalScoreDisplay: null,
+            grade: 'N/A',
+            hasSufficientData: false,
+            evaluatedAt: CarbonImmutable::parse('2026-12-24 10:00:00', 'Asia/Jakarta'),
+        );
+
+        $viewNa = $this->blade('<x-ui.supplier-scorecard :scorecard="$scorecard" />', ['scorecard' => $na]);
+        $viewNa->assertSee('data-scorecard-grade="N/A"', false);
+        $viewNa->assertSee(__('scorecard.grade_na'));
     }
 }

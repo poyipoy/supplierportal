@@ -45,6 +45,9 @@ final class NegotiationPresenter
     {
         $gate = Gate::forUser($actor);
         $gate->authorize('view', $thread);
+        if ($thread->quotation?->isSealedFor($actor)) {
+            return self::sealedState($thread);
+        }
         $state = NegotiationDecisionState::make($thread);
         $status = $thread->effectiveStatus();
         $canDecide = $gate->allows('decide', $thread);
@@ -90,6 +93,28 @@ final class NegotiationPresenter
         }
 
         return $state;
+    }
+
+    /** Nothing from the offer, and no action on it, until Purchasing opens the offers. */
+    private static function sealedState(NegotiationThread $thread): array
+    {
+        return [
+            'id' => $thread->getRouteKey(),
+            'status' => NegotiationStatus::SUBMITTED->value,
+            'turn' => NegotiationStatus::SUBMITTED->turn($thread->turn)->value,
+            'offer_version' => null,
+            'agreed_offer_version' => null,
+            'response_due_date' => null,
+            'validity_until' => null,
+            'lock_reason' => null,
+            'current' => null,
+            'permissions' => array_fill_keys([
+                'counter', 'request_revision', 'respond', 'accept', 'reject',
+                'approve', 'return', 'withdraw', 'note_internal',
+            ], false),
+            'status_label' => __('purchasing.sealed.status'),
+            'status_tone' => 'neutral',
+        ];
     }
 
     /**

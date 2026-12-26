@@ -1,4 +1,5 @@
 import { formatIdrCents, parseDecimalToCents, OPTIONAL_SUPPORTING_TYPES, requiresSupportingAttachment } from './payment-voucher-form.js';
+import { readAlpineConfig } from './alpine/config-reader.js';
 
 export const ENTERTAINMENT_TYPE = 'Entertainment Sales';
 export const ADVANCE_TYPE = 'Advance Payment';
@@ -552,6 +553,150 @@ function entertainmentItemsEditor(config) {
             globalThis.window?.AdasiFormA11y?.syncContainer?.(cardEl);
         },
 
+        initEventCardFromEl(cardEl, item) {
+            const prefix = cardEl?.dataset?.idPrefix || 'ent';
+            this.$nextTick?.(() => this.initEventCard(cardEl, item, prefix));
+        },
+
+        eventHeadingText(itemIdx) {
+            const idx = itemIdx + 1;
+            return this.labels.eventHeading
+                ? String(this.labels.eventHeading).replace(':index', idx)
+                : `Kegiatan #${idx}`;
+        },
+
+        removeEventAriaLabel(itemIdx) {
+            const idx = itemIdx + 1;
+            return String(this.labels.removeEvent || 'Hapus kegiatan #:index').replace(':index', idx);
+        },
+
+        get summaryCountText() {
+            return `(${this.items.length} ${this.labels.eventsUnit || ''} · ${this.totalRelationsCount} ${this.labels.relationsUnit || ''})`;
+        },
+
+        get canRemoveItem() {
+            return this.items.length > 1;
+        },
+
+        get addItemDisabled() {
+            return this.items.length >= this.maxItems;
+        },
+
+        hasItemAmount(item) {
+            return item?.amount !== '';
+        },
+
+        formattedItemAmount(item) {
+            return `Rp ${item?.amount ?? ''}`;
+        },
+
+        isOtherEntertainmentType(item) {
+            return item?.type === this.otherType;
+        },
+
+        isNotOtherEntertainmentType(item) {
+            return item?.type !== this.otherType;
+        },
+
+        isMealType(item) {
+            return item?.type === 'meal';
+        },
+
+        itemFieldId(prefix, item, suffix) {
+            return `${prefix}-${item?._uid}-${suffix}`;
+        },
+
+        itemFieldName(itemIdx, field) {
+            return `entertainment_items[${itemIdx}][${field}]`;
+        },
+
+        relationFieldName(itemIdx, relIdx, field) {
+            return `entertainment_items[${itemIdx}][relations][${relIdx}][${field}]`;
+        },
+
+        relationAriaLabel(fieldLabel, relIdx) {
+            return String(this.labels.rowLabel || ':field (baris :row)')
+                .replace(':field', fieldLabel)
+                .replace(':row', relIdx + 1);
+        },
+
+        removeRelationAriaLabel(relIdx) {
+            return String(this.labels.removeRelation || 'Hapus baris :row').replace(':row', relIdx + 1);
+        },
+
+        itemMinTotalPerson(item) {
+            return Math.max(1, Array.isArray(item?.relations) ? item.relations.length : 0);
+        },
+
+        itemAddRelationDisabled(item) {
+            return (Array.isArray(item?.relations) ? item.relations.length : 0) >= this.maxRelations;
+        },
+
+        itemSearchExpanded(item) {
+            return item?._searchOpen ? 'true' : 'false';
+        },
+
+        itemActiveDescendant(prefix, item) {
+            return item?._searchOpen && item?._searchHighlighted >= 0
+                ? `${prefix}-${item._uid}-rel-opt-${item._searchHighlighted}`
+                : null;
+        },
+
+        itemSearchBoxVisible(item) {
+            return Boolean(
+                item?._searchOpen
+                && (item._searchLoading || (item._searchResults?.length > 0) || (this.relationAllowCustom && String(item._searchQuery || '').trim().length > 0))
+            );
+        },
+
+        itemCustomOptionVisible(item) {
+            return Boolean(this.relationAllowCustom && String(item?._searchQuery || '').trim().length > 0);
+        },
+
+        itemTrimmedQuery(item) {
+            return String(item?._searchQuery || '').trim();
+        },
+
+        itemOptId(prefix, item, optIdx) {
+            return `${prefix}-${item?._uid}-rel-opt-${optIdx}`;
+        },
+
+        itemOptSelected(item, optIdx) {
+            return item?._searchHighlighted === optIdx ? 'true' : 'false';
+        },
+
+        itemOptClass(item, optIdx) {
+            return item?._searchHighlighted === optIdx
+                ? 'tw:bg-primary-container tw:text-on-primary-container'
+                : 'tw:bg-transparent tw:text-on-surface tw:hover:bg-surface-container-high';
+        },
+
+        handleRelationSearchInput(itemIdx, event) {
+            this.scheduleRelationSearch(itemIdx);
+        },
+
+        handleRelationSearchChange(event) {
+            if (event?.target?.name === 'relation_lookup') {
+                this.pickSuggestion(event);
+                return;
+            }
+            this.refresh?.();
+        },
+
+        get completenessCountText() {
+            return String(this.labels.completenessCount || '')
+                .replace(':filled', String(this.completeness?.filledCount ?? 0))
+                .replace(':total', String(this.completeness?.total ?? 10));
+        },
+
+        isCompletenessFilled(column) {
+            return Boolean(this.completeness?.items?.[column]);
+        },
+
+        isCompletenessMissing(column) {
+            return !this.completeness?.items?.[column];
+        },
+
         emitTotalChange() {
             if (typeof CustomEvent === 'undefined' || !this.$el?.dispatchEvent) return;
             this.$el.dispatchEvent(new CustomEvent('adasi:entertainment-total-change', {
@@ -826,6 +971,189 @@ function updItemsEditor(config) {
             globalThis.window?.AdasiFormA11y?.syncContainer?.(rowEl);
         },
 
+        initUpdRowFromEl(rowEl, item) {
+            const prefix = rowEl?.dataset?.idPrefix || 'upd-row';
+            this.$nextTick?.(() => this.initUpdRow(rowEl, item, prefix));
+        },
+
+        get updLineCountText() {
+            const tpl = String(this.labels?.updLineCount || '(:count)');
+            return `(${tpl.replace(':count', String(this.updItems.length))})`;
+        },
+
+        get updScrollTabIndex() {
+            return this.updItems.length >= 3 ? '0' : null;
+        },
+
+        get updScrollClass() {
+            return this.updItems.length >= 3
+                ? 'ui-upd-lines-scroll--bounded tw:md:rounded-ui-md tw:md:border tw:md:border-outline-variant tw:md:bg-surface-low tw:md:p-3'
+                : '';
+        },
+
+        get updCanScrollHint() {
+            return this.updItems.length >= 3;
+        },
+
+        get updCanRemoveRow() {
+            return this.updItems.length > 1;
+        },
+
+        get updAddDisabled() {
+            return this.updItems.length >= this.maxUpdItems;
+        },
+
+        updRowHeadingText(rowIdx) {
+            return String(this.labels?.updRowHeading || '#:index').replace(':index', String(rowIdx + 1));
+        },
+
+        updRemoveRowAriaLabel(rowIdx) {
+            return String(this.labels?.updRemoveRow || 'Remove line :row').replace(':row', String(rowIdx + 1));
+        },
+
+        updHasRowAmount(row) {
+            return row?.amount !== '';
+        },
+
+        updFormattedRowAmount(row) {
+            return `Rp ${row?.amount ?? ''}`;
+        },
+
+        updRowFieldId(prefix, row, suffix) {
+            return `${prefix}-${suffix}-${row?._uid}`;
+        },
+
+        updRowFieldName(rowIdx, field) {
+            return `upd_items[${rowIdx}][${field}]`;
+        },
+
+        onUpdDateChange(row, event) {
+            if (row) {
+                row.item_date = String(event?.target?.value ?? '');
+            }
+            this.refresh?.();
+        },
+
+        handleUpdWindowPointerDown(event) {
+            if (
+                this.updSuggestOpen
+                && !event?.target?.closest?.('[data-upd-suggest-anchor]')
+                && !event?.target?.closest?.('[data-upd-suggest-popover]')
+            ) {
+                this.closeUpdSuggestions();
+            }
+        },
+
+        handleUpdDismissOverlays() {
+            if (this.updSuggestOpen) {
+                this.closeUpdSuggestions();
+            }
+        },
+
+        handleUpdScroll() {
+            if (this.updSuggestOpen) {
+                this.closeUpdSuggestions();
+            }
+        },
+
+        updSuggestIsOpenFor(row) {
+            return (this.updSuggestOpen && this.updSuggestRowUid === row?._uid) ? 'true' : null;
+        },
+
+        updSuggestExpandedFor(row) {
+            return (this.updSuggestOpen && this.updSuggestRowUid === row?._uid) ? 'true' : 'false';
+        },
+
+        updSuggestActiveDescendantFor(prefix, row) {
+            return (this.updSuggestOpen && this.updSuggestRowUid === row?._uid && this.updSuggestActiveIdx >= 0)
+                ? `${prefix}-claim-opt-${this.updSuggestActiveIdx}`
+                : null;
+        },
+
+        updKmOrderClass(row) {
+            return this.isUpdKmOrderInvalid(row) ? 'is-invalid' : '';
+        },
+
+        updKmOrderInvalidAttr(row) {
+            return this.isUpdKmOrderInvalid(row) ? 'true' : null;
+        },
+
+        updKmOrderDescribedBy(prefix, row) {
+            return this.isUpdKmOrderInvalid(row) ? `${prefix}-km-order-err-${row?._uid}` : null;
+        },
+
+        updComputedNetKmLabel(row) {
+            const val = this.computedUpdNetKm(row);
+            return val !== '' ? `${val} km` : '—';
+        },
+
+        updHasLegacyKm60(row) {
+            return row?.km_over_60 !== '';
+        },
+
+        updOptId(prefix, optIdx) {
+            return `${prefix}-claim-opt-${optIdx}`;
+        },
+
+        updOptSelected(opt) {
+            return (this.updActiveSuggestRow && String(this.updActiveSuggestRow.claim_description || '').trim().toUpperCase() === opt)
+                ? 'true'
+                : 'false';
+        },
+
+        updOptCheckVisible(opt) {
+            return Boolean(this.updActiveSuggestRow && String(this.updActiveSuggestRow.claim_description || '').trim().toUpperCase() === opt);
+        },
+
+        updOptActiveClass(optIdx) {
+            return { 'ui-custom-select__option--active': this.updSuggestActiveIdx === optIdx };
+        },
+
+        handleUpdClaimFocus(row, event) {
+            this.openUpdSuggestions(row, event?.target?.parentElement, { showAll: true });
+        },
+
+        handleUpdClaimInput(row, event) {
+            this.onUpdClaimInput(row, event?.target?.parentElement);
+        },
+
+        handleUpdClaimArrowDown(row, event) {
+            this.navigateUpdSuggestions(row, event?.target?.parentElement, 1);
+        },
+
+        handleUpdClaimArrowUp(row, event) {
+            this.navigateUpdSuggestions(row, event?.target?.parentElement, -1);
+        },
+
+        handleUpdClaimEscape(row, event) {
+            if (this.updSuggestOpen && this.updSuggestRowUid === row?._uid) {
+                event?.preventDefault?.();
+                event?.stopPropagation?.();
+                this.closeUpdSuggestions();
+            }
+        },
+
+        handleUpdClaimTab() {
+            if (this.updSuggestOpen) {
+                this.closeUpdSuggestions();
+            }
+        },
+
+        handleUpdClaimBlur(row) {
+            if (this.updSuggestOpen && this.updSuggestRowUid === row?._uid) {
+                this.closeUpdSuggestions();
+            }
+        },
+
+        handleUpdToggleClick(row, event) {
+            const btn = event?.currentTarget;
+            this.toggleUpdSuggestions(row, btn?.previousElementSibling, btn?.parentElement);
+        },
+
+        setUpdSuggestActiveIdx(idx) {
+            this.updSuggestActiveIdx = idx;
+        },
+
         emitUpdTotalChange() {
             if (typeof CustomEvent === 'undefined' || !this.$el?.dispatchEvent) return;
             this.$el.dispatchEvent(new CustomEvent('adasi:upd-total-change', {
@@ -851,7 +1179,8 @@ function updItemsEditor(config) {
     };
 }
 
-export function gaClaimForm(config = {}) {
+export function gaClaimForm(initialConfig = null) {
+    const config = initialConfig || {};
     const deptHeadRequiredTypes = Array.isArray(config.deptHeadRequiredTypes)
         ? config.deptHeadRequiredTypes.map((v) => String(v))
         : [ADVANCE_TYPE];
@@ -863,13 +1192,62 @@ export function gaClaimForm(config = {}) {
         confirmed: false,
 
         get isEntertainment() { return this.claimType === ENTERTAINMENT_TYPE; },
+        get isNotEntertainment() { return !this.isEntertainment; },
         get isAdvance() { return this.claimType === ADVANCE_TYPE; },
+        get isNotAdvance() { return !this.isAdvance; },
         get isUpd() { return UPD_TYPES.includes(this.claimType); },
+        get isNotUpd() { return !this.isUpd; },
+        get isStandardFieldsVisible() { return !this.isEntertainment && !this.isUpd; },
+        get isStandardFieldsDisabled() { return this.isEntertainment || this.isUpd; },
         get isImmediate() { return IMMEDIATE_TYPES.includes(this.claimType); },
+        get isNotImmediate() { return !this.isImmediate; },
+        get isEntertainmentOrUpd() { return this.isEntertainment || this.isUpd; },
+        get isAdvanceWithDeptHead() { return this.isAdvance && this.requiresDeptHead; },
         get isSupportingOptional() { return !requiresSupportingAttachment(this.claimType); },
         get requiresDeptHead() { return this.deptHeadRequiredTypes.includes(this.claimType); },
+        get entertainmentColClass() { return this.isEntertainment ? 'tw:min-w-0 tw:lg:col-span-8' : 'tw:min-w-0 tw:lg:col-span-12'; },
+        get updHiddenClass() { return this.isUpd ? 'tw:hidden' : ''; },
+        get supportingOptionalNote() {
+            return this.isAdvance
+                ? (this.labels.supportingAdvanceOptionalNote || '')
+                : (this.labels.supportingOptionalNote || '');
+        },
 
-        init() { this.refresh(); },
+        closeApprovalEditPanel() {
+            const tab = document.getElementById('gaa-record-tab');
+            tab?.click?.();
+            tab?.focus?.();
+        },
+
+        init() {
+            if (!initialConfig) {
+                const cfg = readAlpineConfig(this.$el, {});
+                this.claimType = String(cfg.claimType || '');
+                this.deptHeadRequiredTypes = Array.isArray(cfg.deptHeadRequiredTypes)
+                    ? cfg.deptHeadRequiredTypes.map((v) => String(v))
+                    : [ADVANCE_TYPE];
+                this.otherType = String(cfg.otherType || 'other');
+                this.items = hydrateInitialItems(cfg);
+                this.maxItems = Number(cfg.maxItems) || 25;
+                this.maxRelations = Number(cfg.maxRelations) || 20;
+                this.relationSearchUrl = String(cfg.relationSearchUrl || '');
+                this.relationAllowCustom = Boolean(cfg.relationAllowCustom);
+                this.labels = cfg.labels || {};
+                this.updItems = hydrateInitialUpdItems(cfg);
+                this.maxUpdItems = Number(cfg.maxUpdItems) || 50;
+                this.updNpk = String(cfg.updNpk ?? '');
+                const periodMatch = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(cfg.updPeriod || '').trim());
+                const fallbackMatch = /^(\d{4})-(0[1-9]|1[0-2])/.exec(String(cfg.defaultDate || ''));
+                if (periodMatch) {
+                    this.updPeriodYear = periodMatch[1];
+                    this.updPeriodMonth = periodMatch[2];
+                } else if (fallbackMatch) {
+                    this.updPeriodYear = fallbackMatch[1];
+                    this.updPeriodMonth = fallbackMatch[2];
+                }
+            }
+            this.refresh();
+        },
 
         refresh() {
             this.completeness = nominativeCompleteness({
@@ -903,8 +1281,9 @@ export function gaClaimForm(config = {}) {
     });
 }
 
-export function gaSettlementForm(config = {}) {
-    const advanceCents = parseDecimalToCents(config.advanceAmount);
+export function gaSettlementForm(initialConfig = null) {
+    const config = initialConfig || {};
+    let advanceCents = parseDecimalToCents(config.advanceAmount);
     const isEntertainment = Boolean(config.isEntertainment);
     const editor = entertainmentItemsEditor(config);
     const initialRealization = isEntertainment && sumEntertainmentCents(editor.items) > 0
@@ -913,19 +1292,49 @@ export function gaSettlementForm(config = {}) {
 
     return mergeDescriptors(editor, {
         isEntertainment,
+        hasRefundProof: Boolean(config.hasRefundProof),
         realization: initialRealization,
         completeness: { items: {}, filledCount: 0, total: 10 },
         confirmed: false,
 
         get result() { return settlementOutcome(advanceCents, this.realization); },
         get outcome() { return this.result.outcome; },
+        get isRefund() { return this.outcome === 'REFUND'; },
+        get isNotRefund() { return this.outcome !== 'REFUND'; },
+        get isShortfall() { return this.outcome === 'SHORTFALL'; },
+        get isNotShortfall() { return this.outcome !== 'SHORTFALL'; },
+        get showRefundReturnButton() { return this.outcome === 'REFUND' && !this.hasRefundProof; },
         get differenceText() { return `Rp ${formatIdrCents(this.result.differenceCents)}`; },
         get outcomeMessage() {
             const map = { REFUND: this.labels.outcomeRefund, SHORTFALL: this.labels.outcomeShortfall, BALANCED: this.labels.outcomeBalanced };
             return String(map[this.outcome] || this.labels.outcomePending || '').replace(':amount', this.differenceText);
         },
 
-        init() { this.refresh(); },
+        closeApprovalEditPanel() {
+            const tab = document.getElementById('gaa-record-tab');
+            tab?.click?.();
+            tab?.focus?.();
+        },
+
+        init() {
+            if (!initialConfig) {
+                const cfg = readAlpineConfig(this.$el, {});
+                advanceCents = parseDecimalToCents(cfg.advanceAmount);
+                this.isEntertainment = Boolean(cfg.isEntertainment);
+                this.hasRefundProof = Boolean(cfg.hasRefundProof);
+                this.otherType = String(cfg.otherType || 'other');
+                this.items = hydrateInitialItems(cfg);
+                this.maxItems = Number(cfg.maxItems) || 25;
+                this.maxRelations = Number(cfg.maxRelations) || 20;
+                this.relationSearchUrl = String(cfg.relationSearchUrl || '');
+                this.relationAllowCustom = Boolean(cfg.relationAllowCustom);
+                this.labels = cfg.labels || {};
+                this.realization = this.isEntertainment && sumEntertainmentCents(this.items) > 0
+                    ? centsToDecimalString(sumEntertainmentCents(this.items))
+                    : String(cfg.realization || '');
+            }
+            this.refresh();
+        },
 
         refresh() {
             if (!this.isEntertainment) return;

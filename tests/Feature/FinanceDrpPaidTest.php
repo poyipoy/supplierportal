@@ -1348,6 +1348,14 @@ class FinanceDrpPaidTest extends TestCase
             'pph_21_applicable' => false,
         ]);
 
+        SupplierBankAccount::create([
+            'supplier_id' => $this->supplier->id,
+            'bank_name' => 'BCA',
+            'account_number' => '112244',
+            'account_holder_name' => 'PT Supplier Testing',
+            'status' => SupplierBankAccount::STATUS_VERIFIED,
+        ]);
+
         $batch1 = PaymentBatch::create([
             'batch_number' => 'DRP-BATCH-OVERPAY-1',
             'batch_type' => PaymentBatch::TYPE_SUPPLIER,

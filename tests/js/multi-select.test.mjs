@@ -1,57 +1,55 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
+import { adasiMultiSelect } from '../../resources/js/alpine/ui-primitives.js';
 
-const bladeSource = readFileSync(new URL('../../resources/views/components/ui/multi-select.blade.php', import.meta.url), 'utf8');
+const origWindow = globalThis.window;
+const origDocument = globalThis.document;
+const origCustomEvent = globalThis.CustomEvent;
+const origEvent = globalThis.Event;
+const origMatchMedia = globalThis.matchMedia;
+
+test.afterEach(() => {
+    globalThis.window = origWindow;
+    globalThis.document = origDocument;
+    globalThis.CustomEvent = origCustomEvent;
+    globalThis.Event = origEvent;
+    globalThis.matchMedia = origMatchMedia;
+});
 
 function extractMultiSelectState({ selectedValues = [], options = [], disabled = false, placeholder = 'Choose...', disabledPlaceholder = 'Choose PO first...' } = {}) {
-    const startMarker = 'x-data="';
-    const start = bladeSource.indexOf(startMarker);
-    assert.notEqual(start, -1, 'multi-select Blade view must define x-data');
-    const exprStart = start + startMarker.length;
-    const end = bladeSource.indexOf('"\n    @if($eventName)', exprStart);
-    assert.notEqual(end, -1, 'multi-select x-data attribute must terminate cleanly');
-
-    const expr = bladeSource
-        .slice(exprStart, end)
-        .replace('@js($resolvedValues)', JSON.stringify(selectedValues))
-        .replace('@js($normalizedOptions)', JSON.stringify(options))
-        .replace('@js((bool) $disabled)', JSON.stringify(disabled))
-        .replace('@js($placeholder)', JSON.stringify(placeholder))
-        .replace('@js($disabledPlaceholder)', JSON.stringify(disabledPlaceholder))
-        .replace("@js(__('common.select.selected_state'))", JSON.stringify('Selected'));
-
     let triggerFocused = 0;
     let searchFocused = 0;
     const nativeOptions = [];
     const dispatchedEvents = [];
 
-    const state = vm.runInNewContext(`(${expr})`, {
-        window: {
-            AdasiI18n: { t: (_key, params) => `Date: ${params?.date ?? ''}` },
-        },
-        document: {
-            createElement: (tag) => ({ tag, value: '', textContent: '', selected: false, attributes: {}, setAttribute(k, v) { this.attributes[k] = v; } }),
-        },
-        CustomEvent: class CustomEvent {
-            constructor(type, init = {}) {
-                this.type = type;
-                this.detail = init.detail;
-            }
-        },
-        Event: class Event {
-            constructor(type, init = {}) {
-                this.type = type;
-                this.bubbles = Boolean(init.bubbles);
-            }
-        },
+    globalThis.window = {
+        AdasiI18n: { t: (_key, params) => `Date: ${params?.date ?? ''}` },
         matchMedia: () => ({ matches: globalThis.__reduceMotionForTest === true }),
-        Number,
-        String,
-        Boolean,
-        Array,
-        parseFloat,
+    };
+    globalThis.document = {
+        createElement: (tag) => ({ tag, value: '', textContent: '', selected: false, attributes: {}, setAttribute(k, v) { this.attributes[k] = v; } }),
+    };
+    globalThis.CustomEvent = class CustomEvent {
+        constructor(type, init = {}) {
+            this.type = type;
+            this.detail = init.detail;
+        }
+    };
+    globalThis.Event = class Event {
+        constructor(type, init = {}) {
+            this.type = type;
+            this.bubbles = Boolean(init.bubbles);
+        }
+    };
+    globalThis.matchMedia = () => ({ matches: globalThis.__reduceMotionForTest === true });
+
+    const state = adasiMultiSelect({
+        selectedValues,
+        options,
+        disabled,
+        placeholder,
+        disabledPlaceholder,
+        selectedStateText: 'Selected',
     });
 
     const listChildren = [];

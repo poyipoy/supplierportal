@@ -251,13 +251,13 @@ class SupplierVendorProfileTest extends TestCase
 
         $goodsHtml = $this->actingAs($goods)->get(route('local-supplier.invoices.create'))->assertOk()->getContent();
         $this->assertStringContainsString('id="file_delivery_note"', $goodsHtml);
-        $this->assertStringContainsString('requiresDeliveryNote: true', $goodsHtml);
-        $this->assertStringContainsString('hasDn: (config.existingDnCount > 0)', $goodsHtml);
+        $this->assertStringContainsString('"requiresDeliveryNote":true', $goodsHtml);
+        $this->assertStringContainsString('"existingDnCount":0', $goodsHtml);
 
         foreach ([$services, $legacy] as $optional) {
             $html = $this->actingAs($optional)->get(route('local-supplier.invoices.create'))->assertOk()->getContent();
             $this->assertStringContainsString('id="file_delivery_note"', $html);
-            $this->assertStringContainsString('requiresDeliveryNote: false', $html);
+            $this->assertStringContainsString('"requiresDeliveryNote":false', $html);
             $this->assertStringContainsString(e(__('local_invoice.documents.delivery_note_optional_help')), $html);
         }
     }

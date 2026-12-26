@@ -71,12 +71,12 @@ jobs:
       - name: Pint (changed PHP files)
         if: github.event_name == 'pull_request'
         run: |
-          files=$(git diff --name-only --diff-filter=ACMR "origin/${{ github.base_ref }}...HEAD" -- '*.php')
-          if [ -n "$files" ]; then vendor/bin/pint --test $files; fi
+          git diff --name-only -z --diff-filter=ACMRTUXB "origin/${{ github.base_ref }}...HEAD" -- '*.php' | xargs -0 -r vendor/bin/pint --test
       - name: Regression subset
         run: >-
           php artisan test
           tests/Feature/TestingEnvironmentDatabaseSafetyTest.php
+          tests/Feature/Security/CspStaticMarkupComplianceTest.php
           tests/Feature/SupplierDataIsolationTest.php
           tests/Feature/LocalInvoice/LocalInvoiceScopeIsolationTest.php
           tests/Feature/HashidUrlSecurityTest.php
@@ -107,6 +107,13 @@ jobs:
         run: >-
           php artisan test
           tests/Feature/Procurement/QuotationReviewInvariantTest.php
+          tests/Feature/Procurement/QuotationDeadlineTest.php
+          tests/Feature/Procurement/SealedBiddingTest.php
+          tests/Feature/Procurement/SealedOfferLeakTest.php
+          tests/Unit/Architecture/SealedOfferReadPathGuardTest.php
+          tests/Feature/Timeline/DocumentTimelineRecorderTest.php
+          tests/Feature/Timeline/DocumentTimelineVisibilityTest.php
+          tests/Feature/GlobalSearch/GlobalSearchTest.php
           tests/Feature/Pricing/AnnualExchangeRateTest.php
           tests/Feature/Pricing/AnnualExchangeRateConcurrencyTest.php
           tests/Feature/QuotationAvailabilityTest.php
@@ -124,6 +131,11 @@ jobs:
           tests/Feature/AttachmentAuthorizationBoundaryTest.php
           tests/Feature/NotificationDeliveryTest.php
           tests/Feature/LocalInvoiceSubmissionV2Test.php
+          tests/Feature/BusinessCalendar/BusinessCalendarTest.php
+          tests/Feature/BusinessCalendar/BusinessHolidayManagementTest.php
+          tests/Feature/BusinessCalendar/DeliveryClosureNoticeTest.php
+          tests/Feature/BusinessCalendar/DeliveryHolidayTest.php
+          tests/Feature/BusinessCalendar/WorkingDaySlaTest.php
           tests/Feature/CashierReceiptAndExpiryTest.php
           tests/Feature/FinanceVerificationV2Test.php
           tests/Feature/LocalInvoice/LocalInvoiceConcurrencyTest.php

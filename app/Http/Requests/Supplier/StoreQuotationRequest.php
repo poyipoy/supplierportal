@@ -7,6 +7,7 @@ use App\Models\PrItem;
 use App\Models\PurchaseRequisition;
 use App\Models\QuotationItem;
 use App\Services\Procurement\QuotationSubmissionService;
+use App\Support\BusinessTime;
 use App\Support\Materials\DimensionRange;
 use App\Support\Materials\MaterialDimensionRules;
 use App\Support\Procurement\ProcurementFeatures;
@@ -57,7 +58,7 @@ class StoreQuotationRequest extends FormRequest
             'estimated_delivery' => $requireCommercialTerms ? 'required|date' : 'nullable|date',
             'payment_terms' => $requireCommercialTerms ? 'required|string|max:100' : 'nullable|string|max:100',
             'validity_period' => $requireCommercialTerms
-                ? 'required|date|after_or_equal:today'
+                ? 'required|date|after_or_equal:'.BusinessTime::today()->toDateString()
                 : 'nullable|date',
             'general_notes' => 'nullable|string',
             'items' => ['required', 'array', 'min:1', 'size:'.$pr->items->count()],
@@ -68,7 +69,7 @@ class StoreQuotationRequest extends FormRequest
                 Rule::exists('pr_items', 'id')->where(fn ($query) => $query->where('pr_id', $pr->id)),
             ],
             'items.*.is_available' => ['sometimes', 'boolean'],
-            'items.*.price_per_kg' => 'nullable|numeric',
+            'items.*.price_per_kg' => ['nullable', 'regex:/^\d{1,12}(?:\.\d{1,4})?$/'],
             'items.*.notes' => 'nullable|string',
             'items.*.available_qty' => 'nullable|integer',
             'items.*.available_thickness' => 'nullable|numeric',
@@ -137,7 +138,7 @@ class StoreQuotationRequest extends FormRequest
                     continue;
                 }
 
-                if ($price === null || $price === '' || ! is_numeric($price) || (float) $price <= 0) {
+                if ($price === null || $price === '' || ! is_string($price) && ! is_numeric($price) || preg_match('/^\d{1,12}(?:\.\d{1,4})?$/', trim((string) $price)) !== 1 || (float) $price <= 0) {
                     $validator->errors()->add(
                         "items.{$index}.price_per_kg",
                         $legacyPayload

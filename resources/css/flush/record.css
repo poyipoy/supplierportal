@@ -593,4 +593,18 @@
         font-size: var(--ui-font-size-sm);
         color: var(--md-on-surface-variant);
     }
+
+    /* Flush flat-row timeline inside record workspace panes (Smart Panel keeps its own slide-over cards). */
+    html[data-surface="flush"] .ui-record-ws .ui-smart-panel-node {
+        background: transparent;
+        border: 0;
+        border-bottom: 1px solid var(--md-outline-variant);
+        border-radius: 0;
+        padding: 0.5rem 0.25rem;
+        box-shadow: none;
+    }
+
+    html[data-surface="flush"] .ui-record-ws .ui-smart-panel-timeline__item:last-child .ui-smart-panel-node {
+        border-bottom: 0;
+    }
 }

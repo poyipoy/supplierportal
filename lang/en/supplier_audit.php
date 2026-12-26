@@ -131,7 +131,7 @@ return [
         'score_required' => ':criterion needs a score from 1 to 5 because the answer is Yes.',
         'score_prohibited' => ':criterion cannot have a score because the answer is No.',
         'invalid_status' => 'This action is not available for the current audit status.',
-        'replace_reason_required' => 'A reason is required to replace the published result.',
+        'replace_reason_required' => 'Enter a reason to replace the published result.',
         'result_file' => 'The result file must be a PDF, XLSX, JPG, or PNG file of at most 10 MB.',
         'result_store' => 'The result file could not be stored. Please try again.',
         'rating_required' => ':criterion needs a score from 0 to 4 or N/A.',
@@ -169,7 +169,7 @@ return [
 
     'deadline' => [
         'change_title' => 'Change deadline',
-        'change_help' => 'Leave empty to remove the deadline. A supplier past the deadline cannot submit new invoices until the audit is submitted.',
+        'change_help' => 'Leave empty to remove the deadline. A supplier past the deadline cannot submit new invoices until it submits the audit.',
         'remove' => 'Remove deadline',
         'reason' => 'Reason (optional)',
         'change_on_revision' => 'Also change the deadline',
@@ -181,10 +181,10 @@ return [
 
     'create' => [
         'title' => 'Assign Supplier Audit',
-        'description' => 'One audit is created for each selected supplier. Suppliers that still have an active audit are skipped.',
+        'description' => 'The system creates one audit for each selected supplier. It skips suppliers with an active audit.',
         'suppliers_help' => 'Only active local suppliers are listed.',
         'period_help' => 'Example: 2026 Semester II.',
-        'due_date_help' => 'Optional. After the deadline, the supplier cannot submit new invoices until the audit is submitted.',
+        'due_date_help' => 'Optional. After the deadline, the supplier cannot submit new invoices until it submits the audit.',
         'template_label' => ':title (version :version)',
         'no_template' => 'No active checklist template is available. It is loaded automatically by php artisan migrate.',
         'search_placeholder' => 'Search supplier name or email',
@@ -380,7 +380,7 @@ return [
 
     'scale' => [
         'title' => 'Score scale',
-        'intro' => 'Choose one score from 0 to 4 for each criterion, or N/A when the criterion does not apply. N/A is excluded from the maximum score.',
+        'intro' => 'Choose one score from 0 to 4 for each criterion. Select N/A if the criterion does not apply. The system excludes N/A from the maximum score.',
         '0' => 'Not in place / not done',
         '1' => 'In place, but not followed / not compliant',
         '2' => 'Partly followed, not yet consistent',
@@ -395,7 +395,7 @@ return [
         'jump_unanswered' => 'Jump to next unanswered',
         'all_complete' => 'All criteria are complete. You can submit.',
         'incomplete' => '{1} :count criterion is not complete yet.|[2,*] :count criteria are not complete yet.',
-        'submit_summary' => 'Yes :yes · No :no. After submitting, the form is locked until Purchasing requests a revision.',
+        'submit_summary' => 'Yes :yes · No :no. After submission, you cannot edit the form until Purchasing requests a revision.',
         'shortcuts_title' => 'Keyboard shortcuts',
         'shortcuts' => 'Y = Yes · T or N = No · 1–5 = Score · Enter or ↓ = next unanswered',
         'section_done' => 'complete',
@@ -403,7 +403,7 @@ return [
         'section_empty' => 'not started',
         'section_error' => 'needs attention',
         'shortcuts_scale' => '0–4 = Score · N = N/A · Enter or ↓ = next unanswered',
-        'submit_summary_scale' => 'Scored :scored · N/A :na. After submitting, the form is locked until Purchasing requests a revision.',
+        'submit_summary_scale' => 'Scored :scored · N/A :na. After submission, you cannot edit the form until Purchasing requests a revision.',
     ],
 
     'autosave' => [

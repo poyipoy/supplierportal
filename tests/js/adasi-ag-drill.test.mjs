@@ -5,6 +5,7 @@ import {
     DRILL_COL_ID,
     buildDrillColumnDef,
     createDrillCellElement,
+    findCommandDrillAction,
     findDrillAction,
     sanitizeDrillKey,
     withDrillColumn,
@@ -222,4 +223,33 @@ test('absolute same-origin URLs use shell navigation while cross-origin and prot
     const crossEvt = crossLink.dispatch('click');
     assert.equal(crossEvt.defaultPrevented, false);
     assert.equal(drillCalls.length, 1);
+});
+
+test('enabled non-GET command drill renders a button that dispatches adasi:ag-grid:action while findDrillAction stays GET-only', () => {
+    const editHoliday = { key: 'edit_holiday', label: 'Edit Holiday', url: '/admin/business-holidays/abc', method: 'PUT', primary: true };
+    const rowData = row([editHoliday]);
+
+    assert.equal(findDrillAction(rowData, 'edit_holiday'), null);
+    assert.equal(findCommandDrillAction(rowData, 'edit_holiday'), editHoliday);
+    assert.equal(findCommandDrillAction(row([{ ...editHoliday, disabled: true }]), 'edit_holiday'), null);
+    assert.equal(findCommandDrillAction(row([{ ...editHoliday, url: 'javascript:alert(1)' }]), 'edit_holiday'), null);
+
+    const dispatched = [];
+    const hostEl = {
+        dispatchEvent: (evt) => {
+            dispatched.push(evt);
+            return true;
+        },
+    };
+    const btn = createDrillCellElement({ rowData, drillKey: 'edit_holiday', hostEl, i18n, doc, win: globalThis });
+    assert.equal(btn.tagName, 'BUTTON');
+    assert.equal(btn.getAttribute('data-ag-drill'), 'action');
+    assert.equal(btn.getAttribute('aria-label'), 'Edit Holiday — PO/11/2026/025');
+
+    const evt = btn.dispatch('click');
+    assert.equal(evt.defaultPrevented, true);
+    assert.equal(dispatched.length, 1);
+    assert.equal(dispatched[0].type, 'adasi:ag-grid:action');
+    assert.equal(dispatched[0].detail.action.key, 'edit_holiday');
+    assert.equal(dispatched[0].detail.buttonEl, btn);
 });

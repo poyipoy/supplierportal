@@ -7,6 +7,7 @@
     $selectedPpnScheme = $isPkp ? old('ppn_scheme', $invoice->ppn_scheme ?? '11%') : '0%';
     $vendorCategory = $supplier?->vendor_category ?: $supplier?->category ?: '-';
     $requiresDeliveryNote = (bool) $supplier?->requiresSuratJalan();
+    $pdfReading = (bool) config('finance.invoice_pdf_reading.enabled');
     $selectedPo = old('local_purchase_order_id', $invoice->local_purchase_order_id ?? '');
     $selectedGrs = collect(old('goods_receipt_ids', $invoice?->goodsReceiptHistories?->whereIn('state', ['RESERVED', 'CONSUMED'])->pluck('local_goods_receipt_id')->all() ?? []))->map(fn ($v) => (string) $v)->all();
 
@@ -124,6 +125,36 @@
     if (!empty($selectedPo)) {
         $initialGrOptions = ($localPoGrMap[(string) $selectedPo]['grs'] ?? []);
     }
+
+    // Office holidays of the coming year, shown in the delivery date picker. The server stays authoritative.
+    $closedDeliveryDates = config('business_calendar.delivery_enabled')
+        ? app(\App\Support\BusinessCalendar::class)->closedDatesBetween(
+            \App\Support\BusinessTime::today(),
+            \App\Support\BusinessTime::today()->addMonthsNoOverflow(12),
+        )
+        : null;
+    $localInvoiceWizardConfig = [
+        'initialStep' => $initialStep,
+        'isPkp' => $isPkp,
+        'requiresDeliveryNote' => $requiresDeliveryNote,
+        'isRevision' => isset($invoice),
+        'existingInvoiceCount' => count($existingInvoiceDocs),
+        'existingTaxCount' => count($existingTaxDocs),
+        'existingPoCount' => count($existingPoDocs),
+        'existingGrCount' => count($existingGrDocs),
+        'existingDnCount' => count($existingDnDocs),
+        'existingSuppCount' => count($existingSuppDocs),
+        'labels' => [
+            'physicalInvoice' => __('local_invoice.interaction.physical_invoice'),
+            'taxInvoice' => __('local_invoice.interaction.tax_invoice'),
+            'purchaseOrder' => __('local_invoice.labels.purchase_order'),
+            'goodsReceipt' => __('local_invoice.labels.goods_receipt'),
+            'deliveryNote' => __('local_invoice.interaction.delivery_note'),
+            'requiredProgress' => __('local_invoice.form.required_progress'),
+            'missingFiles' => __('local_invoice.interaction.missing_files'),
+            'rowMissing' => __('local_invoice.form.row_missing'),
+        ],
+    ];
 @endphp
 
 @if($errors->any())
@@ -142,22 +173,13 @@
     action="{{ isset($invoice) ? route('local-supplier.invoices.resubmit', $invoice) : route('local-supplier.invoices.store') }}"
     id="localInvoiceForm"
     data-async-submit
-    @adasi:reveal-field="revealStepFor($event.detail.element)"
-    @adasi:files-changed="updateFileCount($event.detail)"
-    x-data="localInvoiceWizard({
-        initialStep: {{ $initialStep }},
-        isPkp: @js($isPkp),
-        requiresDeliveryNote: @js($requiresDeliveryNote),
-        isRevision: @js(isset($invoice)),
-        existingInvoiceCount: {{ count($existingInvoiceDocs) }},
-        existingTaxCount: {{ count($existingTaxDocs) }},
-        existingPoCount: {{ count($existingPoDocs) }},
-        existingGrCount: {{ count($existingGrDocs) }},
-        existingDnCount: {{ count($existingDnDocs) }},
-        existingSuppCount: {{ count($existingSuppDocs) }},
-    })"
+    x-on:adasi:reveal-field="handleRevealFieldEvent($event)"
+    x-on:adasi:files-changed="handleFilesChangedEvent($event)"
+    x-data="localInvoiceWizard"
 >
+    <script type="application/json" data-alpine-config>{!! json_encode($localInvoiceWizardConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
     @csrf
+@includeWhen($pdfReading, 'local-invoices.partials.pdf-reading')
 
     {{-- Banner Profil Supplier (Global Header) --}}
     <div class="tw:mb-4 tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface-container tw:px-4 tw:py-3">
@@ -185,8 +207,8 @@
                 <button
                     type="button"
                     class="tw:group tw:inline-flex tw:items-center tw:gap-2 tw:min-h-8 tw:px-2 tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:text-ui-sm tw:font-semibold tw:text-on-surface-variant tw:cursor-pointer tw:hover:bg-surface-container tw:aria-[current=step]:text-on-surface ui-focus-ring"
-                    @click="goToStep(1)"
-                    :aria-current="step === 1 ? 'step' : false"
+                    x-on:click="goToStep1"
+                    :aria-current="step1AriaCurrent"
                 >
                     <span class="tw:inline-flex tw:size-6 tw:items-center tw:justify-center tw:rounded-full tw:border tw:border-outline tw:text-ui-xs tw:font-bold tw:group-aria-[current=step]:border-primary tw:group-aria-[current=step]:bg-primary tw:group-aria-[current=step]:text-on-primary" aria-hidden="true">1</span>
                     <span>{{ __('local_invoice.form.step_documents_short') }}</span>
@@ -198,8 +220,8 @@
                 <button
                     type="button"
                     class="tw:group tw:inline-flex tw:items-center tw:gap-2 tw:min-h-8 tw:px-2 tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:text-ui-sm tw:font-semibold tw:text-on-surface-variant tw:cursor-pointer tw:hover:bg-surface-container tw:aria-[current=step]:text-on-surface ui-focus-ring"
-                    @click="goToStep(2)"
-                    :aria-current="step === 2 ? 'step' : false"
+                    x-on:click="goToStep2"
+                    :aria-current="step2AriaCurrent"
                 >
                     <span class="tw:inline-flex tw:size-6 tw:items-center tw:justify-center tw:rounded-full tw:border tw:border-outline tw:text-ui-xs tw:font-bold tw:group-aria-[current=step]:border-primary tw:group-aria-[current=step]:bg-primary tw:group-aria-[current=step]:text-on-primary" aria-hidden="true">2</span>
                     <span>{{ __('local_invoice.form.step_invoice_short') }}</span>
@@ -262,7 +284,7 @@
             'optional' => [__('local_invoice.form.group_optional'), array_values(array_filter($documentRows, fn ($row) => ! $row['mandatory']))],
         ];
     @endphp
-    <div x-show="step === 1" x-cloak data-wizard-step="1" class="tw:min-w-0">
+    <div x-show="isStep1" x-cloak data-wizard-step="1" class="tw:min-w-0">
         <x-ui.form-section :title="__('local_invoice.labels.documents_grid')" :description="__('local_invoice.documents.upload_rules')">
             <div class="ui-file-checklist">
                 @foreach($documentGroups as $groupKey => [$groupTitle, $groupRows])
@@ -284,6 +306,7 @@
                                     :mandatory="$row['mandatory']"
                                     :existing-files="$row['existing']"
                                 />
+@includeWhen($pdfReading && in_array($row['name'], ['invoice', 'tax_invoice'], true), 'local-invoices.partials.pdf-file-status', ['source' => $row['name']])
                             @endforeach
                         </div>
                     </section>
@@ -297,19 +320,19 @@
                     <p class="tw:m-0 tw:font-semibold tw:text-on-surface" aria-live="polite" x-text="requiredProgressText"></p>
                     <p
                         class="tw:m-0 tw:mt-0.5 tw:flex tw:flex-wrap tw:items-center tw:gap-x-1"
-                        :class="errorMessage ? 'tw:font-semibold tw:text-error' : 'tw:text-on-surface-variant'"
-                        x-show="missingDocuments.length > 0"
+                        :class="missingSummaryClass"
+                        x-show="hasMissingDocuments"
                     >
                         <span>{{ __('local_invoice.form.missing_list') }}</span>
                         <template x-for="(doc, index) in missingDocuments" :key="doc.id">
                             <span class="tw:inline-flex tw:items-center">
-                                <button type="button" class="ui-file-row__link ui-focus-ring" @click="focusDocument(doc.id)" x-text="doc.label"></button><span x-show="index < missingDocuments.length - 1" aria-hidden="true">,</span>
+                                <button type="button" class="ui-file-row__link ui-focus-ring" x-on:click="focusMissingDoc(doc)" x-text="doc.label"></button><span x-show="hasNextMissing(index)" aria-hidden="true">,</span>
                             </span>
                         </template>
                     </p>
                 </div>
             </x-slot:left>
-            <x-ui.button type="button" variant="primary" @click="goToStep(2)">
+            <x-ui.button type="button" variant="primary" x-on:click="goToStep2">
                 <span>{{ __('local_invoice.form.next_step') }}</span>
                 <x-ui.icon name="arrow-right" size="sm" />
             </x-ui.button>
@@ -319,8 +342,19 @@
     {{-- ========================================================================= --}}
     {{-- TAHAP 2: INFORMASI INVOICE & ALOKASI PENERIMAAN BARANG (GR)               --}}
     {{-- ========================================================================= --}}
-    <div x-show="step === 2" x-cloak data-wizard-step="2" class="tw:grid tw:gap-6 tw:lg:grid-cols-12 tw:items-start">
+    <div x-show="isStep2" x-cloak data-wizard-step="2" class="tw:grid tw:gap-6 tw:lg:grid-cols-12 tw:items-start">
         <div class="tw:min-w-0 tw:lg:col-span-8 ui-density-stack-list">
+            @if($pdfReading)
+                <div
+                    data-pdf-step2-notice
+                    role="status"
+                    class="tw:flex tw:items-start tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low tw:px-3 tw:py-2 tw:text-ui-xs tw:text-on-surface-variant"
+                    hidden
+                >
+                    <x-ui.icon name="info" size="xs" class="tw:mt-0.5 tw:shrink-0" aria-hidden="true" />
+                    <span data-pdf-step2-notice-text></span>
+                </div>
+            @endif
             <x-ui.form-section :title="__('local_invoice.labels.po_gr_information')" :description="__('local_invoice.form.gr_requirement')">
                 <div class="ui-density-form-grid tw:grid tw:sm:grid-cols-2">
                     <div>
@@ -345,6 +379,7 @@
                         <div id="invoice-autofill-filename" class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1 tw:hidden">
                             {{ __('local_invoice.form.detected_number') }} <strong class="ui-tabular-nums tw:text-primary"></strong>
                         </div>
+@includeWhen($pdfReading, 'local-invoices.partials.pdf-suggestion', ['field' => 'invoiceNumber', 'label' => __('local_invoice.receipt.invoice_number'), 'warning' => true])
                     </div>
 
                     <div>
@@ -355,6 +390,7 @@
                             :value="old('invoice_date', $invoice?->invoice_date?->format('Y-m-d') ?? \App\Support\BusinessTime::today()->toDateString())"
                             required="true"
                         />
+@includeWhen($pdfReading, 'local-invoices.partials.pdf-suggestion', ['field' => 'invoiceDate', 'label' => __('local_invoice.labels.invoice_date')])
                     </div>
 
                     <div class="tw:min-w-0">
@@ -413,6 +449,7 @@
                             <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1">
                                 {{ __('local_invoice.form.dpp_help') }}
                             </div>
+@includeWhen($pdfReading, 'local-invoices.partials.pdf-suggestion', ['field' => 'dpp', 'label' => __('local_invoice.form.dpp_idr')])
                         </div>
 
                         <div>
@@ -449,80 +486,15 @@
                             <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1">
                                 {{ __('local_invoice.form.tax_calculation_help') }}
                             </div>
+@includeWhen($pdfReading, 'local-invoices.partials.pdf-suggestion', ['field' => 'vat', 'label' => __('finance.labels.ppn_estimate'), 'button' => false])
                         </div>
                     </div>
 
                     {{-- Form Auto-Format Nomor Faktur Pajak (Coretax 17 Digit / e-Faktur 16 Digit) --}}
                     <div
                         class="tw:min-w-0 tw:sm:col-span-2"
-                        x-data="{
-                            value: @js(old('tax_invoice_number', $invoice->tax_invoice_number ?? '')),
-                            rawDigits: '',
-
-                            init() {
-                                this.rawDigits = (this.value || '').replace(/\D/g, '').slice(0, 17);
-                                if (this.rawDigits.length > 0) {
-                                    this.value = this.formatDigits(this.rawDigits);
-                                }
-                            },
-
-                            formatDigits(digits) {
-                                const d = (digits || '').replace(/\D/g, '').slice(0, 17);
-                                if (!d) return '';
-                                if (d.length === 16 && (this.value && this.value.includes('-'))) {
-                                    return d.slice(0, 3) + '.' + d.slice(3, 6) + '-' + d.slice(6, 8) + '.' + d.slice(8);
-                                }
-                                if (d.length <= 2) return d;
-                                if (d.length <= 4) return d.slice(0, 2) + '.' + d.slice(2);
-                                if (d.length <= 6) return d.slice(0, 2) + '.' + d.slice(2, 4) + '.' + d.slice(4);
-                                return d.slice(0, 2) + '.' + d.slice(2, 4) + '.' + d.slice(4, 6) + '.' + d.slice(6);
-                            },
-
-                            onInput(e) {
-                                const input = e.target;
-                                const oldCursor = input.selectionStart || 0;
-                                const oldVal = input.value;
-                                const digits = oldVal.replace(/\D/g, '').slice(0, 17);
-                                this.rawDigits = digits;
-                                const formatted = this.formatDigits(digits);
-                                this.value = formatted;
-
-                                const digitsBeforeCursor = oldVal.slice(0, oldCursor).replace(/\D/g, '').length;
-                                this.$nextTick(() => {
-                                    input.value = formatted;
-                                    let newCursor = formatted.length;
-                                    if (digitsBeforeCursor === 0) {
-                                        newCursor = 0;
-                                    } else if (digitsBeforeCursor < digits.length) {
-                                        let dCount = 0;
-                                        for (let i = 0; i < formatted.length; i++) {
-                                            if (/\d/.test(formatted[i])) dCount++;
-                                            if (dCount === digitsBeforeCursor) {
-                                                newCursor = i + 1;
-                                                break;
-                                            }
-                                        }
-                                    }
-                                    input.setSelectionRange(newCursor, newCursor);
-                                });
-                            },
-
-                            onPaste(e) {
-                                e.preventDefault();
-                                const text = (e.clipboardData || window.clipboardData).getData('text') || '';
-                                const digits = text.replace(/\D/g, '').slice(0, 17);
-                                this.rawDigits = digits;
-                                this.value = this.formatDigits(digits);
-                                this.$nextTick(() => {
-                                    const input = this.$refs.taxInput;
-                                    if (input) {
-                                        input.value = this.value;
-                                        input.setSelectionRange(this.value.length, this.value.length);
-                                        input.dispatchEvent(new Event('input', { bubbles: true }));
-                                    }
-                                });
-                            }
-                        }"
+                        x-data="adasiTaxInvoiceNumber"
+                        data-alpine-config="{{ json_encode(['value' => old('tax_invoice_number', $invoice->tax_invoice_number ?? '')], JSON_UNESCAPED_UNICODE) }}"
                     >
                         <div class="tw:flex tw:items-center tw:justify-between tw:mb-1">
                             <div class="tw:flex tw:items-center tw:gap-2">
@@ -534,25 +506,25 @@
                                     <span>{{ __('local_invoice.form.from_filename') }}</span>
                                 </span>
                             </div>
-                            <template x-if="rawDigits.length > 0">
+                            <template x-if="hasDigits">
                                 <span
                                     class="tw:text-ui-xs ui-tabular-nums tw:transition-colors"
-                                    :class="rawDigits.length === 17 || rawDigits.length === 16 ? 'tw:text-success tw:font-semibold' : 'tw:text-on-surface-variant'"
+                                    :class="statusClass"
                                 >
-                                    <template x-if="rawDigits.length === 17">
+                                    <template x-if="isCoretax">
                                         <span class="tw:inline-flex tw:items-center tw:gap-1">
                                             <x-ui.icon name="check" size="sm" class="tw:w-3 tw:h-3 tw:stroke-[3]" />
                                             <span>{{ __('local_invoice.form.coretax_digits') }}</span>
                                         </span>
                                     </template>
-                                    <template x-if="rawDigits.length === 16">
+                                    <template x-if="isEfaktur">
                                         <span class="tw:inline-flex tw:items-center tw:gap-1">
                                             <x-ui.icon name="check" size="sm" class="tw:w-3 tw:h-3 tw:stroke-[3]" />
                                             <span>{{ __('local_invoice.form.efaktur_digits') }}</span>
                                         </span>
                                     </template>
-                                    <template x-if="rawDigits.length < 16">
-                                        <span x-text="window.AdasiI18n.t('js.validation.digit_progress', { count: rawDigits.length, max: 17 })"></span>
+                                    <template x-if="isIncomplete">
+                                        <span x-text="digitProgressText"></span>
                                     </template>
                                 </span>
                             </template>
@@ -564,8 +536,8 @@
                             x-ref="taxInput"
                             class="ui-input ui-input--sm ui-tabular-nums"
                             x-model="value"
-                            @input="onInput($event)"
-                            @paste="onPaste($event)"
+                            x-on:input="onInput($event)"
+                            x-on:paste="onPaste($event)"
                             placeholder="01.00.26.00000000001"
                             maxlength="20"
                             autocomplete="off"
@@ -575,13 +547,14 @@
                             <span class="tw:text-on-surface-variant">
                                 {{ __('local_invoice.form.coretax_format', ['format' => '01.00.XX.XXXXXXXXXXX']) }}
                             </span>
-                            <template x-if="rawDigits.length === 17">
+                            <template x-if="isCoretax">
                                 <span class="tw:text-success tw:font-semibold">{{ __('local_invoice.form.coretax_valid') }}</span>
                             </template>
-                            <template x-if="rawDigits.length === 16">
+                            <template x-if="isEfaktur">
                                 <span class="tw:text-success tw:font-semibold">{{ __('local_invoice.form.efaktur_valid') }}</span>
                             </template>
                         </div>
+@includeWhen($pdfReading, 'local-invoices.partials.pdf-suggestion', ['field' => 'taxInvoiceNumber', 'label' => __('local_invoice.form.tax_number'), 'warning' => true])
                     </div>
 
                     {{-- Jadwal Penyerahan Dokumen Fisik (Wajib Hari Rabu) --}}
@@ -593,6 +566,7 @@
                             :value="old('scheduled_physical_delivery_date', $invoice?->scheduled_physical_delivery_date?->format('Y-m-d'))"
                             :min="\App\Support\BusinessTime::today()->toDateString()"
                             :allowed-days-of-week="[3]"
+                            :disabled-dates="$closedDeliveryDates"
                             allowed-days-message="{{ __('local_invoice.form.delivery_rule') }}"
                             :helper="__('local_invoice.closure.counter_schedule', ['timezone' => \App\Support\BusinessTime::label()])"
                         />
@@ -699,7 +673,7 @@
                             type="button"
                             variant="outline"
                             class="tw:w-full tw:justify-center"
-                            @click="goToStep(1)"
+                            x-on:click="goToStep1"
                         >
                             <x-ui.icon name="arrow-left" size="sm" />
                             <span>{{ __('local_invoice.form.back_documents') }}</span>
@@ -712,143 +686,6 @@
 </form>
 
 <script>
-function localInvoiceWizard(config) {
-    return {
-        step: config.initialStep || 1,
-        isPkp: Boolean(config.isPkp),
-        requiresDeliveryNote: Boolean(config.requiresDeliveryNote),
-        isRevision: Boolean(config.isRevision),
-        hasInvoice: (config.existingInvoiceCount > 0),
-        hasTax: (config.existingTaxCount > 0),
-        hasPo: (config.existingPoCount === 1),
-        hasGr: (config.existingGrCount > 0 && config.existingGrCount <= 5),
-        hasDn: (config.existingDnCount > 0),
-        hasSupporting: (config.existingSuppCount > 0),
-        errorMessage: '',
-
-        init() {
-            this.$nextTick(() => this.checkFiles());
-            ['file_invoice', 'file_tax_invoice', 'file_purchase_order', 'file_goods_receipt', 'file_delivery_note', 'file_supporting'].forEach(id => {
-                const el = document.getElementById(id);
-                el?.addEventListener('change', () => {
-                    this.checkFiles();
-                    if (this.isStep1Complete) {
-                        this.errorMessage = '';
-                    }
-                });
-            });
-        },
-
-        updateFileCount({ id, count }) {
-            const states = {
-                file_invoice: 'hasInvoice', file_tax_invoice: 'hasTax',
-                file_purchase_order: 'hasPo', file_goods_receipt: 'hasGr',
-                file_delivery_note: 'hasDn', file_supporting: 'hasSupporting',
-            };
-            if (!states[id]) return;
-            this[states[id]] = count > 0;
-            if (id === 'file_purchase_order') this.hasPo = count === 1;
-            if (id === 'file_goods_receipt') this.hasGr = count > 0 && count <= 5;
-            if (this.isStep1Complete) this.errorMessage = '';
-        },
-
-        checkFiles() {
-            ['file_invoice', 'file_tax_invoice', 'file_purchase_order', 'file_goods_receipt', 'file_delivery_note', 'file_supporting'].forEach(id => {
-                const input = document.getElementById(id);
-                const retained = input?.closest('[x-data]')?.querySelectorAll('input[name="kept_document_ids[]"]').length || 0;
-                this.updateFileCount({ id, count: retained + (input?.files?.length || 0) });
-            });
-        },
-
-        // The documents this supplier must provide, in page order.
-        get requiredDocuments() {
-            return [
-                { id: 'file_invoice', label: @js(__('local_invoice.interaction.physical_invoice')), present: this.hasInvoice },
-                ...(this.isPkp ? [{ id: 'file_tax_invoice', label: @js(__('local_invoice.interaction.tax_invoice')), present: this.hasTax }] : []),
-                { id: 'file_purchase_order', label: @js(__('local_invoice.labels.purchase_order')), present: this.hasPo },
-                { id: 'file_goods_receipt', label: @js(__('local_invoice.labels.goods_receipt')), present: this.hasGr },
-                ...(this.requiresDeliveryNote ? [{ id: 'file_delivery_note', label: @js(__('local_invoice.interaction.delivery_note')), present: this.hasDn }] : []),
-            ];
-        },
-
-        get missingDocuments() {
-            return this.requiredDocuments.filter(doc => !doc.present);
-        },
-
-        get requiredProgressText() {
-            const total = this.requiredDocuments.length;
-            return @js(__('local_invoice.form.required_progress'))
-                .replace(':done', () => String(total - this.missingDocuments.length))
-                .replace(':total', () => String(total));
-        },
-
-        get isStep1Complete() {
-            return this.hasInvoice && (!this.isPkp || this.hasTax) && this.hasPo && this.hasGr && (!this.requiresDeliveryNote || this.hasDn);
-        },
-
-        // Bring one document row into view and put the keyboard on its "Choose" button.
-        focusDocument(id) {
-            const input = document.getElementById(id);
-            input?.closest('[data-file-dropzone]')?.scrollIntoView?.({
-                block: 'center',
-                behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-            });
-            input?.closest('[x-data]')?.querySelector('[data-file-upload-trigger]')?.focus({ preventScroll: true });
-        },
-
-        focusStepHeading(target) {
-            const heading = document.querySelector?.(`[data-wizard-step="${target}"] h2`);
-            if (!heading) return;
-            heading.setAttribute('tabindex', '-1');
-            heading.focus({ preventScroll: true });
-        },
-
-        goToStep(target) {
-            if (target === 2) {
-                this.checkFiles();
-                if (!this.isStep1Complete) {
-                    const missing = this.missingDocuments;
-                    this.errorMessage = @js(__('local_invoice.interaction.missing_files')).replace(':files', () => missing.map(doc => doc.label).join(', '));
-                    missing.forEach(doc => {
-                        const input = document.getElementById(doc.id);
-                        if (typeof input?.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-                            input.dispatchEvent(new CustomEvent('adasi:file-upload-missing', { detail: { message: @js(__('local_invoice.form.row_missing')) } }));
-                        }
-                    });
-                    this.$nextTick(() => this.focusDocument(missing[0]?.id));
-                    return;
-                }
-                this.errorMessage = '';
-                // Menghapus atribut required dari input file saat di step 2 agar browser tidak memblokir submit form karena input di-hidden
-                ['file_invoice', 'file_tax_invoice', 'file_purchase_order', 'file_goods_receipt', 'file_delivery_note'].forEach(id => {
-                    document.getElementById(id)?.removeAttribute('required');
-                });
-            } else if (target === 1) {
-                this.errorMessage = '';
-            }
-            if (target === this.step) return;
-            this.step = target;
-            this.$nextTick(() => {
-                if (target === 2 && typeof updateValidation === 'function') {
-                    updateValidation();
-                }
-                this.focusStepHeading(target);
-            });
-            window.scrollTo({ top: 0, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-        },
-
-        // adasi:reveal-field from the async (file-preserving) submit: open the step holding the errored field.
-        revealStepFor(element) {
-            const container = element?.closest?.('[data-wizard-step]');
-            const target = container ? Number(container.dataset.wizardStep) : null;
-            if (target && target !== this.step) {
-                this.errorMessage = '';
-                this.step = target;
-            }
-        }
-    };
-}
-
 const localPoGr = @json($localPoGrMap);
 const poSelect = document.getElementById('local_purchase_order_id');
 const grSelect = document.getElementById('goods_receipt_ids');
@@ -1050,6 +887,7 @@ if (initialPoVal && localPoGr[String(initialPoVal)]) {
     }
 }
 updateValidation();
+window.addEventListener('adasi:local-invoice-validate', () => updateValidation());
 
 // Filename Autofill for Invoice Number and Tax Invoice Number (R-02)
 function clearInvoiceIdentityFeedback(input) {

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\SupplierBankAccountStatus;
 use App\Enums\SupplierRegistrationAttemptStatus;
+use App\Events\AuthSecurityEvent;
 use App\Exceptions\DuplicateSupplierRegistration;
 use App\Models\LocalInvoice;
 use App\Models\PurchaseOrder;
@@ -32,6 +33,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -194,15 +196,52 @@ class SupplierRegistrationService
             }
         }
 
+        $normalizedEmail = Str::lower(trim($data['email']));
+        $reapplyKey = 'supplier-reapply-proof:'.hash('sha256', $normalizedEmail);
+        $preVerifiedUserId = null;
+        $preVerifiedPasswordHash = null;
+
+        // Verify rejected re-registration ownership proof outside the row lock so Argon2id
+        // hashing never holds an InnoDB lock, and rate-limit repeated proof failures per email.
+        $preExistingUser = User::query()->where('email', $normalizedEmail)->first();
+        if ($preExistingUser
+            && $preExistingUser->account_status === User::ACCOUNT_STATUS_REJECTED
+            && $preExistingUser->role === 'supplier'
+            && $this->isRejectedSupplierEligibleForReapply($preExistingUser)) {
+            $hasAttemptedProof = filled($data['previous_password'] ?? null) || filled($data['previous_access_key'] ?? null);
+            if ($hasAttemptedProof && RateLimiter::tooManyAttempts($reapplyKey, 5)) {
+                throw DuplicateSupplierRegistration::withMessages([
+                    'previous_password' => __('auth.throttle', ['seconds' => RateLimiter::availableIn($reapplyKey)]),
+                ]);
+            }
+
+            if (! $this->hasRejectedReRegistrationOwnershipProof($preExistingUser, $data, $ownershipContext)) {
+                if ($hasAttemptedProof) {
+                    RateLimiter::hit($reapplyKey, 900);
+                    event(new AuthSecurityEvent('registration_reapply_proof_failed', $preExistingUser, email: $normalizedEmail, metadata: [
+                        'reason' => 'invalid_proof',
+                    ]));
+                }
+                throw DuplicateSupplierRegistration::withMessages(
+                    $hasAttemptedProof
+                        ? ['previous_password' => __('registration.duplicate.email_reapply_proof_invalid')]
+                        : ['email' => __('registration.duplicate.email_reapply_proof_required')]
+                );
+            }
+
+            RateLimiter::clear($reapplyKey);
+            $preVerifiedUserId = (int) $preExistingUser->id;
+            $preVerifiedPasswordHash = (string) $preExistingUser->password;
+        }
+
         $written = [];
         try {
-            return DB::transaction(function () use ($data, $files, $ip, $userAgent, $ownershipContext, &$written) {
+            return DB::transaction(function () use ($data, $files, $ip, $userAgent, $normalizedEmail, $preVerifiedUserId, $preVerifiedPasswordHash, &$written) {
                 // A deadlock retry starts after rollback; remove files from the rolled-back attempt.
                 foreach ($written as $path) {
                     Storage::disk('private')->delete($path);
                 }
                 $written = [];
-                $normalizedEmail = Str::lower(trim($data['email']));
                 $nibFingerprint = $this->normalizeFingerprint($data['nib']);
                 $taxFingerprint = $this->normalizeFingerprint($data['npwp']);
 
@@ -221,13 +260,12 @@ class SupplierRegistrationService
                         ]);
                     }
 
-                    if (! $this->hasRejectedReRegistrationOwnershipProof($existingUser, $data, $ownershipContext)) {
-                        $hasAttemptedProof = filled($data['previous_password'] ?? null) || filled($data['previous_access_key'] ?? null);
-                        throw DuplicateSupplierRegistration::withMessages(
-                            $hasAttemptedProof
-                                ? ['previous_password' => __('registration.duplicate.email_reapply_proof_invalid')]
-                                : ['email' => __('registration.duplicate.email_reapply_proof_required')]
-                        );
+                    if ($preVerifiedUserId !== (int) $existingUser->id
+                        || $preVerifiedPasswordHash === null
+                        || ! hash_equals($preVerifiedPasswordHash, (string) $existingUser->password)) {
+                        throw DuplicateSupplierRegistration::withMessages([
+                            'email' => __('registration.duplicate.email_reapply_proof_required'),
+                        ]);
                     }
 
                     $this->checkDuplicates($data['email'], $data['nib'], $data['npwp'], $existingUser->id);

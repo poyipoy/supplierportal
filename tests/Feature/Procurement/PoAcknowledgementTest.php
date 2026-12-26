@@ -295,7 +295,8 @@ class PoAcknowledgementTest extends TestCase
             ->assertOk()
             ->getContent();
         $this->assertStringContainsString(route('supplier.purchase-orders.acknowledge', $importPo), $initialHtml);
-        $this->assertStringContainsString('el.disabled = !isPropose', $initialHtml);
+        $this->assertStringContainsString('x-data="adasiPoAcknowledgement"', $initialHtml);
+        $this->assertStringContainsString('el.disabled = !isPropose', (string) file_get_contents(resource_path('js/alpine/auth-profile.js')));
         $this->assertStringContainsString('aria-required', $initialHtml);
 
         // Even if the browser form submits a leftover hidden supplier_promised_date != estimated_arrival

@@ -13,70 +13,11 @@
 
 <div
     data-ui-drawer="{{ $name }}"
-    x-data="{
-        drawerName: @js((string) $name),
-        open: @js($show),
-        modalityAcquired: false,
-        returnFocus: null,
-        focusables() {
-            return [...this.$refs.panel.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\'-1\'])')]
-                .filter((el) => el.offsetParent !== null);
-        },
-        focusInitial(attempt = 0) {
-            if (!this.open) return;
-            (this.focusables()[0] || this.$refs.panel)?.focus?.({ preventScroll: true });
-            if (!this.$refs.panel?.contains(document.activeElement) && attempt < 3) {
-                window.requestAnimationFrame(() => this.focusInitial(attempt + 1));
-            }
-        },
-        openDrawer() {
-            this.returnFocus = document.activeElement;
-            this.open = true;
-            if (window.AdasiOverlayModality) {
-                this.modalityAcquired = true;
-                window.AdasiOverlayModality.acquire(this.$root, { triggerEl: this.returnFocus });
-            } else {
-                document.body?.classList?.add('ui-dialog-open');
-            }
-            this.$nextTick(() => this.focusInitial(0));
-        },
-        closeDrawer({ restoreFocus = true } = {}) {
-            if (!this.open) return;
-            this.open = false;
-            this.modalityAcquired = false;
-            const targetFocus = this.returnFocus;
-            this.returnFocus = null;
-            if (window.AdasiOverlayModality) {
-                window.AdasiOverlayModality.release(this.$root, { restoreFocus });
-            } else {
-                document.body?.classList?.remove('ui-dialog-open');
-                if (restoreFocus && targetFocus && targetFocus.isConnected !== false) {
-                    targetFocus.focus?.({ preventScroll: true });
-                }
-            }
-        },
-        destroy() {
-            const shouldRelease = this.modalityAcquired || this.open;
-            this.open = false;
-            this.modalityAcquired = false;
-            this.returnFocus = null;
-            if (shouldRelease) {
-                window.AdasiOverlayModality?.release(this.$root, { restoreFocus: false });
-            }
-        },
-        trapFocus(event) {
-            const items = this.focusables();
-            if (!items.length) return;
-            const first = items[0];
-            const last = items[items.length - 1];
-            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-        },
-    }"
-    x-init="if (open) { if (window.AdasiOverlayModality) { modalityAcquired = true; window.AdasiOverlayModality.acquire($root); } else { document.body?.classList?.add('ui-dialog-open'); } $nextTick(() => focusInitial(0)); }"
-    x-on:open-ui-drawer.window="if ($event.detail === drawerName || $event.detail?.name === drawerName) openDrawer()"
-    x-on:close-ui-drawer.window="if ($event.detail === drawerName || $event.detail?.name === drawerName) closeDrawer({ restoreFocus: $event.detail?.restoreFocus !== false })"
-    x-on:keydown.escape.window="if (open) closeDrawer()"
+    x-data="adasiDrawer"
+    data-alpine-config="{{ json_encode(['name' => (string) $name, 'show' => (bool) $show]) }}"
+    x-on:open-ui-drawer.window="handleOpenEvent($event)"
+    x-on:close-ui-drawer.window="handleCloseEvent($event)"
+    x-on:keydown.escape.window="handleEscape()"
     x-show="open"
     x-cloak
     {{ $attributes->class(['tw:fixed tw:inset-0 tw:z-drawer tw:overscroll-contain']) }}

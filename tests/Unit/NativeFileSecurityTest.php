@@ -372,6 +372,71 @@ class NativeFileSecurityTest extends TestCase
         }
     }
 
+    public function test_office_xml_with_excessive_element_attributes_is_rejected(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'adasi-office-attr-');
+        $this->paths[] = $path;
+        $workbook = new Spreadsheet;
+        $workbook->getActiveSheet()->setCellValue('A1', 'Attribute guard fixture');
+        (new Xlsx($workbook))->save($path);
+        $workbook->disconnectWorksheets();
+
+        $attributes = [];
+        for ($i = 1; $i <= 100; $i++) {
+            $attributes[] = sprintf('a%d="%d"', $i, $i);
+        }
+        $extraElement = '<x '.implode(' ', $attributes).'/>';
+
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($path) === true);
+        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $this->assertIsString($sheetXml);
+        $patchedXml = str_replace('</worksheet>', '<extLst>'.$extraElement.'</extLst></worksheet>', $sheetXml);
+        $this->assertNotSame($sheetXml, $patchedXml);
+        $zip->addFromString('xl/worksheets/sheet1.xml', $patchedXml);
+        $zip->close();
+
+        foreach (['spreadsheet_preview', 'spreadsheet_import'] as $profile) {
+            try {
+                app(FileInspectionService::class)->inspectUpload(
+                    new UploadedFile($path, 'attrs.xlsx', 'application/zip', null, true),
+                    $profile
+                );
+                $this->fail('Expected XML attribute budget rejection for profile '.$profile);
+            } catch (ValidationException $e) {
+                $this->assertSame(__('file_security.errors.budget'), $e->validator->errors()->first('file'));
+            }
+        }
+    }
+
+    public function test_office_xml_with_double_encoded_macro_target_is_rejected(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'adasi-office-double-');
+        $this->paths[] = $path;
+        $workbook = new Spreadsheet;
+        $workbook->getActiveSheet()->setCellValue('A1', 'Double-encoded target fixture');
+        (new Xlsx($workbook))->save($path);
+        $workbook->disconnectWorksheets();
+
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($path) === true);
+        $relsXml = $zip->getFromName('_rels/.rels');
+        $this->assertIsString($relsXml);
+        $patchedRels = str_replace(
+            '</Relationships>',
+            '<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate" Target="vba%2550roject.bin"/></Relationships>',
+            $relsXml
+        );
+        $zip->addFromString('_rels/.rels', $patchedRels);
+        $zip->close();
+
+        $this->expectException(ValidationException::class);
+        app(FileInspectionService::class)->inspectUpload(
+            new UploadedFile($path, 'double.xlsx', 'application/zip', null, true),
+            'spreadsheet_import'
+        );
+    }
+
     private function archive(array $entries): string
     {
         $path = tempnam(sys_get_temp_dir(), 'adasi-zip-');

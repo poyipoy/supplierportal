@@ -89,14 +89,18 @@
                                 placeholder="{{ __('purchasing.copy.search_grade_or_name_e_g_skd11_dc53_s50c') }}"
                                 autocomplete="off"
                             >
-                            <button
+                            <x-ui.button
                                 type="button"
-                                class="ui-button ui-button--outline ui-button--sm tw:hidden"
+                                variant="outline"
+                                size="sm"
+                                icon-only
+                                label="Hapus pilihan"
                                 id="mmBtnClearMaterial"
+                                class="tw:hidden tw:shrink-0"
                                 title="Hapus pilihan"
                             >
                                 <x-ui.icon name="x" size="xs" />
-                            </button>
+                            </x-ui.button>
                         </div>
 
                         {{-- Autocomplete Results List --}}

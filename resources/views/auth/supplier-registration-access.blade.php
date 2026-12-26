@@ -41,17 +41,25 @@
     </div>
 @endif
 
-<div x-data="{ tab: @js($initialTab) }">
+@php
+    $accessTabsConfig = [
+        'tab' => $initialTab,
+        'activeClass' => 'tw:bg-surface tw:text-primary tw:shadow-ui-surface',
+        'inactiveClass' => 'tw:bg-transparent tw:text-on-surface-variant tw:hover:text-on-surface',
+    ];
+@endphp
+
+<div x-data="adasiTabSwitcher" data-alpine-config="{{ json_encode($accessTabsConfig, JSON_UNESCAPED_UNICODE) }}">
     <div class="tw:mb-4 tw:grid tw:grid-cols-2 tw:gap-1 tw:rounded-ui-sm tw:bg-surface-container tw:p-1" role="tablist" aria-label="{{ __('registration.credential_access.tablist') }}">
         <button
             type="button"
             id="access_tab_key"
             role="tab"
             class="access-tab ui-focus-ring tw:flex tw:min-h-10 tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-ui-xs tw:border-0 tw:px-3 tw:text-ui-xs tw:font-semibold"
-            :class="tab === 'key' ? 'tw:bg-surface tw:text-primary tw:shadow-ui-surface' : 'tw:bg-transparent tw:text-on-surface-variant tw:hover:text-on-surface'"
-            :aria-selected="tab === 'key'"
+            :class="tabClass('key')"
+            :aria-selected="tabSelectedAttr('key')"
             aria-controls="access_panel_key"
-            @click="tab = 'key'"
+            @click="selectTab('key')"
         >
             <x-ui.icon name="key" size="xs" />
             <span>{{ __('registration.credential_access.tab_key') }}</span>
@@ -61,10 +69,10 @@
             id="access_tab_credentials"
             role="tab"
             class="access-tab ui-focus-ring tw:flex tw:min-h-10 tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-ui-xs tw:border-0 tw:px-3 tw:text-ui-xs tw:font-semibold"
-            :class="tab === 'credentials' ? 'tw:bg-surface tw:text-primary tw:shadow-ui-surface' : 'tw:bg-transparent tw:text-on-surface-variant tw:hover:text-on-surface'"
-            :aria-selected="tab === 'credentials'"
+            :class="tabClass('credentials')"
+            :aria-selected="tabSelectedAttr('credentials')"
             aria-controls="access_panel_credentials"
-            @click="tab = 'credentials'"
+            @click="selectTab('credentials')"
         >
             <x-ui.icon name="mail" size="xs" />
             <span>{{ __('registration.credential_access.tab_credentials') }}</span>
@@ -80,7 +88,7 @@
         action="{{ route('supplier.registration.access') }}"
         data-track-unsaved="false"
         class="access-panel tw:grid tw:gap-4"
-        x-show="tab === 'key'"
+        x-show="isTab('key')"
         @if ($initialTab !== 'key') x-cloak style="display: none;" @endif
     >
         @csrf
@@ -106,7 +114,7 @@
             @error('reference')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
         </div>
 
-        <div class="tw:grid tw:gap-1.5" x-data="{ showKey: false }">
+        <div class="tw:grid tw:gap-1.5" x-data="adasiPasswordToggle" data-alpine-config="{{ json_encode(['showLabel' => __('registration.show_key'), 'hideLabel' => __('registration.hide_key')], JSON_UNESCAPED_UNICODE) }}">
             <label for="access_key" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('registration.key') }}</label>
             <div class="tw:relative">
                 <div class="tw:absolute tw:inset-y-0 tw:start-0 tw:flex tw:items-center tw:pl-3 tw:pointer-events-none tw:text-on-surface-variant">
@@ -114,7 +122,8 @@
                 </div>
                 <input
                     id="access_key"
-                    :type="showKey ? 'text' : 'password'"
+                    type="password"
+                    :type="inputType"
                     name="access_key"
                     class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-11 tw:font-mono tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('access_key') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
                     placeholder="{{ __('registration.access_placeholder') }}"
@@ -124,12 +133,14 @@
                 <button
                     type="button"
                     class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-1 tw:my-auto tw:inline-flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded-ui-full tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container"
-                    @click="showKey = !showKey"
+                    @click="toggle()"
                     tabindex="-1"
-                    :aria-label="showKey ? @js(__('registration.hide_key')) : @js(__('registration.show_key'))"
+                    aria-label="{{ __('registration.show_key') }}"
+                    :aria-label="toggleLabel"
+                    :aria-pressed="pressedState"
                 >
-                    <x-ui.icon name="eye" size="sm" x-show="!showKey" />
-                    <x-ui.icon name="eye-off" size="sm" x-show="showKey" />
+                    <x-ui.icon name="eye" size="sm" x-show="isHidden" />
+                    <x-ui.icon name="eye-off" size="sm" x-show="visible" />
                 </button>
             </div>
             @error('access_key')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
@@ -150,7 +161,7 @@
         action="{{ route('supplier.registration.access.credentials') }}"
         data-track-unsaved="false"
         class="access-panel tw:grid tw:gap-4"
-        x-show="tab === 'credentials'"
+        x-show="isTab('credentials')"
         @if ($initialTab !== 'credentials') x-cloak style="display: none;" @endif
     >
         @csrf
@@ -180,7 +191,7 @@
             @if ($emailError)<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error" role="alert">{{ $emailError }}</p>@endif
         </div>
 
-        <div class="tw:grid tw:gap-1.5" x-data="{ showPassword: false }">
+        <div class="tw:grid tw:gap-1.5" x-data="adasiPasswordToggle" data-alpine-config="{{ json_encode(['showLabel' => __('registration.credential_access.show_password'), 'hideLabel' => __('registration.credential_access.hide_password')], JSON_UNESCAPED_UNICODE) }}">
             <label for="credential_password" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('registration.credential_access.password') }}</label>
             <div class="tw:relative">
                 <div class="tw:absolute tw:inset-y-0 tw:start-0 tw:flex tw:items-center tw:pl-3 tw:pointer-events-none tw:text-on-surface-variant">
@@ -188,7 +199,8 @@
                 </div>
                 <input
                     id="credential_password"
-                    :type="showPassword ? 'text' : 'password'"
+                    type="password"
+                    :type="inputType"
                     name="password"
                     autocomplete="current-password"
                     class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-11 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $passwordError ? 'tw:border-error' : 'tw:border-outline-variant' }}"
@@ -198,12 +210,14 @@
                 <button
                     type="button"
                     class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-1 tw:my-auto tw:inline-flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded-ui-full tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container"
-                    @click="showPassword = !showPassword"
+                    @click="toggle()"
                     tabindex="-1"
-                    :aria-label="showPassword ? @js(__('registration.credential_access.hide_password')) : @js(__('registration.credential_access.show_password'))"
+                    aria-label="{{ __('registration.credential_access.show_password') }}"
+                    :aria-label="toggleLabel"
+                    :aria-pressed="pressedState"
                 >
-                    <x-ui.icon name="eye" size="sm" x-show="!showPassword" />
-                    <x-ui.icon name="eye-off" size="sm" x-show="showPassword" />
+                    <x-ui.icon name="eye" size="sm" x-show="isHidden" />
+                    <x-ui.icon name="eye-off" size="sm" x-show="visible" />
                 </button>
             </div>
             @if ($passwordError)<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error" role="alert">{{ $passwordError }}</p>@endif

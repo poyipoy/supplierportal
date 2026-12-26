@@ -30,7 +30,7 @@ const DEFAULT_COMPOSER_LABELS = Object.freeze({
     sendAgain: 'Send again',
     fileTooLarge: ':name exceeds the 10 MB limit.',
     tooManyFiles: 'Maximum 5 attachments per message.',
-    readOnly: 'You have read-only access to this conversation.',
+    readOnly: 'You can only read this conversation.',
 });
 
 function interpolate(tpl, params = {}) {

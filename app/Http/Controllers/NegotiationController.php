@@ -37,6 +37,9 @@ class NegotiationController extends Controller
         $this->check($negotiation);
         $data = $request->validate(['cursor' => 'nullable|integer|min:0', 'limit' => 'nullable|integer|min:1|max:100']);
         $limit = $data['limit'] ?? 50;
+        if ($negotiation->quotation?->isSealedFor($request->user())) {
+            return response()->json(['versions' => [], 'has_more' => false, 'next_cursor' => null]);
+        }
         $versions = $negotiation->versions()->where('offer_version', '>', $data['cursor'] ?? 0)
             ->with('lines')->orderBy('offer_version')->limit($limit + 1)->get();
         $hasMore = $versions->count() > $limit;
@@ -53,6 +56,7 @@ class NegotiationController extends Controller
     {
         $this->check($negotiation);
         $data = $request->validate(['from' => 'required|integer|min:1', 'to' => 'required|integer|min:1']);
+        abort_if($negotiation->quotation?->isSealedFor($request->user()) === true, 403, __('purchasing.sealed.decision_blocked'));
         $from = $negotiation->versions()->with('lines')->where('offer_version', $data['from'])->firstOrFail();
         $to = $negotiation->versions()->with('lines')->where('offer_version', $data['to'])->firstOrFail();
 

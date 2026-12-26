@@ -21,6 +21,8 @@
         'rowLabel' => __('ga.entertainment.row_label'),
         'removeRelation' => __('ga.entertainment.remove_relation'),
         'completenessCount' => __('ga.entertainment.completeness_count'),
+        'eventsUnit' => __('ga.entertainment.events_unit'),
+        'relationsUnit' => __('ga.entertainment.relations_unit'),
         'outcomeRefund' => __('ga.settlement.outcome_refund'),
         'outcomeShortfall' => __('ga.settlement.outcome_shortfall'),
         'outcomeBalanced' => __('ga.settlement.outcome_balanced'),
@@ -54,7 +56,11 @@
             @endif
             @if($discardUrl)
                 <form method="POST" action="{{ $discardUrl }}"
-                    onsubmit="event.preventDefault(); window.AdasiAlert.confirm({title: {{ json_encode(__('ga.drafts.discard'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, text: {{ json_encode(__('ga.drafts.discard_confirm'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, confirmText: {{ json_encode(__('ga.drafts.discard'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, cancelText: {{ json_encode(__('local_invoice.actions.cancel'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}}).then(r => { if (r.isConfirmed) { this.submit(); } });">
+                    data-adasi-confirm-submit="confirm"
+                    data-confirm-title="{{ __('ga.drafts.discard') }}"
+                    data-confirm-text="{{ __('ga.drafts.discard_confirm') }}"
+                    data-confirm-ok="{{ __('ga.drafts.discard') }}"
+                    data-confirm-cancel="{{ __('local_invoice.actions.cancel') }}">
                     @csrf
                     @method('DELETE')
                     <x-ui.button type="submit" variant="danger-outline" size="sm">{{ __('ga.drafts.discard') }}</x-ui.button>
@@ -71,21 +77,25 @@
         <x-ui.alert tone="warning" :title="__('ga.settlement.events.revision_requested')">{{ $settlement->revision_reason }}</x-ui.alert>
     @endif
 
+    @php
+        $settlementFormConfig = [
+            'advanceAmount' => (string) $claim->amount,
+            'realization' => (string) old('realization_amount', $prefill['realization_amount'] ?? ''),
+            'isEntertainment' => $isEntertainment,
+            'otherType' => (string) config('ga_claims.entertainment_other_type', 'other'),
+            'items' => $initialEntertainmentItems,
+            'maxItems' => (int) config('ga_claims.max_entertainment_items', 25),
+            'maxRelations' => (int) config('ga_claims.max_relations', 20),
+            'relationSearchUrl' => $relationSearchUrl,
+            'labels' => $jsLabels,
+        ];
+    @endphp
     <form method="POST" action="{{ $storeUrl }}" enctype="multipart/form-data" data-async-submit
         class="tw:grid tw:gap-6 tw:lg:grid-cols-12 tw:items-start"
-        x-data="gaSettlementForm({
-            advanceAmount: @js((string) $claim->amount),
-            realization: @js((string) old('realization_amount', $prefill['realization_amount'] ?? '')),
-            isEntertainment: @js($isEntertainment),
-            otherType: @js((string) config('ga_claims.entertainment_other_type', 'other')),
-            items: @js($initialEntertainmentItems),
-            maxItems: @js((int) config('ga_claims.max_entertainment_items', 25)),
-            maxRelations: @js((int) config('ga_claims.max_relations', 20)),
-            relationSearchUrl: @js($relationSearchUrl),
-            labels: @js($jsLabels)
-        })"
+        x-data="gaSettlementForm"
         x-on:input.debounce.200ms="refresh()"
-        x-on:change="$event.target.name === 'relation_lookup' ? pickSuggestion($event) : refresh()">
+        x-on:change="handleRelationSearchChange($event)">
+        <script type="application/json" data-alpine-config>{!! json_encode($settlementFormConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
         @csrf
 
         <div class="tw:grid tw:gap-6 {{ $isEntertainment ? 'tw:lg:col-span-8' : 'tw:lg:col-span-12' }} tw:min-w-0">
@@ -131,7 +141,7 @@
                     <p role="status" aria-live="polite" class="tw:m-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface" x-text="outcomeMessage"></p>
                 </div>
 
-                <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:grid tw:gap-4" x-show="outcome === 'REFUND'" x-cloak x-bind:disabled="outcome !== 'REFUND'">
+                <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:grid tw:gap-4" x-show="isRefund" x-cloak x-bind:disabled="isNotRefund">
                     <legend class="tw:mb-2 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.settlement.refund_section') }}</legend>
                     <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3.5 tw:text-ui-xs">
                         <span class="tw:block tw:text-on-surface-variant">{{ __('ga.settlement.refund_account') }}</span>
@@ -142,7 +152,7 @@
                     <x-ui.file-upload name="refund_proof" :label="__('ga.settlement.refund_proof')" :helper="__('ga.settlement.refund_proof_optional_help')" accept=".pdf,.jpg,.jpeg,.png" :allowedExtensions="['pdf', 'jpg', 'jpeg', 'png']" :maxSizeMb="10" :multiple="true" :maxFiles="(int) config('ga_claims.refund_proof_max_files', 2)" :existingFiles="$existingFiles['refund_proof'] ?? []" :required="false" />
                 </fieldset>
 
-                <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:grid tw:gap-4" x-show="outcome === 'SHORTFALL'" x-cloak x-bind:disabled="outcome !== 'SHORTFALL'">
+                <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:grid tw:gap-4" x-show="isShortfall" x-cloak x-bind:disabled="isNotShortfall">
                     <legend class="tw:mb-2 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.settlement.shortfall_section') }}</legend>
                     <div class="tw:grid tw:content-start tw:gap-1.5">
                         <label for="stl-shortfall-bank" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.settlement.shortfall_account') }} <span class="tw:text-error" aria-hidden="true">*</span></label>

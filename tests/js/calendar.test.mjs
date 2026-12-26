@@ -7,6 +7,7 @@ import { runInNewContext } from 'node:vm';
 import {
     addLocalDays,
     addLocalMonths,
+    compareIso,
     formatDateDisplay,
     formatMonthDisplay,
     isIsoDate,
@@ -231,4 +232,131 @@ test('required date validation skips formnovalidate submitters and dates inside 
     const detached = build({ connected: false });
     assert.equal(detached.submit({ formNoValidate: false }), false, 'removed repeater date-picker must not block submit');
     assert.deepEqual(detached.errors, []);
+});
+
+const closedDayHarness = ({ native = '', today = '2027-03-03', closed = { '2027-03-10': 'Idul <b>Fitri</b>', '2027-03-11': 'Cuti Bersama' } } = {}) => {
+    const source = readFileSync(new URL('../../resources/js/calendar.js', import.meta.url), 'utf8');
+    const classSource = source.slice(source.indexOf('class CalendarController'), source.indexOf('export function initializeAdasiCalendars'));
+    const element = (tag) => ({
+        tag, attrs: {}, children: [], className: '', textContent: '', dataset: {}, disabled: false, tabIndex: 0, hidden: false,
+        setAttribute(name, value) { this.attrs[name] = String(value); },
+        getAttribute(name) { return this.attrs[name] ?? null; },
+        removeAttribute(name) { delete this.attrs[name]; },
+        append(...nodes) { this.children.push(...nodes); },
+        appendChild(node) { this.children.push(node); return node; },
+        replaceChildren(...nodes) { this.children = nodes.flatMap((node) => (node.tag === '#fragment' ? node.children : [node])); },
+        classList: { toggle() {}, add() {}, remove() {} },
+    });
+    const document = { createElement: element, createDocumentFragment: () => element('#fragment') };
+    const Controller = runInNewContext(`${classSource}; CalendarController`, {
+        Date, t: (key) => key, document, isIsoDate, compareIso, formatDateDisplay, localToday: () => today,
+    });
+
+    const controller = Object.create(Controller.prototype);
+    Object.assign(controller, {
+        type: 'single',
+        draft: native,
+        native: [{ value: native, min: '', max: '' }],
+        allowedDays: [3],
+        allowedDaysMessage: 'Wednesday only',
+        viewDate: new Date(2027, 2, 1),
+        closedDates: closed === null ? null : controller.parseClosedDates(JSON.stringify(closed)),
+        closedMessage: 'Closed on :date (:name).',
+        closedDayLabel: 'closed: :name',
+        closedListLabel: 'Closed:',
+        daysGrid: element('div'),
+        calendarBody: element('div'),
+        todayBtn: element('button'),
+    });
+    controller.errors = [];
+    controller.messages = [];
+    controller.setError = (message) => controller.errors.push(message);
+    controller.announce = (message) => controller.messages.push(message);
+    controller.commits = 0;
+    controller.commitSingle = () => { controller.commits += 1; };
+    const day = (iso) => controller.daysGrid.children.find((button) => button.dataset.calendarDay === iso);
+    const closedLine = () => controller.calendarBody.children[0];
+
+    return { controller, day, closedLine };
+};
+
+test('a closed day stays focusable, is marked disabled and names the holiday', () => {
+    const { controller, day } = closedDayHarness();
+    controller.renderSingleCalendar();
+
+    const closed = day('2027-03-10');
+    assert.equal(closed.getAttribute('aria-disabled'), 'true');
+    assert.equal(closed.disabled, false);
+    assert.equal(closed.tabIndex, 0);
+    assert.match(closed.className, /is-closed/);
+    assert.equal(closed.getAttribute('aria-label'), '10 js.calendar.month_3 2027, closed: Idul <b>Fitri</b>');
+    assert.equal(controller.isDayDisallowed('2027-03-10'), true);
+
+    assert.equal(day('2027-03-17').getAttribute('aria-disabled'), null);
+    assert.equal(day('2027-03-17').disabled, false);
+
+    // A holiday on a day the picker never offers stays an ordinary disabled day.
+    assert.equal(day('2027-03-11').disabled, true);
+    assert.doesNotMatch(day('2027-03-11').className, /is-closed/);
+});
+
+test('the panel lists the closed days of the shown month as plain text', () => {
+    const { controller, closedLine } = closedDayHarness();
+    controller.renderSingleCalendar();
+
+    assert.equal(closedLine().hidden, false);
+    assert.equal(closedLine().textContent, `Closed: ${formatDateDisplay('2027-03-10')} (Idul <b>Fitri</b>)`);
+    assert.equal(closedLine().children.length, 0);
+
+    controller.viewDate = new Date(2027, 3, 1);
+    controller.renderSingleCalendar();
+    assert.equal(closedLine().hidden, true);
+    assert.equal(closedLine().textContent, '');
+    assert.equal(controller.calendarBody.children.length, 1, 'the line is reused, not appended again');
+});
+
+test('clicking a closed day selects nothing and says why', () => {
+    const { controller, day } = closedDayHarness();
+    let click;
+    controller.daysGrid.addEventListener = (type, listener) => { click = listener; };
+    controller.installSingleCalendar();
+    controller.renderSingleCalendar();
+
+    click({ target: { closest: () => day('2027-03-10') } });
+    assert.equal(controller.commits, 0);
+    assert.equal(controller.draft, '');
+    assert.deepEqual(controller.messages, [`Closed on ${formatDateDisplay('2027-03-10')} (Idul <b>Fitri</b>).`]);
+
+    click({ target: { closest: () => day('2027-03-17') } });
+    assert.equal(controller.commits, 1);
+});
+
+test('Today on a closed day explains the holiday instead of selecting it', () => {
+    const { controller } = closedDayHarness({ today: '2027-03-10' });
+    controller.renderSingleCalendar();
+    assert.equal(controller.todayBtn.disabled, false);
+
+    controller.onTodayClick();
+    assert.equal(controller.commits, 0);
+    assert.deepEqual(controller.errors, [`Closed on ${formatDateDisplay('2027-03-10')} (Idul <b>Fitri</b>).`]);
+});
+
+test('a stored value on a closed day is reported with the holiday name', () => {
+    const { controller } = closedDayHarness({ native: '2027-03-10' });
+    assert.equal(controller.validationError(), `Closed on ${formatDateDisplay('2027-03-10')} (Idul <b>Fitri</b>).`);
+
+    controller.native[0].value = '2027-03-17';
+    assert.equal(controller.validationError(), '');
+});
+
+test('without closed dates, or with unreadable data, every Wednesday stays selectable', () => {
+    const { controller, day } = closedDayHarness({ closed: null });
+    controller.renderSingleCalendar();
+    assert.equal(day('2027-03-10').getAttribute('aria-disabled'), null);
+    assert.equal(controller.isDayDisallowed('2027-03-10'), false);
+    assert.equal(controller.calendarBody.children.length, 0);
+
+    for (const raw of [undefined, '', 'not json', '[]', '"x"']) {
+        assert.equal(controller.parseClosedDates(raw), null, String(raw));
+    }
 });

@@ -66,6 +66,22 @@
                 </x-ui.status-chip>
             </x-slot:status>
             <x-slot:actions>
+                <x-ui.button :href="route('finance.invoices.index')" variant="outline" size="sm">
+                    <x-ui.icon name="arrow-left" size="sm" />
+                    <span>{{ __('ga.detail.back') }}</span>
+                </x-ui.button>
+                @if($invoice->receipt)
+                    <x-ui.button :href="route('finance.invoices.receipt', $invoice)" variant="outline" size="sm">
+                        <x-ui.icon name="printer" size="sm" />
+                        <span>{{ __('local_invoice.actions.print_receipt') }}</span>
+                    </x-ui.button>
+                @endif
+                @if($invoice->hasPaymentAdvice())
+                    <x-ui.button :href="route('finance.invoices.payment-advice.print', $invoice)" variant="outline" size="sm" data-pdf-preview>
+                        <x-ui.icon name="file-text" size="sm" />
+                        <span>{{ __('local_invoice.actions.payment_advice') }}</span>
+                    </x-ui.button>
+                @endif
                 @if($canDecide)
                     <form id="form-approve-ready-to-pay" method="POST" action="{{ route('finance.invoices.approve-ready-to-pay', $invoice) }}">
                         @csrf
@@ -81,16 +97,6 @@
                         </x-ui.button>
                     </form>
                 @endif
-                @if($invoice->receipt)
-                    <x-ui.button :href="route('finance.invoices.receipt', $invoice)" variant="outline" size="sm">
-                        <x-ui.icon name="printer" size="sm" />
-                        <span>{{ __('local_invoice.actions.print_receipt') }}</span>
-                    </x-ui.button>
-                @endif
-                <x-ui.button :href="route('finance.invoices.index')" variant="outline" size="sm">
-                    <x-ui.icon name="arrow-left" size="sm" />
-                    <span>{{ __('ga.detail.back') }}</span>
-                </x-ui.button>
             </x-slot:actions>
             <x-slot:references>
                 <x-ui.grid-command-item
@@ -275,22 +281,7 @@
 
         {{-- Status history --}}
         <x-ui.record-pane id="invoice-timeline">
-            <div class="ui-density-list tw:text-ui-xs">
-                @forelse($invoice->statusHistories as $hist)
-                    <div class="tw:p-2 tw:rounded-ui-sm tw:bg-surface-container">
-                        <div class="tw:flex tw:justify-between tw:gap-3">
-                            <strong>{{ \App\Models\LocalInvoice::eventLabel($hist->event) }}</strong>
-                            <span class="tw:text-on-surface-variant ui-tabular-nums">{{ $regionalFormatter->timestamp($hist->created_at, 'short_datetime') }}</span>
-                        </div>
-                        <div class="tw:text-on-surface-variant">{{ __('ga.detail.actor', ['name' => $hist->actor?->name ?? __('ga.detail.system')]) }}</div>
-                        @if($hist->notes)
-                            <div class="tw:mt-1 tw:text-ui-xs tw:italic">{{ $hist->notes }}</div>
-                        @endif
-                    </div>
-                @empty
-                    <div class="tw:text-on-surface-variant">{{ __('local_invoice.empty.history') }}</div>
-                @endforelse
-            </div>
+            <x-ui.timeline type="local-invoice" :document="$invoice" />
         </x-ui.record-pane>
     </x-slot:bottom>
 </x-ui.record-workspace>

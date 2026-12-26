@@ -5,7 +5,9 @@ namespace App\Models;
 use App\Casts\PurchaseRequisitionStatusCast;
 use App\Enums\PurchaseRequisitionStatus;
 use App\Support\BusinessTime;
+use App\Support\Procurement\QuotationDeadline;
 use App\Traits\HasHashids;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -40,15 +42,22 @@ class PurchaseRequisition extends Model
         'pr_number',
         'notes',
         'status',
+        'submitted_at',
         'port_of_discharge',
         'incoterm',
+        'quotation_deadline_at',
+        'is_sealed',
     ];
 
     protected function casts(): array
     {
         return [
             'status' => PurchaseRequisitionStatusCast::class,
+            'submitted_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'quotation_deadline_at' => 'datetime',
+            'is_sealed' => 'boolean',
+            'offers_opened_at' => 'datetime',
         ];
     }
 
@@ -152,6 +161,23 @@ class PurchaseRequisition extends Model
         return $this->hasMany(PrSupplierInvitationEvent::class, 'pr_id');
     }
 
+    public function biddingEvents(): HasMany
+    {
+        return $this->hasMany(PrBiddingEvent::class, 'pr_id');
+    }
+
+    /** No deadline, or the deadline second not yet reached. */
+    public function scopeQuotationOpen($query)
+    {
+        return $query->where(fn ($q) => $q->whereNull('purchase_requisitions.quotation_deadline_at')
+            ->orWhere('purchase_requisitions.quotation_deadline_at', '>', now()));
+    }
+
+    public function scopeQuotationClosed($query)
+    {
+        return $query->where('purchase_requisitions.quotation_deadline_at', '<=', now());
+    }
+
     /**
      * Active participation visibility: excludes soft-cancelled invitations and
      * cancelled PRs so dashboards and active response counters remain accurate.
@@ -207,6 +233,39 @@ class PurchaseRequisition extends Model
             $q->where('status', self::STATUS_CANCELLED)
                 ->orWhereHas('cancelledInvitedSuppliers', fn ($supplier) => $supplier->where('users.id', $supplierId));
         });
+    }
+
+    /** The only PHP predicate for "offers are closed". Old requisitions without a deadline stay open. */
+    public function isQuotationClosed(?DateTimeInterface $at = null): bool
+    {
+        return $this->quotation_deadline_at !== null
+            && QuotationDeadline::isPassed($this->quotation_deadline_at, $at);
+    }
+
+    /**
+     * The only PHP predicate for "offers are sealed"; its SQL twin is
+     * App\Support\Procurement\SealedOffers. A model loaded without the two
+     * columns asks the database instead of reading them as "not sealed".
+     */
+    public function hasSealedOffers(): bool
+    {
+        $state = $this->getAttributes();
+        if ($this->exists && ! (array_key_exists('is_sealed', $state) && array_key_exists('offers_opened_at', $state))) {
+            $state = (array) DB::table($this->getTable())->where('id', $this->getKey())->first(['is_sealed', 'offers_opened_at']);
+        }
+
+        return (bool) ($state['is_sealed'] ?? false) && ($state['offers_opened_at'] ?? null) === null;
+    }
+
+    /**
+     * "Bidding" starts with the first offer of anyone, so a supplier reads it as "submitted":
+     * otherwise the status would tell them that a competitor has answered.
+     */
+    public function statusFor(User $viewer): string
+    {
+        return $viewer->role === 'supplier' && $this->status === self::STATUS_BIDDING
+            ? self::STATUS_SUBMITTED
+            : (string) $this->status;
     }
 
     public function isCancelled(): bool

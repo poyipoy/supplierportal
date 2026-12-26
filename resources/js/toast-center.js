@@ -483,6 +483,52 @@ export function registerToastCenter(Alpine, { navigateUrl = null, flushQueue = t
         pause: pauseToast,
         resume: resumeToast,
         runAction: runToastAction,
+        toastClass(toast) {
+            return [`adasi-toast--${toast.type}`, { 'adasi-toast--restored': toast.restored }];
+        },
+        toastRole(toast) {
+            return toast.type === 'error' ? 'alert' : 'status';
+        },
+        toastAriaLive(toast) {
+            if (this.hasDedicatedAnnouncer) return 'off';
+            return toast.type === 'error' ? 'assertive' : 'polite';
+        },
+        toastIconIs(toast, iconName) {
+            return toast.icon === iconName;
+        },
+        progressRingClass(toast) {
+            return { 'adasi-toast__progress-ring--indeterminate': toast.indeterminate };
+        },
+        progressRingStyle(toast) {
+            return toast.indeterminate ? null : `stroke-dashoffset: ${50.265 * (1 - toast.progress / 100)}`;
+        },
+        isDeterminate(toast) {
+            return !toast.indeterminate;
+        },
+        progressPercentText(toast) {
+            return `${toast.progress}%`;
+        },
+        progressBarWrapClass(toast) {
+            return { 'adasi-toast__progress--indeterminate': toast.indeterminate };
+        },
+        progressValueNow(toast) {
+            return toast.indeterminate ? null : toast.progress;
+        },
+        progressAriaLabel(toast) {
+            return toast.progressLabel || toast.title;
+        },
+        progressBarStyle(toast) {
+            return toast.indeterminate ? null : `transform: scaleX(${toast.progress / 100})`;
+        },
+        hasActions(toast) {
+            return Boolean(toast.actions && toast.actions.length);
+        },
+        actionKey(toast, index) {
+            return `${toast.id}-action-${index}`;
+        },
+        actionClass(action) {
+            return `adasi-toast__action--${action.variant}`;
+        },
     }));
 
     return { flushQueue: flushToastQueue };

@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Single source for "PRs that can be compared on Price Comparison": at least two
- * submitted/accepted/rejected quotations, created within the last three years.
+ * submitted/accepted/rejected quotations that are not sealed, created within the
+ * last three years.
  * Used by the Inter-Supplier PR picker, its search endpoint and the PR zoom lookup.
  */
 final class ComparisonEligiblePrs
@@ -22,6 +23,7 @@ final class ComparisonEligiblePrs
             ->whereIn('status', ['submitted', 'accepted', 'rejected'])
             ->groupBy('pr_id')
             ->havingRaw('COUNT(*) >= 2');
+        SealedOffers::whereUnsealed($eligibleQuotationCountsSub);
 
         $query = PurchaseRequisition::query()
             ->select([

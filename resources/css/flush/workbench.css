@@ -786,6 +786,14 @@
         min-height: 1.9375rem;
     }
 
+    html[data-surface="flush"] .ui-infor-form__field-row--top {
+        align-items: start;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__field-row--top > .ui-infor-form__field-label {
+        padding-block-start: 0.375rem;
+    }
+
     @media (max-width: 639px) {
         html[data-surface="flush"] .ui-infor-form__field-row {
             grid-template-columns: minmax(0, 1fr);
@@ -844,6 +852,44 @@
         height: 1.75rem;
         border-radius: 2px;
         font-size: var(--ui-font-size-sm);
+    }
+
+    /*
+     * Browse/Zoom field in an Infor field row. Reason: it sits beside read-only boxes (Requester, PR No.),
+     * so it takes the same 1.75rem height, 2px radius and sm text. Otherwise the row shows three sizes.
+     * Fixed height only for fine pointers; coarse pointers keep the global 44px touch target and the
+     * wider end padding that fits the 2.75rem zoom button.
+     */
+    html[data-surface="flush"] .ui-infor-form__field-row .ui-browse-field__input {
+        padding-inline-start: 0.375rem;
+        border-radius: 2px;
+        font-size: var(--ui-font-size-sm);
+        line-height: 1.5;
+    }
+
+    @media (pointer: fine) {
+        html[data-surface="flush"] .ui-infor-form__field-row .ui-browse-field__input {
+            block-size: 1.75rem;
+            min-block-size: 1.75rem;
+            padding-block: 0.125rem;
+            padding-inline-end: 2.125rem; /* one 1.5rem zoom button */
+        }
+
+        html[data-surface="flush"] .ui-infor-form__field-row .ui-browse-field:has([data-ui-browse-clear]) .ui-browse-field__input {
+            padding-inline-end: 3.5rem; /* clear + zoom buttons */
+        }
+    }
+
+    /* A select-mode input is readonly only so its text cannot be typed over; it is still a picker. */
+    html[data-surface="flush"] .ui-infor-form__field-row .ui-browse-field--select .ui-browse-field__input[readonly]:not(:disabled) {
+        background-color: var(--ui-input-bg, var(--md-surface));
+        opacity: 1;
+        cursor: pointer;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__field-row .ui-browse-field__input::placeholder {
+        color: var(--md-on-surface-variant);
+        opacity: 1;
     }
 
     html[data-surface="flush"] .ui-custom-select:has(> select.ui-infor-form__control--md) {

@@ -11,7 +11,7 @@
     {{-- Counter-offer Dialog (NEG-24, Buyer only) --}}
     <dialog class="ui-native-dialog ui-density-modal" id="negCounterDialog" data-neg-dialog="counter" aria-labelledby="negCounterDialogTitle">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable tw:max-w-4xl">
-            <form class="modal-content" data-track-unsaved="false" onsubmit="return false">
+            <form class="modal-content" data-track-unsaved="false">
                 <input type="hidden" name="expected_offer_version" value="{{ $offerVersion ?? '' }}" data-neg-expected-version>
                 <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
                     <h2 id="negCounterDialogTitle" data-neg-dialog-title class="modal-title tw:m-0 tw:text-ui-lg tw:font-semibold tw:text-on-surface">
@@ -93,7 +93,7 @@
     {{-- Request Revision Dialog (NEG-24, Buyer only) --}}
     <dialog class="ui-native-dialog ui-density-modal" id="negRevisionDialog" data-neg-dialog="revision" aria-labelledby="negRevisionDialogTitle">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-            <form class="modal-content" data-track-unsaved="false" onsubmit="return false">
+            <form class="modal-content" data-track-unsaved="false">
                 <input type="hidden" name="expected_offer_version" value="{{ $offerVersion ?? '' }}" data-neg-expected-version>
                 <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
                     <h2 id="negRevisionDialogTitle" data-neg-dialog-title class="modal-title tw:m-0 tw:text-ui-lg tw:font-semibold tw:text-on-surface">
@@ -138,7 +138,7 @@
     {{-- Accept Offer Dialog (NEG-24, Buyer only, initial focus on Cancel) --}}
     <dialog class="ui-native-dialog ui-density-modal" id="negAcceptDialog" data-neg-dialog="accept" aria-labelledby="negAcceptDialogTitle">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-            <form class="modal-content" data-track-unsaved="false" onsubmit="return false">
+            <form class="modal-content" data-track-unsaved="false">
                 <input type="hidden" name="expected_offer_version" value="{{ $offerVersion ?? '' }}" data-neg-expected-version>
                 <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
                     <h2 id="negAcceptDialogTitle" data-neg-dialog-title class="modal-title tw:m-0 tw:text-ui-lg tw:font-semibold tw:text-on-surface">
@@ -176,7 +176,7 @@
     {{-- Reject Offer Dialog (NEG-24, Buyer only, initial focus on Cancel) --}}
     <dialog class="ui-native-dialog ui-density-modal" id="negRejectDialog" data-neg-dialog="reject" aria-labelledby="negRejectDialogTitle">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-            <form class="modal-content" data-track-unsaved="false" onsubmit="return false">
+            <form class="modal-content" data-track-unsaved="false">
                 <input type="hidden" name="expected_offer_version" value="{{ $offerVersion ?? '' }}" data-neg-expected-version>
                 <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
                     <h2 id="negRejectDialogTitle" data-neg-dialog-title class="modal-title tw:m-0 tw:text-ui-lg tw:font-semibold tw:text-on-surface">
@@ -213,7 +213,7 @@
     {{-- Approval Decision Dialog (NEG-24, Buyer only: approve / return / withdraw) --}}
     <dialog class="ui-native-dialog ui-density-modal" id="negApprovalDialog" data-neg-dialog="approval" aria-labelledby="negApprovalDialogTitle">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-            <form class="modal-content" data-track-unsaved="false" onsubmit="return false">
+            <form class="modal-content" data-track-unsaved="false">
                 <input type="hidden" name="expected_offer_version" value="{{ $offerVersion ?? '' }}" data-neg-expected-version>
                 <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
                     <h2 id="negApprovalDialogTitle" data-neg-dialog-title class="modal-title tw:m-0 tw:text-ui-lg tw:font-semibold tw:text-on-surface">
@@ -250,7 +250,7 @@
     {{-- Supplier Counter Response Dialog (NEG-24, Supplier only: accept_counter / hold_offer) --}}
     <dialog class="ui-native-dialog ui-density-modal" id="negRespondDialog" data-neg-dialog="respond" aria-labelledby="negRespondDialogTitle">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-            <form class="modal-content" data-track-unsaved="false" onsubmit="return false">
+            <form class="modal-content" data-track-unsaved="false">
                 <input type="hidden" name="expected_offer_version" value="{{ $offerVersion ?? '' }}" data-neg-expected-version>
                 <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
                     <h2 id="negRespondDialogTitle" data-neg-dialog-title class="modal-title tw:m-0 tw:text-ui-lg tw:font-semibold tw:text-on-surface">

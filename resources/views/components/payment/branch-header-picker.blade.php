@@ -44,20 +44,8 @@
     @endphp
     <div
         {{ $attributes->class(['tw:inline-flex tw:flex-wrap tw:items-center tw:gap-2']) }}
-        x-data="{
-            branch: @js($current),
-            printBase: @js($printUrl),
-            downloadBase: @js($downloadUrl),
-            format: @js($format),
-            buildUrl(base, extra = {}) {
-                if (!base) return '#';
-                const url = new URL(base, window.location.origin);
-                if (this.branch) url.searchParams.set('branch', this.branch);
-                if (this.format) url.searchParams.set('format', this.format);
-                Object.entries(extra).forEach(([k, v]) => url.searchParams.set(k, v));
-                return url.pathname + url.search;
-            }
-        }"
+        x-data="adasiBranchHeaderPicker"
+        data-alpine-config="{{ json_encode(['branch' => $current, 'printBase' => $printUrl, 'downloadBase' => $downloadUrl, 'format' => $format]) }}"
     >
         <label for="{{ $idPrefix }}-select" class="tw:sr-only">{{ __('payment_voucher.fields.company_branch_print') }}</label>
         <select
@@ -73,7 +61,7 @@
         @if($initialDownloadHref)
             <x-ui.button
                 :href="$initialDownloadHref"
-                x-bind:href="buildUrl(downloadBase, { download: '1' })"
+                x-bind:href="downloadHref"
                 variant="outline"
                 size="sm"
                 data-download-pdf
@@ -87,7 +75,7 @@
         @if($initialPrintHref)
             <x-ui.button
                 :href="$initialPrintHref"
-                x-bind:href="buildUrl(printBase)"
+                x-bind:href="printHref"
                 data-pdf-preview
                 :variant="$printVariant"
                 size="sm"

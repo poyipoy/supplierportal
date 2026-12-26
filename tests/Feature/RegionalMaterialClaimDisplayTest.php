@@ -37,13 +37,13 @@ class RegionalMaterialClaimDisplayTest extends TestCase
         $this->claim->forceFill(['created_at' => '2026-09-28 23:35:00', 'updated_at' => '2026-09-29 23:35:00'])->save();
     }
 
-    public function test_system_preserves_calendar_and_event_legacy_labels(): void
+    public function test_system_shows_calendar_dates_unshifted_and_events_in_business_time(): void
     {
         foreach ($this->portals() as $portal => $user) {
             $html = $this->detail($portal, $user)->assertOk()->getContent();
             $this->hasText('30 September 2026', $html);
-            $this->hasText($portal === 'purchasing' ? '28 Sep 2026, 23:35' : '28 September 2026', $html);
-            $this->hasText('29 Sep 2026, 23:35', $html);
+            $this->hasText('29 Sep 2026, 06:35 WIB', $html);
+            $this->hasText('30 Sep 2026, 06:35 WIB', $html);
             $this->hasText('&lt;script&gt;alert(1)&lt;/script&gt;', $html);
         }
     }
@@ -56,7 +56,7 @@ class RegionalMaterialClaimDisplayTest extends TestCase
             $this->preference($user);
             $html = $this->detail($portal, $user)->assertOk()->getContent();
             $this->hasText('30/09/2026', $html);
-            $this->hasText($portal === 'purchasing' ? '29/09/2026, 6:35 AM WIB' : '29/09/2026 WIB', $html);
+            $this->hasText('29/09/2026, 6:35 AM WIB', $html);
             $this->hasText('30/09/2026, 6:35 AM WIB', $html);
             $this->assertSame($this->machine($legacy), $this->machine($html));
         }

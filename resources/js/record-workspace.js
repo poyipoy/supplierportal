@@ -34,6 +34,12 @@ export function resolveRecordGridHeight({ hostBottom, viewportTop, footerHeight 
     return Math.max(MIN_GRID_HEIGHT, Math.floor(hostBottom - viewportTop - Math.max(0, footerHeight) - 1));
 }
 
+/** Height under a scrolling viewport that belongs to its grid (status bar). A plain scroll region has none. */
+export function recordFillFooter(viewport) {
+    const grid = viewport.closest('[data-adasi-ag-grid]');
+    return grid ? Math.max(0, grid.getBoundingClientRect().bottom - viewport.getBoundingClientRect().bottom) : 0;
+}
+
 export function recordTabStorageKey(recordKey, region) {
     return `${TAB_STORAGE_PREFIX}${recordKey}.tab.${region === 'top' ? 'top' : 'bottom'}`;
 }
@@ -111,15 +117,12 @@ export function bootRecordWorkspace(rootEl, { doc = document, win = window } = {
                 return;
             }
             const host = pane.closest('.ui-record-ws__panes') || pane;
-            const viewport = pane.querySelector('.ui-ag-grid__viewport');
+            const viewport = pane.querySelector('.ui-ag-grid__viewport, [data-record-fill-scroll]');
             if (!viewport) return;
-            const grid = viewport.closest('[data-adasi-ag-grid]') || viewport.parentElement;
-            const vr = viewport.getBoundingClientRect();
-            const footer = Math.max(0, (grid?.getBoundingClientRect().bottom ?? vr.bottom) - vr.bottom);
             const height = resolveRecordGridHeight({
                 hostBottom: host.getBoundingClientRect().bottom,
-                viewportTop: vr.top,
-                footerHeight: footer,
+                viewportTop: viewport.getBoundingClientRect().top,
+                footerHeight: recordFillFooter(viewport),
             });
             if (height !== null) pane.style.setProperty('--ui-record-grid-height', `${height}px`);
         });

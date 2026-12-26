@@ -255,7 +255,8 @@ BLADE;
         $this->assertStringContainsString('width: 24px; height: 24px;', $html);
         $this->assertStringContainsString('@mousedown.prevent', $html);
         $this->assertStringContainsString('tabindex="-1"', $html);
-        $this->assertStringContainsString("[data-option-index='\${this.highlightedIndex}']", $html);
+        $this->assertStringContainsString('x-data="adasiMultiSelect"', $html);
+        $this->assertStringContainsString("[data-option-index='\${this.highlightedIndex}']", file_get_contents(resource_path('js/alpine/ui-primitives.js')));
         $this->assertDoesNotMatchRegularExpression('/<span[^>]*@click\.stop="clearAll\(\)"[^>]*>/', $html);
         // Options list container owns role="listbox", not the popover wrapper containing the search input.
         $this->assertMatchesRegularExpression('/id="goods_receipt_ids-listbox"[^>]*x-ref="optionsList"[^>]*role="listbox"|x-ref="optionsList"[^>]*id="goods_receipt_ids-listbox"[^>]*role="listbox"/', $html);
@@ -641,8 +642,10 @@ BLADE);
 
                 $this->assertNoCompilerLeakage($optionalHtml);
                 $this->assertStringContainsString($remarksLabel, $optionalHtml);
-                $this->assertStringContainsString(':required="Boolean(isAdvance)"', $optionalHtml);
-                $this->assertStringContainsString(':aria-required="Boolean(isAdvance) ? \'true\' : \'false\'"', $optionalHtml);
+                $this->assertStringContainsString('x-data="adasiConditionalField"', $optionalHtml);
+                $this->assertStringContainsString('&quot;requiredWhenPath&quot;:&quot;isAdvance&quot;', $optionalHtml);
+                $this->assertStringContainsString(':required="isRequired"', $optionalHtml);
+                $this->assertStringContainsString(':aria-required="requiredAriaAttr"', $optionalHtml);
 
                 $doc = new \DOMDocument;
                 libxml_use_internal_errors(true);

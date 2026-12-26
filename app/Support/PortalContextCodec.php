@@ -1025,7 +1025,7 @@ final class PortalContextCodec
 
         return implode('|', [
             (string) spl_object_id($routes),
-            (string) count($routes->getRoutes()),
+            WorkspaceShell::routeCountToken($routes),
             app()->getLocale(),
             $prefixOverride ?? '__null__',
             $activePrefix,

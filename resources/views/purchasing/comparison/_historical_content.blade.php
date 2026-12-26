@@ -1,5 +1,7 @@
 {{-- Gate 1 C7: with an active PR the tab renders the quotation comparison; otherwise legacy history. --}}
-@if(!empty($prMode))
+@if(!empty($prMode) && $pr->hasSealedOffers())
+@include('purchasing.comparison._historical_pr_sealed')
+@elseif(!empty($prMode))
 @include('purchasing.comparison._historical_pr_mode')
 @else
 @php

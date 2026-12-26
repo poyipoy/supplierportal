@@ -163,19 +163,18 @@ class RegionalInvoiceFinancialDisplayTest extends TestCase
             ->getContent();
 
         // Status history created_at was 2026-09-22 14:00:00 UTC -> in Jakarta (UTC+7) = 21:00 WIB
-        // With date_format='dmy', the date pattern transforms to 'd/m/Y' and time to 'H:i' -> '22/09/2026 21:00 WIB'
-        $this->assertStringContainsString('22/09/2026 21:00 WIB', $html);
+        // With date_format='dmy', the date pattern transforms to 'd/m/Y' and time to 'H:i' -> '22/09/2026, 21:00 WIB'
+        $this->assertStringContainsString('22/09/2026, 21:00 WIB', $html);
 
-        // 2. With System preference: no timezone shift and no zone label
+        // 2. With System preference: the timeline names business time, never an unlabelled UTC clock
         $this->preference($this->finance, 'system', 'system', 'system', 'system');
         $htmlSys = $this->actingAs($this->finance)
             ->get(route('finance.invoices.show', $this->invoice))
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('22 Sep 14:00', $htmlSys);
-        $this->assertStringNotContainsString('22 Sep 14:00 WIB', $htmlSys);
-        $this->assertStringNotContainsString('22 Sep 21:00', $htmlSys);
+        $this->assertStringContainsString('22 Sep 2026, 21:00 WIB', $htmlSys);
+        $this->assertStringNotContainsString('14:00 WIB', $htmlSys);
     }
 
     public function test_machine_protection_whatsapp_and_td_reg_02_preserved(): void

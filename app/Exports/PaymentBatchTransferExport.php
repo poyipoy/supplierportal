@@ -208,7 +208,7 @@ class PaymentBatchTransferExport implements GeneratesWorkbook, HasLocalePreferen
     {
         $actor = User::find($this->actorId);
 
-        if ($actor === null || (! $actor->isFinance() && ! $actor->isAdmin())) {
+        if ($actor === null || ! $actor->isAuthenticationEligible() || (! $actor->isFinance() && ! $actor->isAdmin())) {
             throw new RuntimeException('Unauthorized actor for DRP transfer export.');
         }
     }

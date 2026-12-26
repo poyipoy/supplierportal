@@ -132,3 +132,8 @@ test('both entry bundles boot the drag and style it', () => {
         assert.match(css, /translate: var\(--ui-dialog-drag-x, 0\) var\(--ui-dialog-drag-y, 0\);/, style);
     }
 });
+
+test('starting a drag dispatches adasi:dialog-drag-start so inner floating pickers close cleanly', () => {
+    const js = read('resources/js/adasi-dialog-drag.js');
+    assert.match(js, /adasi:dialog-drag-start/);
+});

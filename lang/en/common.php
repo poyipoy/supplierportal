@@ -398,10 +398,10 @@ return [
     'select.items_selected' => ':count selected',
     'select.max_selected' => 'Maximum :max items can be selected',
     'chat.currently_muted' => 'Notifications are currently muted. Click to unmute.',
-    'chat.notes_required' => 'Notes are required',
+    'chat.notes_required' => 'Enter notes',
     'chat.additional_notes' => 'Additional notes',
     'chat.note_placeholder' => 'Write a note for the supplier...',
-    'chat.notes_required_message' => 'Notes are required.',
+    'chat.notes_required_message' => 'Enter notes.',
     'chat.template' => 'Template',
     'user' => 'User',
     'review' => [

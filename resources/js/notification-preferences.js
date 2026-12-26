@@ -18,6 +18,8 @@
  * tests/js/notification-preferences.test.mjs.
  */
 
+import { readAlpineConfig } from './alpine/config-reader.js';
+
 export const FILTERS = ['all', 'off', 'inbox'];
 
 export function cloneState(state) {
@@ -151,7 +153,8 @@ export function fill(template, values) {
         .reduce((text, name) => text.split(`:${name}`).join(String(values[name])), String(template || ''));
 }
 
-export function notificationPreferencesForm(config) {
+export function notificationPreferencesForm(initialConfig = null) {
+    const config = initialConfig || {};
     const meta = config.meta || {};
     const categories = config.categories || {};
     const initial = cloneState(config.state || {});
@@ -175,6 +178,17 @@ export function notificationPreferencesForm(config) {
 
         init() {
             if (this.initialized) return;
+            if (!initialConfig) {
+                const cfg = readAlpineConfig(this.$el, {});
+                this.meta = cfg.meta || {};
+                this.categories = cfg.categories || {};
+                this.copy = cfg.copy || {};
+                this.total = Object.keys(this.meta).length;
+                this.initial = cloneState(cfg.state || {});
+                this.state = cloneState(this.initial);
+                this.scopeTab = cfg.scopeTab || 'all';
+                this.visible = computeVisible(this.initial, this.meta, { query: '', filter: 'all', scope: this.scopeTab });
+            }
             this.initialized = true;
             this.applyFilters();
             const unregister = window.AdasiUnsaved?.registerDirtySource?.(
@@ -225,8 +239,120 @@ export function notificationPreferencesForm(config) {
             return dirtyKeys(this.state, this.initial).length;
         },
 
+        get isDirty() {
+            return this.dirtyCount > 0;
+        },
+
+        get isClean() {
+            return this.dirtyCount === 0;
+        },
+
+        get saveDisabled() {
+            return this.dirtyCount === 0;
+        },
+
+        get discardDisabled() {
+            return this.dirtyCount === 0;
+        },
+
+        get hasQuery() {
+            return this.query.trim().length > 0;
+        },
+
+        get hasNoVisible() {
+            return this.visibleCount === 0;
+        },
+
         get visibleCount() {
             return Object.values(this.visible).filter(Boolean).length;
+        },
+
+        scopeSelectedAttr(scope) {
+            return this.scopeTab === scope ? 'true' : 'false';
+        },
+
+        scopeTabIndex(scope) {
+            return this.scopeTab === scope ? 0 : -1;
+        },
+
+        scopeTabClass(scope) {
+            return this.scopeTab === scope
+                ? 'tw:border-primary tw:text-primary'
+                : 'tw:border-transparent tw:text-on-surface-variant tw:hover:border-outline tw:hover:text-on-surface';
+        },
+
+        filterPressedAttr(filter) {
+            return this.filter === filter ? 'true' : 'false';
+        },
+
+        presetCurrentAttr(preset) {
+            return this.presetActive(preset) ? 'true' : 'false';
+        },
+
+        isBulkAll(categoryId, channel) {
+            return this.bulkState(categoryId, channel) === 'all';
+        },
+
+        syncBulkIndeterminate(el, categoryId, channel) {
+            if (el) {
+                el.indeterminate = this.bulkState(categoryId, channel) === 'some';
+            }
+        },
+
+        onBulkChange(event) {
+            const el = event?.target;
+            if (!el) return;
+            this.setBulk(el.dataset.categoryId, el.dataset.channel, el.checked);
+        },
+
+        isRowVisible(key) {
+            return Boolean(this.visible[key]);
+        },
+
+        isInboxOn(key) {
+            return Boolean(this.state[key]?.inbox);
+        },
+
+        isInboxOff(key) {
+            return !this.state[key]?.inbox;
+        },
+
+        isPopupOn(key) {
+            return Boolean(this.state[key]?.inbox && this.state[key]?.popup);
+        },
+
+        isPopupDisabled(key) {
+            return !this.state[key]?.inbox;
+        },
+
+        popupLabelClass(key) {
+            return this.state[key]?.inbox ? '' : 'tw:cursor-not-allowed tw:opacity-50';
+        },
+
+        onInboxChange(event) {
+            const el = event?.target;
+            if (!el?.dataset?.eventKey) return;
+            this.setInbox(el.dataset.eventKey, el.checked);
+        },
+
+        onPopupChange(event) {
+            const el = event?.target;
+            if (!el?.dataset?.eventKey) return;
+            this.setPopup(el.dataset.eventKey, el.checked);
+        },
+
+        clearSearchAndFocus() {
+            this.query = '';
+            this.applyFilters();
+            this.$refs?.searchInput?.focus?.();
+        },
+
+        openResetDialog() {
+            this.$dispatch?.('open-ui-dialog', 'reset-notification-preferences');
+        },
+
+        closeResetDialog() {
+            this.$dispatch?.('close-ui-dialog', 'reset-notification-preferences');
         },
 
         isFiltering() {

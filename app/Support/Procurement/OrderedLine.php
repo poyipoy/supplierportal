@@ -41,17 +41,21 @@ final readonly class OrderedLine
      */
     public static function frozen(QuotationItem $item, PrItemAward $award): self
     {
-        if ($award->ordered_qty === null || $award->ordered_total_weight_kg === null || $award->ordered_amount === null) {
+        $qty = $award->ordered_qty;
+        $kg = $award->ordered_total_weight_kg;
+        $price = $award->ordered_price_per_kg;
+        $amount = $award->ordered_amount;
+        if ($qty === null || $kg === null || $amount === null) {
             throw new LogicException("Award {$award->id} has incomplete frozen ordered values.");
         }
 
         return new self(
             $item,
             $award,
-            (int) $award->ordered_qty,
-            Money::normalize($award->ordered_total_weight_kg, self::SCALE),
-            $award->ordered_price_per_kg === null ? null : Money::normalize($award->ordered_price_per_kg, self::SCALE),
-            Money::normalize($award->ordered_amount, self::SCALE),
+            (int) $qty,
+            Money::normalize($kg, self::SCALE),
+            $price === null ? null : Money::normalize($price, self::SCALE),
+            Money::normalize($amount, self::SCALE),
             self::SOURCE_FROZEN,
         );
     }

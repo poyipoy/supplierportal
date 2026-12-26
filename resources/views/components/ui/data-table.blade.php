@@ -76,24 +76,28 @@
         @isset($emptyState){{ $emptyState }}@else<x-ui.empty-state :title="__('common.states.empty')" :description="__('common.states.empty_description')" />@endisset
     @else
         @isset($cards)
-            <div x-data="{ viewMode: 'cards' }" class="ui-data-table__hybrid">
+            <div
+                x-data="adasiHybridViewMode"
+                data-alpine-config="{{ json_encode(['mode' => 'cards', 'cardsLabel' => __('common.table.mode_cards_mobile'), 'tableLabel' => __('common.table.mode_table')]) }}"
+                class="ui-data-table__hybrid"
+            >
                 <div class="tw:md:hidden tw:flex tw:items-center tw:justify-between tw:px-3.5 tw:py-2 tw:bg-surface-low tw:border-b tw:border-outline-variant">
-                    <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" x-text="viewMode === 'cards' ? @js(__('common.table.mode_cards_mobile')) : @js(__('common.table.mode_table'))"></span>
+                    <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" x-text="modeLabel"></span>
                     <div class="tw:inline-flex tw:items-center tw:rounded-ui-xs tw:bg-surface-container tw:p-0.5 tw:border tw:border-outline" role="group" aria-label="{{ __('common.table.display_mode') }}">
-                        <button type="button" class="ui-focus-ring tw:flex tw:items-center tw:gap-1 tw:px-2.5 tw:py-1 tw:rounded-ui-xs tw:text-ui-xs tw:font-semibold tw:border-0" :class="viewMode === 'cards' ? 'tw:bg-surface tw:text-primary tw:shadow-ui-surface' : 'tw:bg-transparent tw:text-on-surface-variant'" x-on:click="viewMode = 'cards'">
+                        <button type="button" class="ui-focus-ring tw:flex tw:items-center tw:gap-1 tw:px-2.5 tw:py-1 tw:rounded-ui-xs tw:text-ui-xs tw:font-semibold tw:border-0" :class="cardsButtonClass" x-on:click="showCards()">
                             <x-ui.icon name="layout-grid" size="xs" />
                             <span>{{ __('common.table.view_cards') }}</span>
                         </button>
-                        <button type="button" class="ui-focus-ring tw:flex tw:items-center tw:gap-1 tw:px-2.5 tw:py-1 tw:rounded-ui-xs tw:text-ui-xs tw:font-semibold tw:border-0" :class="viewMode === 'table' ? 'tw:bg-surface tw:text-primary tw:shadow-ui-surface' : 'tw:bg-transparent tw:text-on-surface-variant'" x-on:click="viewMode = 'table'">
+                        <button type="button" class="ui-focus-ring tw:flex tw:items-center tw:gap-1 tw:px-2.5 tw:py-1 tw:rounded-ui-xs tw:text-ui-xs tw:font-semibold tw:border-0" :class="tableButtonClass" x-on:click="showTable()">
                             <x-ui.icon name="table" size="xs" />
                             <span>{{ __('common.table.view_table') }}</span>
                         </button>
                     </div>
                 </div>
-                <div class="ui-data-table__cards-container tw:p-3 tw:grid tw:gap-2.5 tw:md:hidden" x-show="viewMode === 'cards'">
+                <div class="ui-data-table__cards-container tw:p-3 tw:grid tw:gap-2.5 tw:md:hidden" x-show="isCards">
                     {{ $cards }}
                 </div>
-                <div class="ui-data-table__scroll-frame tw:w-full tw:min-w-0 tw:max-w-full" :class="{ 'tw:hidden tw:md:block': viewMode === 'cards' }">
+                <div class="ui-data-table__scroll-frame tw:w-full tw:min-w-0 tw:max-w-full" :class="scrollFrameClass">
                     <div @class(['ui-data-table__scroll tw:w-full tw:min-w-0 tw:max-w-full', 'ui-table-sticky' => $sticky, 'tw:overflow-x-auto' => ! $sticky]) role="region" tabindex="0" aria-label="{{ $scrollLabel ?? $title ?? __('js.tables.scroll_region') }}">
                         {!! $tableSlotHtml !!}
                     </div>

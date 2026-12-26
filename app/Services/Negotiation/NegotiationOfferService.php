@@ -24,6 +24,7 @@ use App\Support\BusinessTime;
 use App\Support\Money;
 use App\Support\Negotiation\CanonicalOfferPayload;
 use App\Support\Negotiation\NegotiationFeatures;
+use App\Support\Procurement\SealedOffers;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -60,7 +61,7 @@ class NegotiationOfferService
     {
         $expected = NegotiationDecisionService::expectedVersion($request);
         $actor = $request->user();
-        abort_unless($actor?->role === 'purchasing', 403);
+        abort_unless($actor?->isAuthenticationEligible() && $actor->role === 'purchasing', 403);
         $context = AuditContext::fromRequest($request);
 
         return $this->run($request, function (?UniqueConstraintViolationException $duplicate) use ($negotiation, $request, $data, $expected, $actor, $context): array {
@@ -75,6 +76,7 @@ class NegotiationOfferService
             if ($pr->isCancelled()) {
                 $this->refuse('purchasing.copy.pr_cancelled_action_blocked', 'negotiation_locked');
             }
+            SealedOffers::assertOpened($pr);
             if ($thread->current_offer_version !== $expected) {
                 throw new OfferVersionConflictException($thread);
             }
@@ -131,13 +133,19 @@ class NegotiationOfferService
                 'response_due_date' => $counter['response_due_date'],
             ]);
 
-            $chat ??= Conversation::query()->lockForUpdate()->firstOrCreate([
-                'conversable_type' => $pr->getMorphClass(),
-                'conversable_id' => $pr->id,
-                'purchasing_user_id' => $actor->id,
-                'supplier_user_id' => $quotation->supplier_id,
-            ]);
-            if ($thread->conversation_id === null && ! NegotiationThread::where('conversation_id', $chat->id)->exists()) {
+            if ($chat === null) {
+                $chat = Conversation::query()->lockForUpdate()->firstOrCreate([
+                    'conversable_type' => $pr->getMorphClass(),
+                    'conversable_id' => $pr->id,
+                    'purchasing_user_id' => $actor->id,
+                    'supplier_user_id' => $quotation->supplier_id,
+                ]);
+                Gate::forUser($actor)->authorize('decide', $chat);
+                if (NegotiationThread::where('conversation_id', $chat->id)->where('id', '!=', $thread->id)->exists()) {
+                    $this->refuse('notifications.conversation.quotation_in_use', 'negotiation_locked');
+                }
+            }
+            if ($thread->conversation_id === null) {
                 $thread->update(['conversation_id' => $chat->id]);
             }
             $message = $chat->messages()->create([
@@ -176,7 +184,7 @@ class NegotiationOfferService
     {
         $expected = NegotiationDecisionService::expectedVersion($request);
         $actor = $request->user();
-        abort_unless($actor?->role === 'supplier', 403);
+        abort_unless($actor?->isAuthenticationEligible() && $actor->role === 'supplier', 403);
         $accept = $data['response'] === 'accept_counter';
         $context = AuditContext::fromRequest($request);
 

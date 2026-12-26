@@ -24,7 +24,18 @@ class CleanupTempStorageCommand extends Command
             return self::FAILURE;
         }
 
-        $root = (string) ($this->option('root') ?: base_path());
+        $optionRoot = $this->option('root');
+        if ($optionRoot !== null && $optionRoot !== '' && app()->isProduction()) {
+            $requestedRoot = realpath((string) $optionRoot);
+            $appRoot = realpath(base_path());
+            if ($requestedRoot === false || $appRoot === false || $requestedRoot !== $appRoot) {
+                $this->error('Option --root override is disabled in production.');
+
+                return self::FAILURE;
+            }
+        }
+
+        $root = (string) ($optionRoot ?: base_path());
         $dryRun = (bool) $this->option('dry-run');
 
         try {

@@ -1,4 +1,7 @@
-<FilesMatch "^\.(env|git|htaccess|htpasswd)|^(composer\.(json|lock)|artisan|package(-lock)?\.json)$">
+Options -Indexes
+ServerSignature Off
+
+<FilesMatch "(^\.(env|git|htaccess|htpasswd)|^(composer\.(json|lock)|artisan|package(-lock)?\.json)|\.(zip|tar|gz|tgz|7z|rar|sql|sqlite|log|bak|orig|old|swp|patch|diff|py|sh|yml|yaml|md))$">
     Require all denied
 </FilesMatch>
 
@@ -10,11 +13,13 @@
 </IfModule>
 
 <IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always unset X-Powered-By
     Header set Cache-Control "public, max-age=86400, must-revalidate" env=adasi_public_asset
     Header set Cache-Control "public, max-age=31536000, immutable" env=adasi_vite_asset
-    <FilesMatch "\.(?:css|js|mjs|json|svg|xml|txt)$">
-        Header merge Vary Accept-Encoding
-    </FilesMatch>
+        <FilesMatch "\.(?:css|js|mjs|json|svg|xml|txt)$">
+            Header merge Vary Accept-Encoding
+        </FilesMatch>
 </IfModule>
 
 <IfModule mod_brotli.c>
@@ -29,10 +34,13 @@
 
 <IfModule mod_rewrite.c>
     <IfModule mod_negotiation.c>
-        Options -MultiViews -Indexes
+        Options -MultiViews
     </IfModule>
 
     RewriteEngine On
+
+    # Block PHP execution inside static asset and storage web paths
+    RewriteRule ^(?:assets|build|storage)/.*\.(?:php[0-9]?|phtml|phar)$ - [F,L,NC]
 
 
     # Handle Authorization Header

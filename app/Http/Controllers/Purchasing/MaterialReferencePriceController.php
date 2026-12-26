@@ -24,6 +24,7 @@ use App\Services\Pricing\ReferencePriceRuleResolver;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\ReferencePriceGridBuilder;
 use App\Support\Procurement\ProcurementFeatures;
+use App\Support\Security\InlinePreviewResponse;
 use App\Support\ServerTabsResponse;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -243,10 +244,12 @@ class MaterialReferencePriceController extends Controller implements HasMiddlewa
 
         $preview = $this->ruleImportService->buildPreview($parsed, $mode);
 
+        $safeSourceFilename = InlinePreviewResponse::safeFilename($file->getClientOriginalName());
+
         $import = ReferencePriceImport::create([
             'import_type' => ReferencePriceImport::TYPE_RULES,
             'uploaded_by' => $request->user()->id,
-            'source_file_name' => $file->getClientOriginalName(),
+            'source_file_name' => $safeSourceFilename,
             'private_storage_path' => $path,
             'source_file_hash' => $fileHash,
             'source_sheet' => $sheetName,
@@ -267,7 +270,7 @@ class MaterialReferencePriceController extends Controller implements HasMiddlewa
         return back()->with([
             'import_preview' => $preview,
             'import_id' => $import->id,
-            'import_filename' => $file->getClientOriginalName(),
+            'import_filename' => $safeSourceFilename,
         ]);
     }
 
@@ -304,7 +307,15 @@ class MaterialReferencePriceController extends Controller implements HasMiddlewa
             return back()->with('error', $msg);
         }
 
-        $this->ruleImportService->commit($import, $previewDiff['candidate_rules'], $request->user());
+        $committed = false;
+        try {
+            $this->ruleImportService->commit($import, $previewDiff['candidate_rules'], $request->user());
+            $committed = true;
+        } finally {
+            if ($committed && filled($import->private_storage_path)) {
+                Storage::delete((string) $import->private_storage_path);
+            }
+        }
 
         $msg = __('materials.reference_prices.rules.import_success');
         if ($request->wantsJson()) {

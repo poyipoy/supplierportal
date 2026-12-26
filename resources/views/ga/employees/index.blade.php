@@ -123,7 +123,7 @@
     @endphp
     <dialog class="ui-native-dialog ui-infor-dialog ui-density-modal" id="editEmployeeModal-{{ $emp->id }}" data-employee-hash="{{ $emp->hash }}" aria-labelledby="editEmployeeModalTitle-{{ $emp->id }}" closedby="any" style="--ui-dialog-max-width: 42rem;">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-            <form method="POST" action="{{ route($resolvedPrefix.'.update', $emp) }}" x-data="{ accountMode: @js($editAccountMode) }" class="modal-content">
+            <form method="POST" action="{{ route($resolvedPrefix.'.update', $emp) }}" x-data="adasiAccountModeForm" data-alpine-config="{{ json_encode(['accountMode' => $editAccountMode], JSON_UNESCAPED_UNICODE) }}" class="modal-content">
                 @csrf
                 @method('PUT')
                 <input type="hidden" name="_employee_modal" value="edit_{{ $emp->id }}">
@@ -238,24 +238,24 @@
                             </div>
                         </div>
 
-                        <div x-show="accountMode === 'create_new'" x-cloak class="ui-infor-dialog__fields">
+                        <div x-show="isCreateNew" x-cloak class="ui-infor-dialog__fields">
                             <label for="emp-email-{{ $emp->id }}" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('admin.copy.email_address') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
                             <div class="ui-infor-dialog__control">
-                                <input id="emp-email-{{ $emp->id }}" type="email" name="account_email" maxlength="255" value="{{ $editEmailVal }}" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" class="ui-input ui-input--sm" placeholder="staff@astradaido.co.id">
+                                <input id="emp-email-{{ $emp->id }}" type="email" name="account_email" maxlength="255" value="{{ $editEmailVal }}" x-bind:disabled="isNotCreateNew" x-bind:required="isCreateNew" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" class="ui-input ui-input--sm" placeholder="staff@astradaido.co.id">
                             </div>
 
                             <label for="emp-pass-{{ $emp->id }}" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('admin.copy.initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
                             <div class="ui-infor-dialog__control">
-                                <input id="emp-pass-{{ $emp->id }}" type="password" name="account_password" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" minlength="12" autocomplete="new-password" class="ui-input ui-input--sm" placeholder="{{ __('admin.copy.minimum_12_characters') }}">
+                                <input id="emp-pass-{{ $emp->id }}" type="password" name="account_password" x-bind:disabled="isNotCreateNew" x-bind:required="isCreateNew" minlength="12" autocomplete="new-password" class="ui-input ui-input--sm" placeholder="{{ __('admin.copy.minimum_12_characters') }}">
                             </div>
 
                             <label for="emp-pass-confirm-{{ $emp->id }}" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('admin.copy.confirm_initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
                             <div class="ui-infor-dialog__control">
-                                <input id="emp-pass-confirm-{{ $emp->id }}" type="password" name="account_password_confirmation" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" minlength="12" autocomplete="new-password" class="ui-input ui-input--sm">
+                                <input id="emp-pass-confirm-{{ $emp->id }}" type="password" name="account_password_confirmation" x-bind:disabled="isNotCreateNew" x-bind:required="isCreateNew" minlength="12" autocomplete="new-password" class="ui-input ui-input--sm">
                             </div>
                         </div>
 
-                        <fieldset x-show="accountMode === 'link_existing'" x-cloak x-bind:disabled="accountMode !== 'link_existing'" class="tw:m-0 tw:border-0 tw:p-0">
+                        <fieldset x-show="isLinkExisting" x-cloak x-bind:disabled="isNotLinkExisting" class="tw:m-0 tw:border-0 tw:p-0">
                             <div class="ui-infor-dialog__fields">
                                 <label for="emp-link-{{ $emp->id }}" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('ga.account.select_existing_user') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
                                 <div class="ui-infor-dialog__control">
@@ -353,10 +353,10 @@
                             <span class="tw:block tw:font-semibold tw:text-on-surface">{{ __('ga.bank_accounts.primary_summary_title') }}</span>
                             <span id="dyn-emp-bank-summary" class="tw:block tw:text-on-surface-variant ui-tabular-nums"></span>
                         </div>
-                        <a id="dyn-emp-manage-banks" href="#" class="ui-button ui-button--outline ui-button--sm ui-motion ui-focus-ring">
+                        <x-ui.button id="dyn-emp-manage-banks" href="#" variant="outline" size="sm">
                             <x-ui.icon name="credit-card" size="sm" />
                             <span>{{ __('ga.bank_accounts.manage_button') }}</span>
-                        </a>
+                        </x-ui.button>
                     </div>
                 </div>
 
@@ -427,7 +427,7 @@
 @endphp
 <dialog class="ui-native-dialog ui-infor-dialog ui-density-modal" id="addEmployeeModal" aria-labelledby="addEmployeeModalTitle" closedby="any" style="--ui-dialog-max-width: 42rem;">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <form method="POST" action="{{ route($resolvedPrefix.'.store') }}" x-data="{ accountMode: @js($isAddModalOld ? old('account_mode', EmployeeAccountService::MODE_NONE) : EmployeeAccountService::MODE_NONE) }" class="modal-content">
+        <form method="POST" action="{{ route($resolvedPrefix.'.store') }}" x-data="adasiAccountModeForm" data-alpine-config="{{ json_encode(['accountMode' => $isAddModalOld ? old('account_mode', EmployeeAccountService::MODE_NONE) : EmployeeAccountService::MODE_NONE], JSON_UNESCAPED_UNICODE) }}" class="modal-content">
             @csrf
             <input type="hidden" name="_employee_modal" value="add">
             <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
@@ -531,24 +531,24 @@
                         </div>
                     </div>
 
-                    <div x-show="accountMode === 'create_new'" x-cloak class="ui-infor-dialog__fields">
+                    <div x-show="isCreateNew" x-cloak class="ui-infor-dialog__fields">
                         <label for="add-emp-email" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('admin.copy.email_address') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
                         <div class="ui-infor-dialog__control">
-                            <input id="add-emp-email" type="email" name="account_email" maxlength="255" value="{{ $isAddModalOld ? old('account_email') : '' }}" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" class="ui-input ui-input--sm" placeholder="staff@astradaido.co.id">
+                            <input id="add-emp-email" type="email" name="account_email" maxlength="255" value="{{ $isAddModalOld ? old('account_email') : '' }}" x-bind:disabled="isNotCreateNew" x-bind:required="isCreateNew" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" class="ui-input ui-input--sm" placeholder="staff@astradaido.co.id">
                         </div>
 
                         <label for="add-emp-pass" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('admin.copy.initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
                         <div class="ui-infor-dialog__control">
-                            <input id="add-emp-pass" type="password" name="account_password" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" minlength="12" autocomplete="new-password" class="ui-input ui-input--sm" placeholder="{{ __('admin.copy.minimum_12_characters') }}">
+                            <input id="add-emp-pass" type="password" name="account_password" x-bind:disabled="isNotCreateNew" x-bind:required="isCreateNew" minlength="12" autocomplete="new-password" class="ui-input ui-input--sm" placeholder="{{ __('admin.copy.minimum_12_characters') }}">
                         </div>
 
                         <label for="add-emp-pass-confirm" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('admin.copy.confirm_initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
                         <div class="ui-infor-dialog__control">
-                            <input id="add-emp-pass-confirm" type="password" name="account_password_confirmation" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" minlength="12" autocomplete="new-password" class="ui-input ui-input--sm">
+                            <input id="add-emp-pass-confirm" type="password" name="account_password_confirmation" x-bind:disabled="isNotCreateNew" x-bind:required="isCreateNew" minlength="12" autocomplete="new-password" class="ui-input ui-input--sm">
                         </div>
                     </div>
 
-                    <fieldset x-show="accountMode === 'link_existing'" x-cloak x-bind:disabled="accountMode !== 'link_existing'" class="tw:m-0 tw:border-0 tw:p-0">
+                    <fieldset x-show="isLinkExisting" x-cloak x-bind:disabled="isNotLinkExisting" class="tw:m-0 tw:border-0 tw:p-0">
                         <div class="ui-infor-dialog__fields">
                             <label for="add-emp-link" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('ga.account.select_existing_user') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
                             <div class="ui-infor-dialog__control">

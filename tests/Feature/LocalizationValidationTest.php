@@ -94,11 +94,11 @@ class LocalizationValidationTest extends TestCase
         $service = app(LocalPoReferenceService::class);
         $cases = [
             'Internal PO reference is required.' => [
-                'en' => 'Internal PO reference is required.',
+                'en' => 'Select an internal PO reference.',
                 'id' => 'Referensi PO internal wajib diisi.',
             ],
             'Manual Goods Receipt (GR) reference is required.' => [
-                'en' => 'Manual Goods Receipt (GR) reference is required.',
+                'en' => 'Enter the manual Goods Receipt (GR) reference.',
                 'id' => 'Referensi GR manual wajib diisi.',
             ],
             'Internal PO [PO-LANG-123] does not exist or does not belong to this supplier.' => [

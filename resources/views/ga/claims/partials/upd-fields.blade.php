@@ -30,8 +30,8 @@
 <div
     class="tw:grid tw:gap-4"
     data-upd-fields
-    x-on:pointerdown.window="if (updSuggestOpen && !$event.target.closest('[data-upd-suggest-anchor]') && !$event.target.closest('[data-upd-suggest-popover]')) closeUpdSuggestions()"
-    x-on:adasi:dismiss-overlays.window="if (updSuggestOpen) closeUpdSuggestions()"
+    x-on:pointerdown.window="handleUpdWindowPointerDown($event)"
+    x-on:adasi:dismiss-overlays.window="handleUpdDismissOverlays"
 >
     <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">
         {{ __('ga.upd.section_help') }}
@@ -47,7 +47,7 @@
                 <span class="tw:font-semibold tw:text-on-surface">{{ __('ga.upd.total_label') }}</span>
                 <span
                     class="tw:ms-1.5 ui-tabular-nums"
-                    x-text="'(' + @js(__('ga.upd.line_count', ['count' => ':count'])).replace(':count', String(updItems.length)) + ')'"
+                    x-text="updLineCountText"
                 ></span>
             </div>
             <output role="status" aria-live="polite" aria-atomic="true" class="ui-tabular-nums tw:text-base tw:font-bold tw:text-primary" x-text="formattedUpdTotal">
@@ -127,35 +127,36 @@
             data-upd-scroll-region
             role="region"
             aria-label="{{ __('ga.upd.lines_region_label') }}"
-            x-bind:tabindex="updItems.length >= 3 ? '0' : null"
-            x-on:scroll.passive="if (updSuggestOpen) closeUpdSuggestions()"
+            x-bind:tabindex="updScrollTabIndex"
+            x-on:scroll.passive="handleUpdScroll"
             class="ui-upd-lines-scroll ui-focus-ring"
-            x-bind:class="updItems.length >= 3 ? 'ui-upd-lines-scroll--bounded tw:md:rounded-ui-md tw:md:border tw:md:border-outline-variant tw:md:bg-surface-low tw:md:p-3' : ''"
+            x-bind:class="updScrollClass"
         >
             <template x-for="(row, rowIdx) in updItems" :key="row._uid">
                 <section
                     class="tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface tw:p-4 tw:grid tw:gap-3.5"
                     :data-upd-row="rowIdx"
-                    x-init="$nextTick(() => initUpdRow($el, row, @js($idPrefix.'-row')))"
+                    data-id-prefix="{{ $idPrefix }}-row"
+                    x-init="initUpdRowFromEl($el, row)"
                 >
                     <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:border-b tw:border-outline-variant tw:pb-2.5">
                         <h3
                             class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface ui-tabular-nums"
-                            x-text="@js(__('ga.upd.row_heading', ['index' => ':index'])).replace(':index', String(rowIdx + 1))"
+                            x-text="updRowHeadingText(rowIdx)"
                         ></h3>
                         <div class="tw:flex tw:items-center tw:gap-2.5">
                             <span
                                 class="ui-tabular-nums tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant"
-                                x-show="row.amount !== ''"
-                                x-text="'Rp ' + row.amount"
+                                x-show="updHasRowAmount(row)"
+                                x-text="updFormattedRowAmount(row)"
                             ></span>
                             <x-ui.button
                                 type="button"
                                 variant="danger-outline"
                                 size="sm"
-                                x-show="updItems.length > 1"
+                                x-show="updCanRemoveRow"
                                 x-on:click="removeUpdItem(rowIdx)"
-                                x-bind:aria-label="(labels.updRemoveRow || 'Remove line :row').replace(':row', String(rowIdx + 1))"
+                                x-bind:aria-label="updRemoveRowAriaLabel(rowIdx)"
                             >
                                 <x-slot:leading><x-ui.icon name="trash-2" size="sm" /></x-slot:leading>
                                 {{ __('common.actions.delete') }}
@@ -172,24 +173,24 @@
                                 :label="__('ga.upd.col_date')"
                                 :max="$today"
                                 required
-                                x-bind:name="`upd_items[${rowIdx}][item_date]`"
+                                x-bind:name="updRowFieldName(rowIdx, 'item_date')"
                                 x-model="row.item_date"
-                                x-on:change="row.item_date = $event.target.value; refresh()"
+                                x-on:change="onUpdDateChange(row, $event)"
                             />
                         </div>
 
                         <div class="tw:min-w-0 tw:sm:col-span-8 tw:lg:col-span-5 tw:grid tw:content-start tw:gap-1.5">
-                            <label :for="`{{ $idPrefix }}-claim-${row._uid}`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                            <label :for="updRowFieldId(@js($idPrefix), row, 'claim')" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                 {{ __('ga.upd.col_claim') }} <span class="tw:text-error" aria-hidden="true">*</span>
                             </label>
                             <div
                                 class="ui-upd-suggest__anchor tw:relative tw:min-w-0"
                                 data-upd-suggest-anchor
-                                x-bind:data-upd-suggest-open="(updSuggestOpen && updSuggestRowUid === row._uid) ? 'true' : null"
+                                x-bind:data-upd-suggest-open="updSuggestIsOpenFor(row)"
                             >
                                 <input
-                                    :id="`{{ $idPrefix }}-claim-${row._uid}`"
-                                    :name="`upd_items[${rowIdx}][claim_description]`"
+                                    :id="updRowFieldId(@js($idPrefix), row, 'claim')"
+                                    :name="updRowFieldName(rowIdx, 'claim_description')"
                                     type="text"
                                     maxlength="180"
                                     required
@@ -197,17 +198,17 @@
                                     role="combobox"
                                     aria-autocomplete="list"
                                     aria-controls="{{ $suggestListId }}"
-                                    x-bind:aria-expanded="(updSuggestOpen && updSuggestRowUid === row._uid) ? 'true' : 'false'"
-                                    x-bind:aria-activedescendant="(updSuggestOpen && updSuggestRowUid === row._uid && updSuggestActiveIdx >= 0) ? '{{ $idPrefix }}-claim-opt-' + updSuggestActiveIdx : null"
+                                    x-bind:aria-expanded="updSuggestExpandedFor(row)"
+                                    x-bind:aria-activedescendant="updSuggestActiveDescendantFor(@js($idPrefix), row)"
                                     x-model="row.claim_description"
-                                    x-on:focus="openUpdSuggestions(row, $el.parentElement, { showAll: true })"
-                                    x-on:input="onUpdClaimInput(row, $el.parentElement)"
-                                    x-on:keydown.arrow-down.prevent="navigateUpdSuggestions(row, $el.parentElement, 1)"
-                                    x-on:keydown.arrow-up.prevent="navigateUpdSuggestions(row, $el.parentElement, -1)"
+                                    x-on:focus="handleUpdClaimFocus(row, $event)"
+                                    x-on:input="handleUpdClaimInput(row, $event)"
+                                    x-on:keydown.arrow-down.prevent="handleUpdClaimArrowDown(row, $event)"
+                                    x-on:keydown.arrow-up.prevent="handleUpdClaimArrowUp(row, $event)"
                                     x-on:keydown.enter="onUpdClaimEnter(row, $event)"
-                                    x-on:keydown.escape="if (updSuggestOpen && updSuggestRowUid === row._uid) { $event.preventDefault(); $event.stopPropagation(); closeUpdSuggestions(); }"
-                                    x-on:keydown.tab="if (updSuggestOpen) closeUpdSuggestions()"
-                                    x-on:blur="if (updSuggestOpen && updSuggestRowUid === row._uid) closeUpdSuggestions()"
+                                    x-on:keydown.escape="handleUpdClaimEscape(row, $event)"
+                                    x-on:keydown.tab="handleUpdClaimTab"
+                                    x-on:blur="handleUpdClaimBlur(row)"
                                     placeholder="{{ __('ga.upd.claim_placeholder') }}"
                                     class="ui-input tw:min-h-[var(--ui-control-height-md)] tw:pe-9"
                                 >
@@ -216,9 +217,9 @@
                                     tabindex="-1"
                                     class="ui-upd-suggest__toggle"
                                     aria-label="{{ __('ga.upd.claim_suggestions_toggle') }}"
-                                    x-bind:aria-expanded="(updSuggestOpen && updSuggestRowUid === row._uid) ? 'true' : 'false'"
+                                    x-bind:aria-expanded="updSuggestExpandedFor(row)"
                                     x-on:mousedown.prevent
-                                    x-on:click="toggleUpdSuggestions(row, $el.previousElementSibling, $el.parentElement)"
+                                    x-on:click="handleUpdToggleClick(row, $event)"
                                 >
                                     <span class="ui-custom-select__chevron" aria-hidden="true">
                                         <x-ui.icon name="chevron-down" size="xs" />
@@ -228,12 +229,12 @@
                         </div>
 
                         <div class="tw:min-w-0 tw:sm:col-span-12 tw:lg:col-span-4 tw:grid tw:content-start tw:gap-1.5">
-                            <label :for="`{{ $idPrefix }}-dest-${row._uid}`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                            <label :for="updRowFieldId(@js($idPrefix), row, 'dest')" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                 {{ __('ga.upd.col_destination') }}
                             </label>
                             <input
-                                :id="`{{ $idPrefix }}-dest-${row._uid}`"
-                                :name="`upd_items[${rowIdx}][destination]`"
+                                :id="updRowFieldId(@js($idPrefix), row, 'dest')"
+                                :name="updRowFieldName(rowIdx, 'destination')"
                                 type="text"
                                 maxlength="180"
                                 x-model="row.destination"
@@ -246,12 +247,12 @@
                     {{-- Row 2: Eligibility (E/NE) and Claim Amount (JML CLAIM Rp) --}}
                     <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-12 tw:gap-3 tw:items-start">
                         <div class="tw:min-w-0 tw:sm:col-span-5 tw:lg:col-span-4 tw:grid tw:content-start tw:gap-1.5">
-                            <label :for="`{{ $idPrefix }}-ene-${row._uid}`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                            <label :for="updRowFieldId(@js($idPrefix), row, 'ene')" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                 {{ __('ga.upd.col_eligibility') }} <span class="tw:text-error" aria-hidden="true">*</span>
                             </label>
                             <select
-                                :id="`{{ $idPrefix }}-ene-${row._uid}`"
-                                :name="`upd_items[${rowIdx}][eligibility_code]`"
+                                :id="updRowFieldId(@js($idPrefix), row, 'ene')"
+                                :name="updRowFieldName(rowIdx, 'eligibility_code')"
                                 required
                                 x-model="row.eligibility_code"
                                 class="ui-select tw:min-h-[var(--ui-control-height-md)]"
@@ -262,19 +263,19 @@
                         </div>
 
                         <div class="tw:min-w-0 tw:sm:col-span-7 tw:lg:col-span-8 tw:grid tw:content-start tw:gap-1.5">
-                            <label :for="`{{ $idPrefix }}-amt-${row._uid}`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                            <label :for="updRowFieldId(@js($idPrefix), row, 'amt')" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                 {{ __('ga.upd.col_amount') }} <span class="tw:text-error" aria-hidden="true">*</span>
                             </label>
                             <input
-                                :id="`{{ $idPrefix }}-amt-${row._uid}`"
-                                :name="`upd_items[${rowIdx}][amount]`"
+                                :id="updRowFieldId(@js($idPrefix), row, 'amt')"
+                                :name="updRowFieldName(rowIdx, 'amount')"
                                 type="text"
                                 inputmode="decimal"
                                 required
                                 data-format-number="true"
                                 data-unit="IDR"
                                 x-model="row.amount"
-                                x-on:input="refresh()"
+                                x-on:input="refresh"
                                 placeholder="0"
                                 class="ui-input tw:min-h-[var(--ui-control-height-md)] ui-tabular-nums tw:text-end"
                             >
@@ -283,61 +284,61 @@
 
                     {{-- Row 3: Odometer KM readings (Before, After, Net, Computed preview) --}}
                     <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant/80 tw:bg-surface tw:p-3 tw:grid tw:gap-2.5">
-                        <input type="hidden" :name="`upd_items[${rowIdx}][km_over_60]`" x-model="row.km_over_60">
+                        <input type="hidden" :name="updRowFieldName(rowIdx, 'km_over_60')" x-model="row.km_over_60">
 
                         <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:lg:grid-cols-4 tw:gap-3 tw:items-start">
                             <div class="tw:min-w-0 tw:grid tw:content-start tw:gap-1.5">
-                                <label :for="`{{ $idPrefix }}-km-before-${row._uid}`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                                <label :for="updRowFieldId(@js($idPrefix), row, 'km-before')" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                     {{ __('ga.upd.col_km_before') }}
                                 </label>
                                 <input
-                                    :id="`{{ $idPrefix }}-km-before-${row._uid}`"
-                                    :name="`upd_items[${rowIdx}][km_before]`"
+                                    :id="updRowFieldId(@js($idPrefix), row, 'km-before')"
+                                    :name="updRowFieldName(rowIdx, 'km_before')"
                                     type="number"
                                     step="0.01"
                                     min="0"
                                     inputmode="decimal"
                                     x-model="row.km_before"
-                                    x-on:input="refresh()"
+                                    x-on:input="refresh"
                                     placeholder="{{ __('ga.upd.km_placeholder') }}"
                                     class="ui-input tw:min-h-[var(--ui-control-height-md)] ui-tabular-nums tw:text-end"
                                 >
                             </div>
 
                             <div class="tw:min-w-0 tw:grid tw:content-start tw:gap-1.5">
-                                <label :for="`{{ $idPrefix }}-km-after-${row._uid}`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                                <label :for="updRowFieldId(@js($idPrefix), row, 'km-after')" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                     {{ __('ga.upd.col_km_after') }}
                                 </label>
                                 <input
-                                    :id="`{{ $idPrefix }}-km-after-${row._uid}`"
-                                    :name="`upd_items[${rowIdx}][km_after]`"
+                                    :id="updRowFieldId(@js($idPrefix), row, 'km-after')"
+                                    :name="updRowFieldName(rowIdx, 'km_after')"
                                     type="number"
                                     step="0.01"
                                     min="0"
                                     inputmode="decimal"
                                     x-model="row.km_after"
-                                    x-on:input="refresh()"
-                                    x-bind:class="isUpdKmOrderInvalid(row) ? 'is-invalid' : ''"
-                                    x-bind:aria-invalid="isUpdKmOrderInvalid(row) ? 'true' : null"
-                                    x-bind:aria-describedby="isUpdKmOrderInvalid(row) ? `{{ $idPrefix }}-km-order-err-${row._uid}` : null"
+                                    x-on:input="refresh"
+                                    x-bind:class="updKmOrderClass(row)"
+                                    x-bind:aria-invalid="updKmOrderInvalidAttr(row)"
+                                    x-bind:aria-describedby="updKmOrderDescribedBy(@js($idPrefix), row)"
                                     placeholder="{{ __('ga.upd.km_placeholder') }}"
                                     class="ui-input tw:min-h-[var(--ui-control-height-md)] ui-tabular-nums tw:text-end"
                                 >
                             </div>
 
                             <div class="tw:min-w-0 tw:grid tw:content-start tw:gap-1.5">
-                                <label :for="`{{ $idPrefix }}-km-net-${row._uid}`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                                <label :for="updRowFieldId(@js($idPrefix), row, 'km-net')" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                     {{ __('ga.upd.col_km_net') }}
                                 </label>
                                 <input
-                                    :id="`{{ $idPrefix }}-km-net-${row._uid}`"
-                                    :name="`upd_items[${rowIdx}][km_net]`"
+                                    :id="updRowFieldId(@js($idPrefix), row, 'km-net')"
+                                    :name="updRowFieldName(rowIdx, 'km_net')"
                                     type="number"
                                     step="0.01"
                                     min="0"
                                     inputmode="decimal"
                                     x-model="row.km_net"
-                                    x-on:input="refresh()"
+                                    x-on:input="refresh"
                                     placeholder="{{ __('ga.upd.km_placeholder') }}"
                                     class="ui-input tw:min-h-[var(--ui-control-height-md)] ui-tabular-nums tw:text-end"
                                 >
@@ -345,22 +346,22 @@
 
                             <div class="tw:min-w-0 tw:grid tw:content-start tw:gap-1.5">
                                 <span
-                                    :id="`{{ $idPrefix }}-km-comp-lbl-${row._uid}`"
+                                    :id="updRowFieldId(@js($idPrefix), row, 'km-comp-lbl')"
                                     class="tw:text-ui-sm tw:font-semibold tw:text-on-surface-variant"
                                 >
                                     {{ __('ga.upd.col_km_net_computed') }}
                                 </span>
                                 <output
-                                    :aria-labelledby="`{{ $idPrefix }}-km-comp-lbl-${row._uid}`"
+                                    :aria-labelledby="updRowFieldId(@js($idPrefix), row, 'km-comp-lbl')"
                                     class="tw:min-h-[var(--ui-control-height-md)] tw:flex tw:items-center tw:justify-end tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:px-3 tw:text-ui-sm tw:font-bold ui-tabular-nums tw:text-on-surface"
                                 >
-                                    <span x-text="computedUpdNetKm(row) !== '' ? computedUpdNetKm(row) + ' km' : '—'"></span>
+                                    <span x-text="updComputedNetKmLabel(row)"></span>
                                 </output>
                             </div>
                         </div>
 
                         <p
-                            :id="`{{ $idPrefix }}-km-order-err-${row._uid}`"
+                            :id="updRowFieldId(@js($idPrefix), row, 'km-order-err')"
                             role="alert"
                             x-show="isUpdKmOrderInvalid(row)"
                             x-cloak
@@ -371,7 +372,7 @@
 
                         <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:text-ui-xs tw:text-on-surface-variant">
                             <span>{{ __('ga.upd.km_computed_hint') }}</span>
-                            <span x-show="row.km_over_60 !== ''" x-cloak>
+                            <span x-show="updHasLegacyKm60(row)" x-cloak>
                                 {{ __('ga.upd.col_km60_legacy') }}: <strong class="tw:text-on-surface" x-text="row.km_over_60"></strong>
                             </span>
                         </div>
@@ -387,14 +388,14 @@
                     variant="outline-primary"
                     size="sm"
                     data-upd-row-add
-                    x-on:click="addUpdItem()"
-                    x-bind:disabled="updItems.length >= maxUpdItems"
+                    x-on:click="addUpdItem"
+                    x-bind:disabled="updAddDisabled"
                 >
                     <x-slot:leading><x-ui.icon name="plus" size="sm" /></x-slot:leading>
                     {{ __('ga.upd.add_row') }}
                 </x-ui.button>
                 <span
-                    x-show="updItems.length >= 3"
+                    x-show="updCanScrollHint"
                     x-cloak
                     class="tw:hidden tw:md:inline tw:text-ui-xs tw:text-on-surface-variant"
                 >
@@ -438,18 +439,18 @@
                 <template x-for="(opt, optIdx) in filteredUpdSuggestions" :key="opt">
                     <div
                         role="option"
-                        :id="`{{ $idPrefix }}-claim-opt-${optIdx}`"
-                        :aria-selected="(updActiveSuggestRow && String(updActiveSuggestRow.claim_description || '').trim().toUpperCase() === opt) ? 'true' : 'false'"
-                        :class="{ 'ui-custom-select__option--active': updSuggestActiveIdx === optIdx }"
+                        :id="updOptId(@js($idPrefix), optIdx)"
+                        :aria-selected="updOptSelected(opt)"
+                        :class="updOptActiveClass(optIdx)"
                         class="ui-custom-select__option"
-                        x-on:mouseenter="updSuggestActiveIdx = optIdx"
+                        x-on:mouseenter="setUpdSuggestActiveIdx(optIdx)"
                         x-on:click="selectUpdSuggestion(opt)"
                     >
                         <span class="ui-custom-select__option-label" x-text="opt"></span>
                         <span
                             class="ui-custom-select__check"
                             aria-hidden="true"
-                            x-show="updActiveSuggestRow && String(updActiveSuggestRow.claim_description || '').trim().toUpperCase() === opt"
+                            x-show="updOptCheckVisible(opt)"
                         >
                             <x-ui.icon name="check" size="xs" />
                         </span>

@@ -16,9 +16,7 @@ import {
 } from './adasi-ag-theme.js';
 import { createAdasiAgPager } from './adasi-ag-pager.js';
 import { createAdasiAgDateInputClass } from './adasi-ag-date-input.js';
-import {
-    MAX_SORT_COLUMNS, bindOperatorIconDecorator, bindQbeCommitOnBlur, withOperatorSymbols,
-} from './adasi-ag-qbe.js';
+import { bindOperatorIconDecorator, bindQbeCommitOnBlur, withOperatorSymbols } from './adasi-ag-qbe.js';
 import { createOperatorMenuController } from './adasi-ag-operator-menu.js';
 import {
     buildColumnDefs, buildColumnDictionaries, buildPinnedTotalsRow,
@@ -26,13 +24,10 @@ import {
     suppressGridHeaderKeyboardEvent, suppressGridTabTrap,
 } from './adasi-ag-columns.js';
 import { MAX_NON_VIRTUAL_COLUMNS, bindEdgeToEdgeColumns, buildAutoSizeStrategy, clearUserSizedFlags, createAutoSizeScheduler, createViewportWidthResizeObserver, reapplyLeadOrderPreservingUserWidths } from './adasi-ag-autosize.js';
-import { createGridTransport } from './adasi-ag-transport.js';
+import { createGridTransport, rowsContainStackedSubtitle } from './adasi-ag-transport.js';
 import { createLocalGridTransport, replaceLocalRows, setGridColumnsVisible } from './adasi-ag-local.js';
 import { buildBulkRowSelectionConfig, buildSelectionColumnDef, createGridBulkController } from './adasi-ag-bulk.js';
-import {
-    autoBindDeclarativeBulkActions, bindBulkFormSubmission,
-    bindDrpTransferExport, openDynamicMarkPaidModal,
-} from './adasi-ag-bulk-actions.js';
+import { autoBindDeclarativeBulkActions, bindBulkFormSubmission, bindDrpTransferExport, openDynamicMarkPaidModal } from './adasi-ag-bulk-actions.js';
 import {
     bindExternalFilterBar, bindGlobalGridShortcuts, bootGridPersonalization,
     createInitialLoadScheduler, createMmtSatelliteLoader,
@@ -43,6 +38,7 @@ import {
 import { bindGridCommands, chipFiltersFor } from './adasi-ag-commands.js';
 import { applyInitialGridFilters, sanitizeInitialFilters } from './adasi-ag-deeplink.js';
 import { createRecordsController, resolveGridMode } from './adasi-ag-records.js';
+import { askForFirstWindow, initialListQuery, takeFirstWindow } from './adasi-ag-first-window.js';
 import { createViewportScrollbar } from './adasi-ag-scrollbar.js';
 import { bindCellFocusDismiss, createGridQbeUiSync, createSortFilterHandlers } from './adasi-ag-grid-events.js';
 import { buildSelectionDrillOverrides, createActionsColumnSync, sanitizeDrillKey, setRecordDetailHandler, withDrillColumn, withLeadColumnsFirst, withoutDrillColumnState } from './adasi-ag-drill.js';
@@ -98,6 +94,9 @@ export function createAdasiAgGrid(container, options = {}) {
     const config = { ...declarativeConfig, ...options };
     const i18n = { ...readGridI18n(container, doc), ...(options.i18n || {}) };
 
+    // Both are fetched while the grid is built.
+    askForFirstWindow(container, { config, doc, win, fetchFn });
+    if (config.tableKey) import('./adasi-ag-personalize.js').catch(() => {});
     const gridId = String(config.id || container.id || `adasi-grid-${instancesById.size + 1}`);
     const variant = normalizeGridVariant(config.variant || container.dataset?.gridVariant || 'index');
     const mode = resolveGridMode({ container, config, doc }); // auto -> records for a sole index grid
@@ -122,20 +121,16 @@ export function createAdasiAgGrid(container, options = {}) {
     const { columnLabels, columnMetaMap, columnValueLabels } = buildColumnDictionaries(columns);
 
     const state = {
-        page: Math.max(1, Number(config.initialPagination?.page) || 1),
-        perPage: Math.min(100, Math.max(10, Number(config.pageSize || config.initialPagination?.per_page || win?.AdasiPreferences?.pageSize) || 25)),
+        ...initialListQuery({ config, filterBarEl, win }),
         total: Math.max(0, Number(config.initialPagination?.total) || 0),
         lastPage: Math.max(1, Number(config.initialPagination?.last_page) || 1),
         from: Math.max(0, Number(config.initialPagination?.from) || 0),
         to: Math.max(0, Number(config.initialPagination?.to) || 0),
-        sort: Array.isArray(config.initialSort) ? config.initialSort.slice(0, MAX_SORT_COLUMNS) : [],
-        filters: {},
-        search: typeof config.initialSearch === 'string' ? config.initialSearch.trim() : '',
-        extraParams: config.initialExtraParams && typeof config.initialExtraParams === 'object' ? { ...config.initialExtraParams } : {},
         // Filter row is open by default; a grid opts out with :qbe-open="false".
         qbeVisible: Boolean((config.qbeOpen ?? true) && qbeEnabled),
         hasCornerFilter: useCornerFilter,
-        hasStackedCells: columns.some((col) => col?.stacked === true),
+        // Rows that came with the page decide the row height before the first draw.
+        hasStackedCells: columns.some((col) => col?.stacked === true) || rowsContainStackedSubtitle(config.initialRows),
         userResizedCols: new Set(),
         loading: false,
         destroyed: false,
@@ -252,17 +247,16 @@ export function createAdasiAgGrid(container, options = {}) {
                 syncGridDensity(gridApi, resolveDensityKey(rootEl), { stacked: true, coarsePointer: isCoarsePointer(win) });
             }
         },
+        onRowSpaceChanged: () => records?.remeasure(),
+        onRowsDrawn: () => autoSizer.fitFirstRows(),
+        takeFirstWindow: () => takeFirstWindow(container),
     };
     const transport = mode === 'local'
         ? createLocalGridTransport({ ...transportShared, columns, columnMetaMap, config, footerEl, doc })
         : createGridTransport({ ...transportShared, dataUrl, pager, fetchFn, fetchTimeoutMs: options.fetchTimeoutMs });
 
     const autoSizer = createAutoSizeScheduler({
-        getGridApi: () => gridApi,
-        getColumns: () => columns,
-        userResizedCols: state.userResizedCols,
-        state,
-        win,
+        getGridApi: () => gridApi, getColumns: () => columns, userResizedCols: state.userResizedCols, state, viewportEl, win,
     });
 
     let cornerFilter = null;
@@ -373,12 +367,6 @@ export function createAdasiAgGrid(container, options = {}) {
     const toggleQbe = () => setQbeVisible(!state.qbeVisible);
     const shortcutsDialog = createShortcutsDialogController(shortcutsDialogEl, win);
 
-    if (filterBarEl) {
-        const initialExt = readExternalFilterBarState(filterBarEl);
-        state.search = initialExt.search || state.search;
-        state.extraParams = { ...state.extraParams, ...initialExt.extraParams };
-    }
-
     const densityMetrics = resolveDensityMetrics(resolveDensityKey(rootEl), {
         stacked: state.hasStackedCells,
         coarsePointer: isCoarsePointer(win),
@@ -415,7 +403,7 @@ export function createAdasiAgGrid(container, options = {}) {
         },
         ...(popupParent ? { popupParent: popupParent } : {}),
         columnDefs: buildCurrentColumnDefs(),
-        autoSizeStrategy: buildAutoSizeStrategy({ mode, columns }),
+        autoSizeStrategy: buildAutoSizeStrategy({ mode, columns, shouldAutoSizeColumns: autoSizer.shouldAutoSizeColumns }),
         suppressColumnVirtualisation: columns.length <= MAX_NON_VIRTUAL_COLUMNS,
         defaultColDef: {
             sortable: true,
@@ -439,6 +427,7 @@ export function createAdasiAgGrid(container, options = {}) {
         domLayout: config.height === 'auto' && (mode === 'paginated' || mode === 'local') ? 'autoHeight' : 'normal',
         alwaysShowHorizontalScroll: mode === 'records' || rootEl?.dataset?.surface === 'flush' || container.classList?.contains?.('ui-ag-grid--flush'),
         animateRows: false,
+        suppressColumnMoveAnimation: mode !== 'infinite', // until the first rows are drawn (fitFirstRows)
         alwaysMultiSort: false,
         suppressCellFocus: false,
         suppressNoRowsOverlay: true,
@@ -534,6 +523,7 @@ export function createAdasiAgGrid(container, options = {}) {
 
     cleanups.push(
         () => autoSizer.cancel(),
+        () => takeFirstWindow(container)?.controller?.abort(),
         bindEdgeToEdgeColumns({ api: gridApi, rootEl: viewportEl, win }),
         disconnectThemeObserver,
         () => bulk.destroy(),

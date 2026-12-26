@@ -18,6 +18,9 @@ use Illuminate\Support\Facades\DB;
 
 class PurchaseOrderDeliveryMetricsService
 {
+    /** Stored with a status change the system derived; the timeline translates it. */
+    public const RECONCILE_REASON = 'Operational status reconciliation';
+
     /**
      * Aggregate customs documentation status combining PO documents and linked shipment documents.
      *
@@ -401,7 +404,7 @@ class PurchaseOrderDeliveryMetricsService
             app(PurchaseOrderStateEngine::class)->transition(
                 model: $po,
                 target: PurchaseOrderStatus::tryFromWithLegacy($target),
-                reason: 'Operational status reconciliation'
+                reason: self::RECONCILE_REASON
             );
         }
 

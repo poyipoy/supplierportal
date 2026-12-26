@@ -15,6 +15,7 @@ use App\Exports\Advanced\Definitions\ShipmentDefinition;
 use App\Exports\Advanced\ExportDefinition;
 use App\Exports\AdvanceMonitoringExport;
 use App\Exports\GaEntertainmentNominativeExport;
+use App\Exports\ImportSupplierScorecardExport;
 use App\Exports\InspectionsExport;
 use App\Exports\LocalInvoicesExport;
 use App\Exports\PaymentBatchDrpExport;
@@ -134,6 +135,9 @@ final class ExportDefinitions
         ],
         SupplierAuditExport::class => [
             'purchasing' => ['purchasing.supplier-audits'],
+        ],
+        ImportSupplierScorecardExport::class => [
+            'purchasing' => ['purchasing.supplier-scorecards'],
         ],
         GaEntertainmentNominativeExport::class => [
             'finance' => ['finance.payment-vouchers'],

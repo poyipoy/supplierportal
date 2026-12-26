@@ -584,21 +584,21 @@ test('Blade views satisfy Phase 4 UI calibration guardrails (no slot footers on 
 });
 
 test('dialog and drawer components bind AdasiOverlayModality to $root, expose data-ui-* markers, and release on destroy', () => {
+    const uiPrimitives = readRepo('resources/js/alpine/ui-primitives.js');
     const dialogBlade = readRepo('resources/views/components/ui/dialog.blade.php');
     assert.match(dialogBlade, /data-ui-dialog="/, 'dialog root must expose data-ui-dialog marker');
-    assert.match(dialogBlade, /AdasiOverlayModality\??\.acquire\(this\.\$root\b/, 'openDialog must acquire this.$root (not this.$el)');
-    assert.match(dialogBlade, /AdasiOverlayModality\.release\(this\.\$root\b/, 'closeDialog must release this.$root (not child this.$el)');
-    assert.match(dialogBlade, /x-init="if \(open\)[^"]*window\.AdasiOverlayModality\??\.acquire\(\$root\)/, 'dialog x-init must acquire $root');
-    assert.match(dialogBlade, /destroy\s*\(\)\s*\{[\s\S]*?AdasiOverlayModality\?\.release\(this\.\$root,\s*\{\s*restoreFocus:\s*false\s*\}\)/, 'dialog must release modality in Alpine destroy()');
-    assert.equal(/AdasiOverlayModality\??\.(?:acquire|release)\(\s*this\.\$el\b/.test(dialogBlade), false, 'dialog must never pass this.$el to AdasiOverlayModality');
+    assert.match(dialogBlade, /x-data="adasiDialog"/, 'dialog root must bind CSP-safe adasiDialog component');
+    assert.match(uiPrimitives, /export function adasiDialog[\s\S]*?AdasiOverlayModality\.acquire\(this\.\$root\b/, 'openDialog must acquire this.$root (not this.$el)');
+    assert.match(uiPrimitives, /export function adasiDialog[\s\S]*?AdasiOverlayModality\.release\(this\.\$root\b/, 'closeDialog must release this.$root (not child this.$el)');
+    assert.match(uiPrimitives, /export function adasiDialog[\s\S]*?destroy\s*\(\)\s*\{[\s\S]*?AdasiOverlayModality\?\.release\??\.?\(this\.\$root\s*\|\|\s*this\.\$el,\s*\{\s*restoreFocus:\s*false\s*\}\)/, 'dialog must release modality in Alpine destroy()');
 
     const drawerBlade = readRepo('resources/views/components/ui/drawer.blade.php');
     assert.match(drawerBlade, /data-ui-drawer="/, 'drawer root must expose data-ui-drawer marker');
-    assert.match(drawerBlade, /AdasiOverlayModality\??\.acquire\(this\.\$root\b/, 'openDrawer must acquire this.$root (not this.$el)');
-    assert.match(drawerBlade, /AdasiOverlayModality\.release\(this\.\$root\b/, 'closeDrawer must release this.$root (not child this.$el)');
-    assert.match(drawerBlade, /x-init="if \(open\)[^"]*window\.AdasiOverlayModality\??\.acquire\(\$root\)/, 'drawer x-init must acquire $root');
-    assert.match(drawerBlade, /destroy\s*\(\)\s*\{[\s\S]*?AdasiOverlayModality\?\.release\(this\.\$root,\s*\{\s*restoreFocus:\s*false\s*\}\)/, 'drawer must release modality in Alpine destroy()');
-    assert.equal(/AdasiOverlayModality\??\.(?:acquire|release)\(\s*this\.\$el\b/.test(drawerBlade), false, 'drawer must never pass this.$el to AdasiOverlayModality');
+    assert.match(drawerBlade, /x-data="adasiDrawer"/, 'drawer root must bind CSP-safe adasiDrawer component');
+    assert.match(uiPrimitives, /export function adasiDrawer[\s\S]*?AdasiOverlayModality\.acquire\(this\.\$root\b/, 'openDrawer must acquire this.$root (not this.$el)');
+    assert.match(uiPrimitives, /export function adasiDrawer[\s\S]*?AdasiOverlayModality\.release\(this\.\$root\b/, 'closeDrawer must release this.$root (not child this.$el)');
+    assert.match(uiPrimitives, /export function adasiDrawer[\s\S]*?destroy\s*\(\)\s*\{[\s\S]*?AdasiOverlayModality\?\.release\??\.?\(this\.\$root\s*\|\|\s*this\.\$el,\s*\{\s*restoreFocus:\s*false\s*\}\)/, 'drawer must release modality in Alpine destroy()');
+    assert.equal(/AdasiOverlayModality\??\.(?:acquire|release)\(\s*this\.\$el\b/.test(uiPrimitives), false, 'dialog/drawer must never pass bare this.$el to AdasiOverlayModality');
 
     const lightboxBlade = readRepo('resources/views/components/ui/image-lightbox.blade.php');
     assert.match(lightboxBlade, /clearTimeout\(/, 'image-lightbox must cancel pending close timeout on rapid reopen');

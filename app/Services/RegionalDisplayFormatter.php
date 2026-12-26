@@ -5,11 +5,13 @@ namespace App\Services;
 use App\Support\BusinessTime;
 use App\Support\Money;
 use App\Support\NumberFormat;
+use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
 use Illuminate\Support\Carbon;
 use InvalidArgumentException;
+use Throwable;
 
 /** Presentation only: accepts typed instants, calendar dates and trusted numeric display text. */
 class RegionalDisplayFormatter
@@ -72,11 +74,63 @@ class RegionalDisplayFormatter
         return $text.$this->zoneLabel($instant);
     }
 
+    /** For a time the reader acts on: without a chosen zone, business time with its name, never an unnamed UTC clock. */
+    public function zonedTimestamp(DateTimeInterface $value, string $profile = 'datetime'): string
+    {
+        if ($this->preferences['timezone'] !== 'system') {
+            return $this->timestamp($value, $profile);
+        }
+
+        return $this->timestamp(BusinessTime::toBusiness($value), $profile).' '.BusinessTime::label();
+    }
+
     public function time(DateTimeInterface $value): string
     {
         $instant = $this->instant($value);
 
         return $this->localizedFormat($instant, $this->timePattern('H:i')).$this->zoneLabel($instant);
+    }
+
+    /** Full weekday-abbreviated chat timestamp with regional date, time, and explicit zone label. */
+    public function chatTimestamp(DateTimeInterface|string|null $value): string
+    {
+        $instant = $this->zonedInstant($value);
+        if ($instant === null) {
+            return '';
+        }
+
+        return $this->localizedFormat($instant, 'D, '.$this->datePattern('d M Y').', '.$this->timePattern('H:i')).$this->zonedLabel($instant);
+    }
+
+    /** Calendar date key (Y-m-d) in the same display zone used by chatTimestamp(). */
+    public function chatDateKey(DateTimeInterface|string|null $value): ?string
+    {
+        return $this->zonedInstant($value)?->format('Y-m-d');
+    }
+
+    /** Day divider label with full weekday and regional date, prefixed with Today/Yesterday when applicable. */
+    public function chatDateLabel(DateTimeInterface|string|null $value, ?DateTimeInterface $referenceNow = null): string
+    {
+        $instant = $this->zonedInstant($value);
+        if ($instant === null) {
+            return '';
+        }
+
+        $nowInstant = $this->zonedInstant($referenceNow ?? BusinessTime::now()) ?? $this->zonedInstant(BusinessTime::now());
+        $dateKey = $instant->format('Y-m-d');
+        $todayKey = $nowInstant->format('Y-m-d');
+        $yesterdayKey = $nowInstant->setTime(12, 0)->modify('-1 day')->format('Y-m-d');
+        $fullDate = $this->localizedFormat($instant, 'l, '.$this->datePattern('d M Y'));
+
+        if ($dateKey === $todayKey) {
+            return __('negotiation_workspace.timeline.today').', '.$fullDate;
+        }
+
+        if ($dateKey === $yesterdayKey) {
+            return __('negotiation_workspace.timeline.yesterday').', '.$fullDate;
+        }
+
+        return $fullDate;
     }
 
     /** Localize month names while retaining the established month/year chart pattern. */
@@ -161,6 +215,42 @@ class RegionalDisplayFormatter
 
         return $this->preferences['timezone'] === 'system'
             ? $instant : $instant->setTimezone(new DateTimeZone($this->preferences['timezone']));
+    }
+
+    private function zonedInstant(DateTimeInterface|string|null $value): ?DateTimeImmutable
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        if ($value instanceof DateTimeInterface) {
+            $instant = DateTimeImmutable::createFromInterface($value);
+        } else {
+            $trimmed = trim($value);
+            if ($trimmed === '') {
+                return null;
+            }
+            try {
+                $instant = DateTimeImmutable::createFromInterface(CarbonImmutable::parse($trimmed, config('app.timezone')));
+            } catch (Throwable) {
+                return null;
+            }
+        }
+
+        $timezone = $this->preferences['timezone'] === 'system'
+            ? BusinessTime::tz()
+            : $this->preferences['timezone'];
+
+        return $instant->setTimezone(new DateTimeZone($timezone));
+    }
+
+    private function zonedLabel(DateTimeImmutable $instant): string
+    {
+        if ($this->preferences['timezone'] === 'system') {
+            return ' '.BusinessTime::label();
+        }
+
+        return $this->zoneLabel($instant);
     }
 
     private function datePattern(string $legacy): string

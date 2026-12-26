@@ -11,7 +11,7 @@
     $navUrls = $ctx['nav_urls'] ?? ['first' => null, 'prev' => null, 'next' => null, 'last' => null];
 
     $tab1Keys = ['period_id', 'supplier_ids', 'supplier_ids.*', 'supplier_id'];
-    $tab2Keys = ['port_of_discharge', 'incoterm'];
+    $tab2Keys = ['port_of_discharge', 'incoterm', 'quotation_deadline_date', 'quotation_deadline_time', 'is_sealed'];
     $tab3Keys = ['notes'];
 
     $countErrors = static function (array $keys) use ($errors): int {
@@ -408,7 +408,7 @@
                                 :required="true"
                                 :clearable="false"
                                 input-class="pr-period-field"
-                                class="ui-infor-form__control ui-infor-form__control--md"
+                                class="ui-infor-form__control--md"
                             />
                             @error('period_id')
                                 <div class="tw:text-error tw:text-ui-xs tw:mt-1">{{ $message }}</div>
@@ -419,7 +419,7 @@
                     <div class="ui-infor-form__field-row">
                         <span class="ui-infor-form__field-label">{{ __('purchasing.infor.requester') }}</span>
                         <div class="ui-infor-form__control-pair">
-                            <span class="ui-infor-form__readonly-box ui-infor-form__control--sm ui-tabular-nums">{{ $ctx['requester_code'] }}</span>
+                            <span class="ui-infor-form__readonly-box ui-infor-form__control--md ui-tabular-nums">{{ $ctx['requester_code'] }}</span>
                             <span class="ui-infor-form__description">{{ $ctx['requester_name'] }}</span>
                         </div>
                     </div>
@@ -496,10 +496,7 @@
         data-pr-tab-panel="details"
         @if($initialTab !== 'details') hidden @endif
     >
-        <h2 class="ui-infor-form__group-title">{{ __('purchasing.infor.group_delivery') }}</h2>
-        <div class="tw:grid tw:gap-4 tw:sm:grid-cols-2 tw:max-w-2xl">
-            @include('purchasing.pr._logistics_fields', ['pr' => $sourcePr])
-        </div>
+        @include('purchasing.pr._logistics_fields', ['pr' => $sourcePr, 'inforLayout' => true])
     </div>
 
     {{-- Tab 3: Remarks & Summary --}}

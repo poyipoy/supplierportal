@@ -17,7 +17,7 @@ import {
     mapColumnStateToGridSort,
     syncQbeFilterChips,
 } from './adasi-ag-qbe.js';
-import { syncHeaderEditableIndicators, syncHeaderFilterIndicators } from './adasi-ag-qbe-indicators.js';
+import { syncHeaderFilterIndicators } from './adasi-ag-qbe-indicators.js';
 import { applyPendingOperatorsOnFilterChange } from './adasi-ag-operator-menu.js';
 import { clearGridQbeFilters, removeGridQbeFilter } from './adasi-ag-interactions.js';
 import { formatTemplate } from './adasi-ag-dom.js';
@@ -186,11 +186,6 @@ export function createGridQbeUiSync({
             activeFilters: state.filters,
             hostEl: container,
             i18n,
-            doc,
-        });
-        syncHeaderEditableIndicators(viewportEl, {
-            columnMetaMap,
-            hostEl: container,
             doc,
         });
         if (state.qbeVisible) {

@@ -23,6 +23,7 @@
             <exclude>tests/Feature/Pricing/AnnualExchangeRateConcurrencyTest.php</exclude>
             <exclude>tests/Feature/AdvancedExportPerformanceTest.php</exclude>
             <exclude>tests/Feature/AdvancedExportQueuedCsvBaselineTest.php</exclude>
+            <exclude>tests/Feature/BusinessCalendar/BusinessHolidayMigrationTest.php</exclude>
             <exclude>tests/Feature/Department/DepartmentMigrationTest.php</exclude>
             <exclude>tests/Feature/GaClaimTypeMigrationTest.php</exclude>
             <exclude>tests/Feature/LocalInvoice/CancelledRecoveryConcurrencyTest.php</exclude>
@@ -49,11 +50,17 @@
             <exclude>tests/Feature/Procurement/MasterDataDeletionDurabilityTest.php</exclude>
             <exclude>tests/Feature/Procurement/OrderedQuantityShipmentConcurrencyTest.php</exclude>
             <exclude>tests/Feature/Procurement/PreshipmentGoodsLocationConcurrencyTest.php</exclude>
+            <exclude>tests/Feature/Procurement/QuotationDeadlineConcurrencyTest.php</exclude>
+            <exclude>tests/Feature/Procurement/QuotationDeadlineMigrationTest.php</exclude>
+            <exclude>tests/Feature/Procurement/SealedBiddingConcurrencyTest.php</exclude>
+            <exclude>tests/Feature/Procurement/SealedBiddingMigrationTest.php</exclude>
+            <exclude>tests/Feature/Scorecard/ImportScorecardMigrationRollbackTest.php</exclude>
             <exclude>tests/Feature/Procurement/PreshipmentMigrationTest.php</exclude>
             <exclude>tests/Feature/Procurement/ReferencePriceConcurrencyTest.php</exclude>
             <exclude>tests/Feature/Procurement/ShipmentSubmissionConcurrencyTest.php</exclude>
             <exclude>tests/Feature/SupplierAudit/SupplierAuditScaleMigrationTest.php</exclude>
             <exclude>tests/Feature/SupplierRegistration/SupplierRegistrationSubmissionRaceTest.php</exclude>
+            <exclude>tests/Feature/Timeline/DocumentTimelineMigrationTest.php</exclude>
             <exclude>tests/Feature/TestingEnvironmentDatabaseSafetyTest.php</exclude>
             <exclude>tests/Feature/UserLocalePreferenceMigrationTest.php</exclude>
             <exclude>tests/Feature/UserLocalePreferencesTest.php</exclude>
@@ -68,6 +75,7 @@
             <file>tests/Feature/Pricing/AnnualExchangeRateConcurrencyTest.php</file>
             <file>tests/Feature/AdvancedExportPerformanceTest.php</file>
             <file>tests/Feature/AdvancedExportQueuedCsvBaselineTest.php</file>
+            <file>tests/Feature/BusinessCalendar/BusinessHolidayMigrationTest.php</file>
             <file>tests/Feature/Department/DepartmentMigrationTest.php</file>
             <file>tests/Feature/GaClaimTypeMigrationTest.php</file>
             <file>tests/Feature/LocalInvoice/CancelledRecoveryConcurrencyTest.php</file>
@@ -94,11 +102,17 @@
             <file>tests/Feature/Procurement/MasterDataDeletionDurabilityTest.php</file>
             <file>tests/Feature/Procurement/OrderedQuantityShipmentConcurrencyTest.php</file>
             <file>tests/Feature/Procurement/PreshipmentGoodsLocationConcurrencyTest.php</file>
+            <file>tests/Feature/Procurement/QuotationDeadlineConcurrencyTest.php</file>
+            <file>tests/Feature/Procurement/QuotationDeadlineMigrationTest.php</file>
+            <file>tests/Feature/Procurement/SealedBiddingConcurrencyTest.php</file>
+            <file>tests/Feature/Procurement/SealedBiddingMigrationTest.php</file>
+            <file>tests/Feature/Scorecard/ImportScorecardMigrationRollbackTest.php</file>
             <file>tests/Feature/Procurement/PreshipmentMigrationTest.php</file>
             <file>tests/Feature/Procurement/ReferencePriceConcurrencyTest.php</file>
             <file>tests/Feature/Procurement/ShipmentSubmissionConcurrencyTest.php</file>
             <file>tests/Feature/SupplierAudit/SupplierAuditScaleMigrationTest.php</file>
             <file>tests/Feature/SupplierRegistration/SupplierRegistrationSubmissionRaceTest.php</file>
+            <file>tests/Feature/Timeline/DocumentTimelineMigrationTest.php</file>
             <file>tests/Feature/TestingEnvironmentDatabaseSafetyTest.php</file>
             <file>tests/Feature/UserLocalePreferenceMigrationTest.php</file>
             <file>tests/Feature/UserLocalePreferencesTest.php</file>
@@ -123,6 +137,7 @@
         <env name="PORTAL_LINK_PROJECTION_ENABLED" value="false" force="true"/>
         <env name="AUTH_SPLASH_ENABLED" value="false" force="true"/>
         <env name="WORKSPACE_SHELL_ENABLED" value="false" force="true"/>
+        <env name="SUPPLIER_REGISTRATION_GEO_ENABLED" value="false" force="true"/>
         <env name="UI_FLUSH_LAYOUT_ENABLED" value="true" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="HASH_DRIVER" value="argon2id"/>
@@ -148,7 +163,16 @@
         <env name="PROCUREMENT_REQUIRE_SALES_CONTRACT" value="false"/>
         <env name="PROCUREMENT_SHIPMENT_INVOICE_REQUIRED" value="false"/>
         <env name="PROCUREMENT_REQUIRE_PSI" value="false"/>
+        <!-- Older suites submit requisitions without a deadline; the QuotationDeadline tests turn it on. -->
+        <env name="PROCUREMENT_REQUIRE_QUOTATION_DEADLINE" value="false"/>
         <env name="PROCUREMENT_PO_DOCUMENTS_READ_ONLY" value="false"/>
+        <!-- Holiday refusal of delivery dates: older suites pick "next Wednesday" from the
+             real clock, so only tests/Feature/BusinessCalendar turns it on. -->
+        <env name="BUSINESS_CALENDAR_DELIVERY_ENABLED" value="false"/>
+        <!-- Working-day SLA: older SLA suites backdate by calendar hours and run at any clock time. -->
+        <env name="BUSINESS_CALENDAR_SLA_ENABLED" value="false"/>
+        <!-- PDF suggestions on the local invoice form; InvoicePdfReadingFormTest turns it on. -->
+        <env name="INVOICE_PDF_READING_ENABLED" value="false"/>
         <!-- GA approval stage: general GA suites submit straight to Finance/DRP; GaApprovalTest turns it on. -->
         <env name="GA_APPROVAL_ENABLED" value="false"/>
         <env name="BROADCAST_CONNECTION" value="null"/>

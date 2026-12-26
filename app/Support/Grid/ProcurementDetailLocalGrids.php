@@ -251,11 +251,12 @@ final class ProcurementDetailLocalGrids
             GridColumn::text('status'),
         ]);
 
-        $compareUrl = $submittedQuotationCount >= 2
+        $isSealed = $pr->hasSealedOffers();
+        $compareUrl = $submittedQuotationCount >= 2 && ! $isSealed
             ? PortalPath::routePath('purchasing.comparison.inter-supplier', ['pr_id' => $pr], $request)
             : null;
 
-        $built = LocalGridRows::make($map, $quotations, static function (Quotation $quotation) use ($lowestTotalIdr, $compareUrl, $formatter, $request): array {
+        $built = LocalGridRows::make($map, $quotations, static function (Quotation $quotation) use ($lowestTotalIdr, $compareUrl, $formatter, $request, $isSealed): array {
             $isLowest = $lowestTotalIdr !== null
                 && $quotation->total_idr !== null
                 && abs((float) $quotation->total_idr - $lowestTotalIdr) < 0.01;
@@ -279,13 +280,27 @@ final class ProcurementDetailLocalGrids
                 );
             }
 
-            $idrFormatted = $quotation->total_idr !== null
+            $idrFormatted = $quotation->total_idr !== null && ! $isSealed
                 ? 'Rp '.$formatter->groupedDecimal($quotation->total_idr)
                 : '-';
 
+            $sealedCells = [];
+            if ($isSealed) {
+                // Who answered and when may show; nothing about the offer itself.
+                $hidden = GridCells::text(null, __('purchasing.sealed.status'));
+                $status = $quotation->status === Quotation::STATUS_DRAFT ? Quotation::STATUS_DRAFT : Quotation::STATUS_SUBMITTED;
+                $sealedCells = [
+                    'currency' => $hidden,
+                    'total_amount' => $hidden,
+                    'total_idr' => $hidden,
+                    'est_delivery' => $hidden,
+                    'status' => GridCells::status($status, StatusHelper::quotationLabel($status), StatusHelper::quotationTone($status)),
+                ];
+            }
+
             return GridResponse::row(
                 id: (string) ($quotation->getRouteKey() ?: $quotation->id),
-                cells: [
+                cells: array_replace([
                     'supplier_name' => GridCells::link(
                         raw: $supplierName,
                         href: $detailUrl,
@@ -310,7 +325,7 @@ final class ProcurementDetailLocalGrids
                         label: StatusHelper::quotationLabel($quotation->status),
                         tone: StatusHelper::quotationTone($quotation->status),
                     ),
-                ],
+                ], $sealedCells),
                 actions: $actions,
             );
         });

@@ -10,6 +10,19 @@
     <p class="tw:m-0 tw:mt-1.5 tw:text-ui-sm tw:text-on-surface-variant">{{ __('auth.login.instructions') }}</p>
 </header>
 
+@php
+    $loginFormConfig = [
+        'emailServerError' => $errors->has('email'),
+        'passwordServerError' => $errors->has('password'),
+        'emailEmptyMsg' => __('auth.login.email_empty'),
+        'passwordEmptyMsg' => __('auth.login.password_empty'),
+        'serverEmailMsg' => $errors->first('email') ?? __('auth.login.email_empty'),
+        'serverPasswordMsg' => $errors->first('password') ?? __('auth.login.password_empty'),
+        'showPasswordLabel' => __('auth.login.show_password'),
+        'hidePasswordLabel' => __('auth.login.hide_password'),
+    ];
+@endphp
+
 <form
     method="POST"
     action="{{ route('login.store') }}"
@@ -18,26 +31,8 @@
     data-login-splash-form
     novalidate
     class="tw:grid tw:gap-4"
-    x-data="{
-        visible: false,
-        emailError: false,
-        passwordError: false,
-        handleSubmit(e) {
-            const emailVal = this.$refs.email ? this.$refs.email.value.trim() : '';
-            const passwordVal = this.$refs.password ? this.$refs.password.value : '';
-            this.emailError = !emailVal;
-            this.passwordError = !passwordVal;
-            if (this.emailError || this.passwordError) {
-                e.preventDefault();
-                if (this.emailError && this.$refs.email) {
-                    this.$refs.email.focus();
-                } else if (this.passwordError && this.$refs.password) {
-                    this.$refs.password.focus();
-                }
-                return false;
-            }
-        }
-    }"
+    x-data="adasiLoginForm"
+    data-alpine-config="{{ json_encode($loginFormConfig, JSON_UNESCAPED_UNICODE) }}"
     @submit="handleSubmit($event)"
 >
     @csrf
@@ -62,7 +57,7 @@
                 name="email"
                 x-ref="email"
                 class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:hover:border-outline-strong tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ (isset($errors) && $errors->has('email')) ? 'tw:border-error' : 'tw:border-outline-strong' }}"
-                :class="{ 'tw:border-error': emailError || {{ $errors->has('email') ? 'true' : 'false' }}, 'tw:border-outline-strong': !(emailError || {{ $errors->has('email') ? 'true' : 'false' }}) }"
+                :class="emailInputClass"
                 placeholder="{{ __('common.fields.email') }}"
                 value="{{ old('email') }}"
                 autocomplete="username"
@@ -70,20 +65,20 @@
                 enterkeyhint="next"
                 required
                 autofocus
-                @input="if ($el.value.trim().length > 0) emailError = false"
+                @input="onEmailInput($event)"
                 data-error="email-error"
-                :aria-invalid="(emailError || {{ $errors->has('email') ? 'true' : 'false' }}) ? 'true' : 'false'"
-                :aria-describedby="(emailError || {{ $errors->has('email') ? 'true' : 'false' }}) ? 'email-error' : null"
+                :aria-invalid="emailInvalidAttr"
+                :aria-describedby="emailDescribedBy"
             >
         </div>
         <p
             id="email-error"
             class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"
-            :role="(emailError || {{ $errors->has('email') ? 'true' : 'false' }}) ? 'alert' : null"
-            x-show="emailError || {{ $errors->has('email') ? 'true' : 'false' }}"
+            :role="emailRoleAttr"
+            x-show="hasEmailError"
             {{ $errors->has('email') ? '' : 'x-cloak style="display: none;"' }}
         >
-            <span x-text="emailError ? @js(__('auth.login.email_empty')) : @js($errors->first('email') ?? __('auth.login.email_empty'))">
+            <span x-text="emailErrorMessage">
                 {{ $errors->first('email') ?? __('auth.login.email_empty') }}
             </span>
         </p>
@@ -101,34 +96,34 @@
             <input
                 id="password"
                 type="password"
-                :type="visible ? 'text' : 'password'"
+                :type="inputType"
                 name="password"
                 x-ref="password"
                 class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-11 tw:text-ui-sm tw:text-on-surface tw:hover:border-outline-strong tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ (isset($errors) && $errors->has('password')) ? 'tw:border-error' : 'tw:border-outline-strong' }}"
-                :class="{ 'tw:border-error': passwordError || {{ $errors->has('password') ? 'true' : 'false' }}, 'tw:border-outline-strong': !(passwordError || {{ $errors->has('password') ? 'true' : 'false' }}) }"
+                :class="passwordInputClass"
                 placeholder="{{ __('auth.login.password') }}"
                 autocomplete="current-password"
                 enterkeyhint="done"
                 maxlength="255"
                 required
-                @input="if ($el.value.length > 0) passwordError = false"
+                @input="onPasswordInput($event)"
                 data-error="password-error"
-                :aria-invalid="(passwordError || {{ $errors->has('password') ? 'true' : 'false' }}) ? 'true' : 'false'"
-                :aria-describedby="(passwordError || {{ $errors->has('password') ? 'true' : 'false' }}) ? 'password-error' : null"
+                :aria-invalid="passwordInvalidAttr"
+                :aria-describedby="passwordDescribedBy"
             >
-            <button type="button" disabled :disabled="false" aria-pressed="false" :aria-pressed="visible ? 'true' : 'false'" aria-label="{{ __('auth.login.show_password') }}" class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-0.5 tw:my-auto tw:inline-flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded-ui-full tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container" @click="visible = !visible" :aria-label="visible ? @js(__('auth.login.hide_password')) : @js(__('auth.login.show_password'))">
+            <button type="button" disabled :disabled="false" aria-pressed="false" :aria-pressed="pressedState" aria-label="{{ __('auth.login.show_password') }}" class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-0.5 tw:my-auto tw:inline-flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded-ui-full tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container" @click="togglePassword()" :aria-label="toggleLabel">
                 <x-ui.icon name="eye-off" x-show="visible" />
-                <x-ui.icon name="eye" x-show="!visible" />
+                <x-ui.icon name="eye" x-show="isHidden" />
             </button>
         </div>
         <p
             id="password-error"
             class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"
-            :role="(passwordError || {{ $errors->has('password') ? 'true' : 'false' }}) ? 'alert' : null"
-            x-show="passwordError || {{ $errors->has('password') ? 'true' : 'false' }}"
+            :role="passwordRoleAttr"
+            x-show="hasPasswordError"
             {{ $errors->has('password') ? '' : 'x-cloak style="display: none;"' }}
         >
-            <span x-text="passwordError ? @js(__('auth.login.password_empty')) : @js($errors->first('password') ?? __('auth.login.password_empty'))">
+            <span x-text="passwordErrorMessage">
                 {{ $errors->first('password') ?? __('auth.login.password_empty') }}
             </span>
         </p>
@@ -152,6 +147,7 @@
     </button>
 </form>
 
+@if ($registrationAllowed ?? false)
 <div class="auth-registration-actions">
     <a href="{{ route('supplier.register') }}" class="auth-next-step ui-focus-ring">
         <span class="auth-next-step__icon"><x-ui.icon name="user-plus" size="sm" /></span>
@@ -170,6 +166,7 @@
         <x-ui.icon name="chevron-right" size="sm" class="auth-next-step__chevron" />
     </a>
 </div>
+@endif
 @endsection
 
 @section('scripts')

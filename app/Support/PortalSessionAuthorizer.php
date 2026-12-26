@@ -144,7 +144,7 @@ final class PortalSessionAuthorizer
             return true;
         }
 
-        if (($user->isLocalOperator() || $user->isEmployee()) && Str::is(['attachments.*', 'conversations.*', 'shared.pdf.*'], $routeName)) {
+        if (($user->isLocalOperator() || $user->isGa() || $user->isEmployee()) && Str::is(['attachments.*', 'conversations.*', 'negotiations.*', 'shared.pdf.*'], $routeName)) {
             return false;
         }
 
@@ -152,7 +152,7 @@ final class PortalSessionAuthorizer
             return false;
         }
 
-        if ($user->isSupplier() && Str::is(['supplier.*', 'attachments.*', 'conversations.*', 'shared.pdf.*'], $routeName)) {
+        if ($user->isSupplier() && Str::is(['supplier.*', 'attachments.*', 'conversations.*', 'negotiations.*', 'shared.pdf.*'], $routeName)) {
             if (! $user->hasSupplierScope(PortalContext::SCOPE_IMPORT)) {
                 return false;
             }

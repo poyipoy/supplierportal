@@ -250,6 +250,9 @@
         --ui-best-price-row-bg: rgba(var(--md-success-rgb), 0.08);
         --ui-dialog-bg: var(--md-surface);
         --ui-dialog-divider: var(--md-outline-variant);
+        --ui-option-selected-bg: var(--md-primary-container);
+        --ui-kbd-border: var(--md-outline-strong);
+        --ui-kbd-bg: var(--md-surface-container-low);
         --ui-menu-bg: var(--md-surface);
         --ui-menu-item-hover-bg: var(--md-surface-container);
         --ui-tooltip-bg: var(--md-on-surface);
@@ -374,6 +377,9 @@
         --ui-input-disabled-bg: #16191D;
         /* Dark elevation is tonal: workspace < surface < low (thead) < container (menu) < high (dialog) < highest (tooltip). */
         --ui-dialog-bg: var(--md-surface-container-high);
+        --ui-option-selected-bg: var(--md-primary-container);
+        --ui-kbd-border: var(--md-outline-strong);
+        --ui-kbd-bg: var(--md-surface-container);
         --ui-menu-bg: var(--md-surface-container);
         --ui-menu-item-hover-bg: var(--md-surface-container-high);
         --ui-tooltip-bg: var(--md-surface-container-highest);

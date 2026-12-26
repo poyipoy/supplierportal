@@ -15,6 +15,16 @@ use App\Support\StatusHelper;
  */
 final class QcLocalGrids
 {
+    /** Heading of each QcItem::measurements() field, with its unit. */
+    public const MEASUREMENT_HEADINGS = [
+        'thickness' => 'qc.copy.thickness_mm',
+        'd_inner' => 'qc.copy.inner_dia_mm',
+        'd_outer' => 'qc.copy.outer_dia_mm',
+        'width' => 'qc.copy.width_mm',
+        'length' => 'qc.copy.length_mm',
+        'weight' => 'qc.copy.weight_unit_kg',
+    ];
+
     /**
      * The latest inspections on the QC dashboard; each row opens its report.
      *
@@ -88,6 +98,8 @@ final class QcLocalGrids
             GridColumn::enum('difference', allowedValues: ['over', 'within']),
             GridColumn::text('shape'),
             GridColumn::number('quantity'),
+            GridColumn::number('good_qty'),
+            GridColumn::number('ng_qty'),
             ...array_map(static fn (string $field): GridColumn => GridColumn::number($field), $fields),
             GridColumn::number('consignment_weight'),
             GridColumn::text('notes'),
@@ -115,6 +127,12 @@ final class QcLocalGrids
                 'quantity' => $quantity === null
                     ? GridCells::number(null)
                     : GridCells::number((int) $quantity, $formatter->number(number_format((int) $quantity), 'international').' pcs', 0),
+                'good_qty' => $item->good_qty === null
+                    ? GridCells::number(null)
+                    : GridCells::number((int) $item->good_qty, $formatter->number(number_format((int) $item->good_qty), 'international').' pcs', 0),
+                'ng_qty' => $item->ng_qty === null
+                    ? GridCells::number(null)
+                    : GridCells::number((int) $item->ng_qty, $formatter->number(number_format((int) $item->ng_qty), 'international').' pcs', 0),
                 'consignment_weight' => $consignmentWeight === null
                     ? GridCells::number(null)
                     : GridCells::number($consignmentWeight, self::decimal($consignmentWeight, $formatter).' Kg', 4),
@@ -148,6 +166,8 @@ final class QcLocalGrids
                 ...self::measurementColumns($measured),
                 ['field' => 'shape', 'headerName' => __('qc.copy.shape'), 'type' => 'text', 'width' => 110, 'minWidth' => 96, 'sortable' => true, 'filter' => 'text', 'searchable' => true],
                 ['field' => 'quantity', 'headerName' => __('qc.copy.consignment_qty'), 'type' => 'number', 'width' => 135, 'minWidth' => 115, 'sortable' => true, 'filter' => 'number'],
+                ['field' => 'good_qty', 'headerName' => __('qc.entry.good_qty'), 'type' => 'number', 'width' => 115, 'minWidth' => 96, 'sortable' => true, 'filter' => 'number'],
+                ['field' => 'ng_qty', 'headerName' => __('qc.entry.ng_qty'), 'type' => 'number', 'width' => 110, 'minWidth' => 92, 'sortable' => true, 'filter' => 'number'],
                 ['field' => 'consignment_weight', 'headerName' => __('qc.copy.shipment_actual_weight'), 'type' => 'number', 'width' => 165, 'minWidth' => 140, 'sortable' => true, 'filter' => 'number'],
                 ['field' => 'notes', 'headerName' => __('qc.record.notes'), 'type' => 'text', 'minWidth' => 200, 'flex' => 1, 'sortable' => true, 'filter' => 'text', 'searchable' => true],
             ],
@@ -218,16 +238,8 @@ final class QcLocalGrids
      */
     private static function measurementColumns(array $measured): array
     {
-        $headings = [
-            'thickness' => 'qc.copy.thickness_mm',
-            'd_inner' => 'qc.copy.inner_dia_mm',
-            'd_outer' => 'qc.copy.outer_dia_mm',
-            'width' => 'qc.copy.width_mm',
-            'length' => 'qc.copy.length_mm',
-            'weight' => 'qc.copy.weight_unit_kg',
-        ];
         $columns = [];
-        foreach ($headings as $field => $heading) {
+        foreach (self::MEASUREMENT_HEADINGS as $field => $heading) {
             if ($field === 'weight' || array_key_exists($field, $measured)) {
                 $columns[] = ['field' => $field, 'headerName' => __($heading), 'type' => 'number', 'width' => 170, 'minWidth' => 130, 'sortable' => true, 'filter' => 'number', 'align' => 'right', 'stacked' => true];
             }
@@ -248,13 +260,13 @@ final class QcLocalGrids
         return $canonical === null ? $shape : PrItem::shapeLabel($canonical);
     }
 
-    private static function decimal(string|float|int $value, RegionalDisplayFormatter $formatter): string
+    public static function decimal(string|float|int $value, RegionalDisplayFormatter $formatter): string
     {
         // An ordered length range arrives as text; the formatter leaves anything that is not a number alone.
         return $formatter->number(is_numeric($value) ? NumberFormat::maxDecimals($value, 4) : (string) $value, 'decimal');
     }
 
-    private static function signed(string $percent, RegionalDisplayFormatter $formatter): string
+    public static function signed(string $percent, RegionalDisplayFormatter $formatter): string
     {
         return (str_starts_with($percent, '-') ? '' : '+').$formatter->number($percent, 'decimal');
     }

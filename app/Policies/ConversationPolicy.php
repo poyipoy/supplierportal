@@ -12,7 +12,7 @@ class ConversationPolicy
      */
     public function view(User $user, Conversation $conversation): bool
     {
-        return $conversation->activeParticipant($user) !== null;
+        return $user->isAuthenticationEligible() && $conversation->activeParticipant($user) !== null;
     }
 
     /**

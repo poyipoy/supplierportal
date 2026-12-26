@@ -76,6 +76,42 @@
         return {};
     };
 
+    const isSafeUrl = (rawValue) => {
+        const normalized = String(rawValue ?? '')
+            .replace(/[\u0000-\u001f\u007f]+/g, '')
+            .trim();
+        if (normalized === '' || normalized.startsWith('#')) return true;
+        if (normalized.startsWith('//')) return false;
+        if (normalized.startsWith('/')) return true;
+        if (/^(https?|mailto|tel):/i.test(normalized)) return true;
+        const firstDelim = normalized.search(/[/?#]/);
+        const colonIdx = normalized.indexOf(':');
+        return colonIdx === -1 || (firstDelim !== -1 && colonIdx > firstDelim);
+    };
+
+    const sanitizeAlertHtml = (rawHtml) => {
+        if (typeof DOMParser === 'undefined') {
+            return null;
+        }
+        const doc = new DOMParser().parseFromString(String(rawHtml), 'text/html');
+        doc.querySelectorAll('script, iframe, object, embed, style, link, meta, base, form, svg, math, template').forEach((node) => node.remove());
+        doc.querySelectorAll('*').forEach((el) => {
+            for (const attr of Array.from(el.attributes)) {
+                const name = attr.name.toLowerCase();
+                if (name.startsWith('on') || name === 'srcdoc' || name === 'formaction') {
+                    el.removeAttribute(attr.name);
+                    continue;
+                }
+                if (name === 'href' || name === 'src' || name === 'xlink:href' || name === 'action') {
+                    if (!isSafeUrl(attr.value)) {
+                        el.removeAttribute(attr.name);
+                    }
+                }
+            }
+        });
+        return doc.body.innerHTML;
+    };
+
     const asText = (value, fallback = '') => (value === undefined || value === null ? fallback : String(value));
 
     const normalizeTone = (value, fallback = 'info') => {
@@ -289,7 +325,12 @@
             const htmlContainer = document.createElement('div');
             htmlContainer.className = 'adasi-alert-html';
             htmlContainer.id = `${idPrefix}-html`;
-            htmlContainer.innerHTML = rawHtml;
+            const sanitizedHtml = sanitizeAlertHtml(rawHtml);
+            if (sanitizedHtml === null) {
+                htmlContainer.textContent = asText(rawHtml);
+            } else {
+                htmlContainer.innerHTML = sanitizedHtml;
+            }
             content.appendChild(htmlContainer);
             describedByIds.push(htmlContainer.id);
         }
@@ -481,7 +522,7 @@
                 if (inputEl) {
                     value = String(inputEl.value ?? '').trim();
                     if (config.required && !value) {
-                        showValidationMessage(asText(config.requiredMessage, t('js.validation.required', undefined, 'This field is required.')));
+                        showValidationMessage(asText(config.requiredMessage, t('js.validation.required', undefined, 'Complete this field.')));
                         inputEl.focus?.();
                         return;
                     }

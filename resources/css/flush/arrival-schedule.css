@@ -1,0 +1,13 @@
+/*
+ * Flush surface: the arrival schedule has no card around it, so the parts below the session
+ * title carry their own inline padding. Base rules: ../arrival-schedule.css.
+ */
+@media screen {
+    html[data-surface="flush"] .ui-arrival :is(.ui-arrival__filters, .ui-arrival__tabs, .ui-arrival__content) {
+        padding-inline: var(--ui-flush-inline, 1rem);
+    }
+
+    html[data-surface="flush"] .ui-arrival .ui-arrival__content {
+        padding-block-end: var(--ui-flush-block, 0.875rem);
+    }
+}

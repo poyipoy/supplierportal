@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Events\AuthSecurityEvent;
 use App\Http\Controllers\Controller;
 use App\Services\Auth\CompleteLoginService;
+use App\Services\Auth\RememberTokenService;
 use App\Services\Auth\SessionReconnectService;
 use App\Services\Auth\Sso\SsoTransactionStore;
 use Firebase\JWT\JWT;
@@ -104,7 +105,23 @@ class SsoCallbackController extends Controller
         }
 
         if (! $matches) {
-            event(new AuthSecurityEvent('sso_subject_mismatch', $request->user(), metadata: ['client_id' => (string) config('sso.client_id'), 'reason' => 'identity_mismatch']));
+            $mismatchUser = $request->user();
+            $sessionId = $request->hasSession() ? $request->session()->getId() : '';
+            $reconnect = app(SessionReconnectService::class);
+            $rememberTokens = app(RememberTokenService::class);
+
+            if ($sessionId !== '') {
+                $reconnect->markSessionRevoked($sessionId, 'sso_subject_mismatch');
+            }
+            $reconnect->revokeGrantFromCookie($request, 'sso_subject_mismatch');
+
+            if ($mismatchUser !== null) {
+                $reconnect->revokeOtherGrants($mismatchUser, null, 'sso_subject_mismatch');
+                $rememberTokens->revokeCurrentRecallerCookie($request, $mismatchUser);
+                $rememberTokens->revokeOtherTokens($mismatchUser, null);
+            }
+
+            event(new AuthSecurityEvent('sso_subject_mismatch', $mismatchUser, metadata: ['client_id' => (string) config('sso.client_id'), 'reason' => 'identity_mismatch']));
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();

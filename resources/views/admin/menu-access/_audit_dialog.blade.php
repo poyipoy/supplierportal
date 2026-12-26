@@ -4,8 +4,8 @@
     data-ui-dialog
     aria-labelledby="menuAccessAuditTitle"
     aria-describedby="menuAccessAuditSubtitle"
-    x-on:cancel.prevent="closeAuditDialog()"
-    x-on:click="if ($event.target === $refs.auditDialog) closeAuditDialog()"
+    x-on:cancel.prevent="closeAuditDialog"
+    x-on:click="handleAuditBackdropClick($event)"
 >
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content ui-menu-audit-dialog__surface tw:bg-dialog tw:text-on-surface">
@@ -21,7 +21,7 @@
                     variant="ghost"
                     size="sm"
                     :label="__('menu_access.actions.close')"
-                    x-on:click="closeAuditDialog()"
+                    x-on:click="closeAuditDialog"
                 />
             </header>
 
@@ -30,33 +30,33 @@
                     <button
                         type="button"
                         class="ui-menu-filter-pill ui-focus-ring"
-                        x-bind:class="{ 'is-active': auditScope === 'current' }"
-                        x-bind:aria-pressed="(auditScope === 'current').toString()"
-                        x-on:click="switchAuditScope('current')"
+                        x-bind:class="auditScopeCurrentClass"
+                        x-bind:aria-pressed="auditScopeCurrentPressed"
+                        x-on:click="switchAuditCurrent"
                     >{{ __('menu_access.audit.scope_current') }}</button>
                     <button
                         type="button"
                         class="ui-menu-filter-pill ui-focus-ring"
-                        x-bind:class="{ 'is-active': auditScope === 'all' }"
-                        x-bind:aria-pressed="(auditScope === 'all').toString()"
-                        x-on:click="switchAuditScope('all')"
+                        x-bind:class="auditScopeAllClass"
+                        x-bind:aria-pressed="auditScopeAllPressed"
+                        x-on:click="switchAuditAll"
                     >{{ __('menu_access.audit.scope_all') }}</button>
                 </div>
 
                 <div class="tw:inline-flex tw:items-center tw:gap-2">
                     <span
-                        x-show="!auditLoading && !auditError && auditLogs.length > 0"
+                        x-show="showAuditCount"
                         x-cloak
                         class="tw:text-[11px] tw:font-semibold tw:text-on-surface-variant ui-tabular-nums"
-                        x-text="tPlural('audit.entries_count', auditLogs.length)"
+                        x-text="auditEntriesCountText"
                     ></span>
                     <button
                         type="button"
                         class="ui-menu-audit-dialog__action-btn ui-focus-ring"
                         x-bind:disabled="auditLoading"
-                        x-on:click="loadAuditLogs()"
+                        x-on:click="loadAuditLogs"
                     >
-                        <span class="tw:inline-flex" x-bind:class="{ 'tw:animate-spin': auditLoading }" aria-hidden="true">
+                        <span class="tw:inline-flex" x-bind:class="auditSpinnerClass" aria-hidden="true">
                             <x-ui.icon name="refresh-cw" size="xs" />
                         </span>
                         <span>{{ __('menu_access.actions.refresh') }}</span>
@@ -66,7 +66,7 @@
 
             <div class="modal-body ui-menu-audit-dialog__body">
                 <div x-show="auditLoading" class="tw:space-y-3" aria-busy="true">
-                    <template x-for="n in 3" :key="n">
+                    <template x-for="n in auditSkeletonRows" :key="n">
                         <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:p-3 tw:space-y-2">
                             <div class="tw:flex tw:items-center tw:justify-between tw:gap-3">
                                 <div class="tw:h-3.5 tw:w-44 tw:rounded-ui-xs tw:bg-surface-container tw:animate-pulse"></div>
@@ -80,7 +80,7 @@
                     </template>
                 </div>
 
-                <div x-show="!auditLoading && auditError" x-cloak class="ui-menu-audit-dialog__state">
+                <div x-show="showAuditError" x-cloak class="ui-menu-audit-dialog__state">
                     <span class="ui-menu-audit-dialog__state-icon ui-menu-audit-dialog__state-icon--error" aria-hidden="true">
                         <x-ui.icon name="triangle-alert" size="md" />
                     </span>
@@ -88,14 +88,14 @@
                     <button
                         type="button"
                         class="ui-menu-audit-dialog__action-btn ui-focus-ring"
-                        x-on:click="loadAuditLogs()"
+                        x-on:click="loadAuditLogs"
                     >
                         <x-ui.icon name="refresh-cw" size="xs" />
                         <span>{{ __('menu_access.actions.retry') }}</span>
                     </button>
                 </div>
 
-                <div x-show="!auditLoading && !auditError && auditLogs.length === 0" x-cloak class="ui-menu-audit-dialog__state">
+                <div x-show="showAuditEmpty" x-cloak class="ui-menu-audit-dialog__state">
                     <span class="ui-menu-audit-dialog__state-icon" aria-hidden="true">
                         <x-ui.icon name="history" size="md" />
                     </span>
@@ -107,7 +107,7 @@
                     </p>
                 </div>
 
-                <div x-show="!auditLoading && !auditError && auditLogs.length > 0" x-cloak class="tw:space-y-3">
+                <div x-show="showAuditList" x-cloak class="tw:space-y-3">
                     <template x-for="log in auditLogs" :key="log.key">
                         <article class="ui-menu-audit-entry">
                             <div class="ui-menu-audit-entry__head">
@@ -123,18 +123,14 @@
                                 </div>
                             </div>
                             <div class="ui-menu-audit-entry__body">
-                                <template x-for="(ch, idx) in (log.changes || [])" :key="idx">
+                                <template x-for="(ch, idx) in auditChangesOf(log)" :key="idx">
                                     <span class="ui-menu-audit-diff">
                                         <span class="tw:font-semibold tw:text-on-surface" x-text="ch.label"></span>
                                         <span class="ui-menu-audit-diff__state" x-text="ch.before"></span>
                                         <x-ui.icon name="arrow-right" size="xs" class="tw:text-on-surface-variant tw:shrink-0" />
                                         <span
                                             class="ui-menu-audit-diff__state tw:font-semibold"
-                                            x-bind:class="{
-                                                'tw:text-success': ch.after === 'allow',
-                                                'tw:text-error': ch.after === 'deny',
-                                                'tw:text-on-surface': ch.after !== 'allow' && ch.after !== 'deny'
-                                            }"
+                                            x-bind:class="auditChangeAfterClass(ch)"
                                             x-text="ch.after"
                                         ></span>
                                     </span>
@@ -149,7 +145,7 @@
                 <button
                     type="button"
                     class="ui-menu-audit-dialog__close-btn ui-focus-ring"
-                    x-on:click="closeAuditDialog()"
+                    x-on:click="closeAuditDialog"
                 >{{ __('menu_access.actions.close') }}</button>
             </footer>
         </div>

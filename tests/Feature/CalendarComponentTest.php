@@ -33,6 +33,30 @@ BLADE);
         $this->assertStringNotContainsString('#', $html, 'Date picker must not introduce raw colour literals.');
     }
 
+    public function test_date_picker_without_closed_dates_renders_the_same_markup_as_before(): void
+    {
+        $plain = Blade::render('<x-ui.date-picker name="d" id="d1" :allowed-days-of-week="[3]" />');
+        $nulled = Blade::render('<x-ui.date-picker name="d" id="d1" :allowed-days-of-week="[3]" :disabled-dates="null" />');
+
+        $this->assertSame($plain, $nulled);
+        $this->assertStringNotContainsString('data-calendar-closed', $plain);
+    }
+
+    public function test_date_picker_passes_closed_dates_as_escaped_data(): void
+    {
+        $html = Blade::render(
+            '<x-ui.date-picker name="d" id="d1" :disabled-dates="$closed" />',
+            ['closed' => ['2027-03-10' => '"><script>x</script>']],
+        );
+
+        $this->assertStringNotContainsString('<script>x</script>', $html);
+        $this->assertSame(1, preg_match('/data-calendar-closed-dates="([^"]*)"/', $html, $matches));
+        $this->assertSame(['2027-03-10' => '"><script>x</script>'], json_decode(html_entity_decode($matches[1], ENT_QUOTES), true));
+        foreach (['data-calendar-closed-message', 'data-calendar-closed-day-label', 'data-calendar-closed-list-label'] as $attribute) {
+            $this->assertStringContainsString($attribute.'="', $html);
+        }
+    }
+
     public function test_date_picker_supports_compact_size(): void
     {
         $html = Blade::render(<<<'BLADE'

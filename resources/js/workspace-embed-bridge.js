@@ -549,6 +549,21 @@ export function bootWorkspaceEmbedBridge() {
         shell.dismissFloatingOverlays?.({ restoreFocus: false, excludeEmbedWindow: window });
     }, true);
 
+    // A record opens in its own tab, so the shell can load it while the pointer still rests on the link.
+    const recordLink = (node) => node?.closest?.('a[data-ag-drill="true"][href], a[data-drill-link][href]') || null;
+    document.addEventListener('pointerover', (event) => {
+        const link = event.pointerType === 'touch' ? null : recordLink(event.target);
+        if (link && !link.contains(event.relatedTarget)) shell.pointAtRecordLink?.(link);
+    }, { passive: true });
+    document.addEventListener('pointerout', (event) => {
+        const link = recordLink(event.target);
+        if (link && !link.contains(event.relatedTarget)) shell.leaveRecordLink?.();
+    }, { passive: true });
+    document.addEventListener('pointerdown', (event) => {
+        const link = event.button === 0 ? recordLink(event.target) : null;
+        if (link) shell.pointAtRecordLink?.(link, { pressed: true });
+    }, { passive: true, capture: true });
+
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && !event.defaultPrevented) {
             shell.dismissFloatingOverlays?.({ restoreFocus: false, excludeEmbedWindow: window });

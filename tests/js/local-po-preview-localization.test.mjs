@@ -389,7 +389,7 @@ test('imports being saved show a note instead of a cancel action', async () => {
     await app.modal.fire('adasi:modal-show');
     const row = app.recoveryRow('/imports/saving');
     assert.equal(row.cancel, null);
-    assert.equal(row.note.textContent, 'Saving — cannot be cancelled');
+    assert.equal(row.note.textContent, 'Saving. You cannot cancel now.');
     assert.equal(row.primaryLabel, 'View progress');
 });
 
@@ -457,10 +457,10 @@ test('a list that fails to load reveals the panel with an alert and keeps refres
 
 const TOAST_KEY = 'adasi:local-import-toast';
 const completedText = (locale, kind) => kind === 'PO' ? (locale === 'en'
-    ? 'PO import completed: 3 new POs created; PR filled on 0 existing POs; 2 registered POs skipped.'
-    : 'Impor PO selesai: 3 PO baru dibuat; PR diisi pada 0 PO terdaftar; 2 PO terdaftar dilewati.') : (locale === 'en'
-    ? `${kind} import completed: ${kind === 'PO' ? 3 : 277} new ${kind} records created; ${kind === 'PO' ? 2 : 4} registered ${kind} records skipped.`
-    : `Import ${kind} selesai: ${kind === 'PO' ? 3 : 277} ${kind} baru dibuat; ${kind === 'PO' ? 2 : 4} ${kind} terdaftar dilewati.`);
+    ? 'PO import completed: 3 new POs created, PR filled on 0 existing POs, 2 registered POs skipped.'
+    : 'Impor PO selesai: 3 PO baru dibuat, PR diisi pada 0 PO terdaftar, 2 PO terdaftar dilewati.') : (locale === 'en'
+    ? `${kind} import completed: ${kind === 'PO' ? 3 : 277} new ${kind} records created, ${kind === 'PO' ? 2 : 4} registered ${kind} records skipped.`
+    : `Import ${kind} selesai: ${kind === 'PO' ? 3 : 277} ${kind} baru dibuat, ${kind === 'PO' ? 2 : 4} ${kind} terdaftar dilewati.`);
 async function confirmUntil(app, kind, terminal) {
     const name = kind === 'PO' ? 'Po' : 'Gr';
     await app.get(`btnParseLocal${name}Import`).fire('click');
@@ -797,8 +797,8 @@ for (const locale of ['en', 'id']) {
         await app.form.fire('submit');
         app.setStatus('COMPLETED'); await app.tick(); await app.finishModalActions();
         assert.equal(app.get('localPoImportSummaryMessage').textContent, locale === 'en'
-            ? 'PO import completed: 0 new POs created; PR filled on 1 existing POs; 0 registered POs skipped.'
-            : 'Impor PO selesai: 0 PO baru dibuat; PR diisi pada 1 PO terdaftar; 0 PO terdaftar dilewati.');
+            ? 'PO import completed: 0 new POs created, PR filled on 1 existing POs, 0 registered POs skipped.'
+            : 'Impor PO selesai: 0 PO baru dibuat, PR diisi pada 1 PO terdaftar, 0 PO terdaftar dilewati.');
         assert.equal(app.reloads(), 0);
     });
 

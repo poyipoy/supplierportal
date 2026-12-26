@@ -159,6 +159,11 @@ class NativeArchiveInspector
                 if ($entry['compressed'] > $size) {
                     $this->reject('budget');
                 }
+                $minRatioBytes = (int) ($limits['compression_ratio_min_uncompressed_bytes'] ?? 1048576);
+                $maxRatio = (int) ($limits['max_compression_ratio'] ?? 0);
+                if ($maxRatio > 0 && $entry['size'] > $minRatioBytes && ($entry['compressed'] === 0 || ($entry['size'] / $entry['compressed']) > $maxRatio)) {
+                    $this->reject('budget');
+                }
                 if ($entry['size'] > $limits['max_entry_bytes'] || $entry['size'] > $limits['max_total_bytes'] - $total) {
                     $this->reject($policy === 'po_zip' ? 'archive_storage' : 'budget');
                 }
@@ -200,12 +205,18 @@ class NativeArchiveInspector
                     $this->reject('write');
                 }
                 $created[] = $target;
+                $bytesSinceDiskCheck = 1048576;
                 try {
-                    $result = $this->streamEntry($zip, $entry, $limits, $deadline, $total, function (string $chunk) use ($output, $stagingDirectory) {
-                        $free = disk_free_space($stagingDirectory);
-                        if ($free === false || $free < strlen($chunk) + (int) config('native_file_security.zip.minimum_free_bytes', 0)) {
-                            $this->reject('disk');
+                    $result = $this->streamEntry($zip, $entry, $limits, $deadline, $total, function (string $chunk) use ($output, $stagingDirectory, &$bytesSinceDiskCheck) {
+                        $chunkLen = strlen($chunk);
+                        if ($bytesSinceDiskCheck >= 1048576) {
+                            $free = disk_free_space($stagingDirectory);
+                            if ($free === false || $free < max(1048576, $chunkLen) + (int) config('native_file_security.zip.minimum_free_bytes', 0)) {
+                                $this->reject('disk');
+                            }
+                            $bytesSinceDiskCheck = 0;
                         }
+                        $bytesSinceDiskCheck += $chunkLen;
                         $remaining = $chunk;
                         while ($remaining !== '') {
                             $written = fwrite($output, $remaining);
@@ -253,6 +264,12 @@ class NativeArchiveInspector
         }
         $zip = $this->open($path, count($manifest));
         $limits = $this->limits($policy);
+        $maxXmlAttributes = array_key_exists('max_xml_attributes', $limits)
+            ? (int) $limits['max_xml_attributes']
+            : 64;
+        if ($maxXmlAttributes <= 0) {
+            $this->reject('configuration');
+        }
         $deadline = microtime(true) + $limits['max_runtime_seconds'];
         $total = 0;
         try {
@@ -260,11 +277,12 @@ class NativeArchiveInspector
                 if ($entry['directory']) {
                     continue;
                 }
-                if (preg_match('~(?:vbaproject|activex|embeddings)(?:[./]|$)~i', $entry['normalized_name'])) {
+                if (preg_match('~(?:^|/)(?:vbaproject[^/]*|vbadata[^/]*|macrosheets|dialogsheets|activex|embeddings|externallinks)(?:[./]|$)~i', $entry['normalized_name'])
+                    || preg_match('~(?:vbaproject|activex|embeddings)(?:[./]|$)~i', $entry['normalized_name'])) {
                     $this->reject('office');
                 }
                 $carry = '';
-                $xml = in_array(strtolower(pathinfo($entry['name'], PATHINFO_EXTENSION)), ['xml', 'rels'], true);
+                $xml = in_array(strtolower(pathinfo($entry['name'], PATHINFO_EXTENSION)), ['xml', 'rels', 'vml'], true);
                 $temporary = null;
                 $output = null;
                 if ($xml) {
@@ -276,18 +294,24 @@ class NativeArchiveInspector
                         $this->reject('write');
                     }
                 }
+                $bytesSinceDiskCheck = 1048576;
                 try {
-                    $this->streamEntry($zip, $entry, $limits, $deadline, $total, function (string $chunk) use (&$carry, $xml, $output, $temporary) {
+                    $this->streamEntry($zip, $entry, $limits, $deadline, $total, function (string $chunk) use (&$carry, $xml, $output, $temporary, &$bytesSinceDiskCheck) {
                         if ($xml) {
                             $window = $carry.$chunk;
                             if (preg_match('/<!\s*(?:DOCTYPE|ENTITY)\b/i', $window)) {
                                 $this->reject('office');
                             }
                             $carry = substr($window, -64);
-                            $free = disk_free_space(dirname($temporary));
-                            if ($free === false || $free < strlen($chunk) + (int) config('native_file_security.zip.minimum_free_bytes', 0)) {
-                                $this->reject('disk');
+                            $chunkLen = strlen($chunk);
+                            if ($bytesSinceDiskCheck >= 1048576) {
+                                $free = disk_free_space(dirname($temporary));
+                                if ($free === false || $free < max(1048576, $chunkLen) + (int) config('native_file_security.zip.minimum_free_bytes', 0)) {
+                                    $this->reject('disk');
+                                }
+                                $bytesSinceDiskCheck = 0;
                             }
+                            $bytesSinceDiskCheck += $chunkLen;
                             $remaining = $chunk;
                             while ($remaining !== '') {
                                 $written = fwrite($output, $remaining);
@@ -304,7 +328,7 @@ class NativeArchiveInspector
                         }
                         fclose($output);
                         $output = null;
-                        $this->inspectXml($temporary, $type, $deadline);
+                        $this->inspectXml($temporary, $type, $deadline, $maxXmlAttributes);
                     }
                 } finally {
                     if (is_resource($output)) {
@@ -320,7 +344,7 @@ class NativeArchiveInspector
         }
     }
 
-    private function inspectXml(string $path, string $type, float $deadline): void
+    private function inspectXml(string $path, string $type, float $deadline, int $maxXmlAttributes = 64): void
     {
         $previous = libxml_use_internal_errors(true);
         libxml_clear_errors();
@@ -341,12 +365,38 @@ class NativeArchiveInspector
                 if (in_array($reader->nodeType, [\XMLReader::DOC_TYPE, \XMLReader::ENTITY, \XMLReader::ENTITY_REF], true)) {
                     $this->reject('office');
                 }
+                if ($reader->nodeType === \XMLReader::ELEMENT) {
+                    if (in_array(strtolower($reader->localName), ['ddelink', 'ddeitems', 'ddeservice'], true)) {
+                        $this->reject('office');
+                    }
+                    if (strcasecmp($reader->localName, 'Relationship') === 0) {
+                        $targetMode = $reader->getAttribute('TargetMode');
+                        if ($targetMode !== null && strcasecmp($targetMode, 'External') === 0) {
+                            $relType = strtolower((string) $reader->getAttribute('Type'));
+                            $decodedTarget = ltrim($this->decodeRepeatedly((string) $reader->getAttribute('Target')));
+                            if (! str_ends_with($relType, '/hyperlink')
+                                || preg_match('/^(?:https?:\/\/|mailto:)/i', $decodedTarget) !== 1) {
+                                $this->reject('office');
+                            }
+                        }
+                    }
+                }
                 if ($reader->nodeType === \XMLReader::ELEMENT && $reader->hasAttributes) {
+                    if ($reader->attributeCount > $maxXmlAttributes) {
+                        $this->reject('budget');
+                    }
+                    $attributeCount = 0;
                     if ($reader->moveToFirstAttribute()) {
                         do {
-                            if (in_array($reader->localName, ['ContentType', 'Target', 'Type'], true)
-                                && preg_match('/macroEnabled|vbaProject|activeX|oleObject/i', $reader->value)) {
-                                $this->reject('office');
+                            if (++$attributeCount > $maxXmlAttributes) {
+                                $this->reject('budget');
+                            }
+                            if (in_array($reader->localName, ['ContentType', 'Target', 'Type'], true)) {
+                                $attrPattern = '/macroEnabled|vbaProject|vbaData|activeX|oleObject|xlMacrosheet|excel\.macrosheet|attachedTemplate|externalLink/i';
+                                if (preg_match($attrPattern, $reader->value)
+                                    || preg_match($attrPattern, $this->decodeRepeatedly($reader->value))) {
+                                    $this->reject('office');
+                                }
                             }
                         } while ($reader->moveToNextAttribute());
                         $reader->moveToElement();
@@ -561,6 +611,20 @@ class NativeArchiveInspector
         if (microtime(true) > min($deadline, $this->outerDeadline ?? $deadline)) {
             $this->reject('timeout');
         }
+    }
+
+    private function decodeRepeatedly(string $value, int $maxPasses = 3): string
+    {
+        $decoded = $value;
+        for ($i = 0; $i < $maxPasses; $i++) {
+            $next = rawurldecode($decoded);
+            if ($next === $decoded) {
+                break;
+            }
+            $decoded = $next;
+        }
+
+        return $decoded;
     }
 
     private function reject(string $reason): never

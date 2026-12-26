@@ -191,7 +191,7 @@ return [
         'total_consignment_qty' => 'Total Jumlah Pengiriman',
         'verify_and_update_shipping_documentation_commercial_invoice_packing_list_bill_of_lading_form_e_for_t' => 'Verifikasi dan perbarui dokumen pengiriman (Commercial Invoice, Packing List, Bill of Lading, Form E).',
         'a_shipment_must_contain_at_least_one_item_allocation' => 'Pengiriman harus memiliki minimal satu alokasi item.',
-        'actual_weight_kg_must_be_supplied_explicitly_and_be_greater_than_zero' => 'Berat aktual (kg) wajib diisi secara eksplisit dan lebih besar dari nol.',
+        'actual_weight_kg_must_be_supplied_explicitly_and_be_greater_than_zero' => 'Isi berat aktual (kg) dengan nilai lebih dari nol.',
         'an_unexpected_error_occurred_while_cancelling_the_shipment_please_try_again' => 'Terjadi kesalahan saat membatalkan pengiriman. Silakan coba lagi.',
         'an_unexpected_error_occurred_while_confirming_shipment_arrival_please_try_again' => 'Terjadi kesalahan saat mengonfirmasi kedatangan pengiriman. Silakan coba lagi.',
         'an_unexpected_error_occurred_while_saving_the_shipment_please_try_again' => 'Terjadi kesalahan saat menyimpan pengiriman. Silakan coba lagi.',
@@ -434,5 +434,14 @@ return [
         'back_to_shipment' => 'Kembali ke Pengiriman',
         'open_po' => 'Buka Purchase Order',
         'shipment_context' => 'Konteks Pengiriman',
+    ],
+    'replacement' => [
+        'checkbox_label' => 'Pengiriman pengganti (replacement) untuk klaim NG',
+        'checkbox_help' => 'Centang hanya jika pengiriman ini adalah barang pengganti atas klaim cacat/NG. Pengiriman pengganti dikecualikan dari penjumlahan fisik Quantity dan rata-rata durasi Pengiriman pada scorecard.',
+        'claim_label' => 'Klaim Material Terkait (opsional)',
+        'claim_placeholder' => 'Pilih klaim terkait (opsional)',
+        'claim_help' => 'Pilih klaim material yang digantikan oleh pengiriman ini.',
+        'invalid_claim' => 'Klaim material yang dipilih tidak valid atau bukan milik akun Anda.',
+        'claim_po_mismatch' => 'Klaim material yang dipilih tidak terkait dengan Purchase Order pada pengiriman ini.',
     ],
 ];

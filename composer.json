@@ -10,7 +10,7 @@
         "barryvdh/laravel-dompdf": "^3.1",
         "chillerlan/php-qrcode": "^6.0",
         "laravel/framework": "^12.0",
-        "laravel/passport": "13.10.0",
+        "laravel/passport": "^13.14",
         "laravel/reverb": "^1.10",
         "laravel/tinker": "^2.10.1",
         "maatwebsite/excel": "^3.1.70",
@@ -99,6 +99,11 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
+        },
+        "audit": {
+            "ignore": {
+                "PKSA-fzw3-cjhk-3239": "OpenSpout >= 4.29 requires PHP >= 8.3 and fixed v5.16.1+ requires PHP >= 8.4 (target runtime stays PHP 8.2.30); mitigated via max_xml_attributes=64 guard in NativeArchiveInspector::inspectXml()."
+            }
         }
     },
     "minimum-stability": "stable",

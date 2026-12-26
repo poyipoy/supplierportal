@@ -42,17 +42,34 @@
                 </x-ui.status-chip>
             </x-slot:status>
             <x-slot:actions>
+                <x-ui.button :href="route('purchasing.local-vendors.index')" variant="outline" size="sm">
+                    <x-ui.icon name="arrow-left" size="sm" />
+                    <span>{{ __('finance.invoice_ui.back_vendor') }}</span>
+                </x-ui.button>
                 @if($invoice->receipt)
                     <x-ui.button :href="route('finance.invoices.receipt', $invoice)" variant="outline" size="sm">
                         <x-ui.icon name="printer" size="sm" />
                         <span>{{ __('finance.invoice_ui.receipt_view') }}</span>
                     </x-ui.button>
                 @endif
-                <x-ui.button :href="route('purchasing.local-vendors.index')" variant="outline" size="sm">
-                    <x-ui.icon name="arrow-left" size="sm" />
-                    <span>{{ __('finance.invoice_ui.back_vendor') }}</span>
-                </x-ui.button>
+                @if($invoice->hasPaymentAdvice())
+                    <x-ui.button :href="route('finance.invoices.payment-advice.print', $invoice)" variant="outline" size="sm" data-pdf-preview>
+                        <x-ui.icon name="file-text" size="sm" />
+                        <span>{{ __('local_invoice.actions.payment_advice') }}</span>
+                    </x-ui.button>
+                @endif
             </x-slot:actions>
+            <x-slot:references>
+                @if(app(\App\Services\MenuAccess\MenuAccessService::class)->canAccessSlug(auth()->user(), 'purchasing.local-vendors'))
+                    <x-ui.grid-command-item
+                        icon="git-branch"
+                        data-smart-panel-trigger
+                        data-entity-type="local-invoice"
+                        :data-entity-hash="$invoice->hashid"
+                        :data-smart-panel-url="\App\Support\PortalPath::routePath('context-panel.show', ['entityType' => 'local-invoice', 'hash' => $invoice->hashid])"
+                    >{{ __('smart_panel.trigger') }}</x-ui.grid-command-item>
+                @endif
+            </x-slot:references>
         </x-ui.page-header>
 
         @if($invoice->has_po_discrepancy)
@@ -153,22 +170,7 @@
 
         {{-- Audit timeline: status history --}}
         <x-ui.record-pane id="invoice-timeline">
-            <div class="ui-density-list tw:text-ui-xs">
-                @forelse($invoice->statusHistories as $hist)
-                    <div class="tw:p-2 tw:rounded-ui-sm tw:bg-surface-container">
-                        <div class="tw:flex tw:justify-between tw:gap-3">
-                            <strong>{{ \App\Models\LocalInvoice::eventLabel($hist->event) }}</strong>
-                            <span class="tw:text-on-surface-variant ui-tabular-nums">{{ $regionalFormatter->timestamp($hist->created_at, 'short_datetime') }}</span>
-                        </div>
-                        <div class="tw:text-on-surface-variant">{{ __('ga.detail.actor', ['name' => $hist->actor?->name ?? __('ga.detail.system')]) }}</div>
-                        @if($hist->notes)
-                            <div class="tw:mt-1 tw:text-ui-xs tw:italic">{{ $hist->notes }}</div>
-                        @endif
-                    </div>
-                @empty
-                    <div class="tw:text-on-surface-variant">{{ __('local_invoice.empty.history') }}</div>
-                @endforelse
-            </div>
+            <x-ui.timeline type="local-invoice" :document="$invoice" />
         </x-ui.record-pane>
     </x-slot:bottom>
 </x-ui.record-workspace>

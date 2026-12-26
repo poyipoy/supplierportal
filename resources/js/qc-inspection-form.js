@@ -55,6 +55,26 @@ export function checkMeasurement({ value, required, badInput = false }) {
     return scaled !== null && scaled >= 1 && scaled <= MAX_SCALED ? null : 'range';
 }
 
+/** Validate non-negative integer good_qty / ng_qty pair against OK/NG result. */
+export function checkQtySplit({ goodValue, ngValue, isNg }) {
+    const parseNonNegInt = (raw) => {
+        const text = String(raw ?? '').trim();
+        if (!/^\d+$/.test(text)) return null;
+        const n = Number(text);
+        return Number.isSafeInteger(n) && n >= 0 && n <= 999999 ? n : null;
+    };
+    const good = parseNonNegInt(goodValue);
+    const ng = parseNonNegInt(ngValue);
+    const issues = [];
+    if (good === null) issues.push({ field: 'good', kind: 'qtyRange' });
+    if (ng === null) issues.push({ field: 'ng', kind: 'qtyRange' });
+    if (ng !== null) {
+        if (isNg && ng < 1) issues.push({ field: 'ng', kind: 'ngQtyRequired' });
+        if (!isNg && ng > 0) issues.push({ field: 'ng', kind: 'ngQtyMustBeZero' });
+    }
+    return issues;
+}
+
 export function matchesFilter(line, filter, query) {
     const states = { pending: !line.measured, over: line.over, ng: line.ng };
     const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -108,6 +128,7 @@ function readLine(body) {
     return {
         body,
         index: Number(body.dataset.index),
+        shippedQty: Math.max(0, Number.parseInt(body.dataset.shippedQty || '0', 10) || 0),
         search: body.dataset.search || '',
         measures: [...body.querySelectorAll('.actual-input')].map((input) => {
             const caption = input.closest('td').querySelector('.ui-qc-lines__ordered');
@@ -119,6 +140,8 @@ function readLine(body) {
             };
         }),
         ngOption: body.querySelector('input[type="radio"][value="ng"]'),
+        goodQtyInput: body.querySelector('[data-qc-good-qty]'),
+        ngQtyInput: body.querySelector('[data-qc-ng-qty]'),
         evidence: null,
         photos: 0,
         measured: false,
@@ -268,12 +291,27 @@ function attachForm(form) {
 
     /* Save ------------------------------------------------------------ */
 
-    const problemsOf = (line) => [
-        ...line.measures
-            .map((measure) => ({ line, control: measure.input, kind: problemOf(measure) }))
-            .filter(({ kind }) => kind !== null),
-        ...(line.ng && line.photos === 0 ? [{ line, control: null, kind: 'photo' }] : []),
-    ];
+    const problemsOf = (line) => {
+        const qtyProblems = line.goodQtyInput && line.ngQtyInput
+            ? checkQtySplit({
+                goodValue: line.goodQtyInput.value,
+                ngValue: line.ngQtyInput.value,
+                isNg: line.ng,
+            }).map(({ field, kind }) => ({
+                line,
+                control: field === 'good' ? line.goodQtyInput : line.ngQtyInput,
+                kind,
+            }))
+            : [];
+
+        return [
+            ...line.measures
+                .map((measure) => ({ line, control: measure.input, kind: problemOf(measure) }))
+                .filter(({ kind }) => kind !== null),
+            ...qtyProblems,
+            ...(line.ng && line.photos === 0 ? [{ line, control: null, kind: 'photo' }] : []),
+        ];
+    };
 
     const showProblems = (problems) => {
         if (problems.some(({ line }) => line.body.hidden)) showAllLines();
@@ -386,6 +424,20 @@ function attachForm(form) {
         const line = event.target.type === 'radio' ? lineOf(event.target) : null;
         if (!line) return;
         refreshLine(line);
+        if (line.goodQtyInput && line.ngQtyInput) {
+            if (line.ng) {
+                const currentNg = Number.parseInt(line.ngQtyInput.value, 10);
+                if (!Number.isFinite(currentNg) || currentNg < 1) {
+                    line.ngQtyInput.value = '1';
+                    line.goodQtyInput.value = String(Math.max(0, line.shippedQty - 1));
+                }
+            } else {
+                line.goodQtyInput.value = String(line.shippedQty);
+                line.ngQtyInput.value = '0';
+            }
+            if (line.goodQtyInput.dataset.matrixErrorId) matrix.clearCellError(line.goodQtyInput);
+            if (line.ngQtyInput.dataset.matrixErrorId) matrix.clearCellError(line.ngQtyInput);
+        }
         syncEvidence(line);
         renderSummary();
     });
@@ -393,11 +445,27 @@ function attachForm(form) {
     // A value is judged when the inspector leaves the cell, not while typing, and never for a cell only passed through.
     form.addEventListener('focusout', (event) => {
         const control = event.target;
-        if (!edited.has(control) || !control.matches('.actual-input')) return;
-        const kind = checkMeasurement({ value: control.value, required: control.required, badInput: control.validity.badInput });
-        if (kind === null) return;
-        matrix.setCellError(control, text[kind]);
-        announce(`${control.getAttribute('aria-label')}: ${text[kind]}`, { doc, field: control });
+        if (!edited.has(control)) return;
+        if (control.matches('.actual-input')) {
+            const kind = checkMeasurement({ value: control.value, required: control.required, badInput: control.validity.badInput });
+            if (kind === null) return;
+            matrix.setCellError(control, text[kind]);
+            announce(`${control.getAttribute('aria-label')}: ${text[kind]}`, { doc, field: control });
+            return;
+        }
+        if (control.matches('[data-qc-good-qty], [data-qc-ng-qty]')) {
+            const line = lineOf(control);
+            if (!line || !line.goodQtyInput || !line.ngQtyInput) return;
+            const fieldKey = control === line.goodQtyInput ? 'good' : 'ng';
+            const issue = checkQtySplit({
+                goodValue: line.goodQtyInput.value,
+                ngValue: line.ngQtyInput.value,
+                isNg: line.ng,
+            }).find((item) => item.field === fieldKey);
+            if (!issue) return;
+            matrix.setCellError(control, text[issue.kind]);
+            announce(`${control.getAttribute('aria-label')}: ${text[issue.kind]}`, { doc, field: control });
+        }
     });
 
     form.addEventListener('click', (event) => {

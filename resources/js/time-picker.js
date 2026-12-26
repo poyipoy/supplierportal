@@ -39,6 +39,7 @@ export function nowInZone(timeZone, step = 5, date = new Date()) {
 }
 
 let activePicker = null;
+const supportsPopover = (el) => typeof el?.showPopover === 'function' && typeof el?.hidePopover === 'function';
 
 function createPicker(wrapper) {
     const input = wrapper.querySelector('[data-time-input]');
@@ -105,14 +106,25 @@ function createPicker(wrapper) {
         const preferredTop = fitsBelow || rect.top < height + 8 ? rect.bottom + 4 : rect.top - height - 4;
         const maxTop = Math.max(8, window.innerHeight - height - 8);
         const maxLeft = Math.max(8, window.innerWidth - width - 8);
-        panel.style.top = `${Math.max(8, Math.min(preferredTop, maxTop))}px`;
-        panel.style.left = `${Math.max(8, Math.min(rect.left, maxLeft))}px`;
+        let top = Math.max(8, Math.min(preferredTop, maxTop));
+        let left = Math.max(8, Math.min(rect.left, maxLeft));
+        // Fallback for browsers without Popover API when inside a translated draggable dialog.
+        const movedHost = !supportsPopover(panel) ? panel.closest?.('[data-dialog-moved]') : null;
+        if (movedHost) {
+            const hostRect = movedHost.getBoundingClientRect();
+            top -= hostRect.top;
+            left -= hostRect.left;
+        }
+        panel.style.top = `${Math.round(top)}px`;
+        panel.style.left = `${Math.round(left)}px`;
     };
 
     const onOutside = (event) => {
-        if (!wrapper.contains(event.target)) close(false);
+        if (!wrapper.contains(event.target) && !panel.contains(event.target)) close(false);
     };
     const onViewport = () => position();
+    const onHostClose = () => close(false);
+    let hostDialog = null;
 
     function openPanel(focusList = false) {
         if (input.disabled || input.readOnly) return;
@@ -121,12 +133,18 @@ function createPicker(wrapper) {
         if (!open) {
             open = true;
             panel.hidden = false;
+            if (supportsPopover(panel)) {
+                try { panel.showPopover(); } catch {}
+            }
             input.setAttribute('aria-expanded', 'true');
             position();
             requestAnimationFrame(() => panel.classList.add('is-open'));
             document.addEventListener('pointerdown', onOutside, true);
             window.addEventListener('resize', onViewport);
             window.addEventListener('scroll', onViewport, { capture: true, passive: true });
+            hostDialog = wrapper.closest?.('dialog[open]') || null;
+            hostDialog?.addEventListener('close', onHostClose);
+            hostDialog?.addEventListener('adasi:dialog-drag-start', onHostClose);
         }
         const { hourItem } = sync();
         if (focusList) hourItem.focus();
@@ -136,11 +154,19 @@ function createPicker(wrapper) {
         if (!open) return;
         open = false;
         panel.classList.remove('is-open');
+        if (supportsPopover(panel)) {
+            try {
+                if (panel.matches?.(':popover-open')) panel.hidePopover();
+            } catch {}
+        }
         panel.hidden = true;
         input.setAttribute('aria-expanded', 'false');
         document.removeEventListener('pointerdown', onOutside, true);
         window.removeEventListener('resize', onViewport);
         window.removeEventListener('scroll', onViewport, { capture: true, passive: true });
+        hostDialog?.removeEventListener('close', onHostClose);
+        hostDialog?.removeEventListener('adasi:dialog-drag-start', onHostClose);
+        hostDialog = null;
         if (activePicker === api) activePicker = null;
         if (returnFocus) input.focus();
     }
@@ -173,6 +199,7 @@ function createPicker(wrapper) {
             openPanel(true);
         } else if (event.key === 'Escape' && open) {
             event.preventDefault();
+            event.stopPropagation();
             close(true);
         }
     });
@@ -200,6 +227,7 @@ function createPicker(wrapper) {
     panel.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
             event.preventDefault();
+            event.stopPropagation();
             close(true);
             return;
         }

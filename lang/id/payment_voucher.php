@@ -168,7 +168,7 @@ return [
     ],
     'feedback' => [
         'export_queued' => 'Export Voucher Bayar masuk antrean. Pantau di Riwayat Export.',
-        'created' => 'Voucher Bayar [:number] berhasil diterbitkan. Silakan generate PDF di halaman ini.',
+        'created' => 'Voucher Bayar [:number] sudah diterbitkan. Buat PDF di halaman ini.',
         'employee_claim_direct_drp' => 'Klaim Karyawan [:claim] dan Voucher Bayar [:voucher] siap diproses pada batch DRP Claim.',
         'employee_advance_pending_dept_head' => 'Advance Payment [:claim] dan Voucher Bayar [:voucher] terbit dengan status Menunggu Persetujuan Dept Head.',
         'employee_advance_pending_escalation' => 'Advance Payment [:claim] dan Voucher Bayar [:voucher] terbit dan dialihkan ke Finance / Admin untuk persetujuan langsung.',

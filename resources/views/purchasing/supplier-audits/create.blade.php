@@ -28,83 +28,21 @@
         $businessToday->addDays(30)->toDateString() => __('supplier_audit.create_extra.preset_30'),
         '' => __('supplier_audit.create_extra.preset_none'),
     ];
+    $assignConfig = [
+        'rows' => $supplierRows,
+        'initial' => $oldSelected,
+        'labels' => [
+            'selected' => __('supplier_audit.labels.selected_count', ['count' => ':count']),
+            'active' => __('supplier_audit.labels.active_status', ['status' => ':status']),
+            'summary' => __('supplier_audit.create_extra.summary', ['selected' => ':selected', 'skipped' => ':skipped']),
+        ],
+        'period' => (string) old('period_label', ''),
+        'deadline' => (string) old('due_date', ''),
+    ];
 @endphp
 @if(\App\Support\Ui\Surface::flush())
     @include('purchasing.supplier-audits._assign_flush')
 @else
-<script>
-    function supplierAuditAssign(rows, initial, labels) {
-        return {
-            rows,
-            selected: initial.filter((value) => rows.some((row) => row.value === value && !row.disabled)),
-            search: '',
-            labels,
-            period: @js(old('period_label', '')),
-            deadline: @js(old('due_date', '')),
-            init() {
-                const dueInput = document.getElementById('due_date');
-                if (dueInput) {
-                    dueInput.addEventListener('change', (e) => {
-                        this.deadline = e.target.value;
-                    });
-                    dueInput.addEventListener('input', (e) => {
-                        this.deadline = e.target.value;
-                    });
-                }
-                const syncBrowseValues = (vals) => {
-                    const host = this.$el?.querySelector('[data-lookup-entity="suppliers"]');
-                    if (host) host.dataset.lookupMultiValues = JSON.stringify(vals);
-                };
-                syncBrowseValues(this.selected);
-                this.$watch('selected', (vals) => syncBrowseValues(vals));
-                this.$el?.addEventListener('adasi:lookup-picked', (e) => {
-                    if (e.detail?.entity !== 'suppliers' || e.detail?.mode !== 'multi') return;
-                    const eligible = new Set(this.rows.filter((r) => !r.disabled).map((r) => String(r.value)));
-                    this.selected = (e.detail.values || []).map((v) => String(v)).filter((v) => eligible.has(v));
-                });
-            },
-            get visibleRows() {
-                const term = this.search.trim().toLowerCase();
-                if (!term) return this.rows;
-                return this.rows.filter((row) => `${row.label} ${row.email}`.toLowerCase().includes(term));
-            },
-            get selectedLabel() {
-                return this.labels.selected.replace(':count', this.selected.length);
-            },
-            get skippedCount() {
-                return this.rows.filter((row) => row.disabled).length;
-            },
-            get summaryLabel() {
-                return this.labels.summary.replace(':selected', this.selected.length).replace(':skipped', this.skippedCount);
-            },
-            setPeriod(value) {
-                this.period = value;
-                const input = document.getElementById('period_label');
-                if (!input) return;
-                input.value = value;
-                input.dispatchEvent(new Event('input', { bubbles: true }));
-                input.dispatchEvent(new Event('change', { bubbles: true }));
-                input.focus();
-            },
-            setDeadline(value) {
-                this.deadline = value;
-                const input = document.getElementById('due_date');
-                if (!input) return;
-                input.value = value;
-                input.dispatchEvent(new Event('input', { bubbles: true }));
-                input.dispatchEvent(new Event('change', { bubbles: true }));
-            },
-            activeLabel(row) {
-                return this.labels.active.replace(':status', row.status);
-            },
-            selectAllVisible() {
-                const values = new Set(this.selected);
-                this.visibleRows.filter((row) => !row.disabled).forEach((row) => values.add(row.value));
-                this.selected = [...values];
-            },
-        };
-    }
-</script>
 <div class="tw:grid tw:gap-6 tw:pb-24">
     <x-ui.page-header
         :title="__('supplier_audit.create.title')"
@@ -124,7 +62,8 @@
     @endif
 
     <form method="POST" action="{{ route('purchasing.supplier-audits.store') }}" data-async-submit class="tw:grid tw:gap-6" id="supplierAuditAssignForm"
-        x-data="supplierAuditAssign(@js($supplierRows), @js($oldSelected), @js(['selected' => __('supplier_audit.labels.selected_count', ['count' => ':count']), 'active' => __('supplier_audit.labels.active_status', ['status' => ':status']), 'summary' => __('supplier_audit.create_extra.summary', ['selected' => ':selected', 'skipped' => ':skipped'])]))">
+        x-data="adasiSupplierAuditAssign">
+        <script type="application/json" data-alpine-config>{!! json_encode($assignConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
         @csrf
 
         <x-ui.form-section :title="__('supplier_audit.fields.suppliers')" :description="__('supplier_audit.create.suppliers_help')">
@@ -146,8 +85,8 @@
                             :multi-values="$oldSelected"
                             :placeholder="__('table.lookup.browse_action', ['entity' => __('supplier_audit.fields.suppliers')])"
                         />
-                        <x-ui.button type="button" variant="outline" size="sm" x-on:click="selectAllVisible()">{{ __('supplier_audit.actions.select_all') }}</x-ui.button>
-                        <x-ui.button type="button" variant="ghost" size="sm" x-on:click="selected = []">{{ __('supplier_audit.actions.clear') }}</x-ui.button>
+                        <x-ui.button type="button" variant="outline" size="sm" x-on:click="selectAllVisible">{{ __('supplier_audit.actions.select_all') }}</x-ui.button>
+                        <x-ui.button type="button" variant="ghost" size="sm" x-on:click="clearSelection">{{ __('supplier_audit.actions.clear') }}</x-ui.button>
                     </div>
                 </div>
 
@@ -160,7 +99,7 @@
                             <template x-for="row in visibleRows" :key="row.value">
                                 <li>
                                     <label class="tw:m-0 tw:flex tw:min-h-11 tw:items-center tw:gap-3 tw:px-3 tw:py-2"
-                                        :class="row.disabled ? 'tw:cursor-not-allowed tw:opacity-60' : 'tw:cursor-pointer tw:hover:bg-surface-container'">
+                                        :class="rowLabelClass(row)">
                                         <input type="checkbox" name="supplier_ids[]" class="ui-check tw:m-0 tw:shrink-0"
                                             :value="row.value" :disabled="row.disabled" x-model="selected">
                                         <span class="tw:min-w-0 tw:flex-1">
@@ -174,7 +113,7 @@
                                     </label>
                                 </li>
                             </template>
-                            <li x-show="visibleRows.length === 0" class="tw:px-3 tw:py-4 tw:text-ui-sm tw:text-on-surface-variant">{{ __('supplier_audit.create.no_match') }}</li>
+                            <li x-show="hasNoVisibleRows" class="tw:px-3 tw:py-4 tw:text-ui-sm tw:text-on-surface-variant">{{ __('supplier_audit.create.no_match') }}</li>
                         </ul>
                     @endif
                     <x-ui.field-error :messages="$errors->get('supplier_ids')" class="tw:mt-2" data-field-error="supplier_ids" />
@@ -204,9 +143,7 @@
                                 <button
                                     type="button"
                                     class="ui-motion tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-ui-xs tw:border tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold transition-colors tw:focus-visible:outline-2 tw:focus-visible:outline-offset-1 tw:focus-visible:outline-primary"
-                                    :class="period === @js($presetLabel)
-                                        ? 'tw:border-primary tw:bg-primary/10 tw:text-primary tw:font-semibold'
-                                        : 'tw:border-outline-variant tw:bg-surface tw:text-on-surface-variant tw:hover:border-outline tw:hover:bg-surface-container tw:hover:text-on-surface'"
+                                    :class="periodPresetClass(@js($presetLabel))"
                                     x-on:click="setPeriod(@js($presetLabel))"
                                 >
                                     <x-ui.icon name="clock" size="xs" class="tw:opacity-60" />
@@ -240,9 +177,7 @@
                                 <button
                                     type="button"
                                     class="ui-motion tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-ui-xs tw:border tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold transition-colors tw:focus-visible:outline-2 tw:focus-visible:outline-offset-1 tw:focus-visible:outline-primary"
-                                    :class="(deadline === @js($presetValue) || (!deadline && @js($presetValue) === ''))
-                                        ? 'tw:border-primary tw:bg-primary/10 tw:text-primary tw:font-semibold'
-                                        : 'tw:border-outline-variant tw:bg-surface tw:text-on-surface-variant tw:hover:border-outline tw:hover:bg-surface-container tw:hover:text-on-surface'"
+                                    :class="deadlinePresetClass(@js($presetValue))"
                                     x-on:click="setDeadline(@js($presetValue))"
                                 >
                                     <x-ui.icon name="calendar" size="xs" class="tw:opacity-60" />

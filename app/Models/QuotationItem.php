@@ -312,6 +312,22 @@ class QuotationItem extends Model
         return $spec;
     }
 
+    /**
+     * Weight per unit the PO buys, in the shape of an orderedSpecification() entry: the offered weight when the
+     * supplier gave one, else the requested weight (the same rule as OrderedLine).
+     *
+     * @return array{value: ?string, display: string, source: string, requested: ?string}
+     */
+    public function orderedWeight(): array
+    {
+        $normalize = fn ($value) => $value === null || $value === '' ? null : NumberFormat::maxDecimals($value, 4);
+        $requested = $normalize($this->prItem?->weight_needed);
+        $offered = $normalize($this->offered_weight_per_unit);
+        $value = $offered ?? $requested;
+
+        return ['value' => $value, 'display' => $value ?? '-', 'source' => $offered !== null ? 'offer' : 'requested', 'requested' => $requested];
+    }
+
     public function getAvailableLengthDisplayAttribute(): string
     {
         if (! $this->isAvailable()) {

@@ -1,17 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
+import { supplierRegistrationWizard } from '../../resources/js/alpine/supplier-registration-wizard.js';
 
-const source = readFileSync(new URL('../../resources/views/auth/supplier-register.blade.php', import.meta.url), 'utf8');
-const start = source.indexOf('validateStep(stepNumber) {');
-const end = source.indexOf('updateDocsSummary() {', start);
-const method = source.slice(start, end).replace(/@js\(__\('([^']+)'\)\)/g, (_, key) => JSON.stringify(key));
+const origDocument = globalThis.document;
+test.afterEach(() => {
+    globalThis.document = origDocument;
+});
 
 test('PKP wizard requires SPPKP and checkbox changes preserve the selected files', () => {
     const inputs = Object.fromEntries(['nib_file', 'npwp_file', 'sknr_file', 'sppkp_file'].map(id => [id, { files: id === 'sppkp_file' ? [] : [{ name: id + '.pdf' }] }]));
-    const state = vm.runInNewContext(`({${method}})`, { document: { getElementById: id => inputs[id] } });
+    globalThis.document = { getElementById: id => inputs[id] };
+    const state = supplierRegistrationWizard();
     state.formData = { is_pkp: false };
+    state.wizardMessages = {
+        'registration.js.complete_step': 'complete_step',
+        'registration.js.documents_missing': 'missing: :documents',
+    };
     state.setStepError = () => {};
     const focus = [];
     state.focusField = id => focus.push(id);

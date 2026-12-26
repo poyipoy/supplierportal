@@ -11,7 +11,7 @@ final class SpreadsheetCellSanitizer
         }
 
         $text = (string) $value;
-        $hasFormulaPrefix = preg_match('/^(?:[\s\v\0\x{FEFF}]*[\t\r=+\-@])/u', $text) === 1;
+        $hasFormulaPrefix = preg_match('/^(?:[\s\v\0\p{Cf}]*[\t\r=+\-@])/u', $text) === 1;
 
         if ($preserveWhitespace) {
             // Legacy raw-text exports keep safe text byte-for-byte; only escape

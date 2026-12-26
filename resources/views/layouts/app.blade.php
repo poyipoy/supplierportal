@@ -416,6 +416,7 @@
 
     {{-- Tailwind design foundation + Alpine entry --}}
     @include('partials.loader-logo')
+    @stack('early-modules')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @stack('styles')
     @if(($isWorkspaceShell ?? false) || ($isWorkspaceEmbed ?? false) || \App\Support\WorkspaceShell::enabled())
@@ -429,11 +430,11 @@
 
 <body
     x-data="adasiShell"
-    x-on:ui-sidebar-toggle.window="toggleSidebar($event.detail?.trigger)"
-    x-on:ui-sidebar-close.window="closeMobileSidebar(false)"
-    x-on:ui-sidebar-locate.window="locateSidebarItem($event.detail || {})"
-    x-on:keydown.escape.window="closeMobileSidebar()"
-    x-effect="document.body.classList.toggle('ui-nav-open', mobileOpen)"
+    x-on:ui-sidebar-toggle.window="handleSidebarToggleEvent($event)"
+    x-on:ui-sidebar-close.window="closeMobileSidebarNoFocus"
+    x-on:ui-sidebar-locate.window="handleSidebarLocateEvent($event)"
+    x-on:keydown.escape.window="closeMobileSidebarDefault"
+    x-effect="syncBodyNavOpen"
 >
     @if(!($isWorkspaceEmbed ?? false))
         <x-ui.auth-splash :error="isset($exception)" />
@@ -458,14 +459,14 @@
         <div
             class="sidebar-overlay"
             id="sidebarOverlay"
-            x-bind:class="{ 'show': mobileOpen }"
+            x-bind:class="mobileOverlayClass"
             x-on:click="closeMobileSidebar()"
             aria-hidden="true"
         ></div>
     @endif
 
     {{-- Main Wrapper --}}
-    <div class="main-wrapper" id="mainWrapper" x-bind:class="{ 'expanded': desktopCollapsed }">
+    <div class="main-wrapper" id="mainWrapper" x-bind:class="mainWrapperClass">
         @if(!($isWorkspaceEmbed ?? false))
             {{-- Navbar --}}
             @include('partials.navbar')

@@ -25,15 +25,15 @@ return [
         'empty_message' => 'Enter a message or attach at least one file.',
         'purchasing_only' => 'Only Purchasing can run negotiation actions.',
         'no_quotation' => 'No related quotation was found for this conversation.',
-        'note_required' => 'Notes are required for this action.',
+        'note_required' => 'Enter notes for this action.',
         'quotation_in_use' => 'This quotation is used by an award or Purchase Order and cannot be changed.',
         'no_messages' => 'No messages yet',
         'user' => 'User',
-        'completed_pr' => 'The PR is completed. A quotation revision cannot be requested.',
+        'completed_pr' => 'The PR is complete. You cannot request a quotation revision.',
         'revision_ineligible' => 'A revision can only be requested for submitted quotations that have not been used to create a PO.',
         'cannot_accept' => 'This quotation cannot be accepted.',
-        'all_unavailable' => 'This quotation cannot be accepted because all items are marked as not available by the supplier.',
-        'expired' => 'This quotation has expired. Ask the supplier to submit a revision before accepting it.',
+        'all_unavailable' => 'You cannot accept this quotation because the supplier marked all items as not available.',
+        'expired' => 'This quotation expired. Ask the supplier to submit a revision before you accept it.',
         'cannot_reject' => 'This quotation cannot be rejected.',
         'no_available_items' => 'Cannot reject a quotation that has no available items.',
     ],
@@ -115,6 +115,18 @@ return [
         'pr_supplier_removed' => [
             'label' => 'Requisition invitation cancelled',
             'description' => 'Your invitation to submit a quotation for a purchase requisition is cancelled.',
+        ],
+        'pr_deadline_extended' => [
+            'label' => 'Quotation deadline changed',
+            'description' => 'Purchasing sets or extends the deadline of a requisition open to you.',
+        ],
+        'pr_deadline_reminder' => [
+            'label' => 'Quotation deadline reminder',
+            'description' => 'A requisition you have not answered is about to close for quotations.',
+        ],
+        'pr_deadline_closed' => [
+            'label' => 'Quotation deadline passed',
+            'description' => 'A requisition you created stopped taking quotations.',
         ],
         'pr_cancelled' => [
             'label' => 'Purchase requisition cancelled',
@@ -260,6 +272,10 @@ return [
             'label' => 'Physical delivery reminder',
             'description' => 'Your scheduled invoice physical document delivery is approaching.',
         ],
+        'local_invoice_delivery_date_closed' => [
+            'label' => 'Office closed on your delivery date',
+            'description' => 'The office is closed on a date you scheduled for delivering invoice documents.',
+        ],
         'supplier_registration_submitted' => [
             'label' => 'Supplier registration submitted',
             'description' => 'A supplier submits a new registration.',
@@ -390,6 +406,11 @@ return [
                 'title' => 'Physical delivery reminder',
                 'message' => ':submission - Your physical document delivery for invoice :invoice is approaching.',
             ],
+            'delivery_date_closed' => [
+                'title' => 'Office closed on your delivery date',
+                'message' => 'The office is closed on :closed_date (:holiday), so documents cannot be delivered that day. Invoices scheduled on that date: :count. The next available Wednesday is :next_date.',
+                'message_no_next' => 'The office is closed on :closed_date (:holiday), so documents cannot be delivered that day. Invoices scheduled on that date: :count.',
+            ],
             'delivery_missed' => [
                 'title' => 'Physical delivery missed',
                 'message' => ':submission - The physical document delivery date for invoice :invoice was missed.',
@@ -421,6 +442,12 @@ return [
         ],
         'confirmation' => [
             'message' => ':submission - :invoice',
+        ],
+    ],
+    'business_holidays' => [
+        'missing_year' => [
+            'title' => 'Next year\'s office holidays are not listed',
+            'message' => 'No office holidays are listed for :year. Add them so delivery dates and working hours stay correct.',
         ],
     ],
     'security' => [

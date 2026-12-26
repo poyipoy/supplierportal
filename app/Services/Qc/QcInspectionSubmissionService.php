@@ -4,6 +4,7 @@ namespace App\Services\Qc;
 
 use App\Exceptions\BusinessRuleException;
 use App\Http\Requests\Qc\StoreQcInspectionRequest;
+use App\Models\DocumentTimelineEvent;
 use App\Models\PrItem;
 use App\Models\PurchaseOrder;
 use App\Models\QcInspection;
@@ -13,6 +14,7 @@ use App\Models\ShipmentItem;
 use App\Models\User;
 use App\Services\FileSecurity\FileInspectionService;
 use App\Services\NotificationService;
+use App\Services\Timeline\DocumentTimelineRecorder;
 use App\Support\NotificationCategory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -144,6 +146,7 @@ class QcInspectionSubmissionService
                 'status' => $overallStatus,
                 'inspected_at' => now(),
             ]);
+            app(DocumentTimelineRecorder::class)->created(DocumentTimelineEvent::SUBJECT_QC, $inspection, auth()->user());
 
             $uploadedFiles = $request->file('attachments', []);
 
@@ -153,12 +156,32 @@ class QcInspectionSubmissionService
                     $poPrItems->get((int) $itemData['pr_item_id'])
                 );
 
-                $shipmentItemId = $shipment
-                    ? $expectedByPrItem->get((int) $itemData['pr_item_id'])?->id
+                $shipmentItem = $shipment
+                    ? $expectedByPrItem->get((int) $itemData['pr_item_id'])
                     : null;
+                $shipmentItemId = $shipmentItem?->id;
 
                 if ($shipment && ! $shipmentItemId) {
                     throw new BusinessRuleException(__('qc.copy.shipment_aware_qc_items_must_reference_a_shipment_item'));
+                }
+
+                $hasExplicitQty = array_key_exists('good_qty', $itemData)
+                    && $itemData['good_qty'] !== null
+                    && $itemData['good_qty'] !== ''
+                    && array_key_exists('ng_qty', $itemData)
+                    && $itemData['ng_qty'] !== null
+                    && $itemData['ng_qty'] !== '';
+
+                if ($hasExplicitQty) {
+                    $goodQty = (int) $itemData['good_qty'];
+                    $ngQty = (int) $itemData['ng_qty'];
+                } elseif ($itemData['status'] === 'ok') {
+                    $prItem = $poPrItems->get((int) $itemData['pr_item_id']);
+                    $goodQty = (int) ($shipmentItem?->shipped_qty ?? $prItem?->quantity_value ?? 0);
+                    $ngQty = 0;
+                } else {
+                    $goodQty = null;
+                    $ngQty = null;
                 }
 
                 QcItem::create($measurements + [
@@ -166,6 +189,8 @@ class QcInspectionSubmissionService
                     'shipment_item_id' => $shipmentItemId,
                     'pr_item_id' => $itemData['pr_item_id'],
                     'status' => $itemData['status'],
+                    'good_qty' => $goodQty,
+                    'ng_qty' => $ngQty,
                     'notes' => $itemData['notes'] ?? null,
                 ]);
 

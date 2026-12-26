@@ -10,6 +10,7 @@
     'searchable' => null,
     'required' => false,
     'disabled' => false,
+    'size' => 'md',
 ])
 
 @php
@@ -39,7 +40,9 @@
         @if($message) aria-invalid="true" @endif
         @if($searchable !== null) data-select-search="{{ filter_var($searchable, FILTER_VALIDATE_BOOLEAN) ? 'true' : 'false' }}" @endif
         {{ $attributes->except('class')->class([
-            'ui-select ui-motion tw:cursor-pointer tw:min-h-[var(--ui-control-height-md)] tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:py-2 tw:text-ui-sm tw:text-on-surface tw:shadow-none tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:disabled:cursor-not-allowed tw:disabled:bg-surface-container tw:disabled:opacity-50',
+            'ui-select ui-motion tw:cursor-pointer tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:shadow-none tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:disabled:cursor-not-allowed tw:disabled:bg-surface-container tw:disabled:opacity-50',
+            'tw:min-h-[var(--ui-control-height-md)] tw:py-2' => $size !== 'sm',
+            'tw:min-h-[calc(1.5em+0.5rem+2px)] tw:py-1' => $size === 'sm',
             'tw:border-error' => $message,
             'tw:border-outline-strong' => !$message,
         ]) }}

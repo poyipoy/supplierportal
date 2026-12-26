@@ -1,0 +1,38 @@
+{
+  "copy": {
+    "en": {
+      "closed": "Offers closed",
+      "left": ":time left",
+      "day_one": ":count day",
+      "day_other": ":count days",
+      "hour_one": ":count hour",
+      "hour_other": ":count hours",
+      "minute_one": ":count minute",
+      "minute_other": ":count minutes"
+    },
+    "id": {
+      "closed": "Penawaran ditutup",
+      "left": "sisa :time",
+      "day_one": ":count hari",
+      "day_other": ":count hari",
+      "hour_one": ":count jam",
+      "hour_other": ":count jam",
+      "minute_one": ":count menit",
+      "minute_other": ":count menit"
+    }
+  },
+  "cases": [
+    { "seconds": -5, "en": "Offers closed", "id": "Penawaran ditutup" },
+    { "seconds": 0, "en": "Offers closed", "id": "Penawaran ditutup" },
+    { "seconds": 1, "en": "1 minute left", "id": "sisa 1 menit" },
+    { "seconds": 60, "en": "1 minute left", "id": "sisa 1 menit" },
+    { "seconds": 61, "en": "2 minutes left", "id": "sisa 2 menit" },
+    { "seconds": 3600, "en": "1 hour left", "id": "sisa 1 jam" },
+    { "seconds": 3660, "en": "1 hour 1 minute left", "id": "sisa 1 jam 1 menit" },
+    { "seconds": 7320, "en": "2 hours 2 minutes left", "id": "sisa 2 jam 2 menit" },
+    { "seconds": 86399, "en": "1 day left", "id": "sisa 1 hari" },
+    { "seconds": 86400, "en": "1 day left", "id": "sisa 1 hari" },
+    { "seconds": 90000, "en": "1 day 1 hour left", "id": "sisa 1 hari 1 jam" },
+    { "seconds": 630000, "en": "7 days 7 hours left", "id": "sisa 7 hari 7 jam" }
+  ]
+}

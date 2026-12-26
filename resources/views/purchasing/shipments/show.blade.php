@@ -30,46 +30,6 @@
     }
     $bottomTabs[] = ['id' => 'shipment-psi', 'label' => __('shipments.record.tab_psi')];
     $bottomTabs[] = ['id' => 'shipment-timeline', 'label' => __('common.record_workspace.tab_timeline')];
-
-    // Timeline: the former step cards, as label/value rows with a state.
-    $stepState = fn (bool $done, bool $current) => $done
-        ? ['tone' => 'success', 'label' => __('common.record_workspace.step_done')]
-        : ($current
-            ? ['tone' => 'info', 'label' => __('common.record_workspace.step_current')]
-            : ['tone' => 'neutral', 'label' => __('common.record_workspace.step_pending')]);
-    $allQcOk = $hasQc && $shipment->qcInspections->every(fn ($i) => $i->status === 'ok');
-    $timeline = $isCancelled ? [] : [
-        [
-            'label' => __('shipments.copy.draft_allocation'),
-            'detail' => $regionalFormatter->timestamp($shipment->created_at, 'date'),
-            'state' => $stepState(! $isDraft, $isDraft),
-        ],
-        [
-            'label' => __('shipments.copy.in_transit'),
-            'detail' => $shipment->shipment_date
-                ? __('shipments.audit_ui.dispatched_on', ['date' => $regionalFormatter->date($shipment->shipment_date, 'human')])
-                : __('shipments.audit_ui.awaiting_dispatch'),
-            'state' => $stepState($isArrived, $isSubmitted),
-        ],
-        [
-            'label' => __('shipments.copy.arrived_at_plant'),
-            'detail' => $shipment->actual_arrival_date
-                ? __('common.final_copy.arrived').' '.$regionalFormatter->date($shipment->actual_arrival_date, 'human')
-                : ($shipment->estimated_arrival_date
-                    ? __('purchasing.copy.estimated_arrival').': '.$regionalFormatter->date($shipment->estimated_arrival_date, 'human')
-                    : __('shipments.audit_ui.eta_pending')),
-            'state' => $stepState($isArrived && $hasQc, $isArrived && ! $hasQc),
-        ],
-        [
-            'label' => __('shipments.copy.qc_inspection'),
-            'detail' => $hasQc
-                ? trans_choice('shipments.audit_ui.inspection_reports', $shipment->qcInspections->count(), ['count' => $shipment->qcInspections->count()])
-                : ($isArrived ? __('shipments.audit_ui.pending_qc') : __('shipments.audit_ui.awaiting_delivery')),
-            'state' => $hasQc
-                ? ($allQcOk ? $stepState(true, false) : ['tone' => 'error', 'label' => \App\Support\StatusHelper::qcLabel('ng')])
-                : $stepState(false, false),
-        ],
-    ];
 @endphp
 
 <x-ui.record-workspace
@@ -251,9 +211,9 @@
                                             </option>
                                         @endforeach
                                     </select>
-                                    <button type="submit" class="ui-button ui-button--outline ui-button--sm" title="{{ __('shipments.copy.save_status') }}">
+                                    <x-ui.button type="submit" variant="outline" size="sm" class="tw:shrink-0" :title="__('shipments.copy.save_status')">
                                         {{ __('shipments.copy.update') }}
-                                    </button>
+                                    </x-ui.button>
                                 </div>
                                 <label for="doc-reason-{{ $doc->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mt-2 tw:mb-1">{{ __('documents.sync.reason_label') }}</label>
                                 <textarea id="doc-reason-{{ $doc->id }}" name="reason" rows="2" maxlength="1000" class="ui-textarea" placeholder="{{ __('documents.sync.reason_placeholder') }}" aria-describedby="doc-reason-hint-{{ $doc->id }}"></textarea>
@@ -298,7 +258,7 @@
                                 @foreach($shipment->qcInspections as $insp)
                                     <tr>
                                         <td class="ui-tabular-nums">
-                                            {{ $insp->inspected_at ? $regionalFormatter->timestamp($insp->inspected_at, 'datetime_comma') : '-' }}
+                                            {{ $insp->inspected_at ? $regionalFormatter->zonedTimestamp($insp->inspected_at, 'datetime_comma') : '-' }}
                                         </td>
                                         <td class="tw:font-semibold ui-col-data-name">
                                             {{ $insp->inspector->name ?? '-' }}
@@ -311,7 +271,7 @@
                                         <td class="tw:text-end">
                                             <x-ui.row-action
                                                 :href="route('qc.inspections.show', $insp)"
-                                                :context="$insp->inspected_at ? $regionalFormatter->timestamp($insp->inspected_at, 'datetime_comma') : $shipment->shipment_number"
+                                                :context="$insp->inspected_at ? $regionalFormatter->zonedTimestamp($insp->inspected_at, 'datetime_comma') : $shipment->shipment_number"
                                             />
                                         </td>
                                     </tr>
@@ -333,23 +293,9 @@
             @include('shipments._preshipment_detail', ['shipment' => $shipment])
         </x-ui.record-pane>
 
-        {{-- Timeline: lifecycle progress (replaces the former step cards). --}}
+        {{-- Timeline: shipment history --}}
         <x-ui.record-pane id="shipment-timeline">
-            <x-ui.record-fields :title="__('shipments.copy.shipment_fulfillment_progress')">
-                @if($isCancelled)
-                    <x-ui.record-field :label="__('shipments.copy.status')">
-                        <x-ui.status-chip tone="error" size="sm">{{ __('shipments.copy.cancelled') }}</x-ui.status-chip>
-                        <span class="tw:ms-2 tw:font-normal tw:text-on-surface-variant">{{ __('shipments.copy.delivery_batch_was_revoked') }}</span>
-                    </x-ui.record-field>
-                @else
-                    @foreach($timeline as $step)
-                        <x-ui.record-field :label="$step['label']">
-                            <x-ui.status-chip :tone="$step['state']['tone']" size="sm">{{ $step['state']['label'] }}</x-ui.status-chip>
-                            <span class="tw:ms-2 tw:font-normal tw:text-on-surface-variant ui-tabular-nums">{{ $step['detail'] }}</span>
-                        </x-ui.record-field>
-                    @endforeach
-                @endif
-            </x-ui.record-fields>
+            <x-ui.timeline type="shipment" :document="$shipment" heading-level="h2" />
         </x-ui.record-pane>
     </x-slot:bottom>
 </x-ui.record-workspace>

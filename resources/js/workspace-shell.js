@@ -50,6 +50,7 @@ import {
     TYPE_RESOURCE,
 } from './portal-context-url.js';
 import { syncSplitterGripY } from './splitter.js';
+import { createMenuPreloader, PRELOAD_MARKER } from './workspace-preload.js';
 
 function cleanPageTitle(rawTitle, fallback = 'ADASI Portal') {
     if (!rawTitle || typeof rawTitle !== 'string') return fallback;
@@ -2089,6 +2090,7 @@ export function bootWorkspaceShell() {
         onQueueChange: () => {
             syncTriggerPendingAttributes();
             syncStageControls();
+            preloader?.resume();
         },
     });
 
@@ -3645,6 +3647,86 @@ export function bootWorkspaceShell() {
         finalizeFrameReady(frameId, frameWin);
     };
 
+    const buildPanel = (src, { staged = false } = {}) => {
+        const panel = document.createElement('div');
+        panel.className = staged ? 'workspace-panel is-staging' : 'workspace-panel';
+        panel.setAttribute('role', 'tabpanel');
+        panel.setAttribute('aria-busy', 'true');
+
+        const iframe = document.createElement('iframe');
+        iframe.className = 'workspace-frame';
+        const initialTheme = document.documentElement?.dataset?.theme;
+        if (initialTheme === 'dark' || initialTheme === 'light') {
+            iframe.style.colorScheme = initialTheme;
+        }
+        iframe.loading = 'eager';
+        iframe.setAttribute('referrerpolicy', 'same-origin');
+        iframe.src = src;
+        panel.appendChild(iframe);
+        return { panel, iframe };
+    };
+
+    // Pages load in a hidden panel while the pointer rests on their link (config: ui.navigation.menu_preload).
+    let lastMutationAt = 0;
+    let visitsBeingRepeated = 0;
+    const preloader = config.menuPreload?.enabled ? createMenuPreloader({
+        dwellMs: config.menuPreload.dwellMs,
+        ttlMs: config.menuPreload.ttlMs,
+        // Never compete with a page the user is waiting for, never read a flash message meant for another page, and let
+        // a list that was just opened be remembered first: a record page takes Previous/Next from it.
+        canStart: () => initialReadyDone
+            && navQueue.size() === 0
+            && visitsBeingRepeated === 0
+            && document.hidden !== true
+            && Date.now() - lastMutationAt > 3000
+            && !window.navigator?.connection?.saveData
+            && !window.AdasiSessionSync?.isSessionExpired?.(),
+        mount: (url) => {
+            const src = new URL(appendEmbedParam(url, origin), origin);
+            src.searchParams.set(config.embedParam || '_embed', PRELOAD_MARKER);
+            const page = { ...buildPanel(src.toString(), { staged: true }), loaded: false };
+            page.panel.setAttribute('aria-hidden', 'true');
+            page.panel.inert = true;
+            page.iframe.addEventListener('load', () => { page.loaded = true; }, { once: true });
+            framesEl.appendChild(page.panel);
+            return page;
+        },
+        discard: (page) => page.panel.remove(),
+    }) : null;
+
+    /** The page a link opens in a panel of its own, or null when it leads anywhere else. */
+    const preloadableUrl = (anchor) => {
+        if (!anchor || anchor.hasAttribute('download') || anchor.getAttribute('target') === '_blank') return null;
+        const target = resolveLinkTarget(anchor.href);
+        const url = target.url || stripEmbedParam(anchor.href, origin);
+        if (!isSameOriginUrl(url, origin) || target.kind === TYPE_RESOURCE || isUnembeddableUrl(url)) return null;
+        return canonicalizeUrl(url, origin);
+    };
+
+    /** First load event of an adopted page: true when it can be shown, false when it has to load the normal way. */
+    const openPreloadedPage = (iframe, frame) => {
+        let win = null;
+        try {
+            win = iframe.contentDocument?.documentElement?.dataset?.workspaceEmbed === 'true' ? iframe.contentWindow : null;
+        } catch {}
+        if (!win) {
+            iframe.src = frame.embedUrl;
+            return false;
+        }
+        // The load ahead left no trace in the session. Now that the page is open, repeat it as a normal visit in the
+        // background so "Back to list" and Previous/Next behave exactly as after an ordinary click.
+        const repeatListFeeds = win.AdasiEmbedReadiness?.adopt?.();
+        visitsBeingRepeated += 1;
+        void window.fetch(frame.embedUrl, { credentials: 'same-origin', cache: 'no-store', priority: 'low', headers: { Accept: 'text/html' } })
+            .catch(() => null)
+            .then(() => repeatListFeeds?.())
+            .finally(() => {
+                visitsBeingRepeated -= 1;
+                preloader?.resume();
+            });
+        return true;
+    };
+
     const createPanelAndFrame = (frame) => {
         if (isPortalPagePath(frame.url, origin, pathPrefix) || isTopLevelOnlyUrl(frame.url, origin, pathPrefix)) {
             breakoutToTop(frame.url);
@@ -3656,35 +3738,39 @@ export function bootWorkspaceShell() {
             if (existingFrame) return existingFrame;
         }
 
-        panel = document.createElement('div');
-        panel.className = frame.staged ? 'workspace-panel is-staging' : 'workspace-panel';
+        // An iframe reloads when it is moved, so a page that was loaded ahead is adopted where it is.
+        const ahead = frame.staged ? preloader?.take(canonicalizeUrl(frame.url, origin)) : null;
+        const built = ahead || buildPanel(frame.embedUrl, { staged: frame.staged });
+        const { iframe } = built;
+        panel = built.panel;
         panel.id = `workspace-panel-${frame.frameId}`;
-        panel.setAttribute('role', 'tabpanel');
         panel.setAttribute('aria-labelledby', `workspace-session-${frame.frameId}`);
-        panel.setAttribute('aria-busy', 'true');
         panel.dataset.workspacePanel = frame.frameId;
-
-        const iframe = document.createElement('iframe');
-        iframe.className = 'workspace-frame';
-        const initialTheme = document.documentElement?.dataset?.theme;
-        if (initialTheme === 'dark' || initialTheme === 'light') {
-            iframe.style.colorScheme = initialTheme;
-        }
         iframe.name = `workspace-frame-${frame.frameId}`;
         iframe.title = frame.title;
-        iframe.loading = 'eager';
-        iframe.setAttribute('referrerpolicy', 'same-origin');
         iframe.dataset.workspaceFrame = frame.frameId;
         iframe.dataset.workspaceNavigated = 'true';
-        iframe.src = frame.embedUrl;
-        iframe.addEventListener('load', () => onFrameLoad(frame.frameId, iframe));
+        let unopened = Boolean(ahead);
+        const onLoad = () => {
+            if (unopened) {
+                unopened = false;
+                if (!openPreloadedPage(iframe, frame)) return;
+            }
+            onFrameLoad(frame.frameId, iframe);
+        };
+        iframe.addEventListener('load', onLoad);
         iframe.addEventListener('error', () => {
             void handleInaccessibleFrameLoad(frame.frameId, iframe, 'iframe-error');
         });
 
-        panel.appendChild(iframe);
-        framesEl.appendChild(panel);
         frames.set(frame.frameId, iframe);
+        if (ahead) {
+            panel.removeAttribute('aria-hidden');
+            panel.inert = false;
+            if (ahead.loaded) window.queueMicrotask(onLoad);
+        } else {
+            framesEl.appendChild(panel);
+        }
         return iframe;
     };
 
@@ -4356,7 +4442,7 @@ export function bootWorkspaceShell() {
     };
 
     const notifyPinnedCloseProtected = () => {
-        const message = i18n.pinnedCloseProtected || 'Pinned session is protected. Unpin it first to close.';
+        const message = i18n.pinnedCloseProtected || 'Unpin this session before you close it.';
         window.AdasiToast?.info?.(message);
         announceLiveStatus(message);
     };
@@ -6568,6 +6654,32 @@ export function bootWorkspaceShell() {
         });
     }, true);
 
+    if (preloader) {
+        const SIDEBAR_AREA = '#sidebar, #sidebarRailFlyoutHost';
+        const menuLink = (node) => node?.closest?.('#sidebar a[href], #sidebarRailFlyoutHost a[href]') || null;
+        document.addEventListener('pointerover', (event) => {
+            const anchor = event.pointerType === 'touch' ? null : menuLink(event.target);
+            if (!anchor || anchor.contains(event.relatedTarget)) return;
+            const url = preloadableUrl(anchor);
+            if (url) preloader.point(url);
+        }, { passive: true });
+        document.addEventListener('pointerout', (event) => {
+            const anchor = menuLink(event.target);
+            if (anchor && !anchor.contains(event.relatedTarget)) preloader.leave();
+            if (event.target?.closest?.(SIDEBAR_AREA) && !event.relatedTarget?.closest?.(SIDEBAR_AREA)) preloader.clear();
+        }, { passive: true });
+        document.addEventListener('pointerdown', (event) => {
+            const url = event.button === 0 ? preloadableUrl(menuLink(event.target)) : null;
+            if (url) preloader.point(url, 0);
+            else preloader.clear();
+        }, { passive: true, capture: true });
+        document.addEventListener('focusin', (event) => {
+            const anchor = menuLink(event.target);
+            const url = anchor?.matches(':focus-visible') ? preloadableUrl(anchor) : null;
+            if (url) preloader.point(url, 200);
+        });
+    }
+
     const SIDEBAR_CONTEXT_LEAF_SELECTOR = '#sidebar a.sidebar-link[href][data-sidebar-leaf="true"], #sidebarRailFlyoutHost a.sidebar-flyout__leaf[href][data-sidebar-leaf="true"]';
 
     document.addEventListener('contextmenu', (event) => {
@@ -7025,7 +7137,17 @@ export function bootWorkspaceShell() {
             if (!target?.favoritePath) return null;
             return toggleFavoritePath(target.favoritePath);
         },
+        /** The pointer reached (or pressed) a link in an embedded page that opens a record in its own tab. */
+        pointAtRecordLink(anchor, { pressed = false } = {}) {
+            const url = preloader ? preloadableUrl(anchor) : null;
+            if (url) preloader.point(url, pressed ? 0 : undefined);
+        },
+        leaveRecordLink() {
+            preloader?.leave();
+        },
         notifyMutation(frameWin) {
+            lastMutationAt = Date.now();
+            preloader?.clear();
             const frameId = frameIdForWindow(frameWin);
             if (!frameId) return;
             store.markSiblingsStale(frameId);

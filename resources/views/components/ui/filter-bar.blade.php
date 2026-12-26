@@ -66,7 +66,7 @@
         {{ $hidden }}
     @endisset
 
-    <div class="ui-filter-bar__surface"@isset($advanced) x-data="{ advancedOpen: @js($isAdvancedOpen) }" @endisset>
+    <div class="ui-filter-bar__surface"@isset($advanced) x-data="adasiDisclosure" data-alpine-config="{{ json_encode(['open' => $isAdvancedOpen]) }}" @endisset>
         <div class="ui-filter-bar__primary">
             @isset($search)
                 <div class="ui-filter-bar__search">
@@ -85,8 +85,8 @@
                             variant="outline"
                             size="sm"
                             type="button"
-                            x-on:click="advancedOpen = !advancedOpen"
-                            x-bind:aria-expanded="advancedOpen.toString()"
+                            x-on:click="toggle()"
+                            x-bind:aria-expanded="expandedAttr"
                             aria-expanded="{{ $isAdvancedOpen ? 'true' : 'false' }}"
                             aria-controls="{{ $resolvedAdvancedId }}"
                             data-filter-bar-advanced-toggle
@@ -158,7 +158,7 @@
             <div
                 class="ui-filter-bar__tray"
                 id="{{ $resolvedAdvancedId }}"
-                x-show="advancedOpen"
+                x-show="open"
                 @unless($isAdvancedOpen) x-cloak @endunless
                 data-filter-bar-tray
             >

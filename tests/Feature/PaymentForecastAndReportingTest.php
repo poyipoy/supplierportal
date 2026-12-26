@@ -551,6 +551,12 @@ class PaymentForecastAndReportingTest extends TestCase
             ],
         ]);
         $this->assertEquals('2026-09', $jsonResponse->json('selected_month'));
+
+        // Malformed or array month query must fail safely instead of throwing 500
+        $this->actingAs($finance)->get(route('finance.forecast', ['month' => 'invalid-month']))->assertStatus(422);
+        $this->actingAs($finance)->get(route('finance.forecast', ['month' => ['2026-09']]))->assertStatus(422);
+        $this->actingAs($finance)->get(route('finance.dashboard', ['month' => 'invalid-month']))->assertOk();
+        $this->actingAs($finance)->get(route('finance.dashboard', ['month' => ['2026-09']]))->assertOk();
     }
 
     public function test_master_invoice_query_and_filtering(): void

@@ -1,7 +1,9 @@
 import './debug-logger.js';
-import Alpine from 'alpinejs';
+import Alpine from '@alpinejs/csp';
 import { bootDialogDrag } from './adasi-dialog-drag.js';
 import { registerToastCenter } from './toast-center';
+import { registerUiPrimitives } from './alpine/ui-primitives.js';
+import { registerAuthProfileComponents } from './alpine/auth-profile.js';
 import { installAuthAlertBridge } from './auth-alert-bridge';
 import { bootAuthGuestSession } from './auth-guest-session';
 import { bootAuthLoginSplashForms } from './auth-login-splash';
@@ -18,6 +20,8 @@ const gatedComponents = [
         .then((module) => Alpine.data('adasiFileUploadComponent', module.adasiFileUploadComponent))],
     ['[x-data^="searchableSelect"]', () => import('./searchable-select')
         .then((module) => Alpine.data('searchableSelect', module.searchableSelect))],
+    ['[x-data^="supplierRegistrationWizard"]', () => import('./alpine/supplier-registration-wizard.js')
+        .then((module) => Alpine.data('supplierRegistrationWizard', module.supplierRegistrationWizard))],
 ].filter(([selector]) => hasMarker(selector)).map(([, load]) => load());
 
 if (gatedComponents.length) {
@@ -26,7 +30,26 @@ if (gatedComponents.length) {
 
 bootDialogDrag(document, window);
 registerToastCenter(Alpine);
+registerUiPrimitives(Alpine);
+registerAuthProfileComponents(Alpine);
 installAuthAlertBridge();
+
+document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+
+    const openDialogTrigger = target.closest('[data-open-ui-dialog]');
+    if (openDialogTrigger && openDialogTrigger.dataset.openUiDialog) {
+        openDialogTrigger.focus?.({ preventScroll: true });
+        window.dispatchEvent(new CustomEvent('open-ui-dialog', { detail: openDialogTrigger.dataset.openUiDialog }));
+        return;
+    }
+
+    const closeDialogTrigger = target.closest('[data-close-ui-dialog]');
+    if (closeDialogTrigger && closeDialogTrigger.dataset.closeUiDialog) {
+        window.dispatchEvent(new CustomEvent('close-ui-dialog', { detail: closeDialogTrigger.dataset.closeUiDialog }));
+    }
+});
 
 Alpine.start();
 

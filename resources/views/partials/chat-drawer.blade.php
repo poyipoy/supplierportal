@@ -355,8 +355,81 @@
                         return `<span aria-hidden="true" class="tw:inline-flex tw:shrink-0 tw:items-center tw:justify-center tw:overflow-hidden tw:rounded-ui-full tw:border tw:border-outline-variant tw:bg-secondary-container tw:font-semibold tw:text-secondary-container-foreground ${sizeClass}">${inner}</span>`;
                     };
 
+                    const chatBusinessTz = @js(\App\Support\BusinessTime::tz());
+
+                    const resolveChatTimezone = () => {
+                        const configured = window.AdasiPreferences?.regional?.timezone;
+                        if (typeof configured === 'string' && configured !== '' && configured !== 'system') {
+                            try {
+                                new Intl.DateTimeFormat('en-GB', { timeZone: configured });
+                                return configured;
+                            } catch {}
+                        }
+                        return chatBusinessTz;
+                    };
+
+                    const formatChatFallback = (date) => {
+                        const localeTag = window.AdasiI18n.locale === 'id' ? 'id-ID' : 'en-GB';
+                        const timeZone = resolveChatTimezone();
+                        const dateFmt = window.AdasiPreferences?.regional?.date_format;
+                        const formatted = new Intl.DateTimeFormat('en-GB', {
+                            timeZone,
+                            calendar: 'gregory',
+                            numberingSystem: 'latn',
+                            year: 'numeric',
+                            month: '2-digit',
+                            day: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            second: '2-digit',
+                            hourCycle: 'h23',
+                        }).formatToParts(date);
+                        const part = (type) => formatted.find((item) => item.type === type)?.value || '';
+                        const yyyy = part('year');
+                        const mm = part('month');
+                        const dd = part('day');
+                        const monthIndex = Number(mm);
+                        const hourNum = Number(part('hour')) % 24;
+                        const minStr = part('minute').padStart(2, '0');
+                        const secNum = Number(part('second'));
+                        const dateKey = `${yyyy}-${mm}-${dd}`;
+                        const registryMonths = window.AdasiPreferences?.regionalRegistry?.months;
+                        const monthShort = window.AdasiI18n.locale !== 'id'
+                            ? (Array.isArray(registryMonths) && typeof registryMonths[monthIndex - 1] === 'string'
+                                ? registryMonths[monthIndex - 1]
+                                : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][monthIndex - 1])
+                            : new Intl.DateTimeFormat(localeTag, { timeZone: 'UTC', month: 'short' })
+                                .format(new Date(Date.UTC(2000, monthIndex - 1, 1)));
+                        const formattedDate = dateFmt === 'dmy'
+                            ? `${dd}/${mm}/${yyyy}`
+                            : (dateFmt === 'iso'
+                                ? dateKey
+                                : `${dd} ${monthShort} ${yyyy}`);
+                        const longWeekday = new Intl.DateTimeFormat(localeTag, { timeZone, weekday: 'long' }).format(date);
+                        const shortWeekday = new Intl.DateTimeFormat(localeTag, { timeZone, weekday: 'short' }).format(date);
+                        const formattedClock = window.AdasiPreferences?.regional?.time_format === '12h'
+                            ? `${hourNum % 12 || 12}:${minStr} ${hourNum < 12 ? 'AM' : 'PM'}`
+                            : `${String(hourNum).padStart(2, '0')}:${minStr}`;
+                        const dateLabel = `${longWeekday}, ${formattedDate}`;
+                        let zoneLabel = @js(\App\Support\BusinessTime::label());
+                        if (timeZone !== chatBusinessTz) {
+                            const wall = Date.UTC(Number(yyyy), monthIndex - 1, Number(dd), hourNum, Number(minStr), secNum);
+                            const offset = Math.round((wall - Math.floor(date.getTime() / 1000) * 1000) / 60000);
+                            const absolute = Math.abs(offset);
+                            zoneLabel = `UTC${offset < 0 ? '-' : '+'}${String(Math.floor(absolute / 60)).padStart(2, '0')}:${String(absolute % 60).padStart(2, '0')}`;
+                        }
+                        return { dateKey, dateLabel, time: `${shortWeekday}, ${formattedDate}, ${formattedClock} ${zoneLabel}` };
+                    };
+
                     const normalizeMessage = (message) => {
-                        const createdAt = message.created_at ? new Date(message.created_at) : new Date();
+                        const hasBusinessDate = /^\d{4}-\d{2}-\d{2}$/.test(message.business_date || '');
+                        const hasDateLabel = Boolean(message.business_date_label);
+                        const hasTime = Boolean(message.time);
+                        let fallback = null;
+                        if (!hasBusinessDate || !hasDateLabel || !hasTime) {
+                            const createdAt = message.created_at ? new Date(message.created_at) : new Date();
+                            fallback = formatChatFallback(Number.isNaN(createdAt.getTime()) ? new Date() : createdAt);
+                        }
                         const senderName = message.sender_name || (message.sender ? message.sender.name : @js(__('common.user')));
 
                         return {
@@ -366,8 +439,40 @@
                             type: message.type || 'text',
                             body: message.body || '',
                             isMe: Boolean(message.is_me),
-                            time: message.time || createdAt.toLocaleTimeString(window.AdasiI18n.locale === 'id' ? 'id-ID' : 'en-GB', { hour: '2-digit', minute: '2-digit' })
+                            createdAtIso: message.created_at || '',
+                            businessDate: hasBusinessDate ? message.business_date : fallback.dateKey,
+                            businessDateLabel: hasDateLabel ? message.business_date_label : fallback.dateLabel,
+                            time: hasTime ? message.time : fallback.time,
                         };
+                    };
+
+                    const ensureDateGroup = (dateKey, dateLabel) => {
+                        const existingGroups = Array.from(messagesEl.querySelectorAll('.chat-date-group[data-chat-date]'));
+                        const match = existingGroups.find((node) => node.dataset.chatDate === dateKey);
+                        if (match) return match;
+
+                        const group = document.createElement('div');
+                        group.className = 'chat-date-group';
+                        group.dataset.chatDate = dateKey;
+                        group.setAttribute('role', 'group');
+                        group.setAttribute('aria-label', dateLabel);
+
+                        const divider = document.createElement('div');
+                        divider.className = 'chat-date-divider';
+
+                        const labelEl = document.createElement('time');
+                        labelEl.setAttribute('datetime', dateKey);
+                        labelEl.textContent = dateLabel;
+                        divider.append(labelEl);
+
+                        const list = document.createElement('div');
+                        list.className = 'chat-date-group__messages';
+
+                        group.append(divider, list);
+
+                        const nextGroup = existingGroups.find((node) => node.dataset.chatDate > dateKey);
+                        messagesEl.insertBefore(group, nextGroup || null);
+                        return group;
                     };
 
                     const updateMuteUI = (isMuted) => {
@@ -497,7 +602,12 @@
                                             ${conversation.sla ? `<span class="${chipClass(conversation.sla.class)}">${escapeHtml(conversation.sla.label || '')}</span>` : ''}
                                         </div>
                                         <div class="tw:text-ui-xs tw:text-on-surface-variant tw:truncate">${escapeHtml(conversation.latest_preview)}</div>
-                                        ${conversation.latest_time ? `<div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1">${escapeHtml(conversation.latest_time)}</div>` : ''}
+                                        ${conversation.latest_time_display
+                                            ? `<div class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-1.5 tw:text-ui-xs tw:text-on-surface-variant tw:mt-1 ui-tabular-nums">
+                                                <time datetime="${escapeHtml(conversation.latest_at || '')}">${escapeHtml(conversation.latest_time_display)}</time>
+                                                ${conversation.latest_time_relative ? `<span aria-hidden="true"> &middot; </span><span>${escapeHtml(conversation.latest_time_relative)}</span>` : ''}
+                                            </div>`
+                                            : (conversation.latest_time ? `<div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1 ui-tabular-nums">${escapeHtml(conversation.latest_time)}</div>` : '')}
                                     </div>
                                 </div>
                             </button>
@@ -645,13 +755,15 @@
 
                     const readReceiptHtml = (message) => {
                         if (!message.is_me) return '';
+                        const messageId = Number(message?.id);
+                        if (!Number.isSafeInteger(messageId)) return '';
 
                         const read = Boolean(message.is_read);
                         const title = read
                             ? window.AdasiI18n.t(message.read_at_display ? 'js.chat.read_at' : 'js.chat.read', { time: message.read_at_display || '' })
                             : window.AdasiI18n.t('js.chat.sent_unread');
 
-                        return `<span class="chat-read-receipt ${read ? 'is-read' : ''}" data-read-receipt-id="${message.id}" title="${escapeHtml(title)}">
+                        return `<span class="chat-read-receipt ${read ? 'is-read' : ''}" data-read-receipt-id="${messageId}" title="${escapeHtml(title)}">
                             <x-ui.icon name="check-check" />
                         </span>`;
                     };
@@ -671,27 +783,30 @@
 
                     const updateReadReceipts = (receipts) => {
                         (receipts || []).forEach((receipt) => {
-                            const receiptEl = messagesEl.querySelector(`[data-read-receipt-id="${receipt.id}"]`);
+                            const receiptId = Number(receipt?.id);
+                            if (!Number.isSafeInteger(receiptId)) return;
+                            const receiptEl = messagesEl.querySelector(`[data-read-receipt-id="${receiptId}"]`);
                             if (!receiptEl) return;
 
                             receiptEl.classList.add('is-read');
                             receiptEl.setAttribute('title', window.AdasiI18n.t(
-    receipt.read_at_display ? 'js.chat.read_at' : 'js.chat.read',
-    { time: receipt.read_at_display || '' }
-));
+                                receipt.read_at_display ? 'js.chat.read_at' : 'js.chat.read',
+                                { time: receipt.read_at_display || '' }
+                            ));
                         });
                     };
 
-                    const renderMessage = (message, insert = null) => {
+                    const renderMessage = (message) => {
                         const normalized = normalizeMessage(message);
-                        if (messagesEl.querySelector(`[data-message-id="${normalized.id}"]`)) return;
+                        if (!Number.isSafeInteger(normalized.id) || messagesEl.querySelector(`[data-message-id="${normalized.id}"]`)) return;
                         const wrapperClass = normalized.isMe ? 'tw:justify-end' : 'tw:justify-start';
                         const alignClass = normalized.isMe ? 'tw:items-end' : 'tw:items-start';
                         const bubbleClass = normalized.isMe ? 'is-me' : 'is-partner';
+                        const metaSideClass = normalized.isMe ? 'is-me tw:text-end' : 'is-partner tw:text-start';
                         const senderLabel = normalized.senderName;
 
                         const partnerAvatar = (!normalized.isMe && normalized.type !== 'system')
-                            ? avatarHtml(senderLabel, normalized.senderAvatarUrl, 'tw:h-6 tw:w-6 tw:text-[11px] tw:mt-0.5')
+                            ? avatarHtml(senderLabel, normalized.senderAvatarUrl, 'tw:h-6 tw:w-6 tw:text-ui-xs tw:mt-0.5')
                             : '';
 
                         const html = `
@@ -703,25 +818,23 @@
                                         ${normalized.body ? `<div class="chat-message-text">${escapeHtml(normalized.body)}</div>` : ''}
                                         ${renderMessageAttachments(message.attachments)}
                                     </div>
-                                    <div class="chat-message-meta ${normalized.isMe ? 'tw:text-end' : 'tw:text-start'}">
-                                        ${normalized.isMe ? '' : `${escapeHtml(senderLabel)} · `}
-                                        ${escapeHtml(normalized.time)}
+                                    <div class="chat-message-meta ${metaSideClass}">
+                                        ${normalized.isMe ? '' : `<span class="chat-message-meta__sender">${escapeHtml(senderLabel)}</span><span aria-hidden="true"> &middot; </span>`}
+                                        <time class="chat-message-meta__time ui-tabular-nums" datetime="${escapeHtml(normalized.createdAtIso)}">${escapeHtml(normalized.time)}</time>
                                         ${readReceiptHtml(message)}
                                     </div>
                                 </div>
                             </div>
                         `;
-                        if (insert) {
-                            insert(html);
-                            return;
-                        }
 
+                        const group = ensureDateGroup(normalized.businessDate, normalized.businessDateLabel);
+                        const list = group.querySelector('.chat-date-group__messages');
                         let nextMessage = null;
-                        for (let row = messagesEl.lastElementChild; Number(row?.dataset.messageId) > normalized.id; row = row.previousElementSibling) {
+                        for (let row = list.lastElementChild; Number(row?.dataset.messageId) > normalized.id; row = row.previousElementSibling) {
                             nextMessage = row;
                         }
                         if (nextMessage) nextMessage.insertAdjacentHTML('beforebegin', html);
-                        else messagesEl.insertAdjacentHTML('beforeend', html);
+                        else list.insertAdjacentHTML('beforeend', html);
                     };
 
                     const scrollMessagesToBottom = () => {
@@ -752,11 +865,7 @@
                             .then((data) => {
                                 if (activeConversationId !== conversationId) return;
                                 const previousHeight = messagesEl.scrollHeight;
-                                data.messages.toReversed().forEach((message) => {
-                                    if (!messagesEl.querySelector(`[data-message-id="${message.id}"]`)) {
-                                        renderMessage(message, (html) => control.insertAdjacentHTML('afterend', html));
-                                    }
-                                });
+                                data.messages.forEach((message) => renderMessage(message));
                                 if (data.messages.length > 0) oldestMessageId = data.messages[0].id;
                                 messagesEl.scrollTop += messagesEl.scrollHeight - previousHeight;
                                 if (data.has_more) {
@@ -869,6 +978,7 @@
                                     };
                                     if (negotiationDrawer && negotiationDrawer.canMessage === options.canMessage && negotiationDrawer.canNoteInternal === options.canNoteInternal) {
                                         negotiationDrawer.resume(lastMessageId);
+                                        requestAnimationFrame(() => scrollMessagesToBottom());
                                         mount.querySelector('[data-neg-composer-input]')?.focus();
                                     } else {
                                         negotiationDrawer?.destroy();
@@ -879,6 +989,7 @@
                                         ready.then(module => {
                                             if (!module || activeConversationId !== nextConversationId) return;
                                             negotiationDrawer = module.mountDrawer(mount, options);
+                                            requestAnimationFrame(() => scrollMessagesToBottom());
                                             mount.querySelector('[data-neg-composer-input]')?.focus();
                                         }).catch(() => {
                                             if (activeConversationId === nextConversationId) mount.textContent = @js(__('common.chat.failed_details'));

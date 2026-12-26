@@ -17,6 +17,7 @@ use App\Support\Grid\GridFilterCriterion;
 use App\Support\Grid\GridQueryApplier;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
+use App\Support\Grid\QuotationDeadlineGrid;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\PortalPath;
 use App\Support\PurchasingNavigation;
@@ -169,6 +170,9 @@ class PurchasingRequestController extends Controller
                             $pr->updated_at,
                             $pr->updated_at ? $regionalFormatter->timestamp($pr->updated_at, 'datetime') : '—',
                         ),
+                        'quotation_deadline_at' => $isCancelled
+                            ? GridCells::datetime(null, '—', tz: '')
+                            : QuotationDeadlineGrid::cell($pr->quotation_deadline_at, (string) $pr->status, $regionalFormatter),
                         'item_count' => $itemCountCell,
                         'status' => $statusCell,
                     ],
@@ -272,6 +276,7 @@ class PurchasingRequestController extends Controller
                 'width' => 185,
                 'minWidth' => 156,
             ],
+            QuotationDeadlineGrid::definition(),
             [
                 'field' => 'item_count',
                 'headerName' => __('supplier.copy.items'),
@@ -355,6 +360,7 @@ class PurchasingRequestController extends Controller
                 filterable: true,
                 sortable: true,
             ),
+            QuotationDeadlineGrid::supplierColumn($supplierId),
             GridColumn::number(
                 key: 'item_count',
                 sortable: true,

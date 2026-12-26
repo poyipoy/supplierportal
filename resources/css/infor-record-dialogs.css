@@ -1,0 +1,227 @@
+/* Grid record zoom (x-ui.ag-grid-record-dialog): one row as a label / value form between a fixed command
+   bar and the viewport edge; long values wrap, subtitles keep their own line. */
+dialog.ui-native-dialog.ui-ag-record-dialog {
+    --ui-dialog-max-width: 40rem;
+    max-height: calc(100dvh - 4rem);
+}
+dialog.ui-native-dialog.ui-ag-record-dialog > .modal-dialog > .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 4rem);
+    overflow: hidden;
+}
+.ui-ag-record-dialog__commands {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+    padding: 0.375rem 0.75rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+}
+.ui-ag-record-dialog__group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+}
+.ui-ag-record-dialog__position {
+    padding-inline: 0.375rem;
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface-variant);
+}
+dialog.ui-native-dialog.ui-ag-record-dialog .ui-ag-record-dialog__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.75rem 1rem 1rem;
+}
+.ui-ag-record-dialog__context {
+    margin: 0 0 0.5rem;
+    font-size: var(--ui-font-size-sm);
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--md-on-surface);
+    overflow-wrap: anywhere;
+}
+.ui-ag-record-dialog__fields {
+    margin: 0;
+    border-top: 1px solid var(--md-outline-variant);
+}
+.ui-ag-record-dialog__field {
+    display: grid;
+    grid-template-columns: minmax(7rem, 2fr) minmax(0, 3fr);
+    gap: 0.125rem 0.75rem;
+    padding: 0.375rem 0;
+    border-bottom: 1px solid var(--md-outline-variant);
+}
+.ui-ag-record-dialog__field > dt {
+    font-size: var(--ui-font-size-xs);
+    line-height: 1.4;
+    color: var(--md-on-surface-variant);
+}
+.ui-ag-record-dialog__field > dd {
+    margin: 0;
+    font-size: var(--ui-font-size-sm);
+    line-height: 1.4;
+    color: var(--md-on-surface);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 30rem) {
+    .ui-ag-record-dialog__field {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+.ui-ag-record-dialog__empty,
+.ui-ag-record-dialog__hint {
+    margin: 0.5rem 0 0;
+    font-size: var(--ui-font-size-sm);
+    color: var(--md-on-surface-variant);
+}
+/* Grid print dialog (Infor LN "Print ..."): wide enough for the two-column Options layout, and the
+   body scrolls between a fixed header/command bar and status footer so it never touches the viewport edge. */
+dialog.ui-native-dialog.ui-ag-print-dialog {
+    --ui-dialog-max-width: 46rem;
+    max-height: calc(100dvh - 4rem);
+}
+dialog.ui-native-dialog.ui-ag-print-dialog > .modal-dialog > .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 4rem);
+    overflow: hidden;
+}
+dialog.ui-native-dialog.ui-ag-print-dialog > .modal-dialog > .modal-content > .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+/* Infor LN utility dialog shell (Import PO/GR/PR, Upload PO/GR): compact 1-line title bar,
+   top command bar, collapsible ? help banner, 2-column label/field grid, and bottom status bar. */
+dialog.ui-native-dialog.ui-infor-dialog {
+    --ui-dialog-max-width: 44rem;
+    max-height: calc(100dvh - 4rem);
+}
+dialog.ui-native-dialog.ui-infor-dialog.ui-infor-dialog--xl {
+    --ui-dialog-max-width: 71.25rem;
+}
+dialog.ui-native-dialog.ui-infor-dialog > .modal-dialog > .modal-content,
+dialog.ui-native-dialog.ui-infor-dialog > .modal-dialog > form > .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 4rem);
+    border-radius: var(--ui-radius-surface, 6px);
+    overflow: hidden;
+}
+dialog.ui-native-dialog.ui-infor-dialog > .modal-dialog > .modal-content > .modal-header,
+dialog.ui-native-dialog.ui-infor-dialog > .modal-dialog > form > .modal-content > .modal-header {
+    padding: 0.625rem 1rem;
+    background-color: var(--md-surface-container);
+    border-bottom: 1px solid var(--md-outline-variant);
+}
+dialog.ui-native-dialog.ui-infor-dialog > .modal-dialog > .modal-content > .modal-body,
+dialog.ui-native-dialog.ui-infor-dialog > .modal-dialog > form > .modal-content > .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.875rem 1rem 1rem;
+}
+.ui-infor-dialog__commands {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.5rem;
+    padding: 0.25rem 0.75rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface);
+    flex-shrink: 0;
+}
+.ui-infor-dialog__commands-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.125rem 0.25rem;
+    min-width: 0;
+}
+.ui-infor-dialog__commands .ui-ag-command[hidden] {
+    display: none;
+}
+.ui-infor-dialog__commands .ui-ag-command[disabled] {
+    color: var(--md-on-surface-variant);
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+.ui-infor-dialog__commands .ui-ag-command[disabled]:hover {
+    background-color: transparent;
+}
+.ui-infor-dialog__help {
+    margin: 0;
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface-container);
+    color: var(--md-on-surface-variant);
+    font-size: var(--ui-font-size-xs);
+    line-height: 1.45;
+    flex-shrink: 0;
+}
+.ui-infor-dialog__workflow {
+    padding: 0.375rem 1rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface-container-low);
+    flex-shrink: 0;
+}
+.ui-infor-dialog .ui-tab-strip-host {
+    padding-inline: 0;
+}
+.ui-infor-dialog__fields {
+    display: grid;
+    grid-template-columns: minmax(8.5rem, max-content) minmax(0, 1fr);
+    align-items: start;
+    gap: 0.625rem 0.75rem;
+}
+.ui-infor-dialog__label {
+    padding-top: 0.375rem;
+    font-size: var(--ui-font-size-sm);
+    font-weight: 400;
+    line-height: 1.3;
+    color: var(--md-on-surface);
+    justify-self: end;
+    text-align: right;
+}
+.ui-infor-dialog__label::after {
+    content: ":";
+}
+.ui-infor-dialog__label--required::after {
+    content: "";
+}
+.ui-infor-dialog__control {
+    min-width: 0;
+}
+.ui-infor-dialog__section {
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--md-outline-variant);
+}
+.ui-infor-dialog__section-title {
+    margin: 0 0 0.375rem;
+    font-size: var(--ui-font-size-sm);
+    font-weight: 700;
+    color: var(--md-on-surface);
+}
+.ui-infor-dialog__statusbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.375rem 0.75rem;
+    padding: 0.4375rem 1rem;
+    border-top: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface-container-low);
+    color: var(--md-on-surface-variant);
+    font-size: var(--ui-font-size-xs);
+    flex-shrink: 0;
+}

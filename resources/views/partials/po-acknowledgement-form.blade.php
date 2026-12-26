@@ -9,11 +9,19 @@
 @endphp
 
 @if($po->canAcknowledge())
+    @php
+        $poAckConfig = [
+            'mode' => $initialMode,
+            'requiredPlaceholder' => __('purchasing.po_ack.placeholders.notes_required'),
+            'optionalPlaceholder' => __('purchasing.po_ack.placeholders.notes_optional'),
+        ];
+    @endphp
     <form
         method="POST"
         action="{{ $action }}"
         class="tw:mt-4 tw:border-t tw:border-outline-variant tw:pt-4 tw:grid tw:gap-3 tw:md:grid-cols-12 tw:items-start"
-        x-data="{ mode: @js($initialMode) }"
+        x-data="adasiPoAcknowledgement"
+        data-alpine-config="{{ json_encode($poAckConfig, JSON_UNESCAPED_UNICODE) }}"
     >
         @csrf
         <div class="tw:min-w-0 tw:md:col-span-3">
@@ -26,9 +34,9 @@
 
         <div
             class="tw:min-w-0 tw:md:col-span-3"
-            x-show="mode === 'propose_change'"
+            x-ref="dateContainer"
+            x-show="isPropose"
             x-cloak
-            x-effect="const isPropose = mode === 'propose_change'; $el.querySelectorAll('input, [data-calendar-trigger]').forEach((el) => { el.disabled = !isPropose; }); const dp = $el.querySelector('[data-adasi-date-picker]'); if (dp) { dp.dataset.calendarDisabled = isPropose ? 'false' : 'true'; }"
         >
             <x-ui.date-picker
                 :id="$dateFieldId"
@@ -43,8 +51,8 @@
         <div class="tw:min-w-0 tw:md:col-span-4">
             <label for="{{ $idPrefix }}-notes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                 {{ __('purchasing.po_ack.fields.notes') }}
-                <span class="tw:text-error" x-show="mode === 'propose_change'" x-cloak aria-hidden="true">*</span>
-                <span class="tw:sr-only" x-show="mode === 'propose_change'" x-cloak> {{ __('common.required') }}</span>
+                <span class="tw:text-error" x-show="isPropose" x-cloak aria-hidden="true">*</span>
+                <span class="tw:sr-only" x-show="isPropose" x-cloak> {{ __('common.required') }}</span>
             </label>
             <input
                 type="text"
@@ -52,12 +60,12 @@
                 id="{{ $idPrefix }}-notes"
                 class="ui-focus-ring ui-input ui-input--sm tw:min-h-[36px]"
                 value="{{ old('acknowledgement_notes', $po->acknowledgement_notes) }}"
-                x-bind:required="mode === 'propose_change'"
-                x-bind:aria-required="mode === 'propose_change' ? 'true' : 'false'"
-                x-bind:placeholder="mode === 'propose_change' ? @js(__('purchasing.po_ack.placeholders.notes_required')) : @js(__('purchasing.po_ack.placeholders.notes_optional'))"
+                x-bind:required="isPropose"
+                x-bind:aria-required="notesRequiredAttr"
+                x-bind:placeholder="notesPlaceholder"
                 aria-describedby="{{ $idPrefix }}-notes-hint"
             >
-            <p id="{{ $idPrefix }}-notes-hint" class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant" x-show="mode === 'propose_change'" x-cloak>
+            <p id="{{ $idPrefix }}-notes-hint" class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant" x-show="isPropose" x-cloak>
                 {{ __('purchasing.po_ack.notes_required_hint') }}
             </p>
         </div>

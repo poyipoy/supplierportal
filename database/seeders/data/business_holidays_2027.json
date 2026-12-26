@@ -1,0 +1,36 @@
+{
+    "year": 2027,
+    "source": "SKB 3 Menteri signed 15 September 2026, numbers 1205, 3 and 2 Tahun 2026 (national holidays and joint leave 2027). Idulfitri and Iduladha still follow the Minister of Religious Affairs decree.",
+    "urls": [
+        "https://setneg.go.id/baca/index/inilah_skb_3_menteri_libur_nasional_dan_cuti_bersama_2027",
+        "https://kemenkopmk.go.id/node/6444"
+    ],
+    "holidays": [
+        { "date": "2027-01-01", "name": "Tahun Baru Masehi", "type": "national", "is_closed": true },
+        { "date": "2027-01-05", "name": "Isra Mikraj Nabi Muhammad SAW 1448 H", "type": "national", "is_closed": true },
+        { "date": "2027-02-05", "name": "Cuti Bersama Tahun Baru Imlek", "type": "joint_leave", "is_closed": true },
+        { "date": "2027-02-06", "name": "Tahun Baru Imlek", "type": "national", "is_closed": true },
+        { "date": "2027-03-08", "name": "Hari Suci Nyepi", "type": "national", "is_closed": true },
+        { "date": "2027-03-09", "name": "Cuti Bersama Idulfitri", "type": "joint_leave", "is_closed": true },
+        { "date": "2027-03-10", "name": "Hari Raya Idulfitri", "type": "national", "is_closed": true },
+        { "date": "2027-03-11", "name": "Hari Raya Idulfitri", "type": "national", "is_closed": true },
+        { "date": "2027-03-12", "name": "Cuti Bersama Idulfitri", "type": "joint_leave", "is_closed": true },
+        { "date": "2027-03-15", "name": "Cuti Bersama Idulfitri", "type": "joint_leave", "is_closed": true },
+        { "date": "2027-03-25", "name": "Cuti Bersama Wafat Yesus Kristus", "type": "joint_leave", "is_closed": true },
+        { "date": "2027-03-26", "name": "Wafat Yesus Kristus", "type": "national", "is_closed": true },
+        { "date": "2027-03-28", "name": "Kebangkitan Yesus Kristus (Paskah)", "type": "national", "is_closed": true },
+        { "date": "2027-05-01", "name": "Hari Buruh Internasional", "type": "national", "is_closed": true },
+        { "date": "2027-05-06", "name": "Kenaikan Yesus Kristus", "type": "national", "is_closed": true },
+        { "date": "2027-05-17", "name": "Hari Raya Iduladha", "type": "national", "is_closed": true },
+        { "date": "2027-05-18", "name": "Cuti Bersama Iduladha", "type": "joint_leave", "is_closed": true },
+        { "date": "2027-05-19", "name": "Cuti Bersama Waisak", "type": "joint_leave", "is_closed": true },
+        { "date": "2027-05-20", "name": "Hari Raya Waisak", "type": "national", "is_closed": true },
+        { "date": "2027-06-01", "name": "Hari Lahir Pancasila", "type": "national", "is_closed": true },
+        { "date": "2027-06-06", "name": "Tahun Baru Islam", "type": "national", "is_closed": true },
+        { "date": "2027-08-15", "name": "Maulid Nabi Muhammad SAW", "type": "national", "is_closed": true },
+        { "date": "2027-08-17", "name": "Proklamasi Kemerdekaan Republik Indonesia", "type": "national", "is_closed": true },
+        { "date": "2027-12-24", "name": "Cuti Bersama Natal", "type": "joint_leave", "is_closed": true },
+        { "date": "2027-12-25", "name": "Hari Raya Natal", "type": "national", "is_closed": true },
+        { "date": "2027-12-26", "name": "Isra Mikraj Nabi Muhammad SAW 1449 H", "type": "national", "is_closed": true }
+    ]
+}

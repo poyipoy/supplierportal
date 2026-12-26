@@ -1,0 +1,121 @@
+.mtc-upload-container {
+    position: relative;
+    width: 100%;
+}
+/* MTC State 1: Empty state (Upload MTC Button) */
+.mtc-empty-state {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+}
+.mtc-empty-state .mtc-file-label {
+    align-items: center;
+    background: var(--md-surface);
+    border: 1px dashed var(--md-outline);
+    border-radius: var(--md-shape-sm);
+    color: var(--md-primary);
+    cursor: pointer;
+    display: flex;
+    font-size: .75rem;
+    font-weight: 600;
+    justify-content: center;
+    height: 34px;
+    min-height: 34px;
+    box-sizing: border-box;
+    padding: .25rem .5rem;
+    text-align: center;
+    transition: background var(--ui-motion-standard), border-color var(--ui-motion-standard), color var(--ui-motion-standard);
+    width: 100%;
+}
+.mtc-empty-state .mtc-file-label:hover {
+    background: var(--md-primary-container);
+    border-color: var(--md-primary);
+    color: var(--md-on-primary-container);
+}
+.mtc-file-hint {
+    color: var(--md-on-surface-variant);
+    font-size: .625rem;
+    letter-spacing: .01em;
+    text-align: center;
+}
+/* MTC State 2: File Card / Pill */
+.mtc-file-card {
+    align-items: center;
+    background: var(--md-surface-container-low);
+    border: 1px solid var(--md-outline-variant);
+    border-radius: var(--md-shape-sm);
+    display: flex;
+    gap: .375rem;
+    justify-content: space-between;
+    height: 34px;
+    min-height: 34px;
+    box-sizing: border-box;
+    padding: .25rem .5rem;
+    width: 100%;
+}
+.mtc-file-card__main {
+    align-items: center;
+    display: flex;
+    flex: 1 1 auto;
+    gap: .375rem;
+    min-width: 0;
+}
+.mtc-file-card__icon {
+    color: var(--md-primary);
+    flex-shrink: 0;
+}
+.mtc-file-card .mtc-file-name {
+    color: var(--md-on-surface);
+    flex: 1 1 auto;
+    font-size: .75rem;
+    font-weight: 500;
+    margin: 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.mtc-file-card__actions {
+    align-items: center;
+    display: flex;
+    flex-shrink: 0;
+    gap: 2px;
+}
+.mtc-file-action-link,
+.mtc-file-action-btn {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: var(--md-shape-xs);
+    color: var(--md-on-surface-variant);
+    cursor: pointer;
+    display: inline-flex;
+    font-size: .6875rem;
+    font-weight: 500;
+    height: 24px;
+    justify-content: center;
+    margin: 0;
+    padding: 0 4px;
+    text-decoration: none;
+    transition: background var(--ui-motion-standard), color var(--ui-motion-standard);
+}
+.mtc-file-action-link {
+    color: var(--md-primary);
+    gap: 2px;
+}
+.mtc-file-action-link:hover,
+.mtc-file-action-btn:hover {
+    background: var(--md-surface-container);
+    color: var(--md-on-surface);
+}
+.mtc-file-action-btn.tw\:text-error:hover {
+    background: var(--md-error-container);
+    color: var(--md-error) !important;
+}
+.quotation-offer-row.is-unavailable .mtc-empty-state .mtc-file-label,
+.quotation-offer-row.is-unavailable .mtc-file-card {
+    cursor: not-allowed;
+    opacity: .55;
+    pointer-events: none;
+}

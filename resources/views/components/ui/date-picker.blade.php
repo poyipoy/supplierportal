@@ -12,6 +12,7 @@
     'readonly' => false,
     'allowedDaysOfWeek' => null,
     'allowedDaysMessage' => null,
+    'disabledDates' => null,
     'size' => 'md',
     'labelClass' => 'tw:text-ui-sm tw:font-semibold tw:text-on-surface',
 ])
@@ -21,6 +22,8 @@
     $validationKey = trim(preg_replace('/\[([^\]]*)\]/', '.$1', $name), '.');
     $message = $error ?: (isset($errors) && $errors->has($validationKey) ? $errors->first($validationKey) : null);
     $resolvedValue = old($validationKey, $value);
+    // A tampered request can send a list where one date belongs.
+    $resolvedValue = is_array($resolvedValue) ? $value : $resolvedValue;
     $helperId = $helper ? $resolvedId . '-help' : null;
     $errorId = $resolvedId . '-error';
     $labelId = $resolvedId . '-label';
@@ -35,11 +38,23 @@
     if ($allowedDaysOfWeek !== null) {
         $allowedDaysAttr = is_array($allowedDaysOfWeek) ? implode(',', $allowedDaysOfWeek) : (string) $allowedDaysOfWeek;
     }
+    // Y-m-d => name of days that cannot be picked. Empty string keeps the markup of other callers unchanged.
+    $closedAttributes = '';
+    if ($disabledDates !== null) {
+        foreach ([
+            'data-calendar-closed-dates' => json_encode((object) $disabledDates),
+            'data-calendar-closed-message' => __('business_holidays.calendar.closed_message'),
+            'data-calendar-closed-day-label' => __('business_holidays.calendar.closed_day'),
+            'data-calendar-closed-list-label' => __('business_holidays.calendar.closed_list'),
+        ] as $attribute => $content) {
+            $closedAttributes .= ' '.$attribute.'="'.e($content).'"';
+        }
+    }
 @endphp
 
 <div
     {{ $attributes->only('class')->class(['ui-calendar ui-date-picker tw:grid tw:content-start tw:gap-1.5', 'ui-calendar--sm' => $size === 'sm']) }}
-    data-adasi-date-picker
+    data-adasi-date-picker{!! $closedAttributes !!}
     data-calendar-required="{{ $required ? 'true' : 'false' }}"
     @if($allowedDaysAttr !== null) data-calendar-allowed-days="{{ $allowedDaysAttr }}" @endif
     @if($allowedDaysMessage) data-calendar-allowed-days-message="{{ $allowedDaysMessage }}" @endif
@@ -84,6 +99,7 @@
         @endif
         <button
             type="button"
+            id="{{ $resolvedId }}-trigger"
             class="ui-calendar-trigger {{ $size === 'sm' ? 'ui-calendar-trigger--sm' : '' }}"
             data-calendar-trigger
             data-calendar-label="{{ $label ?: __('common.calendar.choose_date') }}"

@@ -15,16 +15,22 @@ use App\Services\LocalInvoice\InvoiceVerificationService;
 use App\Services\Payment\LocalInvoiceVoucherService;
 use App\Services\Payment\PaymentBatchService;
 use App\Services\Payment\PaymentExecutionService;
-use Carbon\Carbon;
+use App\Support\BusinessCalendar;
+use App\Support\BusinessTime;
 use Illuminate\Database\Seeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use RuntimeException;
 
 class LocalInvoiceSampleSeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->isProduction()) {
+            throw new RuntimeException('LocalInvoiceSampleSeeder must not run in production.');
+        }
+
         $this->command?->info('Seeding Local Suppliers, Users, and Invoices...');
 
         // 1. Finance & GA Users
@@ -185,11 +191,8 @@ class LocalInvoiceSampleSeeder extends Seeder
         $voucherService = app(LocalInvoiceVoucherService::class);
         $execService = app(PaymentExecutionService::class);
 
-        $nextWed = Carbon::now();
-        while ($nextWed->dayOfWeek !== Carbon::WEDNESDAY) {
-            $nextWed->addDay();
-        }
-        $wedDate = $nextWed->toDateString();
+        // Today, or the next Wednesday the office is open.
+        $wedDate = app(BusinessCalendar::class)->nextDeliveryDate(BusinessTime::today()->subDay())->toDateString();
 
         // ─────────────────────────────────────────────────────────────
         // INVOICE 1 (Supplier 1): WAITING_PHYSICAL_DOCUMENT

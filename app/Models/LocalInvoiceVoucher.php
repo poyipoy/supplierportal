@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Money;
 use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -54,6 +55,21 @@ class LocalInvoiceVoucher extends Model
             'pph_snapshot' => 'decimal:2', 'net_payable_snapshot' => 'decimal:2', 'amount' => 'decimal:2',
             'finalized_at' => 'datetime',
         ];
+    }
+
+    /**
+     * This voucher's part of the transfer fee. The fee is charged per payment group, which can carry several
+     * vouchers; the shares add up to the group fee. It is information only: the settlement amount is not reduced.
+     */
+    public static function bankFeeShare(?object $group, int|string|null $paymentItemId): string
+    {
+        if (! $group || Money::compare($group->bank_fee, Money::ZERO) <= 0) {
+            return Money::ZERO;
+        }
+
+        $weights = collect($group->activeItems ?? [])->mapWithKeys(fn ($item) => [$item->id => $item->amount])->all();
+
+        return Money::allocate($group->bank_fee, $weights)[$paymentItemId] ?? Money::ZERO;
     }
 
     public function invoice()

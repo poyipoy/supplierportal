@@ -2,6 +2,9 @@
 
 namespace App\Services\FileSecurity;
 
+use App\Models\LocalPoDocumentBatch;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 
 /**
@@ -19,6 +22,8 @@ final class InodeGuardCleanupService
 
     public const FILE_CACHE_DATA_SUBDIR = 'storage/framework/cache/data';
 
+    public const PO_STAGING_SUBDIR = 'storage/app/private/po-documents/staging';
+
     /** @var list<string> */
     public const ALLOWED_SUBDIRS = [
         'storage/app/private/imports/reader-cache',
@@ -26,7 +31,7 @@ final class InodeGuardCleanupService
         self::FILE_CACHE_DATA_SUBDIR,
         'storage/framework/cache/import-previews',
         'storage/framework/cache/laravel-excel',
-        'storage/app/private/po-documents/staging',
+        self::PO_STAGING_SUBDIR,
     ];
 
     /**
@@ -78,12 +83,24 @@ final class InodeGuardCleanupService
             'warnings' => [],
         ];
 
-        foreach (self::ALLOWED_SUBDIRS as $subdir) {
-            $baseCanon = $this->resolveSafeSubdir($rootCanon, $subdir, $isLink, $report);
-            if ($baseCanon !== null) {
-                $isFileCacheData = $subdir === self::FILE_CACHE_DATA_SUBDIR;
-                $this->sweepDirectory($baseCanon, $baseCanon, 0, $now, $cutoffTimestamp, $dryRun, $isFileCacheData, $isLink, $report);
+        $lock = Cache::lock('storage:inode-guard', 300);
+        if (! $lock->get()) {
+            $report['warnings'][] = '[LOCK-SKIP] Another inode-guard sweep is already running.';
+
+            return $report;
+        }
+
+        try {
+            foreach (self::ALLOWED_SUBDIRS as $subdir) {
+                $baseCanon = $this->resolveSafeSubdir($rootCanon, $subdir, $isLink, $report);
+                if ($baseCanon !== null) {
+                    $isFileCacheData = $subdir === self::FILE_CACHE_DATA_SUBDIR;
+                    $isPoStaging = $subdir === self::PO_STAGING_SUBDIR;
+                    $this->sweepDirectory($baseCanon, $baseCanon, 0, $now, $cutoffTimestamp, $dryRun, $isFileCacheData, $isPoStaging, $isLink, $report);
+                }
             }
+        } finally {
+            $lock->release();
         }
 
         return $report;
@@ -147,6 +164,7 @@ final class InodeGuardCleanupService
         int $cutoffTimestamp,
         bool $dryRun,
         bool $isFileCacheData,
+        bool $isPoStaging,
         callable $isLink,
         array &$report,
     ): void {
@@ -191,8 +209,15 @@ final class InodeGuardCleanupService
                     continue;
                 }
 
-                $this->sweepDirectory($baseCanon, $dirCanon, $depth + 1, $now, $cutoffTimestamp, $dryRun, $isFileCacheData, $isLink, $report);
+                if ($isPoStaging && $this->isActivePoStagingDirectory($name, $dirCanon, $depth)) {
+                    $report['warnings'][] = "[ACTIVE-SKIP] Active PO staging directory preserved: {$dirCanon}";
 
+                    continue;
+                }
+
+                $this->sweepDirectory($baseCanon, $dirCanon, $depth + 1, $now, $cutoffTimestamp, $dryRun, $isFileCacheData, $isPoStaging, $isLink, $report);
+
+                clearstatcache(true, $dirCanon);
                 if ($isFileCacheData && ! $dryRun && ! $isLink($dirCanon)) {
                     $this->removeEmptyDirectory($dirCanon);
                 }
@@ -319,6 +344,30 @@ final class InodeGuardCleanupService
         $normalized = rtrim(str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $path), DIRECTORY_SEPARATOR);
 
         return DIRECTORY_SEPARATOR === '\\' ? mb_strtolower($normalized) : $normalized;
+    }
+
+    private function isActivePoStagingDirectory(string $name, string $dirCanon, int $depth): bool
+    {
+        if (is_file($dirCanon.DIRECTORY_SEPARATOR.'processing.lock')) {
+            return true;
+        }
+
+        if ($depth === 0 && ctype_digit($name)) {
+            try {
+                if (! Schema::hasTable('local_po_document_batches')) {
+                    return false;
+                }
+
+                return LocalPoDocumentBatch::query()
+                    ->whereKey((int) $name)
+                    ->whereIn('status', LocalPoDocumentBatch::ACTIVE)
+                    ->exists();
+            } catch (\Throwable) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function isWithinDirectory(string $candidateCanon, string $parentCanon): bool

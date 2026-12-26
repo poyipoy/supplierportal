@@ -168,17 +168,19 @@
             class="ui-input ui-input--sm ui-browse-field__input {{ $inputClass }}"
         >
     @else
-        <button
+        <x-ui.button
             type="button"
-            id="{{ $resolvedId }}"
-            class="ui-button ui-button--outline ui-button--sm ui-focus-ring ui-browse-field__multi-trigger {{ $inputClass }}"
+            variant="outline"
+            size="sm"
+            :id="$resolvedId"
+            class="ui-browse-field__multi-trigger {{ $inputClass }}"
             data-ui-browse-trigger
-            @if($disabled) disabled @endif
-            @if($ariaLabel) aria-label="{{ $ariaLabel }}" @endif
+            :disabled="$disabled"
+            :aria-label="$ariaLabel"
         >
             <x-ui.icon name="text-search" size="sm" aria-hidden="true" />
             <span data-ui-browse-multi-label>{{ $shownText !== '' ? $shownText : ($placeholder ?: $browseLabel) }}</span>
-        </button>
+        </x-ui.button>
     @endif
 
     @if($resolvedMode !== 'multi' || $hasNamedMultiInput)

@@ -36,7 +36,7 @@ return [
     'save' => 'Save annual rates',
     'history' => 'Corrections create a new revision. Previous values are retained.',
     'saved' => 'Annual exchange rates for :year saved.',
-    'conflict' => 'These annual rates have changed. Reload the year, review the latest values, and save again.',
+    'conflict' => 'These annual rates changed. Reload the year. Review the latest values. Save again.',
     'busy' => 'Another save is in progress. Your changes were not saved. Reload this year, review the values, and try again.',
     'unavailable' => ':currency :year: annual rate unavailable',
     'missing' => 'Not entered',

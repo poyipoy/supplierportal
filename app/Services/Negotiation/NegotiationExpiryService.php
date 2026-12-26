@@ -65,14 +65,16 @@ class NegotiationExpiryService
                 return false;
             }
 
-            PurchaseRequisition::withTrashed()->whereKey($keys->pr_id)->lockForUpdate()->first();
+            $pr = PurchaseRequisition::withTrashed()->whereKey($keys->pr_id)->lockForUpdate()->first();
             PrItem::where('pr_id', $keys->pr_id)->orderBy('id')->lockForUpdate()->get(['id']);
             Quotation::withTrashed()->whereKey($keys->quotation_id)->lockForUpdate()->first();
             $thread = NegotiationThread::whereKey($threadId)->lockForUpdate()->firstOrFail();
 
             if (! in_array($thread->status, self::PERSISTED_OPEN, true)
                 || $thread->effectiveStatus() !== NegotiationStatus::EXPIRED
-                || $thread->lockReason() !== null) {
+                || $thread->lockReason() !== null
+                // The system message would post the validity date of a sealed offer.
+                || $pr?->hasSealedOffers()) {
                 return false;
             }
 

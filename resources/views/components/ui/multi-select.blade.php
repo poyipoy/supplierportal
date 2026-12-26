@@ -91,280 +91,35 @@
     data-unit-label="{{ $itemUnitLabel }}"
     data-currency-prefix="{{ $currencyPrefix }}"
     data-max-selection="{{ $maxSelection ?? '' }}"
-    x-data="{
-        open: false,
-        search: '',
-        selectedValues: @js($resolvedValues),
-        options: @js($normalizedOptions),
-        highlightedIndex: -1,
-        isDisabled: @js((bool) $disabled),
-        defaultPlaceholder: @js($placeholder),
-        disabledPlaceholder: @js($disabledPlaceholder),
-
-        init() {
-            this.syncNativeElements();
-            this.$watch('selectedValues', () => {
-                this.syncNativeElements();
-            });
-            this.$watch('search', () => {
-                this.highlightedIndex = -1;
-            });
-            this.$watch('isDisabled', (val) => {
-                if (val) this.open = false;
-            });
-        },
-
-        get filteredOptions() {
-            if (!this.search.trim()) return this.options;
-            const q = this.search.toLowerCase().trim();
-            return this.options.filter(opt =>
-                (opt.searchKeywords && opt.searchKeywords.includes(q)) ||
-                opt.label.toLowerCase().includes(q) ||
-                (opt.description && opt.description.toLowerCase().includes(q)) ||
-                (opt.sublabel && opt.sublabel.toLowerCase().includes(q))
-            );
-        },
-
-        get selectedOptions() {
-            return this.options.filter(opt => this.selectedValues.includes(String(opt.value)));
-        },
-
-        get totalAmount() {
-            return this.selectedOptions.reduce((acc, opt) => acc + (Number(opt.amount) || 0), 0);
-        },
-
-        formatRupiah(num) {
-            const el = this.$root || this.$el;
-            const prefix = (typeof el !== 'undefined' && el?.dataset?.currencyPrefix) || 'Rp';
-            return prefix + ' ' + Number(num || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        },
-
-        get summaryDisplay() {
-            const el = this.$root || this.$el;
-            const unit = (typeof el !== 'undefined' && el?.dataset?.unitLabel) || 'GR';
-            if (this.isDisabled && !this.options.length) {
-                return { count: 0, badgeText: '', text: this.disabledPlaceholder, totalFormatted: '' };
-            }
-            const count = this.selectedValues.length;
-            if (count === 0) {
-                return { count: 0, badgeText: '', text: this.defaultPlaceholder, totalFormatted: '' };
-            }
-            const totalStr = this.totalAmount > 0 ? this.formatRupiah(this.totalAmount) : '';
-            if (count === 1) {
-                const first = this.selectedOptions[0];
-                const lbl = first ? first.label : `1 ${unit}`;
-                return { count: 1, badgeText: `1 ${unit}`, text: lbl, totalFormatted: totalStr };
-            }
-            return { count: count, badgeText: `${count} ${unit}`, text: @js(__('common.select.selected_state')), totalFormatted: totalStr };
-        },
-
-        isSelected(val) {
-            return this.selectedValues.includes(String(val));
-        },
-
-        get maxSelectionLimit() {
-            const el = this.$root || this.$el;
-            const raw = typeof el !== 'undefined' ? Number(el?.dataset?.maxSelection || 0) : 0;
-            return Number.isFinite(raw) && raw > 0 ? raw : 0;
-        },
-
-        toggleOption(option) {
-            if (this.isDisabled) return;
-            const val = String(option.value);
-            const idx = this.selectedValues.indexOf(val);
-            if (idx === -1) {
-                if (this.maxSelectionLimit > 0 && this.selectedValues.length >= this.maxSelectionLimit) {
-                    return;
-                }
-                this.selectedValues.push(val);
-            } else {
-                this.selectedValues.splice(idx, 1);
-            }
-        },
-
-        selectAll() {
-            if (this.isDisabled || !this.options.length) return;
-            const visibleVals = this.filteredOptions.map(o => String(o.value));
-            visibleVals.forEach(v => {
-                if (this.maxSelectionLimit > 0 && this.selectedValues.length >= this.maxSelectionLimit) {
-                    return;
-                }
-                if (!this.selectedValues.includes(v)) {
-                    this.selectedValues.push(v);
-                }
-            });
-        },
-
-        clearAll() {
-            if (this.isDisabled) return;
-            this.selectedValues = [];
-        },
-
-        toggle() {
-            if (this.isDisabled) return;
-            this.open = !this.open;
-            if (this.open) {
-                this.search = '';
-                this.highlightedIndex = -1;
-                this.$nextTick(() => {
-                    this.revealPopover();
-                    this.$refs.searchInput?.focus({ preventScroll: true });
-                });
-            }
-        },
-
-        revealPopover() {
-            const popover = this.$refs.popover;
-            if (!popover || typeof popover.scrollIntoView !== 'function') return;
-            const reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
-            popover.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
-        },
-
-        close(focusTrigger = false) {
-            this.open = false;
-            this.highlightedIndex = -1;
-            if (focusTrigger) {
-                this.$nextTick(() => {
-                    this.$refs.triggerButton?.focus();
-                });
-            }
-        },
-
-        navigate(step) {
-            const count = this.filteredOptions.length;
-            if (!count) return;
-            this.highlightedIndex = (this.highlightedIndex + step + count) % count;
-            this.scrollHighlightedIntoView();
-        },
-
-        navigateTo(index) {
-            const count = this.filteredOptions.length;
-            if (!count) return;
-            this.highlightedIndex = Math.max(0, Math.min(index, count - 1));
-            this.scrollHighlightedIntoView();
-        },
-
-        scrollHighlightedIntoView() {
-            this.$nextTick(() => {
-                const itemEl = this.$refs.optionsList?.querySelector?.(`[data-option-index='${this.highlightedIndex}']`)
-                    || this.$refs.optionsList?.children?.[this.highlightedIndex];
-                itemEl?.scrollIntoView?.({ block: 'nearest' });
-            });
-        },
-
-        toggleHighlighted() {
-            if (this.highlightedIndex >= 0 && this.highlightedIndex < this.filteredOptions.length) {
-                this.toggleOption(this.filteredOptions[this.highlightedIndex]);
-            } else if (this.filteredOptions.length === 1) {
-                this.toggleOption(this.filteredOptions[0]);
-            }
-        },
-
-        setOptions(newOptions, autoSelectAll = false, emptyPlaceholder = null, explicitSelected = null, silent = false) {
-            this.options = (newOptions || []).map(opt => ({
-                value: String(opt.id ?? opt.value),
-                label: String(opt.number ?? opt.label ?? ''),
-                description: opt.description ?? null,
-                sublabel: opt.sublabel ?? (opt.date ? window.AdasiI18n.t('js.select.date', { date: opt.dateFormatted ?? opt.date }) : null),
-                amount: parseFloat(opt.amount ?? 0),
-                qty: opt.qty !== undefined ? parseFloat(opt.qty) : null,
-                uom: opt.uom ?? null,
-                receipt_amount: opt.receipt_amount !== undefined ? (opt.receipt_amount !== null ? parseFloat(opt.receipt_amount) : null) : null,
-                quantityLabel: opt.quantityLabel ?? null,
-                date: opt.date ?? null,
-                dateFormatted: opt.dateFormatted ?? null,
-                dataset: opt.dataset && typeof opt.dataset === 'object' ? { ...opt.dataset } : {},
-                searchKeywords: (String(opt.number ?? opt.label ?? '') + ' ' + (opt.description ?? '') + ' ' + (opt.sublabel ?? '') + ' ' + (opt.amount ?? '') + ' ' + (opt.date ?? '')).toLowerCase(),
-            }));
-
-            this.isDisabled = this.options.length === 0;
-
-            if (emptyPlaceholder) {
-                this.disabledPlaceholder = emptyPlaceholder;
-            }
-
-            const validIds = this.options.map(o => String(o.value));
-            let nextSelected;
-            if (Array.isArray(explicitSelected)) {
-                nextSelected = explicitSelected.map(v => String(v)).filter(v => validIds.includes(v));
-            } else if (autoSelectAll && this.options.length > 0) {
-                nextSelected = this.maxSelectionLimit > 0 ? validIds.slice(0, this.maxSelectionLimit) : validIds;
-            } else {
-                // Pertahankan pilihan yang masih valid dalam opsi baru
-                nextSelected = this.selectedValues.filter(v => validIds.includes(v));
-            }
-            if (this.maxSelectionLimit > 0 && nextSelected.length > this.maxSelectionLimit) {
-                nextSelected = nextSelected.slice(0, this.maxSelectionLimit);
-            }
-            this._suppressWatchDispatch = Boolean(silent);
-            this.selectedValues = nextSelected;
-            this.syncNativeElements(!silent);
-            this.$nextTick?.(() => { this._suppressWatchDispatch = false; });
-        },
-
-        setExternalValues(values, silent = false) {
-            const validIds = this.options.map(o => String(o.value));
-            let nextSelected = Array.isArray(values)
-                ? values.map(v => String(v)).filter(v => validIds.includes(v))
-                : [];
-            if (this.maxSelectionLimit > 0 && nextSelected.length > this.maxSelectionLimit) {
-                nextSelected = nextSelected.slice(0, this.maxSelectionLimit);
-            }
-            this._suppressWatchDispatch = Boolean(silent);
-            this.selectedValues = nextSelected;
-            this.syncNativeElements(!silent);
-            this.$nextTick?.(() => { this._suppressWatchDispatch = false; });
-        },
-
-        syncNativeElements(dispatchEvents = true) {
-            const selectEl = this.$refs.nativeMultiSelect;
-            if (selectEl) {
-                selectEl.replaceChildren();
-                this.options.forEach(opt => {
-                    const optEl = document.createElement('option');
-                    optEl.value = String(opt.value);
-                    optEl.textContent = String(opt.label);
-                    if (opt.dataset) {
-                        Object.entries(opt.dataset).forEach(([k, v]) => {
-                            if (v !== undefined && v !== null) {
-                                optEl.dataset[k] = String(v);
-                            }
-                        });
-                    }
-                    const isSelected = this.selectedValues.includes(String(opt.value));
-                    optEl.selected = isSelected;
-                    if (isSelected) {
-                        optEl.setAttribute('selected', 'selected');
-                    }
-                    selectEl.appendChild(optEl);
-                });
-                if (dispatchEvents && !this._suppressWatchDispatch) {
-                    selectEl.dispatchEvent(new CustomEvent('multi-select-change', {
-                        bubbles: true,
-                        detail: {
-                            values: this.selectedValues,
-                            total: this.totalAmount,
-                            options: this.selectedOptions
-                        }
-                    }));
-                    selectEl.dispatchEvent(new Event('change', { bubbles: true }));
-                }
-            }
-        }
-    }"
+    x-data="adasiMultiSelect"
     @if($eventName)
-        x-on:{{ $eventName }}.window="setOptions($event.detail.options, $event.detail.autoSelect, $event.detail.emptyPlaceholder, $event.detail.selected ?? null, Boolean($event.detail.silent))"
+        x-on:{{ $eventName }}.window="handleCustomOptionsEvent($event)"
     @endif
-    x-on:set-multi-options.window="if ($event.detail.id === '{{ $resolvedId }}') setOptions($event.detail.options, $event.detail.autoSelect, $event.detail.emptyPlaceholder, $event.detail.selected ?? null, Boolean($event.detail.silent))"
-    x-on:set-multi-value.window="if ($event.detail.id === '{{ $resolvedId }}') setExternalValues($event.detail.values ?? [], Boolean($event.detail.silent))"
+    x-on:set-multi-options.window="handleSetOptionsEvent($event)"
+    x-on:set-multi-value.window="handleSetValueEvent($event)"
     @click.outside="close(false)"
-    x-on:pointerdown.window="if (open && !$el.contains($event.target)) close(false)"
-    x-on:adasi:dismiss-overlays.window="if (open) close(false)"
+    x-on:pointerdown.window="handleWindowPointerDown($event)"
+    x-on:adasi:dismiss-overlays.window="handleWindowDismiss()"
     @keydown.escape.stop="close(true)"
-    @focusout="if ($event.relatedTarget && !$el.contains($event.relatedTarget)) close(false)"
+    @focusout="handleFocusOut($event)"
 >
+    <script type="application/json" data-alpine-config>{!! json_encode([
+        'id' => $resolvedId,
+        'selectedValues' => $resolvedValues,
+        'options' => $normalizedOptions,
+        'disabled' => (bool) $disabled,
+        'hasError' => (bool) $message,
+        'placeholder' => $placeholder,
+        'disabledPlaceholder' => $disabledPlaceholder,
+        'describedBy' => $describedBy,
+        'selectedStateText' => __('common.select.selected_state'),
+        'selectedCountTemplate' => $resolvedSelectedTemplate,
+        'selectedWord' => __('common.select.selected'),
+        'ofWord' => __('common.select.of'),
+        'eventName' => $eventName ?? '',
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) !!}</script>
     @if($label)
-        <label id="{{ $resolvedId }}-label" for="{{ $resolvedId }}" class="{{ $labelClass }}" @mousedown.prevent @click.prevent="$refs.triggerButton?.focus()">
+        <label id="{{ $resolvedId }}-label" for="{{ $resolvedId }}" class="{{ $labelClass }}" @mousedown.prevent @click.prevent="focusTrigger()">
             {{ $label }}
             @if($required)<span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>@endif
         </label>
@@ -381,8 +136,8 @@
         x-bind:disabled="isDisabled"
         @if($describedBy) aria-describedby="{{ $describedBy }}" @endif
         @if($message) aria-invalid="true" @endif
-        x-on:invalid.prevent="if (!isDisabled) { open = true; $nextTick(() => $refs.triggerButton?.focus()); }"
-        x-on:focus="if (!open) $refs.triggerButton?.focus()"
+        x-on:invalid.prevent="handleNativeInvalid()"
+        x-on:focus="handleNativeFocus()"
         tabindex="-1"
         style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0;"
     >
@@ -406,10 +161,10 @@
             id="{{ $resolvedId }}-trigger"
             x-ref="triggerButton"
             @if($label) aria-labelledby="{{ $resolvedId }}-label {{ $resolvedId }}-trigger" @endif
-            :aria-describedby="@js($describedBy) || null"
-            :aria-invalid="({{ $message ? 'true' : 'false' }}) ? 'true' : null"
+            :aria-describedby="describedByAttr"
+            :aria-invalid="invalidAttr"
             @click="toggle()"
-            @keydown.arrow-down.prevent="open ? navigate(1) : toggle()"
+            @keydown.arrow-down.prevent="handleTriggerDown()"
             @keydown.enter.prevent="toggle()"
             @keydown.space.prevent="toggle()"
             x-bind:disabled="isDisabled"
@@ -418,27 +173,23 @@
             :aria-expanded="open"
             aria-controls="{{ $resolvedId }}-listbox"
             class="ui-motion tw:cursor-pointer tw:flex {{ $size === 'sm' ? 'tw:min-h-[var(--ui-control-height-sm)] tw:px-2.5 tw:py-1' : 'tw:min-h-[var(--ui-control-height-md)] tw:px-3 tw:py-2' }} tw:w-full tw:min-w-0 tw:items-center tw:justify-between tw:gap-2 tw:rounded-ui-sm tw:border tw:bg-surface tw:text-start tw:text-ui-sm tw:text-on-surface tw:shadow-none ui-focus-ring tw:hover:border-primary tw:hover:bg-surface-container-low tw:disabled:cursor-not-allowed tw:disabled:bg-surface-container tw:disabled:opacity-60"
-            :class="{
-                'tw:border-error': {{ $message ? 'true' : 'false' }},
-                'tw:border-outline-strong': !{{ $message ? 'true' : 'false' }} && !open,
-                'tw:border-primary tw:ring-2 tw:ring-primary/20': open
-            }"
+            :class="triggerClass"
         >
-            <div class="tw:flex-1 tw:min-w-0" :class="selectedValues.length > 0 && !isDisabled ? 'tw:pe-8' : ''">
-                <template x-if="summaryDisplay.count > 0">
+            <div class="tw:flex-1 tw:min-w-0" :class="triggerInnerClass">
+                <template x-if="summaryHasCount">
                     <div class="tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:gap-x-2 tw:gap-y-0.5">
                         <span
                             class="ui-tabular-nums tw:inline-flex tw:shrink-0 tw:items-center tw:px-2 tw:py-0.5 tw:rounded-full tw:text-ui-xs tw:font-bold tw:bg-primary/10 tw:text-primary"
-                            x-text="summaryDisplay.badgeText"
+                            x-text="summaryBadgeText"
                         ></span>
-                        <span class="ui-tabular-nums tw:min-w-0 tw:max-w-full tw:font-semibold tw:text-on-surface tw:break-words" style="overflow-wrap: anywhere;" x-text="summaryDisplay.text"></span>
-                        <template x-if="summaryDisplay.totalFormatted">
-                            <span class="ui-tabular-nums tw:min-w-0 tw:max-w-full tw:font-semibold tw:text-primary tw:break-words" style="overflow-wrap: anywhere;" x-text="'· ' + summaryDisplay.totalFormatted"></span>
+                        <span class="ui-tabular-nums tw:min-w-0 tw:max-w-full tw:font-semibold tw:text-on-surface tw:break-words" style="overflow-wrap: anywhere;" x-text="summaryText"></span>
+                        <template x-if="summaryHasTotal">
+                            <span class="ui-tabular-nums tw:min-w-0 tw:max-w-full tw:font-semibold tw:text-primary tw:break-words" style="overflow-wrap: anywhere;" x-text="summaryTotalText"></span>
                         </template>
                     </div>
                 </template>
-                <template x-if="summaryDisplay.count === 0">
-                    <span class="tw:block tw:truncate tw:text-on-surface-variant" x-text="summaryDisplay.text"></span>
+                <template x-if="summaryIsEmpty">
+                    <span class="tw:block tw:truncate tw:text-on-surface-variant" x-text="summaryText"></span>
                 </template>
             </div>
 
@@ -446,14 +197,14 @@
                 name="chevron-down"
                 size="sm"
                 class="tw:shrink-0 tw:text-on-surface-variant ui-motion"
-                x-bind:class="{ 'tw:rotate-180': open }"
+                x-bind:class="chevronClass"
             />
         </button>
 
-        <template x-if="selectedValues.length > 0 && !isDisabled">
+        <template x-if="showClearButton">
             <button
                 type="button"
-                @click.stop="clearAll(); $nextTick(() => $refs.triggerButton?.focus())"
+                @click.stop="clearAllAndFocusTrigger()"
                 class="tw:absolute tw:end-8 tw:z-10 tw:inline-flex tw:size-6 tw:items-center tw:justify-center tw:rounded-full tw:border-0 tw:bg-transparent tw:p-0 tw:text-on-surface-variant tw:hover:text-error tw:hover:bg-surface-container tw:cursor-pointer ui-motion ui-focus-ring"
                 title="{{ $resolvedClearTitle }}"
                 aria-label="{{ __('common.select.clear_all') }}"
@@ -478,7 +229,7 @@
         class="tw:absolute tw:top-full tw:left-0 tw:right-0 tw:mt-1.5 tw:z-dropdown tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-2 tw:overflow-hidden"
         style="background-color: var(--ui-menu-bg); z-index: calc(var(--ui-z-modal) + 10);"
     >
-        <span class="tw:sr-only" role="status" aria-live="polite" x-text="open ? (@js(__('common.select.selected')) + ' ' + selectedValues.length + ' ' + @js(__('common.select.of')) + ' ' + filteredOptions.length) : ''"></span>
+        <span class="tw:sr-only" role="status" aria-live="polite" x-text="statusAnnouncement"></span>
 
         {{-- Search Input in Popover --}}
         <div class="tw:p-1.5 tw:border-b tw:border-outline-variant tw:bg-surface-container-low">
@@ -494,11 +245,11 @@
                     x-model="search"
                     data-ignore-dirty="true"
                     aria-controls="{{ $resolvedId }}-listbox"
-                    :aria-activedescendant="highlightedIndex >= 0 && filteredOptions[highlightedIndex] ? '{{ $resolvedId }}-opt-' + highlightedIndex : null"
+                    :aria-activedescendant="activedescendantAttr"
                     @keydown.arrow-down.prevent="navigate(1)"
                     @keydown.arrow-up.prevent="navigate(-1)"
-                    @keydown.home.prevent="navigateTo(0)"
-                    @keydown.end.prevent="navigateTo(filteredOptions.length - 1)"
+                    @keydown.home.prevent="navigateHome()"
+                    @keydown.end.prevent="navigateEnd()"
                     @keydown.enter.prevent="toggleHighlighted()"
                     placeholder="{{ $searchPlaceholder }}"
                     autocomplete="off"
@@ -507,9 +258,9 @@
                 >
                 <button
                     type="button"
-                    x-show="search.length > 0"
+                    x-show="hasSearch"
                     @mousedown.prevent
-                    @click="search = ''; $refs.searchInput.focus()"
+                    @click="clearSearchAndFocus()"
                     style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; background: transparent; border: 0; padding: 0; cursor: pointer; z-index: 2;"
                     class="tw:text-on-surface-variant tw:hover:text-on-surface tw:hover:bg-surface-container tw:rounded-full ui-motion ui-focus-ring"
                     aria-label="{{ __('common.select.clear_search') }}"
@@ -522,7 +273,7 @@
         {{-- Header Shortcut Actions --}}
         <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:px-3 tw:py-2 tw:bg-surface-container-low tw:border-b tw:border-outline-variant/40 tw:text-ui-xs">
             <span class="tw:text-on-surface-variant">
-                {{ __('common.select.selected') }} <strong class="ui-tabular-nums tw:text-on-surface" x-text="selectedValues.length"></strong> {{ __('common.select.of') }} <span class="ui-tabular-nums" x-text="options.length"></span>
+                {{ __('common.select.selected') }} <strong class="ui-tabular-nums tw:text-on-surface" x-text="selectedCount"></strong> {{ __('common.select.of') }} <span class="ui-tabular-nums" x-text="optionsCount"></span>
             </span>
             <div class="tw:flex tw:items-center tw:gap-1.5">
                 <button
@@ -556,29 +307,21 @@
         >
             <template x-for="(opt, idx) in filteredOptions" :key="opt.value">
                 <div
-                    :id="'{{ $resolvedId }}-opt-' + idx"
+                    :id="optionId(idx)"
                     :data-option-index="idx"
                     @mousedown.prevent
                     @click="toggleOption(opt)"
-                    @mouseenter="highlightedIndex = idx"
+                    @mouseenter="highlightOption(idx)"
                     role="option"
                     tabindex="-1"
                     :aria-selected="isSelected(opt.value)"
                     class="tw:flex tw:items-start tw:gap-3 tw:px-2.5 tw:py-2 tw:rounded-ui-sm tw:cursor-pointer ui-motion"
-                    :class="{
-                        'tw:bg-surface-container-high': idx === highlightedIndex && !isSelected(opt.value),
-                        'tw:bg-primary-container tw:ring-1 tw:ring-primary': idx === highlightedIndex && isSelected(opt.value),
-                        'tw:bg-primary-container': isSelected(opt.value) && idx !== highlightedIndex,
-                        'tw:hover:bg-surface-container-high': !isSelected(opt.value) && idx !== highlightedIndex
-                    }"
+                    :class="optionClass(idx, opt)"
                 >
                     {{-- Custom Checkbox UI --}}
                     <div
                         class="tw:mt-0.5 tw:w-4 tw:h-4 tw:rounded-ui-xs tw:border tw:flex tw:items-center tw:justify-center tw:shrink-0 ui-motion"
-                        :class="{
-                            'tw:bg-primary tw:border-primary tw:text-on-primary': isSelected(opt.value),
-                            'tw:border-outline-strong tw:bg-surface': !isSelected(opt.value)
-                        }"
+                        :class="optionCheckboxClass(opt)"
                         aria-hidden="true"
                     >
                         <template x-if="isSelected(opt.value)">
@@ -589,25 +332,25 @@
                     <div class="tw:flex-1 tw:min-w-0 tw:grid tw:gap-1">
                         <div class="tw:flex tw:flex-wrap tw:items-baseline tw:justify-between tw:gap-x-3 tw:gap-y-0.5 tw:min-w-0">
                             <span class="ui-tabular-nums tw:min-w-0 tw:max-w-full tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:break-words" style="overflow-wrap: anywhere;" x-text="opt.label"></span>
-                            <template x-if="opt.amount !== undefined && Number(opt.amount) > 0">
-                                <span class="ui-tabular-nums tw:ms-auto tw:max-w-full tw:text-end tw:text-ui-sm tw:font-semibold tw:text-primary tw:break-words" style="overflow-wrap: anywhere;" x-text="formatRupiah(opt.amount)"></span>
+                            <template x-if="optionHasAmount(opt)">
+                                <span class="ui-tabular-nums tw:ms-auto tw:max-w-full tw:text-end tw:text-ui-sm tw:font-semibold tw:text-primary tw:break-words" style="overflow-wrap: anywhere;" x-text="optionAmountFormatted(opt)"></span>
                             </template>
                         </div>
 
                         <template x-if="opt.description">
                             <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant tw:line-clamp-2 tw:break-words" style="overflow-wrap: anywhere;" :title="opt.description">
                                 <span class="tw:font-semibold tw:text-on-surface">{{ __('common.fields.description') }}</span>
-                                <span x-text="' ' + opt.description"></span>
+                                <span x-text="optionDescriptionText(opt)"></span>
                             </p>
                         </template>
 
-                        <template x-if="(opt.quantityLabel !== undefined && opt.quantityLabel !== null) || opt.sublabel">
+                        <template x-if="optionHasSecondaryMeta(opt)">
                             <div class="tw:flex tw:flex-wrap tw:items-baseline tw:gap-x-4 tw:gap-y-0.5 tw:text-ui-xs tw:text-on-surface-variant tw:min-w-0">
-                                <template x-if="opt.quantityLabel !== undefined && opt.quantityLabel !== null">
+                                <template x-if="optionHasQty(opt)">
                                     <span class="tw:inline-flex tw:flex-wrap tw:items-baseline tw:gap-x-1 tw:min-w-0">
                                         <span>{{ __('common.fields.qty') }}:</span>
                                         <strong class="ui-tabular-nums tw:font-semibold tw:text-on-surface tw:break-words" style="overflow-wrap: anywhere;" x-text="opt.quantityLabel"></strong>
-                                        <span class="tw:text-on-surface" x-text="opt.uom || '—'"></span>
+                                        <span class="tw:text-on-surface" x-text="optionUomText(opt)"></span>
                                     </span>
                                 </template>
                                 <template x-if="opt.sublabel">
@@ -621,7 +364,7 @@
 
             {{-- Empty State --}}
             <div
-                x-show="filteredOptions.length === 0"
+                x-show="isEmptyResults"
                 x-cloak
                 class="tw:py-6 tw:px-3 tw:text-center tw:text-on-surface-variant"
             >
@@ -633,14 +376,14 @@
         {{-- Footer with Total Nominal & Done Button --}}
         <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:p-2.5 tw:bg-surface-container-low tw:border-t tw:border-outline-variant">
             <div class="tw:min-w-0 tw:flex-1 tw:text-ui-xs tw:text-on-surface">
-                <template x-if="totalAmount > 0">
+                <template x-if="hasTotalAmount">
                     <div class="tw:flex tw:flex-wrap tw:items-baseline tw:gap-x-1">
                         <span class="tw:text-on-surface-variant">{{ __('common.fields.total') }}</span>
-                        <strong class="ui-tabular-nums tw:min-w-0 tw:text-primary tw:break-words" style="overflow-wrap: anywhere;" x-text="formatRupiah(totalAmount)"></strong>
+                        <strong class="ui-tabular-nums tw:min-w-0 tw:text-primary tw:break-words" style="overflow-wrap: anywhere;" x-text="totalAmountFormatted"></strong>
                     </div>
                 </template>
-                <template x-if="!totalAmount || totalAmount === 0">
-                    <span class="ui-tabular-nums tw:text-on-surface-variant" x-text="@js($resolvedSelectedTemplate).replace(':count', selectedValues.length)"></span>
+                <template x-if="noTotalAmount">
+                    <span class="ui-tabular-nums tw:text-on-surface-variant" x-text="selectedFooterText"></span>
                 </template>
             </div>
             <x-ui.button

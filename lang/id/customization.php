@@ -102,7 +102,7 @@ return [
     'reset_action' => 'Atur ulang preferensi',
     'keep' => 'Pertahankan preferensi',
     'reset_dashboard_confirm' => 'Atur ulang tata letak dashboard?',
-    'reset_dashboard_help' => 'Panel dashboard portal ini kembali ke urutan dan visibilitas default. Pengaturan lain tidak berubah.',
+    'reset_dashboard_help' => 'Urutan panel dan panel yang ditampilkan kembali ke pengaturan bawaan dashboard portal ini. Pengaturan lain tetap sama.',
     'reset_dashboard_action' => 'Atur ulang tata letak',
     'keep_layout' => 'Pertahankan tata letak',
     'shortcut_limit' => 'Pilih maksimal :count pintasan di seluruh konteks akun Anda. Pintasan tidak mengubah akses halaman.',

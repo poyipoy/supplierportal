@@ -35,10 +35,13 @@ class InlinePreviewResponse
 
     public static function safeFilename(?string $filename, string $fallback = 'document'): string
     {
-        $name = basename(str_replace('\\', '/', $filename ?: $fallback));
-        $name = str_replace(["\r", "\n"], '', $name);
+        $raw = (string) ($filename ?? '');
+        $cleaned = preg_replace('/[\x00-\x1F\x7F\x{200E}\x{200F}\x{061C}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]+/u', '', $raw) ?? '';
+        $name = basename(str_replace('\\', '/', $cleaned));
+        $name = str_replace(['"', ';', '/', '\\'], '', $name);
+        $name = trim(preg_replace('/\s+/', ' ', $name) ?? '');
 
-        return trim($name) !== '' ? $name : $fallback;
+        return $name !== '' ? $name : $fallback;
     }
 
     public static function applySameOriginFramingHeaders(Response $response): Response

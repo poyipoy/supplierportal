@@ -19,6 +19,7 @@ use App\Models\Quotation;
 use App\Models\User;
 use App\Services\Procurement\QuotationStateEngine;
 use App\Support\BusinessTime;
+use App\Support\Procurement\SealedOffers;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -80,7 +81,11 @@ class NegotiationApprovalService
                 'purchasing_user_id' => $requester->id,
                 'supplier_user_id' => $quotation->supplier_id,
             ]);
-            if ($thread->conversation_id === null && ! NegotiationThread::where('conversation_id', $chat->id)->exists()) {
+            Gate::forUser($requester)->authorize('decide', $chat);
+            if (NegotiationThread::where('conversation_id', $chat->id)->where('id', '!=', $thread->id)->exists()) {
+                $this->refuse('notifications.conversation.quotation_in_use', 'negotiation_locked');
+            }
+            if ($thread->conversation_id === null) {
                 $thread->update(['conversation_id' => $chat->id]);
             }
         }
@@ -123,7 +128,7 @@ class NegotiationApprovalService
     {
         $expected = NegotiationDecisionService::expectedVersion($request);
         $actor = $request->user();
-        abort_unless($actor?->role === 'purchasing', 403);
+        abort_unless($actor?->isAuthenticationEligible() && $actor->role === 'purchasing', 403);
         $decision = $data['decision'];
         $reason = trim((string) ($data['reason'] ?? ''));
         if ($decision !== 'approve' && $reason === '') {
@@ -154,6 +159,7 @@ class NegotiationApprovalService
                 }
             }
 
+            SealedOffers::assertOpened($pr);
             $this->authorize($thread, $actor, $decision);
             if ($thread->status !== NegotiationStatus::PENDING_APPROVAL || $chat === null) {
                 $this->refuse('negotiation.errors.invalid_transition');

@@ -26,7 +26,7 @@ class EnforceSupplierDomain
             }
         }
 
-        if (($request->user()?->isLocalOperator() || $request->user()?->isEmployee()) && $request->routeIs('attachments.*', 'conversations.*', 'negotiations.*', 'shared.pdf.*')) {
+        if (($request->user()?->isLocalOperator() || $request->user()?->isGa() || $request->user()?->isEmployee()) && $request->routeIs('attachments.*', 'conversations.*', 'negotiations.*', 'shared.pdf.*')) {
             abort(403);
         }
         if ($request->user()?->isSupplier() && ! $request->user()->hasSupplierScope('import') && $request->routeIs('exports.*')) {

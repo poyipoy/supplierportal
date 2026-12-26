@@ -144,6 +144,18 @@ export function measureFillHeight({ container, viewportEl, doc = container?.owne
     return Math.floor(height - top - chrome);
 }
 
+/** A caller-set height, a dialog, or an MMT pane keeps its own size. */
+export function canFillPage(container, viewportEl) {
+    return !viewportEl?.style?.getPropertyValue?.('--ui-ag-grid-height')
+        && !container.closest?.('dialog, [data-mmt-master-pane], [data-mmt-resizable]');
+}
+
+/** Height that fills the page, or 0: another section below the grid (or too little room) keeps the default height. */
+export function pageFillHeight(refs) {
+    const height = measureFillHeight(refs);
+    return height !== null && height >= FILL_MIN_PX ? height : 0;
+}
+
 export function createRecordsController({
     container, viewportEl, config = {}, state, i18n = {}, doc, win, getGridApi, transport, listen,
     onWindowRowsApplied = null, inlineController = null,
@@ -384,8 +396,8 @@ export function createRecordsController({
         return computeRecordWindowSize(rowsArea()?.height, rowHeight);
     };
 
-    // Rows a shrink trimmed off the current window, so growing back (filter row closed again) restores
-    // them locally instead of a server round trip. Any server answer replaces the window and drops it.
+    // Rows of the current window that do not fit, so growing back (filter row closed again) restores
+    // them locally instead of a server round trip. Any server answer replaces them.
     let reserve = null;
     const displayedRows = () => {
         const rows = [];
@@ -400,6 +412,11 @@ export function createRecordsController({
         onWindowRowsApplied?.();
         sync();
         schedulePatch();
+    };
+
+    /** The row height changed: recompute how many rows fit. The caller applies the rows. */
+    const remeasure = () => {
+        state.windowSize = measure() || state.windowSize;
     };
 
     const applyMeasuredSize = () => {
@@ -427,16 +444,12 @@ export function createRecordsController({
         }
     };
 
-    // Grow the viewport to the bottom of the page when nothing follows the grid. A caller-set height,
-    // a dialog, or an MMT pane keeps its own size.
-    const fillEligible = !viewportEl?.style?.getPropertyValue?.('--ui-ag-grid-height')
-        && !container.closest?.('dialog, [data-mmt-master-pane], [data-mmt-resizable]');
+    // Grow the viewport to the bottom of the page when nothing follows the grid.
+    const fillEligible = canFillPage(container, viewportEl);
     let filledPx = 0;
     const fitToPage = () => {
         if (destroyed || !fillEligible || !viewportEl.getClientRects?.().length) return; // hidden tab: wait
-        const height = measureFillHeight({ container, viewportEl, doc, win });
-        // Another section below the grid (or too little room) keeps the component default height.
-        const next = height !== null && height >= FILL_MIN_PX ? height : 0;
+        const next = pageFillHeight({ container, viewportEl, doc, win });
         if (Math.abs(next - filledPx) <= 1) return;
         filledPx = next;
         // Flush surface pins the status bar to the panel bottom while the grid fills the page.
@@ -560,8 +573,9 @@ export function createRecordsController({
     listen(track, 'pointerup', (event) => endDrag(event));
     listen(track, 'pointercancel', (event) => endDrag(event, { cancelled: true }));
 
-    listen(container, 'adasi:ag-grid:loaded', () => {
-        reserve = null;
+    listen(container, 'adasi:ag-grid:loaded', (event) => {
+        const rows = event?.detail?.rows || [];
+        reserve = rows.length > state.windowSize ? { offset: state.offset, rows } : null;
         dragPreviewOffset = null;
         sync();
         schedulePatch();
@@ -607,6 +621,7 @@ export function createRecordsController({
         canGo,
         moveRecord,
         sync,
+        remeasure,
         getWindow: () => ({ offset: baseOffset(), size: state.windowSize, total: Number(state.total) || 0, pending: pendingTarget !== null }),
         destroy() {
             destroyed = true;

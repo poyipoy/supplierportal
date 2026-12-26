@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Casts\QuotationStatusCast;
 use App\Enums\QuotationStatus;
 use App\Support\BusinessTime;
+use App\Support\Procurement\SealedOffers;
 use App\Support\StatusHelper;
 use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Builder;
@@ -69,6 +70,7 @@ class Quotation extends Model
         'currency',
         'status',
         'submitted_at',
+        'first_submitted_at',
         'reviewed_at',
         'reviewed_by',
         'reviewer_notes',
@@ -83,6 +85,7 @@ class Quotation extends Model
         return [
             'status' => QuotationStatusCast::class,
             'submitted_at' => 'datetime',
+            'first_submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',
             'estimated_delivery' => 'date',
             'validity_period' => 'date',
@@ -127,6 +130,30 @@ class Quotation extends Model
     {
         return $this->purchaseOrders()->withTrashed()->exists()
             || $this->referencingAwardsQuery()->exists();
+    }
+
+    /**
+     * True when this offer's values must be hidden from $viewer: the
+     * requisition is sealed and not opened, and the viewer is not the supplier
+     * who owns the offer. Admin and Purchasing are not exempt.
+     */
+    public function isSealedFor(?User $viewer): bool
+    {
+        if ($viewer !== null && (int) $viewer->id === (int) $this->supplier_id) {
+            return false;
+        }
+
+        $requisition = $this->relationLoaded('purchaseRequisition') && $this->purchaseRequisition !== null
+            ? $this->purchaseRequisition
+            : PurchaseRequisition::withTrashed()->find($this->pr_id);
+
+        return $requisition?->hasSealedOffers() ?? false;
+    }
+
+    /** Only offers whose values may be read by someone other than their owner. */
+    public function scopeUnsealed(Builder $query): void
+    {
+        SealedOffers::whereUnsealed($query, $query->qualifyColumn('pr_id'));
     }
 
     public function canRequestRevision(): bool

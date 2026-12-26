@@ -65,15 +65,20 @@ test('supplier registration and quotation drafts use sessionStorage and exclude 
         path.join(rootDir, 'resources/views/auth/supplier-register.blade.php'),
         'utf8',
     );
-    assert.equal(registerBlade.includes('localStorage.setItem'), false, 'registration draft must not write to localStorage');
+    const registerWizard = fs.readFileSync(
+        path.join(rootDir, 'resources/js/alpine/supplier-registration-wizard.js'),
+        'utf8',
+    );
+    assert.equal(registerBlade.includes('localStorage.setItem'), false, 'registration blade must not write to localStorage');
+    assert.equal(registerWizard.includes('localStorage.setItem'), false, 'registration wizard must not write to localStorage');
     assert.equal(
-        registerBlade.includes("sessionStorage.setItem('adasi_supplier_reg_draft_v2'"),
+        registerWizard.includes("sessionStorage.setItem('adasi_supplier_reg_draft_v2'"),
         true,
         'registration draft must write to sessionStorage v2 key',
     );
 
-    const safePayloadMatch = registerBlade.match(/const\s+safePayload\s*=\s*\{([\s\S]*?)\};/);
-    assert.ok(safePayloadMatch, 'safePayload object literal must exist in supplier-register.blade.php');
+    const safePayloadMatch = registerWizard.match(/const\s+safePayload\s*=\s*\{([\s\S]*?)\};/);
+    assert.ok(safePayloadMatch, 'safePayload object literal must exist in supplier-registration-wizard.js');
     const safePayloadBody = safePayloadMatch[1];
 
     for (const forbiddenField of [
@@ -94,7 +99,7 @@ test('supplier registration and quotation drafts use sessionStorage and exclude 
     }
 
     assert.match(
-        registerBlade,
+        registerWizard,
         /window\.addEventListener\(\s*['"]beforeunload['"][\s\S]*?!this\.isSubmitting\s*&&\s*!this\.draftCleared/,
         'beforeunload must not re-persist draft during or after form submission',
     );

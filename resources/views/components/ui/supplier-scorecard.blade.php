@@ -1,70 +1,168 @@
 @props([
     'scorecard' => null,
     'supplier' => null,
-    'scope' => null,
+    'detailUrl' => null,
+    'periodBaseUrl' => null,
     'title' => null,
+    'compact' => false,
+    'headingTag' => 'h2',
 ])
 
 @php
-    if (! $scorecard instanceof \App\Data\VendorMaster\SupplierScorecardData && $supplier instanceof \App\Models\User) {
-        $scorecard = app(\App\Services\VendorMaster\SupplierScorecardService::class)->forSupplier($supplier, $scope);
+    if (! $scorecard instanceof \App\Data\Scorecard\ImportSupplierScorecardData && $supplier instanceof \App\Models\User && $supplier->isImportEligible()) {
+        $scorecard = app(\App\Services\Scorecard\ImportSupplierScorecardService::class)->evaluate($supplier);
     }
-    $cardTitle = $title ?? __('scorecard.title');
-    $scopeLabel = $scorecard?->scope === 'import'
-        ? __('scorecard.scopes.import')
-        : __('scorecard.scopes.local');
-    $titleId = 'scorecard-title-' . ($scorecard?->scope ?? 'scope') . '-' . ($supplier?->id ?? 'default');
+
+    $cardTitle = $title ?? ($compact && $scorecard ? $scorecard->companyName : __('scorecard.title'));
+    $resolvedHeadingTag = in_array((string) $headingTag, ['h2', 'h3', 'h4'], true) ? (string) $headingTag : 'h2';
+    $titleId = 'scorecard-title-import-' . ($scorecard?->supplierId ?? $supplier?->id ?? 'default');
+    $tone = $scorecard?->gradeTone() ?? 'neutral';
+    $periodMonths = $scorecard?->period->months ?? \App\Data\Scorecard\ScorecardPeriod::DEFAULT_MONTHS;
 @endphp
 
-@if($scorecard instanceof \App\Data\VendorMaster\SupplierScorecardData)
+@if($scorecard instanceof \App\Data\Scorecard\ImportSupplierScorecardData)
     <section
-        {{ $attributes->merge(['class' => 'tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface tw:p-4']) }}
-        data-supplier-scorecard="{{ $scorecard->scope }}"
+        {{ $attributes->class(['ui-scorecard', 'ui-scorecard--compact' => (bool) $compact]) }}
+        data-supplier-scorecard="import"
         data-scorecard-grade="{{ $scorecard->grade }}"
         aria-labelledby="{{ $titleId }}"
     >
-        <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:pb-3 tw:border-b tw:border-outline-variant">
-            <div>
-                <div class="tw:flex tw:items-center tw:gap-2">
-                    <x-ui.icon name="award" size="sm" class="tw:text-primary" aria-hidden="true" />
-                    <h3 id="{{ $titleId }}" class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ $cardTitle }}</h3>
-                    <x-ui.status-chip tone="neutral" size="sm">{{ $scopeLabel }}</x-ui.status-chip>
+        <div class="ui-scorecard__header">
+            <div class="ui-scorecard__identity">
+                <div class="ui-scorecard__title-row">
+                    <x-ui.icon name="award" size="sm" class="tw:text-primary tw:shrink-0" aria-hidden="true" />
+                    <{{ $resolvedHeadingTag }} id="{{ $titleId }}" class="ui-scorecard__title">{{ $cardTitle }}</{{ $resolvedHeadingTag }}>
+                    @if(! $compact)
+                        <x-ui.status-chip tone="neutral" size="sm">{{ __('scorecard.scopes.import') }}</x-ui.status-chip>
+                    @endif
                 </div>
-                <p class="tw:mt-1 tw:mb-0 tw:text-ui-xs tw:text-on-surface-variant">
-                    {{ $scorecard->hasData ? __('scorecard.subtitle') : __('scorecard.no_data_subtitle') }}
+                <p class="ui-scorecard__meta ui-tabular-nums">
+                    @if($compact)
+                        <span>{{ $scorecard->email }}</span>
+                        <span> · </span>
+                        <span>{{ trans_choice('scorecard.evaluated_pos_count', $scorecard->evaluatedPoCount, ['count' => $scorecard->evaluatedPoCount]) }}</span>
+                    @elseif($scorecard->hasSufficientData)
+                        {{ __('scorecard.subtitle', [
+                            'months' => $scorecard->period->months,
+                            'start' => $scorecard->period->startDateWib->toDateString(),
+                            'end' => $scorecard->period->endDateWib->toDateString(),
+                            'count' => $scorecard->evaluatedPoCount,
+                        ]) }}
+                    @else
+                        {{ __('scorecard.no_data_subtitle', [
+                            'start' => $scorecard->period->startDateWib->toDateString(),
+                            'end' => $scorecard->period->endDateWib->toDateString(),
+                        ]) }}
+                    @endif
                 </p>
             </div>
-            <div class="tw:flex tw:items-center tw:gap-3">
-                <div class="tw:text-end">
-                    <span class="tw:sr-only">{{ __('scorecard.composite_score') }}: {{ $scorecard->compositeScore }}%</span>
-                    <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant" aria-hidden="true">{{ __('scorecard.composite_score') }}</span>
-                    <strong class="ui-tabular-nums tw:text-ui-lg tw:font-bold tw:text-on-surface" aria-hidden="true">{{ $scorecard->compositeScore }}%</strong>
+
+            <div class="ui-scorecard__score-block">
+                @if($periodBaseUrl !== null)
+                    <nav class="ui-scorecard__period-group" aria-label="{{ __('scorecard.period_label') }}">
+                        @foreach(\App\Data\Scorecard\ScorecardPeriod::ALLOWED_MONTHS as $monthsOption)
+                            @php
+                                $separator = str_contains($periodBaseUrl, '?') ? '&' : '?';
+                                $periodHref = $periodBaseUrl.$separator.'period='.$monthsOption;
+                            @endphp
+                            <a
+                                href="{{ $periodHref }}"
+                                class="ui-scorecard__period-link ui-focus-ring ui-tabular-nums"
+                                @if($periodMonths === $monthsOption) aria-current="true" @endif
+                            >{{ __('scorecard.period_short', ['months' => $monthsOption]) }}</a>
+                        @endforeach
+                    </nav>
+                @endif
+
+                <div class="ui-scorecard__total">
+                    <span class="tw:sr-only">
+                        {{ __('scorecard.total_score') }}: {{ $scorecard->totalScoreDisplay ?? __('scorecard.grade_na') }},
+                        {{ __('scorecard.grade_label') }}: {{ $scorecard->grade }}
+                    </span>
+                    <span class="ui-scorecard__total-label" aria-hidden="true">{{ __('scorecard.total_score') }}</span>
+                    <strong class="ui-scorecard__total-value ui-tabular-nums" aria-hidden="true">
+                        @if($scorecard->totalScoreDisplay !== null)
+                            {{ $scorecard->totalScoreDisplay }}<span class="ui-scorecard__total-denom"> / 100</span>
+                        @else
+                            {{ __('scorecard.grade_na') }}
+                        @endif
+                    </strong>
+                </div>
+
+                <div class="ui-scorecard__grade-ring ui-scorecard__grade-ring--{{ $tone }}" aria-hidden="true">
+                    <span class="ui-scorecard__grade-caption">{{ __('scorecard.grade_label') }}</span>
+                    <span class="ui-scorecard__grade-value">{{ $scorecard->grade }}</span>
                 </div>
             </div>
         </div>
 
-        <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-3 tw:gap-3 tw:pt-3">
-            @foreach($scorecard->metrics as $metric)
-                <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:p-3">
-                    <div class="tw:flex tw:items-center tw:justify-between tw:gap-2">
-                        <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __($metric['label_key']) }}</span>
-                        <strong class="ui-tabular-nums tw:text-ui-sm tw:font-bold tw:text-on-surface">
-                            {{ $metric['has_data'] ? $metric['percentage'] . '%' : '—' }}
+        @if($scorecard->isNormalized)
+            <x-ui.alert tone="info">
+                {{ __('scorecard.normalized_notice', [
+                    'active' => $scorecard->activeWeightSum,
+                    'raw' => $scorecard->rawWeightedSumDisplay,
+                ]) }}
+            </x-ui.alert>
+        @endif
+
+        <div class="ui-scorecard__kpis">
+            @foreach($scorecard->orderedKpis() as $kpi)
+                @php
+                    $kpiLabel = __('scorecard.kpis.'.$kpi->key);
+                    $progressValue = $kpi->isAvailable && $kpi->rawAverageDisplay !== null
+                        ? min(100, max(0, (float) $kpi->rawAverageDisplay))
+                        : 0;
+                    $sampleLabel = $kpi->key === 'legality'
+                        ? __('scorecard.kpi_sample_docs', ['count' => $kpi->sampleCount])
+                        : trans_choice('scorecard.kpi_sample_po', $kpi->sampleCount, ['count' => $kpi->sampleCount]);
+                @endphp
+                <div class="ui-scorecard__kpi" data-scorecard-kpi="{{ $kpi->key }}">
+                    <div class="ui-scorecard__kpi-top">
+                        <span class="ui-scorecard__kpi-name">{{ $kpiLabel }}</span>
+                        <span class="ui-scorecard__kpi-weight ui-tabular-nums">{{ $kpi->weight }}%</span>
+                    </div>
+                    <div class="ui-scorecard__kpi-score-row">
+                        <strong class="ui-scorecard__kpi-weighted ui-tabular-nums">
+                            {{ $kpi->isAvailable && $kpi->weightedScoreDisplay !== null ? $kpi->weightedScoreDisplay : __('scorecard.kpi_na') }}
                         </strong>
+                        <span class="ui-scorecard__kpi-raw ui-tabular-nums">
+                            @if($kpi->isAvailable && $kpi->rawAverageDisplay !== null)
+                                {{ __('scorecard.kpi_avg_raw', ['avg' => $kpi->rawAverageDisplay]) }}
+                            @else
+                                {{ __('scorecard.kpi_na') }}
+                            @endif
+                        </span>
                     </div>
                     <progress
-                        class="ui-progress tw:mt-2 tw:h-1.5 tw:w-full"
-                        value="{{ $metric['has_data'] ? min(100, max(0, (float) $metric['percentage'])) : 0 }}"
+                        class="ui-progress tw:h-1.5 tw:w-full"
+                        value="{{ $progressValue }}"
                         max="100"
-                        aria-valuetext="{{ $metric['has_data'] ? $metric['percentage'] . '%' : __('scorecard.no_samples') }}"
-                        aria-label="{{ __($metric['label_key']) }}"
+                        aria-valuetext="{{ $kpi->isAvailable && $kpi->weightedScoreDisplay !== null ? $kpi->weightedScoreDisplay.' / '.$kpi->weight.'.00' : __('scorecard.kpi_na') }}"
+                        aria-label="{{ $kpiLabel }}"
                     ></progress>
-                    <div class="tw:mt-1.5 tw:flex tw:items-center tw:justify-between tw:text-ui-xs tw:text-on-surface-variant">
-                        <span>{{ $metric['has_data'] ? __('scorecard.sample_ratio', ['num' => $metric['numerator'], 'den' => $metric['denominator']]) : __('scorecard.no_samples') }}</span>
+                    <div class="ui-scorecard__kpi-foot ui-tabular-nums">
+                        <span>{{ $sampleLabel }}</span>
+                        @if($kpi->excludedCount > 0)
+                            <span>{{ __('scorecard.kpi_excluded_note', ['count' => $kpi->excludedCount]) }}</span>
+                        @endif
                     </div>
                 </div>
             @endforeach
         </div>
+
+        @if($detailUrl !== null)
+            <div class="ui-scorecard__footer">
+                <span class="tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums">
+                    {{ __('scorecard.period_window', [
+                        'start' => $scorecard->period->startDateWib->toDateString(),
+                        'end' => $scorecard->period->endDateWib->toDateString(),
+                    ]) }}
+                </span>
+                <x-ui.button :href="$detailUrl" variant="outline" size="sm">
+                    <span>{{ __('scorecard.detail_link') }}</span>
+                    <x-ui.icon name="chevrons-right" size="sm" />
+                </x-ui.button>
+            </div>
+        @endif
     </section>
 @endif
-

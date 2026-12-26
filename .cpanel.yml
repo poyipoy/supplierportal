@@ -10,18 +10,31 @@ deployment:
     - /bin/mkdir -p $APPPATH/bootstrap/cache
     - /bin/mkdir -p $APPPATH/config
     - /bin/mkdir -p $APPPATH/database
+    - /bin/mkdir -p $APPPATH/lang
     - /bin/mkdir -p $APPPATH/resources
     - /bin/mkdir -p $APPPATH/routes
     - /bin/mkdir -p $APPPATH/storage/framework/cache/data
     - /bin/mkdir -p $APPPATH/storage/logs
 
-    # Deploy Laravel application source
-    - /bin/cp -a app/. $APPPATH/app/
-    - /bin/cp -a bootstrap/. $APPPATH/bootstrap/
-    - /bin/cp -a config/. $APPPATH/config/
-    - /bin/cp -a database/. $APPPATH/database/
-    - /bin/cp -a resources/. $APPPATH/resources/
-    - /bin/cp -a routes/. $APPPATH/routes/
+    # Deploy Laravel application source cleanly with rsync (excluding non-prod seeders & archives)
+    - /usr/bin/rsync -a --delete app/ $APPPATH/app/
+    - /usr/bin/rsync -a --delete --exclude='cache/' bootstrap/ $APPPATH/bootstrap/
+    - /usr/bin/rsync -a --delete config/ $APPPATH/config/
+    - >-
+      /usr/bin/rsync -a --delete
+      --exclude='sql/archive/'
+      --exclude='seeders/*Dummy*'
+      --exclude='seeders/DatabaseSeeder.php'
+      --exclude='seeders/EmployeePortalAccountSeeder.php'
+      --exclude='seeders/StressTestSeeder.php'
+      --exclude='seeders/HistoricalProcurementSeeder.php'
+      --exclude='seeders/ThreeWayMatchDemoSeeder.php'
+      --exclude='seeders/LocalInvoiceSampleSeeder.php'
+      --exclude='seeders/SampleDataSeeder.php'
+      database/ $APPPATH/database/
+    - /usr/bin/rsync -a --delete lang/ $APPPATH/lang/
+    - /usr/bin/rsync -a --delete resources/ $APPPATH/resources/
+    - /usr/bin/rsync -a --delete routes/ $APPPATH/routes/
 
     # Deploy root runtime files
     - /bin/cp artisan $APPPATH/artisan
@@ -29,11 +42,19 @@ deployment:
     - /bin/cp composer.lock $APPPATH/composer.lock
 
     # Deploy tracked public assets and Vite build bundles
-    # IMPORTANT: intentionally DO NOT overwrite public_html/index.php.
+    # IMPORTANT: intentionally DO NOT overwrite public_html/index.php or storage symlink.
     - /bin/cp public/.htaccess $WEBPATH/.htaccess
     - /bin/cp public/favicon.ico $WEBPATH/favicon.ico
     - /bin/cp public/robots.txt $WEBPATH/robots.txt
     - /bin/mkdir -p $WEBPATH/assets
-    - /bin/cp -a public/assets/. $WEBPATH/assets/
+    - /usr/bin/rsync -a --delete public/assets/ $WEBPATH/assets/
     - /bin/mkdir -p $WEBPATH/build
-    - /bin/cp -a public/build/. $WEBPATH/build/
+    - /usr/bin/rsync -a --delete public/build/ $WEBPATH/build/
+
+    # Refresh runtime caches, menu sync, and queue workers
+    - cd $APPPATH && php artisan config:cache
+    - cd $APPPATH && php artisan route:cache
+    - cd $APPPATH && php artisan view:cache
+    - cd $APPPATH && php artisan icons:cache
+    - cd $APPPATH && php artisan menu:sync
+    - cd $APPPATH && php artisan queue:restart

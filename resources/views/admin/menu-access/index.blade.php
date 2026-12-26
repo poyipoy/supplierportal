@@ -9,7 +9,7 @@
 <div
     class="ui-menu-access-shell ui-flush-edge"
     x-data="adminMenuAccess()"
-    x-bind:style="{ '--menu-access-left-width': leftWidth + 'px' }"
+    x-bind:style="rootStyle"
     data-page="admin-menu-access"
     aria-label="{{ __('menu_access.aria.workspace') }}"
 >
@@ -21,13 +21,13 @@
         <x-slot:status>
             <span class="ui-menu-tree__code" title="{{ __('menu_access.session_code') }}">{{ __('menu_access.session_code') }}</span>
             <span
-                x-show="dirtyCount > 0"
+                x-show="hasDirtyChanges"
                 x-cloak
                 class="ui-status-chip ui-status-chip--warning"
                 role="status"
                 aria-live="polite"
             >
-                <span x-text="tPlural('badges.unsaved_count', dirtyCount)"></span>
+                <span x-text="dirtyBadgeText"></span>
             </span>
         </x-slot:status>
 
@@ -36,19 +36,19 @@
                 <button
                     type="button"
                     class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:h-8 tw:px-3 tw:rounded-ui-sm tw:border-0 tw:bg-primary tw:text-primary-foreground tw:text-ui-xs tw:font-semibold tw:cursor-pointer tw:disabled:opacity-50 tw:disabled:cursor-not-allowed"
-                    x-on:click="saveChanges()"
-                    x-bind:disabled="saving || dirtyCount === 0 || !matrix"
+                    x-on:click="saveChanges"
+                    x-bind:disabled="saveDisabled"
                     data-menu-access-save
                 >
                     <x-ui.icon name="save" size="xs" />
-                    <span x-text="saving ? t('actions.saving') : t('actions.save')">{{ __('menu_access.actions.save') }}</span>
+                    <span x-text="saveButtonLabel">{{ __('menu_access.actions.save') }}</span>
                 </button>
 
                 <button
                     type="button"
                     class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:h-8 tw:px-2.5 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:text-on-surface tw:text-ui-xs tw:font-semibold tw:cursor-pointer tw:hover:bg-surface-container tw:disabled:opacity-50 tw:disabled:cursor-not-allowed"
-                    x-on:click="discardChanges()"
-                    x-bind:disabled="saving || dirtyCount === 0"
+                    x-on:click="discardChanges"
+                    x-bind:disabled="discardDisabled"
                     data-menu-access-discard
                 >
                     <x-ui.icon name="rotate-ccw" size="xs" />
@@ -61,7 +61,7 @@
                     type="button"
                     x-ref="historyTrigger"
                     class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:h-8 tw:px-2.5 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:text-on-surface tw:text-ui-xs tw:font-semibold tw:cursor-pointer tw:hover:bg-surface-container"
-                    x-on:click="openAuditDialog('current')"
+                    x-on:click="openCurrentAuditDialog"
                     data-menu-access-history
                 >
                     <x-ui.icon name="history" size="xs" />
@@ -75,8 +75,8 @@
     <div
         class="ui-menu-access-split"
         x-ref="splitContainer"
-        x-bind:class="{ 'tw:select-none': isDraggingSplitter }"
-        x-bind:data-menu-resizing="isDraggingSplitter ? 'true' : null"
+        x-bind:class="splitClass"
+        x-bind:data-menu-resizing="resizingAttr"
     >
         @include('admin.menu-access._left_pane')
 
@@ -88,14 +88,14 @@
             :max="1200"
             :value="320"
             :label="__('menu_access.aria.splitter')"
-            x-bind:class="{ 'is-dragging': isDraggingSplitter }"
+            x-bind:class="splitterClass"
             x-bind:aria-valuemax="maxLeftWidth"
             x-bind:aria-valuenow="leftWidth"
             x-bind:aria-valuetext="splitterValueText"
             x-bind:data-pane-edge="splitterEdge"
             x-on:pointerdown="startSplitterDrag($event)"
             x-on:keydown="handleSplitterKeydown($event)"
-            x-on:dblclick="resetSplitterWidth()"
+            x-on:dblclick="resetSplitterWidth"
         />
 
         @include('admin.menu-access._tree_pane')
@@ -108,14 +108,14 @@
                 {{ __('menu_access.status_bar.ready') }}
             </span>
             <span class="ui-menu-access-statusbar__cell ui-tabular-nums" x-show="matrix" x-cloak>
-                <span x-text="t('badges.active_ratio', { allowed: liveStats.allowed, total: liveStats.total })"></span>
+                <span x-text="activeRatioText"></span>
             </span>
         </div>
         <div class="ui-menu-access-statusbar__group">
-            <span class="ui-menu-access-statusbar__cell" x-show="matrix && matrix.last_updated_by" x-cloak>
-                <span x-text="t('status_bar.last_saved', { time: matrix?.last_updated_at || '', actor: matrix?.last_updated_by || '' })"></span>
+            <span class="ui-menu-access-statusbar__cell" x-show="showLastSaved" x-cloak>
+                <span x-text="lastSavedText"></span>
             </span>
-            <span class="ui-menu-access-statusbar__cell" x-show="matrix && !matrix.last_updated_by" x-cloak>
+            <span class="ui-menu-access-statusbar__cell" x-show="showNeverSaved" x-cloak>
                 {{ __('menu_access.status_bar.never_saved') }}
             </span>
             <span class="ui-menu-access-statusbar__cell ui-tabular-nums">

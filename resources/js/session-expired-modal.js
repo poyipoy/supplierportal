@@ -1,3 +1,5 @@
+import { readAlpineConfig } from './alpine/config-reader.js';
+
 const FOCUSABLE_SELECTOR = [
     'a[href]',
     'button:not([disabled])',
@@ -27,7 +29,8 @@ export function isReconnectableReason(reason) {
     return !NON_RECONNECTABLE_REASONS.has(reason);
 }
 
-export function adasiSessionModal(initialCopy = {}) {
+export function adasiSessionModal(initialCopy = null) {
+    const hasFactoryCopy = initialCopy !== null && initialCopy !== undefined;
     let resolver = null;
     let onReconnectHandler = null;
     let onLoginRedirectHandler = null;
@@ -63,6 +66,38 @@ export function adasiSessionModal(initialCopy = {}) {
         errorMessage: '',
         returnFocus: null,
         copy: initialCopy && typeof initialCopy === 'object' ? initialCopy : {},
+
+        get showReminder() {
+            return this.showReminderBar && !this.open;
+        },
+
+        get isNotTimeoutReason() {
+            return !this.isTimeoutReason;
+        },
+
+        get hasDirtyTabs() {
+            return this.dirtyTabs.length > 0;
+        },
+
+        get hasErrorMessage() {
+            return this.errorMessage !== '';
+        },
+
+        get showReconnectIcon() {
+            return !this.busy && this.reconnectable;
+        },
+
+        get showLoginIcon() {
+            return !this.busy && !this.reconnectable;
+        },
+
+        get busyAttr() {
+            return this.busy ? 'true' : 'false';
+        },
+
+        dirtyTabKey(tab, idx) {
+            return tab?.frameId || idx;
+        },
 
         get reasonText() {
             const c = this.copy || {};
@@ -101,6 +136,10 @@ export function adasiSessionModal(initialCopy = {}) {
         },
 
         init() {
+            if (!hasFactoryCopy && this.$el) {
+                const loaded = readAlpineConfig(this.$el, {});
+                this.copy = loaded && typeof loaded === 'object' ? loaded : {};
+            }
             const syncTopLayer = () => {
                 const modalEl = resolveModalElement(this);
                 if (!this.open || !modalEl) return;

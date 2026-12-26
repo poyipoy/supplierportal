@@ -1,3 +1,5 @@
+import { readAlpineConfig } from './alpine/config-reader.js';
+
 export const EXPORTER_FIELDS = [
     'name',
     'contact',
@@ -151,6 +153,216 @@ export function createPsiFormState(config = {}) {
         get canCreateLocation() {
             return this.activeLocationsCount < this.maxLocations;
         },
+
+        get cannotCreateLocation() {
+            return !this.canCreateLocation;
+        },
+
+        get isPsiPanel() { return this.panelMode === 'psi'; },
+        get isManagePanel() { return this.panelMode === 'manage'; },
+        get isManageList() { return this.manageStep === 'list'; },
+        get isManageForm() { return this.manageStep === 'form'; },
+        get notSameAsExporter() { return !this.sameAsExporter; },
+        get isLocationsEmpty() { return this.locations.length === 0; },
+        get hasLocations() { return this.locations.length > 0; },
+        get isFilteredEmpty() { return this.locations.length > 0 && this.filteredLocations.length === 0; },
+        get hasFilteredLocations() { return this.filteredLocations.length > 0; },
+        get hasManageSearch() { return String(this.manageSearch || '').trim() !== ''; },
+        get hasManageNoticeOnly() { return Boolean(this.manageNotice && !this.manageError); },
+        get manageAddDisabled() { return !this.canCreateLocation || this.manageBusy; },
+        get manageCountText() {
+            return String(messages.locationsCount || ':c/:m')
+                .replace(':c', String(this.activeLocationsCount))
+                .replace(':m', String(this.maxLocations));
+        },
+        get manageFormTitle() {
+            return this.manageForm.mode === 'edit' ? String(messages.locationsEdit || '') : String(messages.locationsAdd || '');
+        },
+        get manageSubmitLabel() {
+            return this.manageForm.mode === 'edit' ? String(messages.saveChanges || '') : String(messages.saveAndUse || '');
+        },
+        get isSavingManage() { return this.manageBusy && this.manageBusyAction === 'save'; },
+        get sameAsExporterAriaReadonly() { return this.sameAsExporter ? 'true' : 'false'; },
+        get sameAsExporterReadonlyClass() { return { 'tw:bg-surface-container tw:cursor-not-allowed': this.sameAsExporter }; },
+        get locationSelectPlaceholderText() {
+            return this.sameAsExporter ? String(messages.selectLocationLocked || '') : String(messages.selectLocationPlaceholder || '');
+        },
+        get manageLocationsAriaDescribedBy() {
+            return this.sameAsExporter ? `${idPrefix}_manage_locked_hint` : null;
+        },
+        get isLocationUpdateDisabled() { return !this.selectedLocation; },
+        get locationUpdateLabelClass() {
+            return this.selectedLocation ? 'tw:text-on-surface' : 'tw:text-on-surface-variant tw:cursor-not-allowed';
+        },
+        get locationCreateLabelClass() {
+            return this.canCreateLocation ? 'tw:text-on-surface' : 'tw:text-on-surface-variant tw:cursor-not-allowed';
+        },
+        get isLocationActionSaveMode() {
+            return this.locationAction === 'update' || this.locationAction === 'create';
+        },
+        get hasManageCountryUnmapped() { return Boolean(this.manageForm.fields.country_unmapped); },
+        get manageCountryUnmappedText() {
+            return String(messages.legacyCountryNotice || '').replace(':val', String(this.manageForm.fields.country_unmapped || ''));
+        },
+        clearManageSearch() { this.manageSearch = ''; },
+        clearManageFieldError(field) { delete this.manageFieldErrors[field]; },
+        hasManageFieldError(field) { return Boolean(this.manageFieldErrors[field]); },
+        manageFieldInvalidAttr(field) { return this.manageFieldErrors[field] ? 'true' : 'false'; },
+        manageFieldDescribedBy(field) { return this.manageFieldErrors[field] ? `${idPrefix}_manage_loc_${field}_error` : null; },
+        manageFieldErrorClass(field) { return { 'is-invalid': Boolean(this.manageFieldErrors[field]) }; },
+        locationCardClass(loc) {
+            return this.selectedLocation === loc?.hash ? 'tw:border-primary tw:bg-surface-container-low' : 'tw:border-outline-variant tw:bg-surface';
+        },
+        isLocationInUse(loc) { return this.selectedLocation === loc?.hash; },
+        isLocNotDefault(loc) { return !loc?.is_default; },
+        locMetaLine(loc) { return [loc?.city, loc?.country_label].filter(Boolean).join(', '); },
+        locContactLine(loc) { return [loc?.contact, loc?.telephone, loc?.email].filter(Boolean).join(' · '); },
+        hasLocContactLine(loc) { return Boolean(loc?.contact || loc?.telephone || loc?.email); },
+        locEditAriaLabel(loc) { return `${messages.locationsEdit || ''} ${loc?.name || ''}`; },
+        locDeleteAriaLabel(loc) { return `${messages.remove || ''} ${loc?.name || ''}`; },
+        isDeleteConfirmFor(loc) { return this.deleteConfirmHash === loc?.hash; },
+        isDeletingLoc(loc) {
+            return this.manageBusy && this.manageBusyAction === 'delete' && this.manageBusyHash === loc?.hash;
+        },
+        handleResetEvent(event) {
+            if (!event?.detail?.idPrefix || event.detail.idPrefix === idPrefix) {
+                this.reset();
+            }
+        },
+        handleCloseDialogEvent(event) {
+            const target = event?.detail?.name ?? event?.detail;
+            if (['shipment-psi-form', 'edit-shipment-psi'].includes(target) && this.panelMode === 'manage') {
+                this.closeManageLocations();
+            }
+        },
+        handleExporterCountryChange(event) {
+            if (event?.target?.tagName === 'SELECT') {
+                this.exporter.country = event.target.value;
+                this.syncFromExporter();
+            }
+        },
+        handleSupplierCountryChange(event) {
+            if (event?.target?.tagName === 'SELECT') {
+                this.supplier.country = event.target.value;
+            }
+        },
+        handleManageCountryChange(event) {
+            if (event?.target?.tagName === 'SELECT') {
+                this.manageForm.fields.country = event.target.value;
+                this.manageForm.fields.country_unmapped = '';
+                delete this.manageFieldErrors.country;
+            }
+        },
+        handleSameAsExporterChange(event) {
+            this.toggleSameAsExporter(Boolean(event?.target?.checked));
+        },
+        handleLocationSelectChange(event) {
+            this.selectLocation(event?.target?.value ?? '');
+        },
+        handleManageEscape(event) {
+            if (this.deleteConfirmHash) {
+                this.cancelDeleteLocation();
+            } else if (this.manageStep === 'form') {
+                this.cancelLocationForm();
+                this.$nextTick?.(() => (this.$refs?.manageAddBtn || this.$refs?.manageBackBtn)?.focus?.());
+            } else {
+                this.closeManageLocations();
+                this.$nextTick?.(() => {
+                    this.scrollDialogTop(event?.currentTarget);
+                    this.$refs?.manageLocationsBtn?.focus?.();
+                });
+            }
+        },
+        refreshLocationsFromEl() {
+            this.refreshLocations(urls.options, this.$refs?.locationSelect, messages.defaultTag);
+        },
+        openManageLocationsFromEl(event) {
+            this.openManageLocations(this.$refs?.locationSelect, messages.defaultTag);
+            this.$nextTick?.(() => {
+                this.scrollDialogTop(event?.currentTarget);
+                this.$refs?.manageBackBtn?.focus?.();
+            });
+        },
+        closeManageLocationsFromEl(event) {
+            this.closeManageLocations();
+            this.$nextTick?.(() => {
+                this.scrollDialogTop(event?.currentTarget);
+                this.$refs?.manageLocationsBtn?.focus?.();
+            });
+        },
+        startCreateLocationFromEl(event) {
+            this.startCreateLocation();
+            this.$nextTick?.(() => {
+                this.scrollDialogTop(event?.currentTarget);
+                this.$refs?.manageLocName?.focus?.();
+            });
+        },
+        startEditLocationFromEl(loc, event) {
+            this.startEditLocation(loc);
+            this.$nextTick?.(() => {
+                this.scrollDialogTop(event?.currentTarget);
+                this.$refs?.manageLocName?.focus?.();
+            });
+        },
+        cancelLocationFormFromEl() {
+            this.cancelLocationForm();
+            this.$nextTick?.(() => (this.$refs?.manageAddBtn || this.$refs?.manageBackBtn)?.focus?.());
+        },
+        useLocationFromEl(loc, event) {
+            this.useLocationForShipment(loc?.hash, this.$refs?.locationSelect, messages.defaultTag);
+            this.$nextTick?.(() => {
+                this.scrollDialogTop(event?.currentTarget);
+                this.$refs?.locationSelect?.focus?.();
+            });
+        },
+        setDefaultFromEl(loc) {
+            this.setLocationAsDefault(loc, this.$refs?.locationSelect, messages.defaultTag);
+        },
+        confirmDeleteFromEl(loc) {
+            this.confirmDeleteLocation(loc, this.$refs?.locationSelect, messages.defaultTag);
+        },
+        submitLocationFormFromEl() {
+            this.submitLocationForm(this.$refs?.locationSelect, messages.defaultTag);
+        },
+        requestDeleteForLoc(loc) {
+            this.requestDeleteLocation(loc?.hash);
+        },
+        clearNameError() { delete this.manageFieldErrors.name; },
+        clearContactError() { delete this.manageFieldErrors.contact; },
+        clearAddressError() { delete this.manageFieldErrors.address; },
+        clearCityError() { delete this.manageFieldErrors.city; },
+        clearTelephoneError() { delete this.manageFieldErrors.telephone; },
+        clearMobileError() { delete this.manageFieldErrors.mobile; },
+        clearFaxError() { delete this.manageFieldErrors.fax; },
+        clearEmailError() { delete this.manageFieldErrors.email; },
+        get manageNameError() { return this.manageFieldErrors.name || ''; },
+        get manageContactError() { return this.manageFieldErrors.contact || ''; },
+        get manageAddressError() { return this.manageFieldErrors.address || ''; },
+        get manageCountryError() { return this.manageFieldErrors.country || ''; },
+        get manageCityError() { return this.manageFieldErrors.city || ''; },
+        get manageTelephoneError() { return this.manageFieldErrors.telephone || ''; },
+        get manageMobileError() { return this.manageFieldErrors.mobile || ''; },
+        get manageFaxError() { return this.manageFieldErrors.fax || ''; },
+        get manageEmailError() { return this.manageFieldErrors.email || ''; },
+        get manageNameInvalid() { return this.manageFieldInvalidAttr('name'); },
+        get manageContactInvalid() { return this.manageFieldInvalidAttr('contact'); },
+        get manageAddressInvalid() { return this.manageFieldInvalidAttr('address'); },
+        get manageCityInvalid() { return this.manageFieldInvalidAttr('city'); },
+        get manageTelephoneInvalid() { return this.manageFieldInvalidAttr('telephone'); },
+        get manageMobileInvalid() { return this.manageFieldInvalidAttr('mobile'); },
+        get manageFaxInvalid() { return this.manageFieldInvalidAttr('fax'); },
+        get manageEmailInvalid() { return this.manageFieldInvalidAttr('email'); },
+        get manageNameDescribedBy() { return this.manageFieldDescribedBy('name'); },
+        get manageNameErrorClass() { return this.manageFieldErrorClass('name'); },
+        get manageContactErrorClass() { return this.manageFieldErrorClass('contact'); },
+        get manageAddressErrorClass() { return this.manageFieldErrorClass('address'); },
+        get manageCityErrorClass() { return this.manageFieldErrorClass('city'); },
+        get manageTelephoneErrorClass() { return this.manageFieldErrorClass('telephone'); },
+        get manageMobileErrorClass() { return this.manageFieldErrorClass('mobile'); },
+        get manageFaxErrorClass() { return this.manageFieldErrorClass('fax'); },
+        get manageEmailErrorClass() { return this.manageFieldErrorClass('email'); },
+        get loadingIconClass() { return { 'tw:animate-spin': this.loadingLocations }; },
+        get refreshBtnDisabled() { return this.loadingLocations || this.sameAsExporter; },
 
         get filteredLocations() {
             const term = String(this.manageSearch || '').trim().toLowerCase();
@@ -631,6 +843,18 @@ export function createPsiFormState(config = {}) {
     return state;
 }
 
-export function psiForm(config = {}) {
-    return createPsiFormState(config);
+export function psiForm(initialConfig = null) {
+    if (initialConfig !== null) {
+        return createPsiFormState(initialConfig);
+    }
+    const base = createPsiFormState({});
+    const origInit = base.init;
+    base.init = function initFromConfig() {
+        const cfg = readAlpineConfig(this.$el, {});
+        const hydrated = createPsiFormState(cfg);
+        Object.defineProperties(this, Object.getOwnPropertyDescriptors(hydrated));
+        this.init = origInit;
+        origInit.call(this);
+    };
+    return base;
 }

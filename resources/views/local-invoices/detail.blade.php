@@ -80,9 +80,27 @@
                     <x-ui.icon name="arrow-left" size="sm" />
                     <span>{{ __('common.actions.back') }}</span>
                 </x-ui.button>
+                @if($invoice->receipt)
+                    <x-ui.button :href="route($portal.'.invoices.receipt', $invoice)" variant="outline" size="sm">
+                        <x-ui.icon name="receipt" size="sm" />
+                        <span>{{ __('local_invoice.detail.receipt') }}</span>
+                    </x-ui.button>
+                @endif
+                @if(Route::has($portal.'.invoices.payment-advice.print') && $invoice->hasPaymentAdvice())
+                    <x-ui.button :href="route($portal.'.invoices.payment-advice.print', $invoice)" variant="outline" size="sm" data-pdf-preview>
+                        <x-ui.icon name="file-text" size="sm" />
+                        <span>{{ __('local_invoice.actions.payment_advice') }}</span>
+                    </x-ui.button>
+                @endif
 
             @can('cancel', $invoice)
-                <form method="POST" action="{{ route('local-supplier.invoices.cancel', $invoice) }}" class="tw:inline" onsubmit="event.preventDefault(); window.AdasiAlert.confirmDanger({title: @js(__('local_invoice.detail.cancel_title')), text: @js(__('local_invoice.detail.cancel_help')), confirmText: @js(__('local_invoice.detail.cancel_yes')), cancelText: @js(__('local_invoice.detail.cancel'))}).then(r => { if (r.isConfirmed) { window.AdasiButton?.submitForm ? window.AdasiButton.submitForm(this) : this.submit(); } });">
+                <form method="POST" action="{{ route('local-supplier.invoices.cancel', $invoice) }}" class="tw:inline"
+                    data-adasi-confirm-submit="danger"
+                    data-confirm-use-button-submit="true"
+                    data-confirm-title="{{ __('local_invoice.detail.cancel_title') }}"
+                    data-confirm-text="{{ __('local_invoice.detail.cancel_help') }}"
+                    data-confirm-ok="{{ __('local_invoice.detail.cancel_yes') }}"
+                    data-confirm-cancel="{{ __('local_invoice.detail.cancel') }}">
                     @csrf
                     <x-ui.button type="submit" variant="danger-outline" size="sm"><x-ui.icon name="x-circle" size="sm" /> {{ __('local_invoice.detail.cancel') }}</x-ui.button>
                 </form>
@@ -107,7 +125,6 @@
                     :data-entity-hash="$invoice->hashid"
                     :data-smart-panel-url="\App\Support\PortalPath::routePath('context-panel.show', ['entityType' => 'local-invoice', 'hash' => $invoice->hashid])"
                 >{{ __('smart_panel.trigger') }}</x-ui.grid-command-item>
-                <x-ui.grid-command-item icon="receipt" :href="route($portal.'.invoices.receipt', $invoice)">{{ __('local_invoice.detail.receipt') }}</x-ui.grid-command-item>
             </x-slot:references>
         </x-ui.page-header>
     </x-slot:header>
@@ -762,40 +779,7 @@
         {{-- Satellite: status and verification timeline --}}
         <x-ui.record-pane id="invoice-timeline" :active="false">
             <p class="tw:m-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('local_invoice.labels.verification_history') }}</p>
-                <div class="tw:relative tw:ps-6 ui-density-stack-list tw:before:absolute tw:before:left-2.5 tw:before:top-2 tw:before:bottom-2 tw:before:w-0.5 tw:before:bg-outline-variant">
-                    @forelse($invoice->statusHistories as $history)
-                        <div class="tw:relative">
-                            <div class="tw:absolute tw:-left-6 tw:top-0.5 tw:w-5 tw:h-5 tw:rounded-full tw:bg-surface tw:border-2 tw:border-primary tw:flex tw:items-center tw:justify-center">
-                                <div class="tw:w-1.5 tw:h-1.5 tw:rounded-full tw:bg-primary"></div>
-                            </div>
-                            <div>
-                                <div class="tw:flex tw:items-center tw:justify-between tw:gap-2">
-                                    <span class="tw:font-semibold tw:text-ui-sm tw:text-on-surface">
-                                        {{ \App\Models\LocalInvoice::eventLabel($history->event) }}
-                                    </span>
-                                    <span class="tw:text-ui-xs tw:text-on-surface-variant">
-                                        {{ $regionalFormatter->timestamp($history->created_at, 'datetime_comma') }}
-                                    </span>
-                                </div>
-                                <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-0.5">
-                                        {{ __('ga.detail.actor', ['name' => $history->actor->name]) }}
-                                    @if($history->to_status)
-                                        · {{ __('common.labels_review.status') }} <x-ui.status-chip :tone="\App\Support\StatusHelper::localInvoiceTone($history->to_status)">
-                                            {{ \App\Support\StatusHelper::localInvoiceLabel($history->to_status) }}
-                                        </x-ui.status-chip>
-                                    @endif
-                                </div>
-                                @if($history->notes)
-                                    <div class="tw:mt-2 tw:p-2.5 tw:rounded-sm tw:bg-surface-container tw:text-ui-xs tw:text-on-surface">
-                                        {{ $history->notes }}
-                                    </div>
-                                @endif
-                            </div>
-                        </div>
-                    @empty
-                        <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('local_invoice.empty.activity') }}</div>
-                    @endforelse
-                </div>
+            <x-ui.timeline type="local-invoice" :document="$invoice" />
         </x-ui.record-pane>
     </x-slot:bottom>
 </x-ui.record-workspace>

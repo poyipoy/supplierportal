@@ -48,11 +48,11 @@ return [
     */
     'adasi_refund_account' => [
         'bank_name' => env('ADASI_REFUND_BANK', 'Bank Central Asia (BCA)'),
-        'account_number' => env('ADASI_REFUND_ACCOUNT_NO', env('ADASI_REFUND_ACCOUNT_NUMBER', $isProduction ? null : '5220310053')),
+        'account_number' => env('ADASI_REFUND_ACCOUNT_NO', env('ADASI_REFUND_ACCOUNT_NUMBER', $isProduction ? null : '0000000000')),
         'account_holder' => env('ADASI_REFUND_ACCOUNT_HOLDER', 'PT Astra Daido Steel Indonesia'),
-        'finance_contact' => env('ADASI_FINANCE_CONTACT', env('ADASI_REFUND_CONTACT', 'raihan.ramadhan@astra-daido.co.id')),
-        'finance_email' => env('ADASI_FINANCE_EMAIL', env('ADASI_REFUND_EMAIL', 'raihan.ramadhan@astra-daido.co.id')),
-        'finance_wa' => env('ADASI_FINANCE_WA', env('ADASI_REFUND_WA', '082136753958')),
+        'finance_contact' => env('ADASI_FINANCE_CONTACT', env('ADASI_REFUND_CONTACT', $isProduction ? null : 'finance@example.test')),
+        'finance_email' => env('ADASI_FINANCE_EMAIL', env('ADASI_REFUND_EMAIL', $isProduction ? null : 'finance@example.test')),
+        'finance_wa' => env('ADASI_FINANCE_WA', env('ADASI_REFUND_WA', $isProduction ? null : '080000000000')),
     ],
 
     /*
@@ -65,10 +65,24 @@ return [
     | In production, explicit environment variables are required.
     |
     */
-    'transfer_debit_account' => env('ADASI_TRANSFER_DEBIT_ACCOUNT', $isProduction ? null : '5220310053'),
+    'transfer_debit_account' => env('ADASI_TRANSFER_DEBIT_ACCOUNT', $isProduction ? null : '0000000000'),
 
     'three_way_match' => [
         'tolerance_idr' => env('FINANCE_THREE_WAY_MATCH_TOLERANCE_IDR', '100.00'),
         'tolerance_percent' => env('FINANCE_THREE_WAY_MATCH_TOLERANCE_PERCENT', '0.50'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Suggestions read from the supplier's invoice PDF
+    |--------------------------------------------------------------------------
+    |
+    | When on, the local invoice form reads the chosen invoice and tax invoice
+    | PDF inside the supplier's browser and offers the values it finds. Nothing
+    | read from the file is sent to the server.
+    |
+    */
+    'invoice_pdf_reading' => [
+        'enabled' => (bool) env('INVOICE_PDF_READING_ENABLED', false),
     ],
 ];

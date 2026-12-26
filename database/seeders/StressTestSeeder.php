@@ -4,11 +4,16 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 class StressTestSeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->isProduction()) {
+            throw new RuntimeException('StressTestSeeder must not run in production.');
+        }
+
         $this->command->info('Mulai generate data ribuan baris untuk stress test...');
 
         $admin = DB::table('users')->where('role', 'admin')->first();

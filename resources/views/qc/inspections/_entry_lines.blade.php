@@ -35,6 +35,9 @@
             'copied' => __('qc.copy.copy_from_po_done'),
             'missing' => __('qc.entry.missing'),
             'range' => __('qc.entry.out_of_range'),
+            'qtyRange' => __('qc.entry.qty_out_of_range'),
+            'ngQtyRequired' => __('qc.entry.ng_qty_min_one'),
+            'ngQtyMustBeZero' => __('qc.entry.ng_qty_zero_for_ok'),
             'incomplete' => __('qc.entry.incomplete'),
             'photoNeeded' => __('qc.entry.photo_needed'),
             'tooManyPhotos' => __('qc.entry.too_many_photos'),
@@ -79,6 +82,8 @@
                         <th scope="col" class="ui-qc-lines__measure">@if($dimension !== 'weight')<span class="ui-qc-lines__required" aria-hidden="true">*</span>@endif{{ $heading }}</th>
                     @endforeach
                     <th scope="col" class="ui-qc-lines__result"><span class="ui-qc-lines__required" aria-hidden="true">*</span>{{ __('qc.entry.result') }}</th>
+                    <th scope="col" class="ui-qc-lines__qty"><span class="ui-qc-lines__required" aria-hidden="true">*</span>{{ __('qc.entry.good_qty') }}</th>
+                    <th scope="col" class="ui-qc-lines__qty"><span class="ui-qc-lines__required" aria-hidden="true">*</span>{{ __('qc.entry.ng_qty') }}</th>
                     <th scope="col" class="ui-qc-lines__notes">{{ __('qc.entry.notes') }}</th>
                 </tr>
             </thead>
@@ -95,8 +100,10 @@
                     ]);
                     $sizes = array_column($ordered, 'display');
                     $search = mb_strtolower(implode(' ', [$index + 1, $line['material'], $line['shape'], ...$sizes, ...array_map($decimal, $sizes)]));
+                    $defaultGoodQty = old("items.{$index}.good_qty", $isNg ? max(0, (int) $line['quantity'] - 1) : (int) $line['quantity']);
+                    $defaultNgQty = old("items.{$index}.ng_qty", $isNg ? 1 : 0);
                 @endphp
-                <tbody class="ui-qc-lines__line" data-qc-line data-index="{{ $index }}" data-search="{{ $search }}">
+                <tbody class="ui-qc-lines__line" data-qc-line data-index="{{ $index }}" data-shipped-qty="{{ (int) $line['quantity'] }}" data-search="{{ $search }}">
                     <tr>
                         <td class="ui-sticky-col ui-qc-lines__no ui-tabular-nums">{{ $index + 1 }}<input type="hidden" name="items[{{ $index }}][pr_item_id]" value="{{ $line['pr_item_id'] }}"></td>
                         <th scope="row" class="ui-sticky-col ui-qc-lines__material">
@@ -154,6 +161,38 @@
                                 @endforeach
                             </div>
                         </td>
+                        <td class="ui-qc-lines__qty" data-label="{{ __('qc.entry.good_qty') }}">
+                            <input
+                                type="number"
+                                step="1"
+                                min="0"
+                                max="999999"
+                                id="good-qty-{{ $index }}"
+                                name="items[{{ $index }}][good_qty]"
+                                class="ui-input ui-input--sm ui-tabular-nums"
+                                value="{{ $defaultGoodQty }}"
+                                autocomplete="off"
+                                required
+                                data-qc-good-qty
+                                aria-label="{{ $named(__('qc.entry.good_qty')) }}"
+                            >
+                        </td>
+                        <td class="ui-qc-lines__qty" data-label="{{ __('qc.entry.ng_qty') }}">
+                            <input
+                                type="number"
+                                step="1"
+                                min="0"
+                                max="999999"
+                                id="ng-qty-{{ $index }}"
+                                name="items[{{ $index }}][ng_qty]"
+                                class="ui-input ui-input--sm ui-tabular-nums"
+                                value="{{ $defaultNgQty }}"
+                                autocomplete="off"
+                                required
+                                data-qc-ng-qty
+                                aria-label="{{ $named(__('qc.entry.ng_qty')) }}"
+                            >
+                        </td>
                         <td class="ui-qc-lines__notes" data-label="{{ __('qc.entry.notes') }}">
                             <textarea name="items[{{ $index }}][notes]" rows="2" class="ui-textarea" aria-label="{{ $named(__('qc.entry.notes')) }}">{{ old("items.{$index}.notes") }}</textarea>
                         </td>
@@ -184,7 +223,7 @@
 {{-- Cloned under a line when it is marked NG, so a long form does not carry a file picker per material. --}}
 <template data-qc-evidence-template>
     <tr class="ui-qc-lines__evidence" data-qc-evidence>
-        <td colspan="{{ count($columns) + 5 }}">
+        <td colspan="{{ count($columns) + 7 }}">
             <div class="ui-qc-lines__evidence-body">
                 <p class="ui-qc-lines__evidence-label"><span class="ui-qc-lines__required" aria-hidden="true">*</span>{{ __('qc.copy.ng_photographic_evidence') }}</p>
                 <x-ui.file-upload

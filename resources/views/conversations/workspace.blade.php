@@ -76,10 +76,7 @@
         ? (class_exists(\App\Support\PurchasingNavigation::class) ? \App\Support\PurchasingNavigation::backUrl('purchasing.conversations.index') : route('purchasing.conversations.index'))
         : route('supplier.conversations.index');
 
-    $todayKey = BusinessTime::today()->toDateString();
-    $yesterdayKey = BusinessTime::today()->subDay()->toDateString();
-
-    $versionsCollection = $showComparison && $thread !== null
+    $versionsCollection = $showComparison && $thread !== null && ! $thread->quotation?->isSealedFor($viewer)
         ? collect($offerVersions ?? $thread->versions()->with('lines')->orderBy('offer_version')->get())
         : collect();
     $versionsById = $versionsCollection->keyBy('id');
@@ -126,23 +123,29 @@
         ->values();
 
     $groupedTimeline = $visibleMessages
-        ->groupBy(function ($msg): string {
+        ->groupBy(function ($msg) use ($regionalFormatter): string {
             $createdAt = is_array($msg) ? ($msg['created_at'] ?? null) : ($msg->created_at ?? null);
 
-            return $createdAt ? BusinessTime::toBusiness($createdAt)->toDateString() : BusinessTime::today()->toDateString();
+            return $createdAt
+                ? ($regionalFormatter->chatDateKey($createdAt) ?? $regionalFormatter->chatDateKey(BusinessTime::now()))
+                : $regionalFormatter->chatDateKey(BusinessTime::now());
         })
-        ->map(function ($items, string $dateKey) use ($todayKey, $yesterdayKey, $viewer): array {
-            $label = match ($dateKey) {
-                $todayKey => __('negotiation_workspace.timeline.today'),
-                $yesterdayKey => __('negotiation_workspace.timeline.yesterday'),
-                default => BusinessTime::parseDate($dateKey)->translatedFormat('d M Y'),
-            };
+        ->map(function ($items, string $dateKey) use ($viewer, $regionalFormatter): array {
+            $first = $items->first();
+            $firstCreatedAt = is_array($first) ? ($first['created_at'] ?? null) : ($first?->created_at ?? null);
+            $label = $firstCreatedAt
+                ? $regionalFormatter->chatDateLabel($firstCreatedAt)
+                : $regionalFormatter->chatDateLabel(BusinessTime::now());
 
             return [
                 'date_key' => $dateKey,
                 'date_label' => $label,
-                'messages' => $items->map(function ($msg) use ($viewer): array {
+                'messages' => $items->map(function ($msg) use ($viewer, $regionalFormatter): array {
                     if (is_array($msg)) {
+                        if (empty($msg['time']) && ! empty($msg['created_at'])) {
+                            $msg['time'] = $regionalFormatter->chatTimestamp($msg['created_at']);
+                        }
+
                         return $msg;
                     }
 
@@ -157,6 +160,7 @@
                         'client_message_id' => $msg->client_message_id,
                         'negotiation_offer_version_id' => $msg->negotiation_offer_version_id,
                         'created_at' => $msg->created_at?->toIso8601String(),
+                        'time' => $msg->created_at ? $regionalFormatter->chatTimestamp($msg->created_at) : '',
                         'attachments' => $msg->attachments->map(fn ($attachment) => [
                             'name' => $attachment->file_name,
                             'url' => route('attachments.show', $attachment, absolute: false),
@@ -500,15 +504,18 @@
             </x-slot:status>
             <x-slot:actions>
                 @if($thread && $viewer?->can('evidence', $thread))
-                    <form action="{{ route('negotiations.evidence.store', $thread) }}" method="POST" class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                    <form action="{{ route('negotiations.evidence.store', $thread) }}" method="POST" class="neg-evidence-form">
                         @csrf
                         @if($isBuyerSide)
-                            <label class="tw:inline-flex tw:items-center tw:gap-1" for="negEvidenceInternal">
-                                <input id="negEvidenceInternal" type="checkbox" name="include_internal" value="1">
-                                {{ __('negotiation.include_internal') }}
+                            <label class="neg-evidence-toggle" for="negEvidenceInternal">
+                                <input id="negEvidenceInternal" type="checkbox" name="include_internal" value="1" class="ui-check">
+                                <span>{{ __('negotiation.include_internal') }}</span>
                             </label>
                         @endif
-                        <x-ui.button type="submit" variant="outline" size="sm">{{ __('negotiation.evidence') }}</x-ui.button>
+                        <x-ui.button type="submit" variant="outline" size="sm" class="tw:shrink-0">
+                            <x-slot:leading><x-ui.icon name="download" size="sm" /></x-slot:leading>
+                            {{ __('negotiation.evidence') }}
+                        </x-ui.button>
                     </form>
                 @endif
                 <x-ui.button :href="$backUrl" variant="outline" size="sm">
@@ -695,7 +702,7 @@
                                 data-business-date="{{ $group['date_key'] }}"
                             >
                                 <div class="neg-date-divider">
-                                    <span>{{ $group['date_label'] }}</span>
+                                    <time datetime="{{ $group['date_key'] }}">{{ $group['date_label'] }}</time>
                                 </div>
                                 <ol class="neg-timeline-day-messages">
                                     @foreach($group['messages'] as $msg)
@@ -734,9 +741,11 @@
                                                         </span>
                                                     @endif
                                                 </div>
-                                                <span class="neg-msg-card__time ui-tabular-nums">
-                                                    {{ !empty($msg['created_at']) ? BusinessTime::format($msg['created_at']) : '' }}
-                                                </span>
+                                                @if(!empty($msg['created_at']) || !empty($msg['time']))
+                                                    <time class="neg-msg-card__time ui-tabular-nums" @if(!empty($msg['created_at'])) datetime="{{ $msg['created_at'] }}" @endif>
+                                                        {{ !empty($msg['time']) ? $msg['time'] : $regionalFormatter->chatTimestamp($msg['created_at']) }}
+                                                    </time>
+                                                @endif
                                             </div>
                                             <p class="neg-msg-card__body">{{ $msg['body'] ?? '' }}</p>
 

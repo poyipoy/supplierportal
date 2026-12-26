@@ -36,7 +36,7 @@ return [
         'counter_due_passed' => 'The counter-offer deadline has passed. Keep your offer or submit a revision through the form.',
         'response_validity_past' => 'The resulting offer would already be expired. Submit a revision through the form with a new validity date.',
         'approval_no_approver' => 'No active approver other than you is available.',
-        'approval_reason_required' => 'A reason is required.',
+        'approval_reason_required' => 'Enter a reason.',
         'approval_not_allowed' => 'You cannot decide this approval request.',
         'approval_expired' => 'The offer expired before the approval decision.',
         'award_counter_open' => 'This quotation has an unanswered counter-offer and cannot be awarded.',

@@ -14,6 +14,8 @@ import { withLeadColumnsFirst } from './adasi-ag-drill.js';
 
 export const LONG_TEXT_AUTO_SIZE_MAX_WIDTH = 350;
 export const MAX_NON_VIRTUAL_COLUMNS = 24;
+/** AG Grid's own start-up passes all come within a few frames of the first rows. */
+const START_SETTLE_MS = 500;
 
 const UNCONSTRAINED_CELL_TYPES = new Set([
     'actions',
@@ -101,7 +103,7 @@ export function buildAutoSizeColumnLimits(columns = []) {
 /**
  * Build AG Grid v36 `autoSizeStrategy` config (`continuous` only on ClientSide paginated grids to avoid #328 on InfiniteRowModel).
  */
-export function buildAutoSizeStrategy({ mode = 'paginated', columns = [] } = {}) {
+export function buildAutoSizeStrategy({ mode = 'paginated', columns = [], shouldAutoSizeColumns = null } = {}) {
     const columnLimits = buildAutoSizeColumnLimits(columns);
     return {
         type: 'fitCellContents',
@@ -109,7 +111,7 @@ export function buildAutoSizeStrategy({ mode = 'paginated', columns = [] } = {})
         scaleUpToFitGridWidth: true,
         applyToUiActions: true,
         ...(columnLimits.length > 0 ? { columnLimits } : {}),
-        ...(mode !== 'infinite' ? { continuous: true } : {}),
+        ...(mode !== 'infinite' ? { continuous: true, ...(shouldAutoSizeColumns ? { shouldAutoSizeColumns } : {}) } : {}),
     };
 }
 
@@ -175,9 +177,36 @@ export function createAutoSizeScheduler({
     getColumns,
     userResizedCols = null,
     state = null,
+    viewportEl = null,
     win = typeof window !== 'undefined' ? window : null,
 } = {}) {
     let rafId = null;
+    let measured = [];
+    let startEndsAt = Infinity;
+
+    /** Everything a fitted width depends on, as one flat list. */
+    const widthInputs = (api, rows) => [
+        viewportEl?.clientWidth,
+        win?.document?.fonts?.status,
+        api.getGridOption('rowHeight'),
+        api.getGridOption('pinnedBottomRowData')?.[0]?.cells,
+        ...(api.getAllDisplayedColumns?.() || []).map((col) => [col.getColId?.(), col.getPinned?.(), col.getSort?.(), col.isFilterActive?.()].join()),
+        ...rows,
+    ];
+
+    /**
+     * While it starts, AG Grid measures every column again after each step: empty grid, restored columns, first
+     * rows, first paint. A pass takes 20 to 40 ms and finds the same widths unless one of these has changed.
+     * Later passes always run, because an edit changes a cell without replacing its row.
+     */
+    const isStartRepeat = (api) => {
+        const rows = api?.getGridOption?.('rowData');
+        if (!Array.isArray(rows) || Date.now() > startEndsAt) return false;
+        const inputs = widthInputs(api, rows);
+        const same = inputs.length === measured.length && inputs.every((value, i) => value === measured[i]);
+        measured = inputs;
+        return same;
+    };
 
     const cancel = () => {
         if (rafId !== null && typeof win?.cancelAnimationFrame === 'function') {
@@ -186,19 +215,31 @@ export function createAutoSizeScheduler({
         rafId = null;
     };
 
+    const run = () => {
+        rafId = null;
+        if (state?.destroyed) return;
+        const liveApi = typeof getGridApi === 'function' ? getGridApi() : null;
+        if (!liveApi || isStartRepeat(liveApi)) return;
+        const cols = typeof getColumns === 'function' ? getColumns() : [];
+        runManualAutoSize({ api: liveApi, columns: cols, userResizedCols });
+    };
+
+    /** The first rows are in: fit the columns before the browser paints, so nobody sees them move into place. */
+    const fitFirstRows = () => {
+        if (startEndsAt !== Infinity) return;
+        startEndsAt = Date.now() + START_SETTLE_MS;
+        cancel();
+        run();
+        getGridApi?.()?.setGridOption?.('suppressColumnMoveAnimation', false);
+    };
+
+    /** AG Grid asks this before each pass of its own; scrolling was never a reason to fit columns here. */
+    const shouldAutoSizeColumns = ({ reason, api }) => reason !== 'viewportChanged' && !isStartRepeat(api);
+
     const schedule = () => {
         if (state?.destroyed) return;
         const api = typeof getGridApi === 'function' ? getGridApi() : null;
         if (!api) return;
-
-        const run = () => {
-            rafId = null;
-            if (state?.destroyed) return;
-            const liveApi = typeof getGridApi === 'function' ? getGridApi() : null;
-            if (!liveApi) return;
-            const cols = typeof getColumns === 'function' ? getColumns() : [];
-            runManualAutoSize({ api: liveApi, columns: cols, userResizedCols });
-        };
 
         if (typeof win?.requestAnimationFrame === 'function') {
             cancel();
@@ -208,7 +249,7 @@ export function createAutoSizeScheduler({
         }
     };
 
-    return { schedule, cancel };
+    return { schedule, fitFirstRows, shouldAutoSizeColumns, cancel };
 }
 
 /**

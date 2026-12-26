@@ -186,7 +186,7 @@ test('Payment Voucher and Claim/Settlement Blade views attach IDR tooltip metada
     }
 
     const entFields = read('resources/views/ga/claims/partials/entertainment-fields.blade.php');
-    assert.match(entFields, /\[amount\][\s\S]{0,300}data-format-number="true"[\s\S]{0,120}data-min-threshold="1000"[\s\S]{0,120}data-unit="IDR"/);
+    assert.match(entFields, /itemFieldName\(itemIdx,\s*'amount'\)[\s\S]{0,300}data-format-number="true"[\s\S]{0,120}data-min-threshold="1000"[\s\S]{0,120}data-unit="IDR"/);
 
     const claimCreate = read('resources/views/employee/claims/create.blade.php');
     assert.match(claimCreate, /name="amount"[\s\S]{0,300}data-format-number="true"[\s\S]{0,120}data-min-threshold="1000"[\s\S]{0,120}data-unit="IDR"/);

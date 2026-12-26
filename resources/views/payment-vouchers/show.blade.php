@@ -234,13 +234,13 @@
                 {{-- Void Action (Department-scoped via PaymentVoucherPolicy) --}}
             @can('void', $voucher)
                 <x-ui.card :title="__('payment_voucher.labels.audit_card')">
-                    <div x-data="{ voidOpen: {{ $errors->has('void_reason') ? 'true' : 'false' }} }" class="tw:grid tw:gap-3">
+                    <div x-data="adasiRevisionToggle" data-alpine-config="{{ json_encode(['open' => $errors->has('void_reason')], JSON_UNESCAPED_UNICODE) }}" class="tw:grid tw:gap-3">
                         <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">
                             {{ __('payment_voucher.labels.void_help') }}
                         </p>
 
-                        <div x-show="!voidOpen">
-                            <x-ui.button type="button" variant="danger" size="sm" @click="voidOpen = true" aria-controls="pv-void-panel" ::aria-expanded="voidOpen">
+                        <div x-show="isClosed">
+                            <x-ui.button type="button" variant="danger" size="sm" @click="show()" aria-controls="pv-void-panel" x-bind:aria-expanded="expandedAttr">
                                 <x-slot:leading><x-ui.icon name="ban" size="sm" /></x-slot:leading>
                                 {{ __('payment_voucher.actions.void') }}
                             </x-ui.button>
@@ -250,7 +250,7 @@
                             id="pv-void-panel"
                             method="POST"
                             action="{{ route($routePrefix.'.void', $voucher) }}"
-                            x-show="voidOpen"
+                            x-show="open"
                             x-cloak
                             class="tw:grid tw:gap-3 tw:border-t tw:border-outline-variant tw:pt-3"
                         >
@@ -264,7 +264,7 @@
                                 required
                             />
                             <div class="tw:flex tw:items-center tw:justify-end tw:gap-2">
-                                <x-ui.button type="button" size="sm" variant="ghost" @click="voidOpen = false">
+                                <x-ui.button type="button" size="sm" variant="ghost" @click="hide()">
                                     {{ __('payment_voucher.actions.cancel') }}
                                 </x-ui.button>
                                 <x-ui.button type="submit" size="sm" variant="danger">

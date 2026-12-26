@@ -138,48 +138,72 @@
                     </button>
                 </div>
             @endif
-            @forelse($conversation->messages as $msg)
+            @php
+                $chatTimeFormatter = $regionalFormatter ?? app(\App\Services\RegionalDisplayFormatter::class);
+                $groupedMessages = $conversation->messages->groupBy(function ($msg) use ($chatTimeFormatter): string {
+                    return $msg->created_at
+                        ? ($chatTimeFormatter->chatDateKey($msg->created_at) ?? $chatTimeFormatter->chatDateKey(\App\Support\BusinessTime::now()))
+                        : $chatTimeFormatter->chatDateKey(\App\Support\BusinessTime::now());
+                });
+            @endphp
+            @forelse($groupedMessages as $dateKey => $groupMessages)
                 @php
-                    $isMe = $msg->type !== 'system' && $msg->sender_id === auth()->id();
-                    $showPartnerAvatar = ! $isMe && $msg->type !== 'system' && $msg->sender !== null;
+                    $firstMsgAt = $groupMessages->first()?->created_at;
+                    $dateLabel = $firstMsgAt
+                        ? $chatTimeFormatter->chatDateLabel($firstMsgAt)
+                        : $chatTimeFormatter->chatDateLabel(\App\Support\BusinessTime::now());
                 @endphp
-                <div class="chat-message-row {{ $isMe ? 'is-me tw:justify-end' : 'is-partner tw:justify-start' }} tw:gap-2 tw:items-start" data-message-id="{{ $msg->id }}">
-                    @if($showPartnerAvatar)
-                        <x-ui.avatar :name="$msg->sender->name" :src="$msg->sender->avatarUrlForPeer(auth()->user())" size="xs" class="tw:mt-0.5" />
-                    @endif
-                    <div class="chat-message-stack {{ $isMe ? 'tw:items-end' : 'tw:items-start' }}">
-                        <div class="chat-message-bubble {{ $isMe ? 'is-me' : 'is-partner' }}">
-                            @if($msg->visibility === 'internal')
-                                <div class="tw:text-ui-xs tw:font-semibold">{{ __('negotiation.internal_note') }}</div>
-                            @endif
-                            @if($msg->body !== '')
-                                <div class="chat-message-text">{{ $msg->body }}</div>
-                            @endif
-                            @if($msg->attachments->isNotEmpty())
-                                <div class="chat-attachment-stack tw:mt-1.5">
-                                    @foreach($msg->attachments as $attachment)
-                                        <a href="{{ route('attachments.show', $attachment) }}" data-pdf-preview class="chat-attachment-link">
-                                            <x-ui.icon name="paperclip" class="tw:mr-1 tw:shrink-0" />
-                                            <span class="tw:truncate">{{ $attachment->file_name }}</span>
-                                        </a>
-                                    @endforeach
+                <div class="chat-date-group" data-chat-date="{{ $dateKey }}" role="group" aria-label="{{ $dateLabel }}">
+                    <div class="chat-date-divider">
+                        <time datetime="{{ $dateKey }}">{{ $dateLabel }}</time>
+                    </div>
+                    <div class="chat-date-group__messages">
+                        @foreach($groupMessages as $msg)
+                            @php
+                                $isMe = $msg->type !== 'system' && $msg->sender_id === auth()->id();
+                                $showPartnerAvatar = ! $isMe && $msg->type !== 'system' && $msg->sender !== null;
+                            @endphp
+                            <div class="chat-message-row {{ $isMe ? 'is-me tw:justify-end' : 'is-partner tw:justify-start' }} tw:gap-2 tw:items-start" data-message-id="{{ $msg->id }}">
+                                @if($showPartnerAvatar)
+                                    <x-ui.avatar :name="$msg->sender->name" :src="$msg->sender->avatarUrlForPeer(auth()->user())" size="xs" class="tw:mt-0.5" />
+                                @endif
+                                <div class="chat-message-stack {{ $isMe ? 'tw:items-end' : 'tw:items-start' }}">
+                                    <div class="chat-message-bubble {{ $isMe ? 'is-me' : 'is-partner' }}">
+                                        @if($msg->visibility === 'internal')
+                                            <div class="tw:text-ui-xs tw:font-semibold">{{ __('negotiation.internal_note') }}</div>
+                                        @endif
+                                        @if($msg->body !== '')
+                                            <div class="chat-message-text">{{ $msg->body }}</div>
+                                        @endif
+                                        @if($msg->attachments->isNotEmpty())
+                                            <div class="chat-attachment-stack tw:mt-1.5">
+                                                @foreach($msg->attachments as $attachment)
+                                                    <a href="{{ route('attachments.show', $attachment) }}" data-pdf-preview class="chat-attachment-link">
+                                                        <x-ui.icon name="paperclip" class="tw:mr-1 tw:shrink-0" />
+                                                        <span class="tw:truncate">{{ $attachment->file_name }}</span>
+                                                    </a>
+                                                @endforeach
+                                            </div>
+                                        @endif
+                                    </div>
+                                    <div class="chat-message-meta {{ $isMe ? 'is-me tw:text-end' : 'is-partner tw:text-start' }}">
+                                        @unless($isMe)
+                                            <span class="chat-message-meta__sender">{{ $msg->type === 'system' ? __('negotiation.system') : ($msg->sender?->name ?? __('notifications.conversation.user')) }}</span><span aria-hidden="true"> &middot; </span>
+                                        @endunless
+                                        <time class="chat-message-meta__time ui-tabular-nums" @if($msg->created_at) datetime="{{ $msg->created_at->toIso8601String() }}" @endif>
+                                            {{ $msg->created_at ? $chatTimeFormatter->chatTimestamp($msg->created_at) : '' }}
+                                        </time>
+                                        @if($isMe)
+                                            <span class="chat-read-receipt {{ $msg->read_at ? 'is-read' : '' }}"
+                                                  data-read-receipt-id="{{ $msg->id }}"
+                                                  title="{{ $msg->read_at ? __('js.chat.read_at', ['time' => $chatTimeFormatter->chatTimestamp($msg->read_at)]) : __('js.chat.sent_unread') }}">
+                                                <x-ui.icon name="check-check" />
+                                            </span>
+                                        @endif
+                                    </div>
                                 </div>
-                            @endif
-                        </div>
-                        <div class="chat-message-meta {{ $isMe ? 'tw:text-end' : 'tw:text-start' }}">
-                            @php($chatTimeFormatter = $regionalFormatter ?? app(\App\Services\RegionalDisplayFormatter::class))
-                            @unless($isMe)
-                                {{ $msg->type === 'system' ? __('negotiation.system') : $msg->sender->name }} &bull;
-                            @endunless
-                            {{ $chatTimeFormatter->time($msg->created_at) }}
-                            @if($isMe)
-                                <span class="chat-read-receipt {{ $msg->read_at ? 'is-read' : '' }}"
-                                      data-read-receipt-id="{{ $msg->id }}"
-                                      title="{{ $msg->read_at ? __('js.chat.read_at', ['time' => $chatTimeFormatter->time($msg->read_at)]) : __('js.chat.sent_unread') }}">
-                                    <x-ui.icon name="check-check" />
-                                </span>
-                            @endif
-                        </div>
+                            </div>
+                        @endforeach
                     </div>
                 </div>
             @empty
@@ -192,7 +216,7 @@
 
         {{-- Chat Form --}}
         <div class="tw:border-t tw:border-outline-variant tw:px-4 tw:py-2.5" @if(!$isParticipant) hidden @endif>
-            <form id="chat-form" data-managed-submit onsubmit="sendMessage(event)">
+            <form id="chat-form" data-managed-submit>
                 @if(!empty($messageTemplates))
                     <div class="dropdown tw:mb-2">
                         <button class="ui-focus-ring tw:inline-flex tw:h-7 tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-low" type="button" data-ui-dropdown-trigger popovertarget="conversationTemplateMenu" aria-controls="conversationTemplateMenu" aria-expanded="false">
@@ -308,13 +332,17 @@
 
     function readReceiptHtml(msg) {
         if (!msg.is_me) return '';
+        const msgId = Number(msg?.id);
+        if (!Number.isSafeInteger(msgId)) return '';
 
         const read = Boolean(msg.is_read || msg.read_at);
+        const parsedRead = msg.read_at ? new Date(msg.read_at) : null;
+        const readTime = msg.read_at_display || (parsedRead && !Number.isNaN(parsedRead.getTime()) ? formatChatFallback(parsedRead).time : '');
         const title = read
-            ? window.AdasiI18n.t('js.chat.read_at', { time: msg.read_at_display || '' })
+            ? window.AdasiI18n.t(readTime ? 'js.chat.read_at' : 'js.chat.read', { time: readTime })
             : window.AdasiI18n.t('js.chat.sent_unread');
 
-        return `<span class="chat-read-receipt ${read ? 'is-read' : ''}" data-read-receipt-id="${msg.id}" title="${escapeHtml(title)}">
+        return `<span class="chat-read-receipt ${read ? 'is-read' : ''}" data-read-receipt-id="${msgId}" title="${escapeHtml(title)}">
             <x-ui.icon name="check-check" />
         </span>`;
     }
@@ -333,11 +361,15 @@
 
     function updateReadReceipts(receipts) {
         (receipts || []).forEach((receipt) => {
-            const receiptEl = chatContainer.querySelector(`[data-read-receipt-id="${receipt.id}"]`);
+            const receiptId = Number(receipt?.id);
+            if (!Number.isSafeInteger(receiptId)) return;
+            const receiptEl = chatContainer.querySelector(`[data-read-receipt-id="${receiptId}"]`);
             if (!receiptEl) return;
 
+            const parsedRead = receipt.read_at ? new Date(receipt.read_at) : null;
+            const readTime = receipt.read_at_display || (parsedRead && !Number.isNaN(parsedRead.getTime()) ? formatChatFallback(parsedRead).time : '');
             receiptEl.classList.add('is-read');
-            receiptEl.setAttribute('title', window.AdasiI18n.t('js.chat.read_at', { time: receipt.read_at_display || '' }));
+            receiptEl.setAttribute('title', window.AdasiI18n.t(readTime ? 'js.chat.read_at' : 'js.chat.read', { time: readTime }));
         });
     }
 
@@ -389,6 +421,7 @@
             }
         });
     }
+    chatForm?.addEventListener('submit', sendMessage);
     sendRetry.addEventListener('click', () => chatForm.requestSubmit());
 
     // Handle Enter key for submit (Shift+Enter for newline)
@@ -424,18 +457,125 @@
         const inner = url
             ? `<img src="${escapeHtml(url)}" alt="" loading="lazy" decoding="async" class="tw:h-full tw:w-full tw:object-cover">`
             : `<span aria-hidden="true">${escapeHtml(initials)}</span>`;
-        return `<span aria-hidden="true" class="tw:inline-flex tw:h-6 tw:w-6 tw:mt-0.5 tw:shrink-0 tw:items-center tw:justify-center tw:overflow-hidden tw:rounded-ui-full tw:border tw:border-outline-variant tw:bg-secondary-container tw:text-[11px] tw:font-semibold tw:text-secondary-container-foreground">${inner}</span>`;
+        return `<span aria-hidden="true" class="tw:inline-flex tw:h-6 tw:w-6 tw:mt-0.5 tw:shrink-0 tw:items-center tw:justify-center tw:overflow-hidden tw:rounded-ui-full tw:border tw:border-outline-variant tw:bg-secondary-container tw:text-ui-xs tw:font-semibold tw:text-secondary-container-foreground">${inner}</span>`;
     }
 
-    // Append single message to DOM
-    function appendMessage(msg, isMe, insert = null) {
-        if (chatContainer.querySelector(`[data-message-id="${msg.id}"]`)) return;
-        const timeLocale = window.AdasiI18n.locale === 'id' ? 'id-ID' : 'en-GB';
-        const time = new Date(msg.created_at).toLocaleTimeString(timeLocale, { hour: '2-digit', minute: '2-digit' });
+    const chatBusinessTz = @js(\App\Support\BusinessTime::tz());
+
+    function resolveChatTimezone() {
+        const configured = window.AdasiPreferences?.regional?.timezone;
+        if (typeof configured === 'string' && configured !== '' && configured !== 'system') {
+            try {
+                new Intl.DateTimeFormat('en-GB', { timeZone: configured });
+                return configured;
+            } catch {}
+        }
+        return chatBusinessTz;
+    }
+
+    function formatChatFallback(date) {
+        const localeTag = window.AdasiI18n.locale === 'id' ? 'id-ID' : 'en-GB';
+        const timeZone = resolveChatTimezone();
+        const dateFmt = window.AdasiPreferences?.regional?.date_format;
+        const formatted = new Intl.DateTimeFormat('en-GB', {
+            timeZone,
+            calendar: 'gregory',
+            numberingSystem: 'latn',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hourCycle: 'h23',
+        }).formatToParts(date);
+        const part = (type) => formatted.find((item) => item.type === type)?.value || '';
+        const yyyy = part('year');
+        const mm = part('month');
+        const dd = part('day');
+        const monthIndex = Number(mm);
+        const hourNum = Number(part('hour')) % 24;
+        const minStr = part('minute').padStart(2, '0');
+        const secNum = Number(part('second'));
+        const dateKey = `${yyyy}-${mm}-${dd}`;
+        const registryMonths = window.AdasiPreferences?.regionalRegistry?.months;
+        const monthShort = window.AdasiI18n.locale !== 'id'
+            ? (Array.isArray(registryMonths) && typeof registryMonths[monthIndex - 1] === 'string'
+                ? registryMonths[monthIndex - 1]
+                : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][monthIndex - 1])
+            : new Intl.DateTimeFormat(localeTag, { timeZone: 'UTC', month: 'short' })
+                .format(new Date(Date.UTC(2000, monthIndex - 1, 1)));
+        const formattedDate = dateFmt === 'dmy'
+            ? `${dd}/${mm}/${yyyy}`
+            : (dateFmt === 'iso'
+                ? dateKey
+                : `${dd} ${monthShort} ${yyyy}`);
+        const longWeekday = new Intl.DateTimeFormat(localeTag, { timeZone, weekday: 'long' }).format(date);
+        const shortWeekday = new Intl.DateTimeFormat(localeTag, { timeZone, weekday: 'short' }).format(date);
+        const formattedClock = window.AdasiPreferences?.regional?.time_format === '12h'
+            ? `${hourNum % 12 || 12}:${minStr} ${hourNum < 12 ? 'AM' : 'PM'}`
+            : `${String(hourNum).padStart(2, '0')}:${minStr}`;
+        const dateLabel = `${longWeekday}, ${formattedDate}`;
+        let zoneLabel = @js(\App\Support\BusinessTime::label());
+        if (timeZone !== chatBusinessTz) {
+            const wall = Date.UTC(Number(yyyy), monthIndex - 1, Number(dd), hourNum, Number(minStr), secNum);
+            const offset = Math.round((wall - Math.floor(date.getTime() / 1000) * 1000) / 60000);
+            const absolute = Math.abs(offset);
+            zoneLabel = `UTC${offset < 0 ? '-' : '+'}${String(Math.floor(absolute / 60)).padStart(2, '0')}:${String(absolute % 60).padStart(2, '0')}`;
+        }
+        return { dateKey, dateLabel, time: `${shortWeekday}, ${formattedDate}, ${formattedClock} ${zoneLabel}` };
+    }
+
+    function ensureDateGroup(dateKey, dateLabel) {
+        const existingGroups = Array.from(chatContainer.querySelectorAll('.chat-date-group[data-chat-date]'));
+        const match = existingGroups.find((node) => node.dataset.chatDate === dateKey);
+        if (match) return match;
+
+        const group = document.createElement('div');
+        group.className = 'chat-date-group';
+        group.dataset.chatDate = dateKey;
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', dateLabel);
+
+        const divider = document.createElement('div');
+        divider.className = 'chat-date-divider';
+
+        const labelEl = document.createElement('time');
+        labelEl.setAttribute('datetime', dateKey);
+        labelEl.textContent = dateLabel;
+        divider.append(labelEl);
+
+        const list = document.createElement('div');
+        list.className = 'chat-date-group__messages';
+
+        group.append(divider, list);
+
+        const nextGroup = existingGroups.find((node) => node.dataset.chatDate > dateKey);
+        chatContainer.insertBefore(group, nextGroup || null);
+        return group;
+    }
+
+    // Append single message to DOM inside its display-timezone day group
+    function appendMessage(msg, isMe) {
+        const messageId = Number(msg?.id);
+        if (!Number.isSafeInteger(messageId) || chatContainer.querySelector(`[data-message-id="${messageId}"]`)) return;
+        const hasBusinessDate = /^\d{4}-\d{2}-\d{2}$/.test(msg.business_date || '');
+        const hasDateLabel = Boolean(msg.business_date_label);
+        const hasTime = Boolean(msg.time);
+        let fallback = null;
+        if (!hasBusinessDate || !hasDateLabel || !hasTime) {
+            const createdAt = msg.created_at ? new Date(msg.created_at) : new Date();
+            fallback = formatChatFallback(Number.isNaN(createdAt.getTime()) ? new Date() : createdAt);
+        }
+        const dateKey = hasBusinessDate ? msg.business_date : fallback.dateKey;
+        const dateLabel = hasDateLabel ? msg.business_date_label : fallback.dateLabel;
+        const time = hasTime ? msg.time : fallback.time;
+        const createdAtIso = msg.created_at || '';
         const name = isMe ? '' : (msg.sender_name || msg.sender?.name || window.AdasiI18n.t('js.chat.unknown_sender'));
         const alignClass = isMe ? 'tw:justify-end' : 'tw:justify-start';
         const colAlignClass = isMe ? 'tw:items-end' : 'tw:items-start';
         const bubbleClass = isMe ? 'is-me' : 'is-partner';
+        const metaSideClass = isMe ? 'is-me tw:text-end' : 'is-partner tw:text-start';
         const partnerAvatar = (!isMe && (msg.type || 'text') !== 'system')
             ? senderAvatarHtml(name, msg.sender?.avatar_url || msg.sender_avatar_url || null)
             : '';
@@ -443,7 +583,7 @@
         const safeBody = escapeHtml(msg.body || '');
 
         const html = `
-            <div class="chat-message-row ${isMe ? 'is-me' : 'is-partner'} ${alignClass} tw:gap-2 tw:items-start" data-message-id="${msg.id}">
+            <div class="chat-message-row ${isMe ? 'is-me' : 'is-partner'} ${alignClass} tw:gap-2 tw:items-start" data-message-id="${messageId}">
                 ${partnerAvatar}
                 <div class="chat-message-stack ${colAlignClass}">
                     <div class="chat-message-bubble ${bubbleClass}">
@@ -451,26 +591,24 @@
                         ${safeBody ? `<div class="chat-message-text">${safeBody}</div>` : ''}
                         ${attachmentHtml(msg.attachments, isMe)}
                     </div>
-                    <div class="chat-message-meta ${isMe ? 'tw:text-end' : 'tw:text-start'}">
-                        ${isMe ? '' : `${escapeHtml(name)} &bull; `}
-                        ${time}
-                        ${readReceiptHtml(msg)}
+                    <div class="chat-message-meta ${metaSideClass}">
+                        ${isMe ? '' : `<span class="chat-message-meta__sender">${escapeHtml(name)}</span><span aria-hidden="true"> &middot; </span>`}
+                        <time class="chat-message-meta__time ui-tabular-nums" datetime="${escapeHtml(createdAtIso)}">${escapeHtml(time)}</time>
+                        ${readReceiptHtml({ ...msg, id: messageId })}
                     </div>
                 </div>
             </div>
         `;
-        if (insert) {
-            insert(html);
-            return;
-        }
 
+        const group = ensureDateGroup(dateKey, dateLabel);
+        const list = group.querySelector('.chat-date-group__messages');
         // An acknowledged send may already be visible while the poll catches up.
         let nextMessage = null;
-        for (let row = chatContainer.lastElementChild; Number(row?.dataset.messageId) > msg.id; row = row.previousElementSibling) {
+        for (let row = list.lastElementChild; Number(row?.dataset.messageId) > messageId; row = row.previousElementSibling) {
             nextMessage = row;
         }
         if (nextMessage) nextMessage.insertAdjacentHTML('beforebegin', html);
-        else chatContainer.insertAdjacentHTML('beforeend', html);
+        else list.insertAdjacentHTML('beforeend', html);
     }
 
     // History loads 50 messages at a time; earlier pages are fetched by id
@@ -488,11 +626,7 @@
         })
         .then(data => {
             const previousHeight = chatContainer.scrollHeight;
-            data.messages.toReversed().forEach(msg => {
-                if (!chatContainer.querySelector(`[data-message-id="${msg.id}"]`)) {
-                    appendMessage(msg, Boolean(msg.is_me), (html) => control.insertAdjacentHTML('afterend', html));
-                }
-            });
+            data.messages.forEach((msg) => appendMessage(msg, Boolean(msg.is_me)));
             if (data.messages.length > 0) oldestMessageId = data.messages[0].id;
             chatContainer.scrollTop += chatContainer.scrollHeight - previousHeight;
             if (data.has_more) {

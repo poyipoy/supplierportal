@@ -11,6 +11,7 @@ use App\Models\QuotationItem;
 use App\Models\User;
 use App\Services\Negotiation\NegotiationAwardGuard;
 use App\Support\Procurement\ProcurementFeatures;
+use App\Support\Procurement\SealedOffers;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -43,6 +44,7 @@ class PrItemAwardService
             if ($lockedPr->status === PurchaseRequisition::STATUS_CANCELLED) {
                 throw new InvalidArgumentException(__('purchasing.copy.pr_cancelled_action_blocked'));
             }
+            SealedOffers::assertOpened($lockedPr);
 
             // Parent PR always precedes PR items and quotation locks.
             /** @var PrItem|null $lockedPrItem */
@@ -168,6 +170,7 @@ class PrItemAwardService
             if ($pr->status === PurchaseRequisition::STATUS_CANCELLED) {
                 throw new InvalidArgumentException(__('purchasing.copy.pr_cancelled_action_blocked'));
             }
+            SealedOffers::assertOpened($pr);
             $prItemIds = array_keys($selections);
             sort($prItemIds);
 

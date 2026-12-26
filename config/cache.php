@@ -17,6 +17,9 @@ return [
 
     'default' => env('CACHE_STORE', 'database'),
 
+    // Optional dedicated cache store for scheduler mutexes (matches Kernel::scheduleCache()).
+    'schedule_store' => env('SCHEDULE_CACHE_DRIVER', env('SCHEDULE_CACHE_STORE')),
+
     /*
     |--------------------------------------------------------------------------
     | Cache Stores

@@ -26,6 +26,7 @@ import {
     suppressGridTabTrap,
 } from '../../resources/js/grid/adasi-ag-grid.js';
 import { readExternalFilterBarState } from '../../resources/js/grid/adasi-ag-columns.js';
+import { createGridTransport } from '../../resources/js/grid/adasi-ag-transport.js';
 import {
     LONG_TEXT_AUTO_SIZE_MAX_WIDTH,
     buildAutoSizeColumnLimits,
@@ -3342,6 +3343,64 @@ test('createAdasiAgGrid wires fitCellContents strategy, QBE toggle minWidth upda
     assert.ok(autoSizeCalls.length >= prevAutoCount);
 });
 
+test('a record window with two-line cells is drawn once: row height first, then only the rows that fit', async () => {
+    const rows = Array.from({ length: 19 }, (_, i) => ({ id: String(i), cells: { supplier: { value: 'PT A', subtitle: 'Import' } } }));
+    const calls = [];
+    const loaded = [];
+    const state = { windowSize: 19, perPage: 25, offset: 0, sort: [], filters: {}, search: '', extraParams: {} };
+    const noop = () => {};
+    const transport = createGridTransport({
+        container: { dataset: {}, dispatchEvent: (event) => loaded.push(event.detail) },
+        gridId: 'g', dataUrl: '/x/grid-data', mode: 'records', state, i18n: {},
+        pager: { render: (summary) => calls.push(['footer', summary.from, summary.to]) },
+        win: { CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } } },
+        fetchFn: async () => ({ ok: true, status: 200, json: async () => ({ data: rows, pagination: { total: 4521 } }) }),
+        getGridApi: () => ({ setGridOption: (key, value) => { if (key === 'rowData') calls.push(['rows', value.length]); } }),
+        setLoadingState: noop, showErrorState: noop, clearErrorState: noop, syncEmptyState: noop, syncBulkBar: noop, announce: noop,
+        onStackedDetected: () => { calls.push(['taller rows']); state.windowSize = 14; },
+    });
+
+    assert.deepEqual(await transport.fetchRecordWindow({ offset: 0 }), { ok: true });
+    assert.deepEqual(calls, [['taller rows'], ['rows', 14], ['footer', 1, 14]]);
+    assert.equal(loaded.length, 1);
+    assert.equal(loaded[0].rows.length, 19, 'listeners still get every row the server sent');
+});
+
+test('two-line cells in the rows that came with the page set the row height before the first draw', () => {
+    const build = (cells) => {
+        const { doc, body } = createDomHarness();
+        const section = doc.createElement('section');
+        section.id = 'firstDrawGrid';
+        section.setAttribute('data-adasi-ag-grid', '');
+        section.dataset.gridMode = 'paginated';
+        const vp = doc.createElement('div');
+        vp.setAttribute('data-adasi-ag-grid-viewport', '');
+        const footer = doc.createElement('footer');
+        footer.setAttribute('data-adasi-grid-footer', '');
+        section.append(vp, footer);
+        body.appendChild(section);
+        let rowHeight = null;
+        createAdasiAgGrid(section, {
+            doc,
+            win: { requestAnimationFrame: (fn) => fn(), cancelAnimationFrame: () => {} },
+            columns: [{ field: 'supplier', headerName: 'Supplier', type: 'text' }],
+            initialRows: [{ id: '1', cells, actions: [] }],
+            initialPagination: { page: 1, per_page: 25, total: 1, last_page: 1, from: 1, to: 1 },
+            createGridImpl: (_vp, gridOptions) => {
+                rowHeight = gridOptions.rowHeight;
+                return {
+                    getColumnState: () => [], getAllDisplayedColumns: () => [], setGridOption: () => {}, applyColumnState: () => true,
+                    autoSizeColumns: () => {}, getFilterModel: () => ({}), resetRowHeights: () => {}, destroy: () => {},
+                };
+            },
+        }).destroy();
+        return rowHeight;
+    };
+
+    const oneLine = build({ supplier: { value: 'PT A' } });
+    assert.equal(build({ supplier: { value: 'PT A', subtitle: 'Import' } }), oneLine + 8);
+});
+
 test('Review hardening: date QBE between/empty .ag-hidden fallback, localized filtered_column, enhanced Select init sync, and Personalize Columns preserves auto-sized columns', async () => {
     const { doc, body } = createDomHarness();
 
@@ -3587,4 +3646,68 @@ test('column auto-size preservation avoids marking initial widths userSized on s
     const flushGridCss = readFileSync(new URL('../../resources/css/flush/grid.css', import.meta.url), 'utf8');
     assert.match(appCss, /\.ui-ag-grid\[data-records-scrollable\]\s+\.ui-ag-grid__viewport--records\.ui-ag-grid__viewport--corner-filter\s+\.ag-header\s*\{[^}]*padding-inline-end:\s*0;/);
     assert.match(flushGridCss, /html\[data-surface="flush"\]\s+\.ui-ag-grid\[data-records-scrollable\]\s+\.ui-ag-grid__viewport--custom-scroll\.ui-ag-grid__viewport--corner-filter\s+\.ag-header\s*\{[^}]*padding-inline-end:\s*0;/);
+});
+
+test('a records grid without rows in its page asks for its first rows before it is built, once, with the saved view in the query', async () => {
+    const { doc, body } = createDomHarness();
+    const meta = doc.createElement('meta');
+    meta.setAttribute('name', 'user-id');
+    meta.setAttribute('content', '41');
+    const section = doc.createElement('section');
+    section.id = 'firstRowsGrid';
+    section.setAttribute('data-adasi-ag-grid', '');
+    const vp = doc.createElement('div');
+    vp.setAttribute('data-adasi-ag-grid-viewport', '');
+    const footer = doc.createElement('footer');
+    footer.setAttribute('data-adasi-grid-footer', '');
+    section.append(vp, footer);
+    body.append(meta, section);
+
+    const order = [];
+    const urls = [];
+    const view = { page_length: 50, sort: [{ col: 'total_idr', dir: 'desc' }], qbe_filters: { status: { op: 'eq', val: 'active' } } };
+    const grid = createAdasiAgGrid(section, {
+        doc,
+        win: {
+            innerWidth: 1440,
+            innerHeight: 900,
+            CSS: { supports: () => true },
+            localStorage: {
+                getItem: (key) => (key === 'adasi:grid-view:41:import:purchasing.purchase_orders' ? JSON.stringify({ pinSchema: 2, updatedAt: '2026-12-01T00:00:00Z', state: view }) : null),
+                setItem: () => {},
+                removeItem: () => {},
+            },
+        },
+        mode: 'records',
+        dataUrl: '/purchasing/purchase-orders/grid-data',
+        tableKey: 'purchasing.purchase_orders',
+        pageSize: 25,
+        columns: [
+            { field: 'po_number', headerName: 'PO', type: 'link', required: true },
+            { field: 'total_idr', headerName: 'Total', type: 'money' },
+            { field: 'status', headerName: 'Status', type: 'status', filter: 'select' },
+        ],
+        themeBase: { withParams: (p) => ({ params: p }) },
+        createGridImpl: () => {
+            order.push('grid built');
+            return {
+                setGridOption: (key, value) => { if (key === 'rowData') order.push(`rows ${value.length}`); },
+                getGridOption: () => 28, getColumnState: () => [], applyColumnState: () => true, getAllDisplayedColumns: () => [],
+                getFilterModel: () => ({}), setFilterModel: () => {}, addEventListener: () => {}, removeEventListener: () => {}, destroy: () => {},
+            };
+        },
+        fetchImpl: async (url) => {
+            order.push('asked');
+            urls.push(new URL(url, 'http://localhost'));
+            return { ok: true, status: 200, json: async () => ({ data: Array.from({ length: 33 }, (_, i) => ({ id: String(i), cells: {}, actions: [] })), pagination: { total: 80 }, totals: {} }) };
+        },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    assert.deepEqual(order, ['asked', 'grid built', 'rows 15']);
+    assert.equal(urls[0].searchParams.get('per_page'), '50');
+    assert.equal(urls[0].searchParams.get('sort[0][col]'), 'total_idr');
+    assert.equal(urls[0].searchParams.get('filters[status][val]'), 'active');
+    assert.deepEqual(grid.getQueryState().sort, view.sort);
+    grid.destroy();
 });

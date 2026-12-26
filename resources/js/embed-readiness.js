@@ -6,6 +6,8 @@
  * are still rendering rows into the DOM.
  */
 
+import { PRELOAD_MARKER } from './workspace-preload.js';
+
 const IGNORED_BOOT_PATHS_RE = /(?:\/notifications\/unread-count|\/conversations\/unread-count|\/broadcasting\/auth|\/locale\/|\/_debugbar|\/up)(?:\/|$)/i;
 
 function defaultTimers(win = globalThis.window) {
@@ -268,6 +270,19 @@ export function bootEmbedReadiness(win = globalThis.window) {
     const doc = win.document;
     let reqSeq = 0;
 
+    // Loaded ahead of the click: mark GETs as speculative so the server does not remember them as visited, and
+    // keep the list feeds so adopt() can repeat them once the user really opens the page.
+    let speculative = false;
+    const listFeeds = [];
+    try {
+        const here = new URL(win.location.href);
+        if (here.searchParams.get('_embed') === PRELOAD_MARKER) {
+            speculative = true;
+            here.searchParams.set('_embed', '1');
+            win.history.replaceState(win.history.state, '', here.toString());
+        }
+    } catch {}
+
     const controller = createEmbedReadinessController({
         origin,
         timers: defaultTimers(win),
@@ -288,6 +303,13 @@ export function bootEmbedReadiness(win = globalThis.window) {
                 absUrl = rawUrl ? new URL(rawUrl, win.location.href).toString() : '';
             } catch {
                 absUrl = '';
+            }
+            if (speculative && method === 'GET' && absUrl.startsWith(`${origin}/`)) {
+                const plain = { ...init, signal: undefined };
+                if (/\/grid-data(?:[?#]|$)/.test(absUrl)) listFeeds.push(() => prevFetch(input, plain));
+                const headers = new win.Headers(init?.headers ?? (input instanceof win.Request ? input.headers : undefined));
+                headers.set('X-Adasi-Prefetch', '1');
+                init = { ...init, headers };
             }
             const reqId = `fetch-${++reqSeq}`;
             const tracked = controller.onRequestStart(reqId, { url: absUrl, method });
@@ -320,6 +342,16 @@ export function bootEmbedReadiness(win = globalThis.window) {
         whenReady: () => controller.whenReady(),
         trackPromise: (promise) => controller.trackPromise(promise),
         getPendingState: () => controller.getPendingState(),
+        /** The page is being opened. Returns a function that repeats the held-back list feeds. */
+        adopt() {
+            speculative = false;
+            const repeat = listFeeds.splice(0);
+            return async () => {
+                for (const send of repeat) {
+                    try { await send(); } catch {}
+                }
+            };
+        },
     });
 
     win.AdasiEmbedReadiness = api;

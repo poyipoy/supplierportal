@@ -47,6 +47,15 @@ return [
         'stale_rate_days' => (int) env('PROCUREMENT_HISTORY_STALE_RATE_DAYS', 31),
     ],
 
+    // K5 (23 Dec 2026): a requisition needs a quotation deadline to be
+    // submitted. Off only drops the obligation; a deadline that exists is
+    // still enforced.
+    'require_quotation_deadline' => (bool) env('PROCUREMENT_REQUIRE_QUOTATION_DEADLINE', true),
+
+    // HRG-02: allow Purchasing to seal offers until the deadline. Off only
+    // stops new sealed requisitions; sealed ones stay sealed and can be opened.
+    'sealed_bidding_enabled' => (bool) env('PROCUREMENT_SEALED_BIDDING_ENABLED', false),
+
     'require_po_acknowledgement_before_shipment' => (bool) env('PROCUREMENT_REQUIRE_PO_ACK', false),
 
     // D4/E1: POs that carry the sales contract handshake (generated after the

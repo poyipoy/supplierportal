@@ -15,7 +15,7 @@ return [
     'email_copied' => 'Login email copied to clipboard.',
     'email_copy_failed' => 'Could not copy automatically. Select and copy the email manually.',
     'email_immutable' => 'The login email cannot be changed.',
-    'email_help' => 'Use this email to sign in. It is fixed when the account is created and cannot be changed, including by an administrator.',
+    'email_help' => 'Use this email to sign in. The email address is fixed when the account is created. Even an administrator cannot change it.',
     'display_name' => 'Display Name',
     'display_name_help' => 'This name identifies your account in the portal. Changing it does not update the company name or PIC details in Master Data Supplier.',
     'shortcut_save_hint' => 'Press Ctrl+S to save or Esc to discard.',

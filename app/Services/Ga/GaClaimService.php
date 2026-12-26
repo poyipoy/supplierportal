@@ -344,8 +344,21 @@ class GaClaimService
         Gate::forUser($actor)->authorize('resubmit', $claim);
 
         $resubmitType = (string) ($data['claim_type'] ?? $claim->claim_type);
+        $isResubmitEntertainment = $resubmitType === GaClaim::TYPE_ENTERTAINMENT_SALES;
         $isResubmitUpd = in_array($resubmitType, [GaClaim::TYPE_UPD_EMPLOYEE, GaClaim::TYPE_UPD_SALES], true);
-        if ($isResubmitUpd) {
+        if ($isResubmitEntertainment) {
+            $data['entertainment_items'] = ClaimRules::normalizeEntertainmentItems(
+                $data,
+                isset($data['amount']) && is_scalar($data['amount']) ? (string) $data['amount'] : null
+            );
+            $computedAmount = ClaimRules::sumEntertainmentAmounts((array) $data['entertainment_items']);
+            if ($computedAmount !== null) {
+                $data['amount'] = $computedAmount;
+            }
+            if (! filled($data['claim_date'] ?? null)) {
+                $data['claim_date'] = ClaimRules::earliestEntertainmentDate((array) $data['entertainment_items']) ?? BusinessTime::today()->toDateString();
+            }
+        } elseif ($isResubmitUpd) {
             $data['upd_items'] = ClaimRules::normalizeUpdItems($data);
             $computedAmount = ClaimRules::sumUpdAmounts((array) $data['upd_items']);
             if ($computedAmount !== null) {
@@ -365,7 +378,7 @@ class GaClaimService
         $written = [];
 
         try {
-            return DB::transaction(function () use ($actor, $claim, $data, $isResubmitUpd, $supportingFiles, &$written) {
+            return DB::transaction(function () use ($actor, $claim, $data, $isResubmitEntertainment, $isResubmitUpd, $supportingFiles, &$written) {
                 // Canonical lock order: departments -> employees -> bank accounts -> ga_claims.
                 $preDeptId = Employee::whereKey($claim->employee_id)->value('department_id');
                 $lockedDepartment = $preDeptId !== null
@@ -485,7 +498,9 @@ class GaClaimService
                     ]
                 );
 
-                if ($isResubmitUpd) {
+                if ($isResubmitEntertainment) {
+                    app(GaEntertainmentDetailWriter::class)->replace($clm, (array) $data['entertainment_items'], $actor, $clm->description);
+                } elseif ($isResubmitUpd) {
                     app(GaUpdItemWriter::class)->replace($clm, (array) $data['upd_items']);
                 }
 
@@ -513,14 +528,16 @@ class GaClaimService
         $type = $data['claim_type'] ?? null;
         $isEntertainment = $type === GaClaim::TYPE_ENTERTAINMENT_SALES;
         $isUpd = in_array($type, [GaClaim::TYPE_UPD_EMPLOYEE, GaClaim::TYPE_UPD_SALES], true);
-        if ((! $isEntertainment && ! $isUpd) || ($isResubmit && ! $isUpd)) {
+        if (! $isEntertainment && ! $isUpd) {
             app(FinanceConfigurationGuard::class)->amount($data['amount'] ?? null, 'ga_claim_max_amount', 'amount', '0.01');
         }
         $hasDocument = $supportingFiles !== [] || $keptDocumentCount > 0 || ($isResubmit && $hasExistingDocument);
 
-        // Advance requests and nominative/UPD claims have their own flows; a revision cannot switch into them.
+        // Advance requests and nominative/UPD claims have their own flows; a revision cannot switch into or out of them.
         $allowedTypes = $isResubmit
-            ? array_values(array_filter(GaClaim::CLAIM_TYPES, fn (string $t): bool => ! GaClaim::issuesVoucherOnSubmit($t) || $t === $originalType))
+            ? ($originalType !== null && GaClaim::issuesVoucherOnSubmit($originalType)
+                ? [$originalType]
+                : array_values(array_filter(GaClaim::CLAIM_TYPES, fn (string $t): bool => ! GaClaim::issuesVoucherOnSubmit($t) || $t === $originalType)))
             : GaClaim::CLAIM_TYPES;
 
         $rules = [
@@ -529,7 +546,7 @@ class GaClaimService
             'supporting' => ['nullable', 'array', 'max:'.(int) config('ga_claims.evidence_max_files', 5)],
             'supporting.*' => ['file', 'mimes:pdf,jpg,jpeg,png,xlsx,xls,doc,docx', 'max:10240'],
         ];
-        if (! $isResubmit && $isEntertainment) {
+        if ($isEntertainment) {
             $rules += ClaimRules::entertainment();
         }
         if ($isUpd) {
@@ -545,7 +562,7 @@ class GaClaimService
             ['supporting.required' => __('ga.validation.entertainment_supporting'), ...ClaimRules::messages()]
         )->validate();
 
-        if (! $isResubmit && $isEntertainment) {
+        if ($isEntertainment) {
             $authoritative = ClaimRules::sumEntertainmentAmounts((array) ($data['entertainment_items'] ?? []));
             app(FinanceConfigurationGuard::class)->amount($authoritative, 'ga_claim_max_amount', 'amount', '0.01');
         }

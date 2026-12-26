@@ -522,7 +522,7 @@ class PurchaseRequisitionCancellationTest extends TestCase
         $rows = collect($response->json('data'));
         $this->assertCount(3, $rows);
 
-        $expectedCellKeys = ['item_count', 'pr_number', 'status', 'updated_at'];
+        $expectedCellKeys = ['item_count', 'pr_number', 'quotation_deadline_at', 'status', 'updated_at'];
         foreach ($rows as $row) {
             $cellKeys = array_keys($row['cells']);
             sort($cellKeys);
@@ -533,6 +533,8 @@ class PurchaseRequisitionCancellationTest extends TestCase
         $this->assertSame('—', $rowFor($removedPr->pr_number)['cells']['item_count']['formatted']);
         $this->assertSame('—', $rowFor($cancelledPr->pr_number)['cells']['item_count']['formatted']);
         $this->assertSame('1 item', $rowFor($activePr->pr_number)['cells']['item_count']['formatted']);
+        $this->assertSame('—', $rowFor($removedPr->pr_number)['cells']['quotation_deadline_at']['formatted']);
+        $this->assertSame('—', $rowFor($cancelledPr->pr_number)['cells']['quotation_deadline_at']['formatted']);
 
         foreach ([
             'cancellation_reason',

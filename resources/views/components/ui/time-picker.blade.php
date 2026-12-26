@@ -8,6 +8,9 @@
     'required' => false,
     'disabled' => false,
     'step' => 5,
+    'size' => 'md',
+    'compactHint' => false,
+    'describedBy' => null,
 ])
 
 @php
@@ -15,12 +18,14 @@
     $validationKey = trim(preg_replace('/\[([^\]]*)\]/', '.$1', $name), '.');
     $message = $error ?: (isset($errors) && $errors->has($validationKey) ? $errors->first($validationKey) : null);
     $resolvedValue = old($validationKey, $value);
+    // A tampered request can send a list where one time belongs.
+    $resolvedValue = is_array($resolvedValue) ? $value : $resolvedValue;
     $step = max(1, min(30, (int) $step));
     $panelId = $resolvedId.'-time-panel';
     $hintId = $resolvedId.'-hint';
     $helperId = $helper ? $resolvedId.'-help' : null;
     $errorId = $resolvedId.'-error';
-    $describedBy = collect([$hintId, $helperId, $message ? $errorId : null])->filter()->implode(' ');
+    $describedBy = collect([$hintId, $helperId, $describedBy, $message ? $errorId : null])->filter()->implode(' ');
     $choose = __('common.time.choose', ['label' => $label ?: __('common.time.hour')]);
 @endphp
 
@@ -62,7 +67,9 @@
             @disabled($disabled)
             data-time-input
             {{ $attributes->except('class')->class([
-                'ui-time-picker__input ui-motion tw:min-h-[var(--ui-control-height-md)] tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:py-2 tw:ps-3 tw:pe-10 tw:text-ui-sm tw:text-on-surface tw:shadow-none tw:placeholder:text-on-surface-variant tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:disabled:cursor-not-allowed tw:disabled:bg-surface-container tw:disabled:opacity-50 ui-tabular-nums',
+                'ui-time-picker__input ui-motion tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:ps-3 tw:pe-10 tw:text-ui-sm tw:text-on-surface tw:shadow-none tw:placeholder:text-on-surface-variant tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:disabled:cursor-not-allowed tw:disabled:bg-surface-container tw:disabled:opacity-50 ui-tabular-nums',
+                'tw:min-h-[var(--ui-control-height-md)] tw:py-2' => $size !== 'sm',
+                'tw:min-h-[calc(1.5em+0.5rem+2px)] tw:py-1' => $size === 'sm',
                 'tw:border-error' => $message,
                 'tw:border-outline-strong' => ! $message,
             ]) }}
@@ -70,7 +77,7 @@
         <span class="ui-time-picker__icon" aria-hidden="true"><x-ui.icon name="clock" size="sm" /></span>
     </div>
 
-    <p id="{{ $hintId }}" class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('common.time.format_hint', ['zone' => \App\Support\BusinessTime::label()]) }}</p>
+    <p id="{{ $hintId }}" class="{{ $compactHint ? 'tw:sr-only' : 'tw:m-0 tw:text-ui-xs tw:text-on-surface-variant' }}">{{ __('common.time.format_hint', ['zone' => \App\Support\BusinessTime::label()]) }}</p>
     @if($helper)
         <p id="{{ $helperId }}" class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ $helper }}</p>
     @endif
@@ -79,7 +86,7 @@
         <span data-time-error-message>{{ $message }}</span>
     </p>
 
-    <div id="{{ $panelId }}" class="ui-time-panel" data-time-panel role="dialog" aria-modal="false" aria-label="{{ $choose }}" hidden>
+    <div id="{{ $panelId }}" class="ui-time-panel" data-time-panel popover="manual" role="dialog" aria-modal="false" aria-label="{{ $choose }}" hidden>
         <div class="ui-time-panel__columns">
             <div class="ui-time-panel__column">
                 <span id="{{ $resolvedId }}-hours" class="ui-time-panel__heading">{{ __('common.time.hour') }}</span>

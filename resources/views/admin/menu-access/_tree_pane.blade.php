@@ -2,24 +2,24 @@
     class="ui-menu-access-pane ui-menu-access-pane--right"
     aria-label="{{ __('menu_access.aria.right_pane') }}"
     x-bind:inert="isRightCollapsed"
-    x-bind:data-pane-collapsed="isRightCollapsed ? 'true' : null"
+    x-bind:data-pane-collapsed="rightCollapsedAttr"
 >
     {{-- Loading State --}}
     <div x-show="matrixLoading" x-cloak class="tw:p-6 tw:space-y-3" aria-busy="true">
         <div class="tw:h-10 tw:w-1/2 tw:rounded-ui-sm tw:bg-surface-container tw:animate-pulse"></div>
-        <template x-for="n in 8" :key="n">
+        <template x-for="n in matrixSkeletonRows" :key="n">
             <div class="tw:h-9 tw:rounded-ui-sm tw:bg-surface-container-low tw:animate-pulse"></div>
         </template>
     </div>
 
     {{-- Error State --}}
-    <div x-show="!matrixLoading && matrixError" x-cloak class="tw:p-8 tw:text-center tw:space-y-3">
+    <div x-show="showMatrixError" x-cloak class="tw:p-8 tw:text-center tw:space-y-3">
         <x-ui.icon name="triangle-alert" size="lg" class="tw:text-error" />
         <p class="tw:m-0 tw:text-ui-sm tw:text-error" x-text="matrixError"></p>
         <button
             type="button"
             class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:px-3 tw:py-1.5 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:text-ui-xs tw:font-semibold tw:cursor-pointer"
-            x-on:click="retryLoadMatrix()"
+            x-on:click="retryLoadMatrix"
         >
             <x-ui.icon name="refresh-cw" size="xs" />
             <span>{{ __('menu_access.actions.retry') }}</span>
@@ -27,20 +27,20 @@
     </div>
 
     {{-- Empty Target Selection State --}}
-    <div x-show="!matrixLoading && !matrixError && !matrix" x-cloak class="tw:p-10 tw:text-center tw:text-ui-sm tw:text-on-surface-variant">
+    <div x-show="showMatrixEmpty" x-cloak class="tw:p-10 tw:text-center tw:text-ui-sm tw:text-on-surface-variant">
         {{ __('menu_access.empty.select_target') }}
     </div>
 
     {{-- Active Target Matrix --}}
-    <div x-show="!matrixLoading && !matrixError && matrix" class="tw:flex tw:flex-col tw:flex-1 tw:min-h-0">
+    <div x-show="showMatrixContent" class="tw:flex tw:flex-col tw:flex-1 tw:min-h-0">
         {{-- Context Header Band --}}
         <div class="ui-menu-access-context-band">
             <div class="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-3">
                 <div class="tw:min-w-0">
-                    <template x-if="matrix && matrix.mode === 'role'">
+                    <template x-if="isMatrixRole">
                         <div>
                             <div class="tw:flex tw:items-center tw:gap-2">
-                                <span class="tw:text-primary" x-html="iconHtml(matrix.icon, 'shield-check')" aria-hidden="true"></span>
+                                <span class="tw:text-primary" x-html="matrixRoleIconMarkup" aria-hidden="true"></span>
                                 <h2 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface" x-text="matrix.label"></h2>
                                 <span class="ui-menu-tree__code" x-text="matrix.profile_key"></span>
                             </div>
@@ -48,18 +48,18 @@
                         </div>
                     </template>
 
-                    <template x-if="matrix && matrix.mode === 'user'">
+                    <template x-if="isMatrixUser">
                         <div>
                             <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                                <h2 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface" x-text="matrix.user?.name"></h2>
-                                <span class="tw:px-2 tw:py-0.5 tw:rounded-ui-xs tw:bg-surface-container tw:text-on-surface tw:text-ui-xs tw:font-semibold" x-text="matrix.user?.role_label"></span>
-                                <template x-for="sc in (matrix.user?.scopes || [])" :key="sc">
+                                <h2 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface" x-text="matrixUserName"></h2>
+                                <span class="tw:px-2 tw:py-0.5 tw:rounded-ui-xs tw:bg-surface-container tw:text-on-surface tw:text-ui-xs tw:font-semibold" x-text="matrixUserRoleLabel"></span>
+                                <template x-for="sc in matrixUserScopes" :key="sc">
                                     <span class="tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:bg-secondary-container tw:text-on-secondary-container tw:text-[11px] tw:font-semibold tw:uppercase" x-text="sc"></span>
                                 </template>
                             </div>
-                            <p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant" x-text="matrix.user?.email"></p>
+                            <p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant" x-text="matrixUserEmail"></p>
                             <p
-                                x-show="matrix.user?.is_legacy_accounting"
+                                x-show="matrixUserIsLegacyAccounting"
                                 x-cloak
                                 class="tw:m-0 tw:mt-1 tw:inline-flex tw:items-center tw:gap-1 tw:text-[11px] tw:font-semibold tw:text-primary"
                             >
@@ -80,13 +80,13 @@
                         <span>{{ __('menu_access.stats.denied') }}:</span>
                         <strong x-text="liveStats.denied">0</strong>
                     </span>
-                    <template x-if="matrix && matrix.mode === 'user'">
+                    <template x-if="isMatrixUser">
                         <span class="tw:inline-flex tw:items-center tw:gap-1.5">
-                            <span class="ui-status-chip ui-status-chip--info" x-show="liveStats.override_allow > 0" x-cloak>
+                            <span class="ui-status-chip ui-status-chip--info" x-show="hasOverrideAllowStat" x-cloak>
                                 <span>{{ __('menu_access.stats.override_allow') }}:</span>
                                 <strong x-text="liveStats.override_allow">0</strong>
                             </span>
-                            <span class="ui-status-chip ui-status-chip--error" x-show="liveStats.override_deny > 0" x-cloak>
+                            <span class="ui-status-chip ui-status-chip--error" x-show="hasOverrideDenyStat" x-cloak>
                                 <span>{{ __('menu_access.stats.override_deny') }}:</span>
                                 <strong x-text="liveStats.override_deny">0</strong>
                             </span>
@@ -114,9 +114,9 @@
                     />
                     <button
                         type="button"
-                        x-show="treeSearch.length > 0"
+                        x-show="hasTreeSearch"
                         x-cloak
-                        x-on:click="treeSearch = ''"
+                        x-on:click="clearTreeSearch"
                         class="ui-focus-ring tw:absolute tw:right-1 tw:inline-flex tw:items-center tw:justify-center tw:w-6 tw:h-6 tw:rounded-ui-xs tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:text-on-surface tw:cursor-pointer"
                         aria-label="{{ __('menu_access.filters.clear_search') }}"
                     >
@@ -129,32 +129,32 @@
                     <button
                         type="button"
                         class="ui-menu-filter-pill ui-focus-ring"
-                        x-bind:class="{ 'is-active': statusFilter === 'all' }"
-                        x-bind:aria-pressed="(statusFilter === 'all').toString()"
-                        x-on:click="statusFilter = 'all'"
+                        x-bind:class="statusAllClass"
+                        x-bind:aria-pressed="statusAllPressed"
+                        x-on:click="setStatusAll"
                     >{{ __('menu_access.filters.status_all') }}</button>
                     <button
                         type="button"
                         class="ui-menu-filter-pill ui-focus-ring"
-                        x-bind:class="{ 'is-active': statusFilter === 'allowed' }"
-                        x-bind:aria-pressed="(statusFilter === 'allowed').toString()"
-                        x-on:click="statusFilter = 'allowed'"
+                        x-bind:class="statusAllowedClass"
+                        x-bind:aria-pressed="statusAllowedPressed"
+                        x-on:click="setStatusAllowed"
                     >{{ __('menu_access.filters.status_allowed') }}</button>
                     <button
                         type="button"
                         class="ui-menu-filter-pill ui-focus-ring"
-                        x-bind:class="{ 'is-active': statusFilter === 'denied' }"
-                        x-bind:aria-pressed="(statusFilter === 'denied').toString()"
-                        x-on:click="statusFilter = 'denied'"
+                        x-bind:class="statusDeniedClass"
+                        x-bind:aria-pressed="statusDeniedPressed"
+                        x-on:click="setStatusDenied"
                     >{{ __('menu_access.filters.status_denied') }}</button>
                     <button
                         type="button"
-                        x-show="matrix && matrix.mode === 'user'"
+                        x-show="isMatrixUser"
                         x-cloak
                         class="ui-menu-filter-pill ui-focus-ring"
-                        x-bind:class="{ 'is-active': statusFilter === 'overridden' }"
-                        x-bind:aria-pressed="(statusFilter === 'overridden').toString()"
-                        x-on:click="statusFilter = 'overridden'"
+                        x-bind:class="statusOverriddenClass"
+                        x-bind:aria-pressed="statusOverriddenPressed"
+                        x-on:click="setStatusOverridden"
                     >{{ __('menu_access.filters.status_overridden') }}</button>
                 </div>
             </div>
@@ -164,7 +164,7 @@
                 <button
                     type="button"
                     class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:text-on-surface-variant tw:hover:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer"
-                    x-on:click="expandAll()"
+                    x-on:click="expandAll"
                 >
                     <x-ui.icon name="chevrons-up-down" size="xs" />
                     <span>{{ __('menu_access.actions.expand_all') }}</span>
@@ -172,7 +172,7 @@
                 <button
                     type="button"
                     class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:text-on-surface-variant tw:hover:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer"
-                    x-on:click="collapseAll()"
+                    x-on:click="collapseAll"
                 >
                     <x-ui.icon name="chevrons-down-up" size="xs" />
                     <span>{{ __('menu_access.actions.collapse_all') }}</span>
@@ -180,12 +180,12 @@
 
                 <span class="ui-menu-access-divider" aria-hidden="true"></span>
 
-                <template x-if="matrix && matrix.mode === 'role'">
+                <template x-if="isMatrixRole">
                     <div class="tw:inline-flex tw:items-center tw:gap-1.5">
                         <button
                             type="button"
                             class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer"
-                            x-on:click="selectAllRole()"
+                            x-on:click="selectAllRole"
                             data-menu-access-select-all
                         >
                             <x-ui.icon name="check" size="xs" />
@@ -194,7 +194,7 @@
                         <button
                             type="button"
                             class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer"
-                            x-on:click="clearAllRole()"
+                            x-on:click="clearAllRole"
                             data-menu-access-clear-all
                         >
                             <x-ui.icon name="x" size="xs" />
@@ -203,12 +203,12 @@
                     </div>
                 </template>
 
-                <template x-if="matrix && matrix.mode === 'user'">
+                <template x-if="isMatrixUser">
                     <button
                         type="button"
                         class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2.5 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer tw:disabled:opacity-50 tw:disabled:cursor-not-allowed"
-                        x-on:click="resetUserToRoleDefault()"
-                        x-bind:disabled="saving || (liveStats.override_allow === 0 && liveStats.override_deny === 0 && dirtyCount === 0)"
+                        x-on:click="resetUserToRoleDefault"
+                        x-bind:disabled="resetUserDisabled"
                         data-menu-access-reset-user
                     >
                         <x-ui.icon name="rotate-ccw" size="xs" />
@@ -220,13 +220,13 @@
 
         {{-- Hierarchical Infor LN Menu Browser Tree --}}
         <div class="ui-menu-tree-scroll" role="list" aria-label="{{ __('menu_access.aria.tree') }}">
-            <template x-if="matrix && matrix.mode === 'user' && (matrix.tree || []).length === 0">
+            <template x-if="hasNoUserScopes">
                 <div class="tw:p-8 tw:text-center tw:text-ui-xs tw:text-on-surface-variant">
                     {{ __('menu_access.empty.no_scopes') }}
                 </div>
             </template>
 
-            <template x-if="matrix && (matrix.tree || []).length > 0 && visibleRows.length === 0">
+            <template x-if="hasNoVisibleRows">
                 <div class="tw:p-8 tw:text-center tw:text-ui-xs tw:text-on-surface-variant">
                     {{ __('menu_access.empty.no_menus_match') }}
                 </div>
@@ -236,55 +236,51 @@
                 <div
                     role="listitem"
                     class="ui-menu-tree__row"
-                    x-bind:data-tree-depth="row.depth + 1"
-                    x-bind:class="{
-                        'ui-menu-tree__row--group': row.type === 'group',
-                        'ui-menu-tree__row--scope': row.isScopeRoot,
-                        'ui-menu-tree__row--dirty': row.type === 'item' && row.dirty
-                    }"
-                    x-bind:style="{ paddingInlineStart: (0.75 + row.depth * 1.375) + 'rem' }"
+                    x-bind:data-tree-depth="rowDepthAttr(row)"
+                    x-bind:class="rowClass(row)"
+                    x-bind:style="rowStyle(row)"
                     x-bind:data-menu-slug="row.slug"
                 >
                     {{-- Left side: disclosure glyph + checkbox (role / group) + icon + label + code --}}
                     <div class="tw:flex tw:items-center tw:gap-1.5 tw:min-w-0 tw:flex-1">
-                        <template x-if="row.type === 'group'">
+                        <template x-if="isRowGroup(row)">
                             <button
                                 type="button"
                                 class="ui-menu-tree__toggle ui-focus-ring"
-                                x-bind:aria-expanded="String(row.expanded)"
-                                x-on:click="toggleGroupExpanded(row.slug)"
-                                x-bind:aria-label="t('aria.toggle_branch', { label: row.label })"
+                                x-bind:aria-expanded="rowExpandedAttr(row)"
+                                x-on:click="toggleRowGroupExpanded(row)"
+                                x-bind:aria-label="rowToggleAriaLabel(row)"
                             >
-                                <span x-show="!row.expanded" aria-hidden="true"><x-ui.icon name="plus" size="xs" /></span>
+                                <span x-show="isRowCollapsed(row)" aria-hidden="true"><x-ui.icon name="plus" size="xs" /></span>
                                 <span x-show="row.expanded" aria-hidden="true"><x-ui.icon name="minus" size="xs" /></span>
                             </button>
                         </template>
-                        <template x-if="row.type === 'item'">
+                        <template x-if="isRowItem(row)">
                             <span class="ui-menu-tree__leaf-spacer" aria-hidden="true"></span>
                         </template>
 
                         {{-- Tri-State Checkbox for Groups (both Role & User modes) and Role Leaf Items --}}
-                        <template x-if="row.type === 'group'">
+                        <template x-if="isRowGroup(row)">
                             <label class="ui-menu-tree__checkbox-hit">
                                 <input
                                     type="checkbox"
                                     class="ui-menu-tree__checkbox ui-focus-ring"
-                                    x-bind:checked="row.triState === 'checked'"
-                                    x-effect="$el.indeterminate = (row.triState === 'indeterminate')"
-                                    x-bind:aria-label="t('aria.group_checkbox', { label: row.label })"
-                                    x-on:change="matrix.mode === 'role' ? toggleRoleGroup(row) : toggleUserGroupCheckbox(row)"
+                                    x-bind:checked="isRowTriChecked(row)"
+                                    x-effect="syncGroupCheckbox($el, row)"
+                                    x-bind:aria-label="rowGroupCheckboxAriaLabel(row)"
+                                    x-on:change="handleGroupCheckboxChange(row)"
                                 />
                             </label>
                         </template>
 
-                        <template x-if="row.type === 'item' && matrix.mode === 'role'">
+                        <template x-if="isRowItemRole(row)">
                             <label class="ui-menu-tree__checkbox-hit">
                                 <input
                                     type="checkbox"
                                     class="ui-menu-tree__checkbox ui-focus-ring"
                                     x-bind:checked="row.canAccess"
                                     x-bind:disabled="row.isLocked"
-                                    x-bind:aria-label="t('aria.role_checkbox', { label: row.label })"
+                                    x-bind:aria-label="rowRoleCheckboxAriaLabel(row)"
                                     x-on:change="toggleRoleLeaf(row)"
                                 />
                             </label>
@@ -292,14 +288,14 @@
 
                         <span
                             class="tw:inline-flex tw:items-center tw:justify-center tw:text-on-surface-variant tw:shrink-0"
-                            x-html="iconHtml(row.icon, row.type === 'group' ? 'folder' : 'file-text')"
+                            x-html="rowIconMarkup(row)"
                             aria-hidden="true"
                         ></span>
 
                         <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5 tw:min-w-0">
                             <span
                                 class="tw:text-ui-xs tw:truncate"
-                                x-bind:class="row.type === 'group' ? 'tw:font-bold tw:text-on-surface' : 'tw:font-medium tw:text-on-surface'"
+                                x-bind:class="rowLabelClass(row)"
                                 x-text="row.label"
                             ></span>
 
@@ -311,20 +307,20 @@
                             ></span>
 
                             <span
-                                x-show="row.type === 'group'"
+                                x-show="isRowGroup(row)"
                                 x-cloak
                                 class="tw:text-[11px] tw:text-on-surface-variant ui-tabular-nums"
-                                x-text="'(' + row.allowedCount + '/' + row.totalCount + ')'"
+                                x-text="rowCountText(row)"
                             ></span>
 
                             <span
-                                x-show="row.type === 'item' && row.dynamicGate"
+                                x-show="rowHasDynamicGate(row)"
                                 x-cloak
                                 class="tw:inline-flex tw:items-center tw:gap-1 tw:text-[11px] tw:text-on-surface-variant"
-                                x-bind:title="row.dynamicGate === 'ga_approvals' ? t('badges.dynamic_gate_ga_approvals') : t('badges.dynamic_gate_dept_head')"
+                                x-bind:title="rowDynamicGateTitle(row)"
                             >
                                 <x-ui.icon name="info" size="xs" />
-                                <span class="tw:sr-only" x-text="row.dynamicGate === 'ga_approvals' ? t('badges.dynamic_gate_ga_approvals') : t('badges.dynamic_gate_dept_head')"></span>
+                                <span class="tw:sr-only" x-text="rowDynamicGateTitle(row)"></span>
                             </span>
                         </div>
                     </div>
@@ -332,37 +328,37 @@
                     {{-- Right side: Status chips & Mode-specific Controls --}}
                     <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:shrink-0">
                         {{-- Group Bulk Override Quick Actions in User Mode --}}
-                        <template x-if="row.type === 'group' && matrix.mode === 'user'">
+                        <template x-if="isRowGroupUser(row)">
                             <div class="tw:inline-flex tw:flex-wrap tw:items-center tw:gap-1">
                                 <span
-                                    x-show="row.overrideCount > 0"
+                                    x-show="rowHasOverrides(row)"
                                     x-cloak
                                     class="tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:bg-primary-container tw:text-on-primary-container tw:text-[10px] tw:font-bold ui-tabular-nums"
-                                    x-text="row.overrideCount + ' ' + t('filters.status_overridden')"
+                                    x-text="rowOverrideCountText(row)"
                                 ></span>
                                 <button
                                     type="button"
                                     class="ui-menu-tree__group-action ui-focus-ring tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface-variant tw:hover:text-on-surface"
-                                    x-bind:aria-label="t('actions.group_inherit') + ': ' + row.label"
-                                    x-on:click="applyUserGroupEffect(row, 'inherit')"
+                                    x-bind:aria-label="rowInheritAriaLabel(row)"
+                                    x-on:click="applyRowGroupInherit(row)"
                                 >{{ __('menu_access.actions.group_inherit') }}</button>
                                 <button
                                     type="button"
                                     class="ui-menu-tree__group-action ui-focus-ring tw:border tw:border-outline-strong tw:bg-surface tw:text-success tw:hover:bg-success-container"
-                                    x-bind:aria-label="t('actions.group_allow') + ': ' + row.label"
-                                    x-on:click="applyUserGroupEffect(row, 'allow')"
+                                    x-bind:aria-label="rowAllowAriaLabel(row)"
+                                    x-on:click="applyRowGroupAllow(row)"
                                 >{{ __('menu_access.actions.group_allow') }}</button>
                                 <button
                                     type="button"
                                     class="ui-menu-tree__group-action ui-focus-ring tw:border tw:border-outline-strong tw:bg-surface tw:text-error tw:hover:bg-error-container"
-                                    x-bind:aria-label="t('actions.group_deny') + ': ' + row.label"
-                                    x-on:click="applyUserGroupEffect(row, 'deny')"
+                                    x-bind:aria-label="rowDenyAriaLabel(row)"
+                                    x-on:click="applyRowGroupDeny(row)"
                                 >{{ __('menu_access.actions.group_deny') }}</button>
                             </div>
                         </template>
 
                         {{-- Role Mode Leaf Status Chip --}}
-                        <template x-if="row.type === 'item' && matrix.mode === 'role'">
+                        <template x-if="isRowItemRole(row)">
                             <div class="tw:inline-flex tw:items-center tw:gap-1.5">
                                 <span
                                     x-show="row.isLocked"
@@ -373,14 +369,14 @@
                                     <span>{{ __('menu_access.badges.locked') }}</span>
                                 </span>
                                 <span
-                                    x-show="!row.isLocked && row.canAccess"
+                                    x-show="rowIsRoleAllowedChip(row)"
                                     x-cloak
                                     class="ui-status-chip ui-status-chip--success"
                                 >
                                     <span>{{ __('menu_access.badges.role_allow') }}</span>
                                 </span>
                                 <span
-                                    x-show="!row.isLocked && !row.canAccess"
+                                    x-show="rowIsRoleDeniedChip(row)"
                                     x-cloak
                                     class="ui-status-chip ui-status-chip--neutral"
                                 >
@@ -390,10 +386,10 @@
                         </template>
 
                         {{-- User Mode Leaf: Effective Origin Chip + 3-Way Inherit / Allow / Deny Segmented Control --}}
-                        <template x-if="row.type === 'item' && matrix.mode === 'user'">
+                        <template x-if="isRowItemUser(row)">
                             <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
                                 <span
-                                    x-show="row.source === 'locked'"
+                                    x-show="rowSourceIsLocked(row)"
                                     x-cloak
                                     class="ui-status-chip ui-status-chip--info"
                                     title="{{ __('menu_access.aria.locked_hint') }}"
@@ -402,7 +398,7 @@
                                 </span>
 
                                 <span
-                                    x-show="row.source === 'override_allow'"
+                                    x-show="rowSourceIsOverrideAllow(row)"
                                     x-cloak
                                     class="ui-status-chip ui-status-chip--success"
                                 >
@@ -410,7 +406,7 @@
                                 </span>
 
                                 <span
-                                    x-show="row.source === 'override_deny'"
+                                    x-show="rowSourceIsOverrideDeny(row)"
                                     x-cloak
                                     class="ui-status-chip ui-status-chip--error"
                                 >
@@ -418,7 +414,7 @@
                                 </span>
 
                                 <span
-                                    x-show="row.source === 'role_allow'"
+                                    x-show="rowSourceIsRoleAllow(row)"
                                     x-cloak
                                     class="ui-status-chip ui-status-chip--neutral"
                                 >
@@ -426,7 +422,7 @@
                                 </span>
 
                                 <span
-                                    x-show="row.source === 'role_deny'"
+                                    x-show="rowSourceIsRoleDeny(row)"
                                     x-cloak
                                     class="ui-status-chip ui-status-chip--neutral"
                                 >
@@ -436,18 +432,18 @@
                                 <div
                                     class="ui-menu-segmented"
                                     role="radiogroup"
-                                    x-bind:aria-label="t('aria.user_effect_group', { label: row.label })"
+                                    x-bind:aria-label="rowEffectGroupAriaLabel(row)"
                                 >
                                     <button
                                         type="button"
                                         role="radio"
                                         data-radio-effect="inherit"
                                         class="ui-menu-segmented__btn ui-focus-ring"
-                                        x-bind:class="{ 'is-inherit': row.overrideEffect === 'inherit' }"
-                                        x-bind:aria-checked="(row.overrideEffect === 'inherit').toString()"
-                                        x-bind:tabindex="row.isLocked ? -1 : (row.overrideEffect === 'inherit' ? 0 : -1)"
+                                        x-bind:class="rowInheritClass(row)"
+                                        x-bind:aria-checked="rowInheritChecked(row)"
+                                        x-bind:tabindex="rowInheritTabIndex(row)"
                                         x-bind:disabled="row.isLocked"
-                                        x-on:click="setUserLeafEffect(row, 'inherit')"
+                                        x-on:click="setRowInherit(row)"
                                         x-on:keydown="handleRadioGroupKeydown($event, row)"
                                     >{{ __('menu_access.effects.inherit') }}</button>
                                     <button
@@ -455,11 +451,11 @@
                                         role="radio"
                                         data-radio-effect="allow"
                                         class="ui-menu-segmented__btn ui-focus-ring"
-                                        x-bind:class="{ 'is-allow': row.overrideEffect === 'allow' }"
-                                        x-bind:aria-checked="(row.overrideEffect === 'allow').toString()"
-                                        x-bind:tabindex="row.isLocked ? -1 : (row.overrideEffect === 'allow' ? 0 : -1)"
+                                        x-bind:class="rowAllowClass(row)"
+                                        x-bind:aria-checked="rowAllowChecked(row)"
+                                        x-bind:tabindex="rowAllowTabIndex(row)"
                                         x-bind:disabled="row.isLocked"
-                                        x-on:click="setUserLeafEffect(row, 'allow')"
+                                        x-on:click="setRowAllow(row)"
                                         x-on:keydown="handleRadioGroupKeydown($event, row)"
                                     >{{ __('menu_access.effects.allow') }}</button>
                                     <button
@@ -467,11 +463,11 @@
                                         role="radio"
                                         data-radio-effect="deny"
                                         class="ui-menu-segmented__btn ui-focus-ring"
-                                        x-bind:class="{ 'is-deny': row.overrideEffect === 'deny' }"
-                                        x-bind:aria-checked="(row.overrideEffect === 'deny').toString()"
-                                        x-bind:tabindex="row.isLocked ? -1 : (row.overrideEffect === 'deny' ? 0 : -1)"
+                                        x-bind:class="rowDenyClass(row)"
+                                        x-bind:aria-checked="rowDenyChecked(row)"
+                                        x-bind:tabindex="rowDenyTabIndex(row)"
                                         x-bind:disabled="row.isLocked"
-                                        x-on:click="setUserLeafEffect(row, 'deny')"
+                                        x-on:click="setRowDeny(row)"
                                         x-on:keydown="handleRadioGroupKeydown($event, row)"
                                     >{{ __('menu_access.effects.deny') }}</button>
                                 </div>

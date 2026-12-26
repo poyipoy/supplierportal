@@ -37,8 +37,7 @@
             :variant="$mailto ? 'ghost' : 'primary'"
             class="tw:max-sm:min-h-11"
             aria-haspopup="dialog"
-            x-data
-            x-on:click="$el.focus(); $dispatch('open-ui-dialog', 'password-assistance-manual')"
+            data-open-ui-dialog="password-assistance-manual"
         >
             <x-slot:leading><x-ui.icon name="copy" size="sm" /></x-slot:leading>
             {{ __('auth.password_assistance.manual_divider') }}

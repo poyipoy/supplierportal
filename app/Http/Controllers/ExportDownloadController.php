@@ -3,11 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Exports\AdvanceMonitoringExport;
+use App\Exports\ImportSupplierScorecardExport;
 use App\Exports\LocalInvoicesExport;
 use App\Exports\NegotiationEvidenceExport;
 use App\Exports\PaymentBatchDrpExport;
 use App\Exports\PaymentBatchTransferExport;
 use App\Exports\PaymentVouchersExport;
+use App\Exports\PurchaseOrderDetailExport;
+use App\Exports\PurchaseRequisitionDetailExport;
+use App\Exports\QuotationDetailExport;
 use App\Models\ExportJob;
 use App\Models\User;
 use App\Services\ExportProgressService;
@@ -593,11 +597,25 @@ class ExportDownloadController extends Controller
 
     private function authorizeDomain(Request $request, ExportJob $exportJob): void
     {
-        abort_unless(self::domainAllows($request->user(), (string) $exportJob->export_class), 403);
+        $user = $request->user();
+        abort_unless($user instanceof User && $user->isAuthenticationEligible(), 403);
+        abort_unless(self::domainAllows($user, (string) $exportJob->export_class), 403);
         if ($exportJob->export_class === NegotiationEvidenceExport::class) {
-            abort_unless((int) $exportJob->user_id === (int) $request->user()->id, 403);
-            abort_unless((int) ($exportJob->export_args[1] ?? 0) === (int) $request->user()->id, 403);
+            abort_unless((int) $exportJob->user_id === (int) $user->id, 403);
+            abort_unless((int) ($exportJob->export_args[1] ?? 0) === (int) $user->id, 403);
             (new NegotiationEvidenceExport(...$exportJob->export_args))->authorize();
+
+            return;
+        }
+        if (in_array($exportJob->export_class, [
+            PurchaseRequisitionDetailExport::class,
+            QuotationDetailExport::class,
+            PurchaseOrderDetailExport::class,
+            ImportSupplierScorecardExport::class,
+        ], true)) {
+            $args = is_array($exportJob->export_args) ? $exportJob->export_args : [];
+            $exportClass = $exportJob->export_class;
+            (new $exportClass(...$args))->authorizeUser($user);
         }
     }
 

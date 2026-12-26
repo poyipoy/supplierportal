@@ -6,11 +6,17 @@ const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), '
 const app = read('resources/js/app.js');
 
 test('page-specific modules are not part of the entry bundle', () => {
-    for (const module of ['calendar', 'filter-bar', 'advanced-export', 'dashboard-editor', 'customization-form', 'notification-preferences', 'security-password-form', 'supplier-audit-form', 'psi-form', 'ga-claim-form', 'pages/admin-menu-access', 'regional-sample', 'exchange-rates', 'time-picker', 'quotation-availability-guard', 'grid/adasi-ag-grid', 'grid/adasi-matrix-grid', 'grid/adasi-pr-items-preview', 'quotation-entry-form', 'inter-supplier-comparison', 'table-group-toggles', 'checkbox-range-select', 'workbench-360', 'pr-infor-form', 'record-workspace', 'negotiation/workspace', 'lookup-modal', 'chart-dialog', 'comparison-flush', 'inter-supplier-offer-grid', 'qc-inspection-form', 'finance-invoice-verification', 'profile-avatar-cropper']) {
+    for (const module of ['calendar', 'filter-bar', 'advanced-export', 'dashboard-editor', 'customization-form', 'notification-preferences', 'security-password-form', 'supplier-audit-form', 'psi-form', 'ga-claim-form', 'pages/admin-menu-access', 'regional-sample', 'exchange-rates', 'time-picker', 'quotation-availability-guard', 'grid/adasi-ag-grid', 'grid/adasi-matrix-grid', 'grid/adasi-pr-items-preview', 'quotation-entry-form', 'inter-supplier-comparison', 'table-group-toggles', 'checkbox-range-select', 'workbench-360', 'pr-infor-form', 'record-workspace', 'negotiation/workspace', 'lookup-modal', 'chart-dialog', 'comparison-flush', 'inter-supplier-offer-grid', 'qc-inspection-form', 'finance-invoice-verification', 'profile-avatar-cropper', 'invoice-pdf-suggestions']) {
         assert.doesNotMatch(app, new RegExp(`^import[^\\n]*'\\./${module}(\\.js)?'`, 'm'), `${module} must stay a dynamic import`);
         assert.match(app, new RegExp(`import\\('\\./${module}'\\)`), `${module} must still be loaded where its markup is present`);
     }
     assert.doesNotMatch(app, /^import[^\n]*'ag-grid-community'/m, 'ag-grid-community must never be statically imported in app.js');
+    assert.doesNotMatch(app, /pdfjs-dist|invoice-pdf-(reader|parse)/, 'pdf.js and the invoice reader load only through invoice-pdf-suggestions');
+    assert.doesNotMatch(
+        read('resources/js/invoice-pdf-reader.js'),
+        /^\s*(?:import|export)\b[^;(]*['"]pdfjs-dist/m,
+        'pdf.js is loaded on the first read, never by a static import',
+    );
 });
 
 test('gated Alpine components are registered before Alpine starts', () => {
@@ -24,13 +30,13 @@ test('gated Alpine components are registered before Alpine starts', () => {
 
 test('each marker selector matches the markup that needs the module', () => {
     const markers = [
-        ['[x-data^="customizationForm"]', 'resources/views/profile/customization.blade.php', 'x-data="customizationForm('],
-        ['[x-data^="notificationPreferencesForm"]', 'resources/views/profile/notifications.blade.php', 'x-data="notificationPreferencesForm('],
-        ['[x-data^="supplierAuditForm"]', 'resources/views/local-supplier/supplier-audits/edit.blade.php', 'x-data="supplierAuditForm('],
-        ['[x-data^="psiForm"]', 'resources/views/supplier/shipments/_preshipment_form.blade.php', 'x-data="psiForm('],
-        ['[x-data^="gaClaimForm"]', 'resources/views/employee/claims/create.blade.php', 'x-data="gaClaimForm('],
-        ['[x-data^="gaSettlementForm"]', 'resources/views/ga/settlements/form.blade.php', 'x-data="gaSettlementForm('],
-        ['[x-data^="adminMenuAccess"]', 'resources/views/admin/menu-access/index.blade.php', 'x-data="adminMenuAccess('],
+        ['[x-data^="customizationForm"]', 'resources/views/profile/customization.blade.php', 'x-data="customizationForm"'],
+        ['[x-data^="notificationPreferencesForm"]', 'resources/views/profile/notifications.blade.php', 'x-data="notificationPreferencesForm"'],
+        ['[x-data^="supplierAuditForm"]', 'resources/views/local-supplier/supplier-audits/edit.blade.php', 'x-data="supplierAuditForm"'],
+        ['[x-data^="psiForm"]', 'resources/views/supplier/shipments/_preshipment_form.blade.php', 'x-data="psiForm"'],
+        ['[x-data^="gaClaimForm"]', 'resources/views/employee/claims/create.blade.php', 'x-data="gaClaimForm"'],
+        ['[x-data^="gaSettlementForm"]', 'resources/views/ga/settlements/form.blade.php', 'x-data="gaSettlementForm"'],
+        ['[x-data^="adminMenuAccess"]', 'resources/views/admin/menu-access/index.blade.php', 'x-data="adminMenuAccess()"'],
         ['[data-advanced-export], [data-format-export-form]', 'resources/views/components/export/advanced-modal.blade.php', 'data-advanced-export'],
         ['[data-dashboard-audience] [data-editor-config]', 'resources/views/components/ui/dashboard-layout.blade.php', 'data-editor-config'],
         ['[data-exchange-rates-workspace]', 'resources/views/admin/exchange-rates/index.blade.php', 'data-exchange-rates-workspace'],
@@ -60,7 +66,8 @@ test('each marker selector matches the markup that needs the module', () => {
         ['[data-qc-inspection-form]', 'resources/views/qc/inspections/create.blade.php', 'data-qc-inspection-form'],
         ['[data-finance-invoice-verification]', 'resources/views/finance/invoices/partials/_verification_workspace.blade.php', 'data-finance-invoice-verification'],
         ['[data-security-password-form]', 'resources/views/profile/partials/update-password-form.blade.php', 'data-security-password-form'],
-        ['[x-data^="profileAvatarForm"]', 'resources/views/profile/partials/update-profile-avatar-form.blade.php', 'x-data="profileAvatarForm('],
+        ['[x-data^="profileAvatarForm"]', 'resources/views/profile/partials/update-profile-avatar-form.blade.php', 'x-data="profileAvatarForm"'],
+        ['[data-invoice-pdf-reading]', 'resources/views/local-invoices/partials/pdf-reading.blade.php', 'data-invoice-pdf-reading'],
     ];
     for (const [selector, view, markup] of markers) {
         assert.ok(app.includes(selector), `app.js gates on ${selector}`);

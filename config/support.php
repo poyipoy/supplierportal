@@ -1,6 +1,8 @@
 <?php
 
-$supplierWhatsapp = (string) env('SUPPLIER_SUPPORT_WHATSAPP', '082136753958');
+$isProduction = env('APP_ENV') === 'production';
+
+$supplierWhatsapp = (string) env('SUPPLIER_SUPPORT_WHATSAPP', $isProduction ? '' : '080000000000');
 $supplierWhatsappDigits = preg_replace('/\D+/', '', $supplierWhatsapp) ?? '';
 
 if (str_starts_with($supplierWhatsappDigits, '0')) {
@@ -14,7 +16,7 @@ $supplierWhatsappUrl = preg_match('/^[1-9][0-9]{7,14}$/', $supplierWhatsappDigit
     : null;
 
 return [
-    'supplier_email' => env('SUPPLIER_SUPPORT_EMAIL', 'raihan.ramadhan@astra-daido.co.id'),
+    'supplier_email' => env('SUPPLIER_SUPPORT_EMAIL', $isProduction ? null : 'support@example.test'),
     'supplier_whatsapp' => $supplierWhatsapp,
     'supplier_whatsapp_url' => $supplierWhatsappUrl,
 ];

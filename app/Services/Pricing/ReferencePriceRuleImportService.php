@@ -8,11 +8,17 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Reader\IReadFilter;
 use RuntimeException;
 
 class ReferencePriceRuleImportService
 {
+    private const MAX_IMPORT_ROWS = 10000;
+
+    private const MAX_IMPORT_COLUMNS = 50;
+
     /**
      * Parse the Kategori worksheet from an Excel file into normalized rule definitions.
      *
@@ -25,6 +31,19 @@ class ReferencePriceRuleImportService
         }
 
         $reader = IOFactory::createReaderForFile($filePath);
+        $reader->setReadDataOnly(true);
+        $reader->setReadFilter(new class(self::MAX_IMPORT_ROWS, self::MAX_IMPORT_COLUMNS) implements IReadFilter
+        {
+            public function __construct(
+                private readonly int $maxRows,
+                private readonly int $maxColumns,
+            ) {}
+
+            public function readCell($columnAddress, $row, $worksheetName = '')
+            {
+                return $row <= $this->maxRows && Coordinate::columnIndexFromString((string) $columnAddress) <= $this->maxColumns;
+            }
+        });
         $worksheetNames = $reader->listWorksheetNames($filePath);
 
         if (! in_array($sheetName, $worksheetNames, true)) {
@@ -38,8 +57,8 @@ class ReferencePriceRuleImportService
             throw new InvalidArgumentException("Unable to open worksheet [{$sheetName}].");
         }
 
-        $highestRow = $sheet->getHighestRow();
-        $highestCol = $sheet->getHighestColumn();
+        $highestRow = min($sheet->getHighestRow(), self::MAX_IMPORT_ROWS);
+        $highestColIndex = min(Coordinate::columnIndexFromString($sheet->getHighestColumn()), self::MAX_IMPORT_COLUMNS);
 
         // 1. Detect header row containing 'Thick/Dia (mm)' and 'Kategori'
         $headerRow = null;
@@ -47,7 +66,8 @@ class ReferencePriceRuleImportService
         $catCol = null;
 
         for ($r = 1; $r <= min(20, $highestRow); $r++) {
-            for ($c = 'A'; $c <= $highestCol; $c++) {
+            for ($colIdx = 1; $colIdx <= $highestColIndex; $colIdx++) {
+                $c = Coordinate::stringFromColumnIndex($colIdx);
                 $val = trim((string) $sheet->getCell("{$c}{$r}")->getValue());
                 if (stripos($val, 'Thick/Dia') !== false || stripos($val, 'Thick') !== false) {
                     $dimCol = $c;
@@ -85,11 +105,11 @@ class ReferencePriceRuleImportService
             $dim = (int) $rawDim;
 
             $cellCat = $sheet->getCell("{$catCol}{$r}");
-            $rawCatVal = null;
-            try {
-                $rawCatVal = $cellCat->getCalculatedValue();
-            } catch (\Throwable) {
-                $rawCatVal = $cellCat->getFormattedValue();
+            $rawCatVal = $cellCat->getValue();
+            if (is_string($rawCatVal) && str_starts_with(ltrim($rawCatVal), '=')) {
+                // Never evaluate untrusted formulas; read only a pre-cached string label if present.
+                $cached = $cellCat->getOldCalculatedValue();
+                $rawCatVal = (is_string($cached) && trim($cached) !== '' && ! str_starts_with(ltrim($cached), '=')) ? $cached : null;
             }
 
             if ($rawCatVal !== null && trim((string) $rawCatVal) !== '') {
@@ -387,9 +407,12 @@ class ReferencePriceRuleImportService
                 throw new RuntimeException('Cannot commit rules with overlapping ranges: '.implode(', ', $overlapErrors));
             }
 
-            $candidateKeys = collect($candidateRules)->pluck('category_key')->all();
+            $candidateKeys = collect($candidateRules)->pluck('category_key')->filter()->values()->all();
 
             if ($lockedImport->import_mode === ReferencePriceImport::MODE_REPLACE) {
+                if ($candidateKeys === []) {
+                    throw new InvalidArgumentException('Cannot replace reference price rules with an empty import set.');
+                }
                 ReferencePriceRule::whereNotIn('category_key', $candidateKeys)->delete();
             }
 

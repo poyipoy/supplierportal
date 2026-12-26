@@ -34,10 +34,17 @@
         : ($pendingRequest ? 'supplier-pending' : 'supplier-overview');
 
     // Bottom pane: one satellite tab per 1:N collection.
+    $pendingLegalCount = isset($legalSummary)
+        ? collect($legalSummary)->filter(fn (array $slot): bool => $slot['pending'] !== null)->count()
+        : 0;
     $bottomTabs = [
         ['id' => 'supplier-scorecard', 'label' => __('scorecard.title')],
+        ['id' => 'supplier-legal', 'label' => __('scorecard.legal.tab_label'), ...($pendingLegalCount > 0 ? ['count' => $pendingLegalCount, 'tone' => 'warning'] : [])],
         ['id' => 'supplier-history', 'label' => __('supplier_contact.common.history_title'), 'count' => $contactRequests->count()],
     ];
+    $bottomActive = $errors->hasAny(['file', 'doc_type', 'document_number', 'expires_at', 'review_notes', 'decision'])
+        ? 'supplier-legal'
+        : 'supplier-scorecard';
 @endphp
 
 <x-ui.record-workspace
@@ -46,7 +53,7 @@
     :top-tabs="$topTabs"
     :top-active="$topActive"
     :bottom-tabs="$bottomTabs"
-    bottom-active="supplier-scorecard"
+    :bottom-active="$bottomActive"
 >
     <x-slot:header>
         <x-ui.page-header
@@ -163,7 +170,12 @@
                     method="POST"
                     action="{{ route('purchasing.import-suppliers.contact-requests.approve', $pendingRequest) }}"
                     class="tw:sm:order-2"
-                    onsubmit="event.preventDefault(); window.AdasiAlert.confirm({title: @js(__('supplier_contact.directory.approve_title')), text: @js(__('supplier_contact.directory.approve_body')), confirmText: @js(__('supplier_contact.directory.approve')), cancelText: @js(__('supplier_contact.directory.cancel'))}).then(r => { if (r.isConfirmed) { window.AdasiButton?.submitForm ? window.AdasiButton.submitForm(this) : this.submit(); } });"
+                    data-adasi-confirm-submit="confirm"
+                    data-confirm-use-button-submit="true"
+                    data-confirm-title="{{ __('supplier_contact.directory.approve_title') }}"
+                    data-confirm-text="{{ __('supplier_contact.directory.approve_body') }}"
+                    data-confirm-ok="{{ __('supplier_contact.directory.approve') }}"
+                    data-confirm-cancel="{{ __('supplier_contact.directory.cancel') }}"
                 >
                     @csrf
                     <x-ui.button type="submit" variant="primary">
@@ -204,8 +216,23 @@
 
     <x-slot:bottom>
         {{-- Supplier scorecard (Import scope) --}}
-        <x-ui.record-pane id="supplier-scorecard" :active="true">
-            <x-ui.supplier-scorecard :supplier="$vendor" scope="import" />
+        <x-ui.record-pane id="supplier-scorecard" :active="$bottomActive === 'supplier-scorecard'">
+            <x-ui.supplier-scorecard
+                :scorecard="$scorecard ?? null"
+                :supplier="$vendor"
+                :detail-url="route('purchasing.supplier-scorecards.show', ['vendor' => $vendor, 'period' => $scorecard?->period->months ?? 12])"
+                :period-base-url="route('purchasing.import-suppliers.show', $vendor)"
+            />
+        </x-ui.record-pane>
+
+        {{-- Import legal documents (Business License, Export License, ISO Certificate) --}}
+        <x-ui.record-pane id="supplier-legal" :active="$bottomActive === 'supplier-legal'">
+            @include('scorecard._legal_documents_panel', [
+                'legalSummary' => $legalSummary ?? [],
+                'mode' => 'internal',
+                'uploadAction' => route('purchasing.import-suppliers.legal-documents.store', $vendor),
+                'reviewRouteName' => 'purchasing.import-suppliers.legal-documents.review',
+            ])
         </x-ui.record-pane>
 
         {{-- Contact change history --}}

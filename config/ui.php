@@ -41,5 +41,11 @@ return [
     'navigation' => [
         'slow_loader_threshold_ms' => (int) env('UI_SLOW_LOADER_THRESHOLD_MS', 2300),
         'page_fade_ms' => (int) env('UI_PAGE_FADE_MS', 500),
+        // Load a page in a hidden panel while the pointer rests on its menu link or record arrow; the click only reveals it.
+        'menu_preload' => [
+            'enabled' => (bool) env('UI_MENU_PRELOAD', false),
+            'dwell_ms' => (int) env('UI_MENU_PRELOAD_DWELL_MS', 65),
+            'ttl_ms' => (int) env('UI_MENU_PRELOAD_TTL_MS', 10000),
+        ],
     ],
 ];

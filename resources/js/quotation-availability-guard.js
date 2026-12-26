@@ -168,6 +168,10 @@ export function createQuotationAvailabilityController({
 
             const payload = await response.json().catch(() => null);
             if (!payload || payload.available === true) {
+                // The poll also carries the deadline, which Purchasing may have extended.
+                if (payload) {
+                    form?.dispatchEvent?.(new CustomEvent('adasi:quotation-availability', { bubbles: true, detail: payload }));
+                }
                 return;
             }
 

@@ -51,6 +51,7 @@ class DecodeHashids
         'payment',
         'refund',
         'batch',
+        'businessHoliday',
         // ── Manual {id} routes ─────────────────────────────────────────────────
         'id',            // PurchaseOrder, Claim (supplier), QcInspection, Conversation show routes
         'pr_id',         // Supplier: quotations/create, quotations/store
@@ -86,6 +87,8 @@ class DecodeHashids
         'transfer',          // Invoice payment transfer detail
         'vendorBankAccount', // Vendor bank account detail
         'changeRequest',     // Import supplier contact history detail
+        'vendor',            // Import/Local supplier detail & scorecard routes
+        'legalDocument',     // Import supplier legal document review route
     ];
 
     /**

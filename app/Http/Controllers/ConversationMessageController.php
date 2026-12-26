@@ -296,7 +296,7 @@ class ConversationMessageController extends Controller
             $readReceipts = $receiptRows->map(fn (Message $message) => [
                 'id' => $message->id,
                 'read_at' => $message->read_at?->toIso8601String(),
-                'read_at_display' => $regionalFormatter->time($message->read_at),
+                'read_at_display' => $message->read_at ? $regionalFormatter->chatTimestamp($message->read_at) : null,
             ]);
         }
 
@@ -404,6 +404,10 @@ class ConversationMessageController extends Controller
     {
         $partner = $conversation->getPartner(auth()->id());
         $latestMessage = $conversation->latestMessage;
+        $formatter = app(RegionalDisplayFormatter::class);
+        $latestAt = $latestMessage?->created_at;
+        $latestDisplay = $latestAt ? $formatter->chatTimestamp($latestAt) : null;
+        $latestRelative = $latestAt ? $latestAt->copy()->locale(app()->getLocale())->diffForHumans() : null;
 
         return [
             'id' => $conversation->getRouteKey(),
@@ -413,8 +417,10 @@ class ConversationMessageController extends Controller
             'partner_role' => $partner?->role,
             'partner_avatar_url' => $partner?->avatarUrlForPeer(auth()->user()),
             'latest_preview' => $latestMessage ? Str::limit($latestMessage->body, 70) : __('notifications.conversation.no_messages'),
-            'latest_time' => $latestMessage?->created_at?->copy()->locale(app()->getLocale())->diffForHumans(),
-            'latest_at' => $latestMessage?->created_at?->toIso8601String(),
+            'latest_time' => $latestDisplay && $latestRelative ? $latestDisplay.' · '.$latestRelative : $latestDisplay,
+            'latest_time_display' => $latestDisplay,
+            'latest_time_relative' => $latestRelative,
+            'latest_at' => $latestAt?->toIso8601String(),
             'unread_count' => array_key_exists('unread_messages_count', $conversation->getAttributes())
                 ? (int) $conversation->unread_messages_count
                 : $conversation->unreadCountFor(auth()->id()),
@@ -429,6 +435,7 @@ class ConversationMessageController extends Controller
 
     private function formatMessage(Message $message): array
     {
+        $formatter = app(RegionalDisplayFormatter::class);
         $name = $message->type === 'system' ? __('negotiation.system') : ($message->sender?->name ?? __('notifications.conversation.user'));
         $avatarUrl = ($message->type === 'system' || ! $message->sender)
             ? null
@@ -448,13 +455,13 @@ class ConversationMessageController extends Controller
             'client_message_id' => $message->client_message_id,
             'negotiation_offer_version_id' => $message->negotiation_offer_version_id,
             'created_at' => $message->created_at?->toIso8601String(),
-            'business_date' => $message->created_at ? BusinessTime::toBusiness($message->created_at)->toDateString() : null,
-            'business_date_label' => $message->created_at ? BusinessTime::toBusiness($message->created_at)->locale(app()->getLocale())->translatedFormat('d M Y') : null,
-            'time' => $message->created_at ? BusinessTime::format($message->created_at, 'H:i', false) : null,
+            'business_date' => $message->created_at ? $formatter->chatDateKey($message->created_at) : null,
+            'business_date_label' => $message->created_at ? $formatter->chatDateLabel($message->created_at) : null,
+            'time' => $message->created_at ? $formatter->chatTimestamp($message->created_at) : null,
             'is_me' => $message->type !== 'system' && $message->sender_id === auth()->id(),
             'is_read' => $message->type !== 'system' && $message->sender_id === auth()->id() && $message->read_at !== null,
             'read_at' => $message->read_at?->toIso8601String(),
-            'read_at_display' => $message->read_at ? app(RegionalDisplayFormatter::class)->time($message->read_at) : null,
+            'read_at_display' => $message->read_at ? $formatter->chatTimestamp($message->read_at) : null,
             'attachments' => $message->attachments->map(fn ($attachment) => [
                 'id' => $attachment->getRouteKey(),
                 'name' => $attachment->file_name,

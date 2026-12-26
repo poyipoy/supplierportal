@@ -1,12 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
 import { adasiFileUploadComponent } from '../../resources/js/file-upload.js';
+import { adasiLocalInvoiceWizard } from '../../resources/js/alpine/procurement-admin.js';
 
 const blade = readFileSync(new URL('../../resources/views/local-invoices/form.blade.php', import.meta.url), 'utf8');
-const wizardSource = blade.match(/function localInvoiceWizard\(config\) \{[\s\S]*?\n\}/)[0]
-    .replace(/@js\(__\('([^']+)'\)\)/g, (_, key) => JSON.stringify(key === 'local_invoice.form.required_progress' ? ':done/:total' : key));
+
+const origDocument = globalThis.document;
+const origWindow = globalThis.window;
+const origCustomEvent = globalThis.CustomEvent;
+
+test.afterEach(() => {
+    globalThis.document = origDocument;
+    globalThis.window = origWindow;
+    globalThis.CustomEvent = origCustomEvent;
+});
 
 function wizardFixture({ retainedPo = 0, retainedGr = 0, retainedTax = 0, isPkp = false, requiresDeliveryNote = false, reducedMotion = false } = {}) {
     const focus = [];
@@ -30,12 +38,26 @@ function wizardFixture({ retainedPo = 0, retainedGr = 0, retainedTax = 0, isPkp 
     inputs.file_goods_receipt.kept = retainedGr;
     inputs.file_tax_invoice.kept = retainedTax;
     const heading = { attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, focus: () => focus.push('heading') };
-    const create = vm.runInNewContext(`(${wizardSource})`, {
-        document: { getElementById: id => inputs[id], querySelector: selector => (selector.includes('h2') ? { ...heading, selector } : null) },
-        window: { scrollTo: value => scroll.push(value), matchMedia: () => ({ matches: reducedMotion }) },
-        CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
+    globalThis.document = { getElementById: id => inputs[id], querySelector: selector => (selector.includes('h2') ? { ...heading, selector } : null) };
+    globalThis.window = { scrollTo: value => scroll.push(value), matchMedia: () => ({ matches: reducedMotion }), dispatchEvent() {} };
+    globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+    const state = adasiLocalInvoiceWizard({
+        isPkp,
+        requiresDeliveryNote,
+        existingPoCount: retainedPo,
+        existingGrCount: retainedGr,
+        existingTaxCount: retainedTax,
+        labels: {
+            physicalInvoice: 'local_invoice.form.physical_invoice',
+            taxInvoice: 'local_invoice.form.tax_invoice',
+            purchaseOrder: 'local_invoice.form.purchase_order',
+            goodsReceipt: 'local_invoice.form.goods_receipt',
+            deliveryNote: 'local_invoice.form.delivery_note',
+            requiredProgress: ':done/:total',
+            missingFiles: 'local_invoice.form.missing_files',
+            rowMissing: 'local_invoice.form.row_missing',
+        },
     });
-    const state = create({ isPkp, requiresDeliveryNote, existingPoCount: retainedPo, existingGrCount: retainedGr, existingTaxCount: retainedTax });
     state.$nextTick = callback => callback();
     state.init();
     return { state, inputs, focus, scroll, centered, heading };

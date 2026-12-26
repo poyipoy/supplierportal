@@ -52,14 +52,31 @@ class TrustProxies extends Middleware
 
             [$address, $prefix] = array_pad(explode('/', $proxy, 2), 2, null);
 
-            if (filter_var($address, FILTER_VALIDATE_IP) === false) {
+            $packed = @inet_pton($address);
+            if (! is_string($packed)) {
                 continue;
             }
 
             if ($prefix !== null) {
-                $maximum = str_contains($address, ':') ? 128 : 32;
-                if (! ctype_digit($prefix) || (int) $prefix > $maximum) {
+                // Reject zero, leading-zero (/024), negative, and out-of-range prefixes.
+                if (preg_match('/\A[1-9]\d*\z/', $prefix) !== 1) {
                     continue;
+                }
+
+                $prefixInt = (int) $prefix;
+                $isMappedIpv4 = strlen($packed) === 16
+                    && substr($packed, 0, 12) === "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xFF\xFF";
+
+                if ($isMappedIpv4) {
+                    // IPv4-mapped IPv6 CIDRs must be /97../128; <= /96 would match all IPv4 hosts.
+                    if ($prefixInt < 97 || $prefixInt > 128) {
+                        continue;
+                    }
+                } else {
+                    $maximum = strlen($packed) === 16 ? 128 : 32;
+                    if ($prefixInt < 1 || $prefixInt > $maximum) {
+                        continue;
+                    }
                 }
             }
 

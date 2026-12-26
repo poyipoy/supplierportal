@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Purchasing;
 
+use App\Data\Scorecard\ScorecardPeriod;
 use App\Exceptions\BusinessRuleViolation;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Purchasing\StoreImportSupplierRequest;
@@ -9,7 +10,9 @@ use App\Http\Requests\SupplierContact\UpdateImportSupplierContactRequest;
 use App\Models\Supplier;
 use App\Models\SupplierChangeRequest;
 use App\Models\User;
+use App\Services\Scorecard\ImportSupplierScorecardService;
 use App\Services\UserPreferenceService;
+use App\Services\VendorMaster\ImportSupplierLegalDocumentService;
 use App\Services\VendorMaster\VendorChangeRequestService;
 use App\Support\Grid\GridAction;
 use App\Support\Grid\GridCells;
@@ -164,8 +167,12 @@ class ImportSupplierController extends Controller
             ->with('success', __('supplier_contact.register.created'));
     }
 
-    public function show(User $vendor)
-    {
+    public function show(
+        Request $request,
+        User $vendor,
+        ImportSupplierLegalDocumentService $legalDocuments,
+        ImportSupplierScorecardService $scorecardService,
+    ) {
         Gate::authorize('viewImportDirectory', Supplier::class);
         abort_unless($vendor->isImportEligible(), 404);
 
@@ -177,11 +184,15 @@ class ImportSupplierController extends Controller
             ->limit(20)
             ->get();
 
+        $period = ScorecardPeriod::fromInput($request->query('period'));
+
         return view('purchasing.import-suppliers.show', [
             'vendor' => $vendor,
             'profile' => $vendor->supplier,
             'contactRequests' => $contactRequests,
             'pendingRequest' => $contactRequests->first(fn (SupplierChangeRequest $item) => $item->isPending()),
+            'legalSummary' => $legalDocuments->summaryForSupplier($vendor, $period->evaluationDateString()),
+            'scorecard' => $scorecardService->evaluate($vendor, $period),
             'recordNav' => PurchasingNavigation::recordWindowNavigation('purchasing.import-suppliers.index', 'purchasing.import-suppliers.show', $vendor->getRouteKey()),
         ]);
     }

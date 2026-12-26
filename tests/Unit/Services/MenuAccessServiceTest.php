@@ -11,7 +11,9 @@ use App\Models\User;
 use App\Models\UserMenuOverride;
 use App\Services\MenuAccess\MenuAccessService;
 use App\Support\PortalContext;
+use Illuminate\Cache\Events\RetrievingKey;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Tests\TestCase;
 
@@ -246,6 +248,28 @@ class MenuAccessServiceTest extends TestCase
 
         $this->expectException(ConflictHttpException::class);
         $this->service->updateRolePermissions('qc', [$qcInspections->id => true], $admin, expectedVersion: $initialVersion);
+    }
+
+    public function test_cache_versions_are_read_once_and_again_after_a_change(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true, 'account_status' => User::ACCOUNT_STATUS_ACTIVE]);
+        $user = User::factory()->create(['role' => 'purchasing', 'is_active' => true, 'account_status' => User::ACCOUNT_STATUS_ACTIVE]);
+        $orders = Menu::query()->where('slug', 'purchasing.purchase-orders')->firstOrFail();
+        $reads = [];
+        Event::listen(RetrievingKey::class, static function (RetrievingKey $event) use (&$reads): void {
+            if (str_starts_with($event->key, 'menu_access:v:')) {
+                $reads[] = $event->key;
+            }
+        });
+
+        foreach (['purchase-orders', 'requisitions', 'shipments', 'purchase-orders'] as $resource) {
+            $this->assertTrue($this->service->canAccessRoute($user, "purchasing.{$resource}.index"));
+        }
+        $this->assertSame(array_values(array_unique($reads)), $reads, 'One request must not read the same version twice.');
+        $this->assertNotEmpty($reads);
+
+        $this->service->updateUserOverrides($user, [$orders->id => UserMenuOverride::EFFECT_DENY], $admin);
+        $this->assertFalse($this->service->canAccessRoute($user, 'purchasing.purchase-orders.index'));
     }
 
     public function test_rejects_cross_role_menu_ids_on_role_and_user_updates(): void

@@ -116,6 +116,7 @@ class InterSupplierComparisonController extends Controller
                 $quotations = Quotation::with(['supplier.supplier', 'items.prItem', 'exchange_rate'])
                     ->where('pr_id', $selectedPr->id)
                     ->whereIn('status', ['submitted', 'accepted', 'rejected'])
+                    ->unsealed()
                     ->get();
 
                 $quotationItemsByQuotationId = [];
@@ -343,6 +344,11 @@ class InterSupplierComparisonController extends Controller
                     'currency' => $currency,
                 ];
             }
+        }
+
+        // A sealed requisition has nothing to compare; the view says so instead of an empty matrix.
+        if ($selectedPr?->hasSealedOffers()) {
+            $comparison = null;
         }
 
         $viewData = compact(

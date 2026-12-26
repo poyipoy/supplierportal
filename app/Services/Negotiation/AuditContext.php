@@ -26,10 +26,9 @@ final readonly class AuditContext
             $sessionId = $request->session()->getId();
             if (is_string($sessionId) && $sessionId !== '') {
                 $hmacKey = NegotiationFeatures::auditKey();
-                if ($hmacKey === '') {
-                    $hmacKey = (string) config('app.key');
+                if ($hmacKey !== '') {
+                    $sessionRef = hash_hmac('sha256', $sessionId, $hmacKey);
                 }
-                $sessionRef = hash_hmac('sha256', $sessionId, $hmacKey);
             }
         }
 
@@ -59,4 +58,3 @@ final readonly class AuditContext
         );
     }
 }
-

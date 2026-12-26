@@ -40,8 +40,8 @@ return [
     ],
     'availability' => [
         'banner_title' => 'This Purchase Requisition has been cancelled',
-        'pr_cancelled_banner' => 'This Purchase Requisition was cancelled by Purchasing while your form was open. Submission and draft saving have been disabled.',
-        'invitation_cancelled_banner' => 'This Purchase Requisition is now cancelled for your account and is no longer accepting quotations. Submission and draft saving have been disabled.',
+        'pr_cancelled_banner' => 'Purchasing cancelled this Purchase Requisition while your form was open. You cannot submit or save a draft.',
+        'invitation_cancelled_banner' => 'This Purchase Requisition is now cancelled for your account. You cannot submit quotations or save a draft.',
         'pr_cancelled_toast' => 'This Purchase Requisition has been cancelled and can no longer accept quotations.',
         'invitation_cancelled_toast' => 'This Purchase Requisition is cancelled for your account and can no longer accept quotations.',
         'pr_cancelled_redirect' => 'This Purchase Requisition has been cancelled and is no longer open for quotation submission.',

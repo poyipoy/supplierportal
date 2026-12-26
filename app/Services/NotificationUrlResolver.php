@@ -205,6 +205,11 @@ class NotificationUrlResolver
             return true;
         }
 
+        // The list has no invoice to check: its page only shows the supplier's own rows.
+        if ($name === 'local-supplier.invoices.index') {
+            return true;
+        }
+
         if (Str::startsWith($name, 'local-supplier.invoices.')) {
             $invoice = $this->resolveModel(LocalInvoice::class, $parameters['invoice'] ?? $parameters['id'] ?? null);
 

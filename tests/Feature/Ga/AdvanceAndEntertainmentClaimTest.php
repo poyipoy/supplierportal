@@ -434,7 +434,7 @@ class AdvanceAndEntertainmentClaimTest extends TestCase
         $this->actingAs($this->employeeUser)->get(route('employee.claims.show', $advance))
             ->assertOk()->assertSee(__('ga.advance.settle_cta'));
         $this->actingAs($this->employeeUser)->get(route('employee.claims.settlement.create', $advance))
-            ->assertOk()->assertSee('gaSettlementForm(', false);
+            ->assertOk()->assertSee('x-data="gaSettlementForm"', false);
         $this->actingAs($this->otherEmployeeUser)->get(route('employee.claims.settlement.create', $advance))
             ->assertForbidden();
 
@@ -456,7 +456,7 @@ class AdvanceAndEntertainmentClaimTest extends TestCase
     {
         $this->actingAs($this->employeeUser)->get(route('employee.claims.create'))
             ->assertOk()
-            ->assertSee('gaClaimForm(', false)
+            ->assertSee('x-data="gaClaimForm"', false)
             ->assertSee(__('ga.entertainment.completeness_title'));
 
         $this->actingAs($this->employeeUser)->postJson(route('employee.claims.store'), [
@@ -480,7 +480,8 @@ class AdvanceAndEntertainmentClaimTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString("outcome === 'REFUND'", (string) $html);
+        $this->assertStringContainsString('x-show="isRefund"', (string) $html);
+        $this->assertStringContainsString('x-bind:disabled="isNotRefund"', (string) $html);
         $this->assertStringNotContainsString('aria-required="true"', (string) $html);
         $this->assertStringContainsString('data-file-upload-trigger', (string) $html);
 
@@ -714,8 +715,8 @@ class AdvanceAndEntertainmentClaimTest extends TestCase
         $this->assertInstanceOf(\DOMElement::class, $createTextarea);
         $this->assertFalse($createTextarea->hasAttribute('required'));
         $this->assertSame('false', $createTextarea->getAttribute('aria-required'));
-        $this->assertSame('Boolean(isAdvance)', $createTextarea->getAttribute(':required'));
-        $this->assertSame("Boolean(isAdvance) ? 'true' : 'false'", $createTextarea->getAttribute(':aria-required'));
+        $this->assertSame('isRequired', $createTextarea->getAttribute(':required'));
+        $this->assertSame('requiredAriaAttr', $createTextarea->getAttribute(':aria-required'));
         $this->assertStringNotContainsString('description-help', $createTextarea->getAttribute('aria-describedby'));
 
         $createHint = $createXpath->query('//p[@id="description-help"]')->item(0);

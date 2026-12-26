@@ -16,11 +16,8 @@
     $canCancel = Gate::allows('cancel', $audit);
     $scale = $audit->usesScale();
 
-    // Top pane: the audit record (General | Control | Text) and the supplier scorecard.
+    // Top pane: the audit record (General | Control | Text).
     $topTabs = [['id' => 'audit-record', 'label' => __('supplier_audit.record.tab_audit')]];
-    if ($audit->supplier) {
-        $topTabs[] = ['id' => 'audit-scorecard', 'label' => __('scorecard.title')];
-    }
 
     // Bottom pane: one satellite tab per related collection (answers, result files, timeline).
     $bottomTabs = [
@@ -107,13 +104,13 @@
             </x-slot:actions>
             <x-slot:menu>
                 @if($canRevise)
-                    <x-ui.grid-command-item icon="rotate-ccw" x-data="{}" x-on:click="$dispatch('open-ui-dialog', 'supplier-audit-revision')">{{ __('supplier_audit.actions.request_revision') }}</x-ui.grid-command-item>
+                    <x-ui.grid-command-item icon="rotate-ccw" data-open-ui-dialog="supplier-audit-revision">{{ __('supplier_audit.actions.request_revision') }}</x-ui.grid-command-item>
                 @endif
                 @if($canDeadline)
-                    <x-ui.grid-command-item icon="calendar-clock" x-data="{}" x-on:click="$dispatch('open-ui-dialog', 'supplier-audit-deadline')">{{ __('supplier_audit.actions.change_deadline') }}</x-ui.grid-command-item>
+                    <x-ui.grid-command-item icon="calendar-clock" data-open-ui-dialog="supplier-audit-deadline">{{ __('supplier_audit.actions.change_deadline') }}</x-ui.grid-command-item>
                 @endif
                 @if($canCancel)
-                    <x-ui.grid-command-item icon="circle-x" x-data="{}" x-on:click="$dispatch('open-ui-dialog', 'supplier-audit-cancel')">{{ __('supplier_audit.actions.cancel') }}</x-ui.grid-command-item>
+                    <x-ui.grid-command-item icon="circle-x" data-open-ui-dialog="supplier-audit-cancel">{{ __('supplier_audit.actions.cancel') }}</x-ui.grid-command-item>
                 @endif
             </x-slot:menu>
         </x-ui.page-header>
@@ -160,12 +157,6 @@
             </x-ui.record-fields>
         </x-ui.record-columns>
     </x-ui.record-pane>
-
-    @if($audit->supplier)
-        <x-ui.record-pane id="audit-scorecard">
-            <x-ui.supplier-scorecard :supplier="$audit->supplier" scope="local" />
-        </x-ui.record-pane>
-    @endif
 
     <x-slot:bottom>
         {{-- Answers: summary counts and the read-only answer sections. --}}
@@ -257,7 +248,7 @@
             </form>
         @endif
         <x-slot:actions>
-            <x-ui.button type="button" variant="outline" x-on:click="$dispatch('close-ui-dialog', 'supplier-audit-deadline')">{{ __('supplier_audit.actions.close') }}</x-ui.button>
+            <x-ui.button type="button" variant="outline" data-close-ui-dialog="supplier-audit-deadline">{{ __('supplier_audit.actions.close') }}</x-ui.button>
             @if($audit->due_date)
                 <x-ui.button type="submit" form="supplierAuditDeadlineRemoveForm" variant="danger-outline">{{ __('supplier_audit.deadline.remove') }}</x-ui.button>
             @endif
@@ -269,7 +260,7 @@
 @if($canRevise)
     <x-ui.dialog name="supplier-audit-revision" :title="__('supplier_audit.revision.title')" :description="__('supplier_audit.revision.help')">
         <form method="POST" action="{{ route('purchasing.supplier-audits.request-revision', $audit) }}" id="supplierAuditRevisionForm" data-async-submit class="tw:grid tw:gap-4"
-            x-data="{ changeDue: @js($deadlinePassed) }">
+            x-data="adasiSupplierAuditRevision" data-alpine-config="{{ json_encode(['changeDue' => (bool) $deadlinePassed], JSON_UNESCAPED_UNICODE) }}">
             @csrf
             <x-ui.textarea name="note" id="supplier_audit_revision_note" :label="__('supplier_audit.fields.revision_note')" rows="4" required maxlength="2000" />
             <label class="tw:inline-flex tw:min-h-10 tw:cursor-pointer tw:items-center tw:gap-2 tw:text-ui-sm" for="supplier_audit_change_due_date">
@@ -278,7 +269,7 @@
                 <span>{{ __('supplier_audit.deadline.change_on_revision') }}</span>
             </label>
             @if($deadlinePassed)
-                <p class="tw:m-0 tw:flex tw:items-start tw:gap-1.5 tw:text-ui-xs tw:text-on-surface" x-show="!changeDue" role="status">
+                <p class="tw:m-0 tw:flex tw:items-start tw:gap-1.5 tw:text-ui-xs tw:text-on-surface" x-show="isNotChangeDue" role="status">
                     <x-ui.icon name="triangle-alert" size="sm" class="tw:mt-0.5 tw:shrink-0 tw:text-warning" /> <span>{{ __('supplier_audit.deadline.revision_warning') }}</span>
                 </p>
             @endif
@@ -287,7 +278,7 @@
             </div>
         </form>
         <x-slot:actions>
-            <x-ui.button type="button" variant="outline" x-on:click="$dispatch('close-ui-dialog', 'supplier-audit-revision')">{{ __('supplier_audit.actions.close') }}</x-ui.button>
+            <x-ui.button type="button" variant="outline" data-close-ui-dialog="supplier-audit-revision">{{ __('supplier_audit.actions.close') }}</x-ui.button>
             <x-ui.button type="submit" form="supplierAuditRevisionForm" variant="primary">{{ __('supplier_audit.revision.submit') }}</x-ui.button>
         </x-slot:actions>
     </x-ui.dialog>
@@ -300,7 +291,7 @@
             <x-ui.textarea name="reason" id="supplier_audit_cancel_reason" :label="__('supplier_audit.fields.cancel_reason')" rows="3" required maxlength="2000" />
         </form>
         <x-slot:actions>
-            <x-ui.button type="button" variant="outline" x-on:click="$dispatch('close-ui-dialog', 'supplier-audit-cancel')">{{ __('supplier_audit.actions.close') }}</x-ui.button>
+            <x-ui.button type="button" variant="outline" data-close-ui-dialog="supplier-audit-cancel">{{ __('supplier_audit.actions.close') }}</x-ui.button>
             <x-ui.button type="submit" form="supplierAuditCancelForm" variant="danger">{{ __('supplier_audit.confirm.cancel_confirm') }}</x-ui.button>
         </x-slot:actions>
     </x-ui.dialog>

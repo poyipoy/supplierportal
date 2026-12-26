@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Supplier;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SupplierContact\StoreSupplierContactRequest;
 use App\Models\SupplierChangeRequest;
+use App\Services\VendorMaster\ImportSupplierLegalDocumentService;
 use App\Services\VendorMaster\VendorChangeRequestService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -12,7 +13,7 @@ use InvalidArgumentException;
 
 class SupplierCompanyProfileController extends Controller
 {
-    public function show(Request $request)
+    public function show(Request $request, ImportSupplierLegalDocumentService $legalDocuments)
     {
         $user = $request->user();
         $contactRequests = SupplierChangeRequest::where('supplier_id', $user->id)
@@ -27,6 +28,7 @@ class SupplierCompanyProfileController extends Controller
             'profile' => $user->supplier,
             'contactRequests' => $contactRequests,
             'pendingRequest' => $contactRequests->first(fn (SupplierChangeRequest $item) => $item->isPending()),
+            'legalSummary' => $legalDocuments->summaryForSupplier($user),
         ]);
     }
 

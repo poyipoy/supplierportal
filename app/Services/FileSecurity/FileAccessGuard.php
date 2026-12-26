@@ -39,8 +39,9 @@ class FileAccessGuard
         if ($document->file_inspection_id) {
             return $document->file_inspection_id;
         }
+        abort_unless($this->isSafeRelativePath((string) $document->file_path), 404);
         $path = Storage::disk('private')->path($document->file_path);
-        abort_unless(is_file($path), 404);
+        abort_unless(! is_link($path) && is_file($path), 404);
         $inspection = FileInspection::firstOrCreate(['file_path' => $document->file_path], [
             'profile' => 'legacy', 'status' => 'HISTORICAL_UNVERIFIED', 'policy_version' => 'historical',
             'file_size' => filesize($path), 'file_type' => $document->mime_type ?: 'application/octet-stream',
@@ -53,20 +54,35 @@ class FileAccessGuard
 
     public function assertReadable(Model $document): void
     {
-        abort_unless(is_file(Storage::disk('private')->path($document->file_path)), 404);
+        $relativePath = (string) $document->file_path;
+        abort_unless($this->isSafeRelativePath($relativePath), 404);
+        $documentFullPath = Storage::disk('private')->path($relativePath);
+        abort_unless(! is_link($documentFullPath) && is_file($documentFullPath), 404);
         $inspection = $document->file_inspection_id
             ? FileInspection::find($document->file_inspection_id)
             : null;
         $classification = $this->classification($document, $inspection);
         abort_unless(in_array($classification, ['VALIDATED', 'HISTORICAL_UNVERIFIED'], true), 404);
         if ($inspection !== null) {
-            abort_unless($inspection->file_path === $document->file_path, 404);
+            abort_unless($inspection->file_path === $document->file_path && $this->isSafeRelativePath((string) $inspection->file_path), 404);
             if (isset($inspection->metadata['po_document_batch_id'])) {
                 abort_unless(DB::table('local_po_document_batches')->where('id', $inspection->metadata['po_document_batch_id'])->value('status') === 'COMPLETED', 404);
             }
             $path = Storage::disk('private')->path($inspection->file_path);
-            abort_unless(is_file($path) && filesize($path) === $inspection->file_size
+            abort_unless(! is_link($path) && is_file($path) && filesize($path) === $inspection->file_size
                 && hash_equals($inspection->sha256, (string) hash_file('sha256', $path)), 404);
         }
+    }
+
+    private function isSafeRelativePath(string $path): bool
+    {
+        if ($path === '' || str_starts_with($path, '/') || str_starts_with($path, '\\')) {
+            return false;
+        }
+        if (str_contains($path, '\\') || str_contains($path, "\0")) {
+            return false;
+        }
+
+        return preg_match('/(?:^|\/)\.\.(?:\/|$)/', $path) !== 1;
     }
 }

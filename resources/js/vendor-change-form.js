@@ -93,6 +93,10 @@ export function vendorChangeForm() {
             return this.changedCount > 0;
         },
 
+        get isClean() {
+            return this.changedCount === 0;
+        },
+
         get statusText() {
             const data = rootElement?.dataset ?? {};
             if (this.changedCount === 0) {

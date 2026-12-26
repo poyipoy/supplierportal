@@ -94,7 +94,7 @@ export function createTimelineRenderer(timeline, { role, labels = {}, getVersion
     const createSenderAvatar = (name, rawUrl) => {
         const wrap = element(
             'span',
-            'tw:inline-flex tw:h-6 tw:w-6 tw:shrink-0 tw:items-center tw:justify-center tw:overflow-hidden tw:rounded-ui-full tw:border tw:border-outline-variant tw:bg-secondary-container tw:text-[11px] tw:font-semibold tw:text-secondary-container-foreground',
+            'tw:inline-flex tw:h-6 tw:w-6 tw:shrink-0 tw:items-center tw:justify-center tw:overflow-hidden tw:rounded-ui-full tw:border tw:border-outline-variant tw:bg-secondary-container tw:text-ui-xs tw:font-semibold tw:text-secondary-container-foreground',
         );
         wrap.setAttribute?.('aria-hidden', 'true');
         let safeHref = '';
@@ -141,7 +141,9 @@ export function createTimelineRenderer(timeline, { role, labels = {}, getVersion
                 group = element('li', 'neg-timeline-group');
                 group.dataset.businessDate = date;
                 const divider = element('div', 'neg-date-divider');
-                divider.append(element('span', '', message.business_date_label ?? date));
+                const dividerLabel = element('time', '', message.business_date_label || date);
+                dividerLabel.setAttribute?.('datetime', date);
+                divider.append(dividerLabel);
                 group.append(divider, element('ol', 'neg-timeline-day-messages'));
                 const next = [...groups.keys()].sort().find((key) => key > date);
                 timeline.insertBefore(group, next ? groups.get(next) : null);
@@ -165,7 +167,11 @@ export function createTimelineRenderer(timeline, { role, labels = {}, getVersion
                 intBadge.append(element('span', '', labels.internalNote));
                 senderGroup.append(intBadge);
             }
-            meta.append(senderGroup, element('span', 'neg-msg-card__time ui-tabular-nums', message.time ?? ''));
+            const timeEl = element('time', 'neg-msg-card__time ui-tabular-nums', message.time ?? '');
+            if (message.created_at) {
+                timeEl.setAttribute?.('datetime', String(message.created_at));
+            }
+            meta.append(senderGroup, timeEl);
             const bodyEl = element('p', 'neg-msg-card__body', message.body ?? '');
             card.append(meta, bodyEl);
 
@@ -282,7 +288,7 @@ export function mountNegotiationWorkspace(rootEl, overrides = {}) {
             onAuthExpired: (result) => {
                 notifySessionExpired(result, typeof window !== 'undefined' ? window : null);
                 composerController?.showStatus?.(
-                    config.labels?.dialogs?.sessionExpired || 'Your session has expired. Please sign in again.',
+                    config.labels?.dialogs?.sessionExpired || 'Your session expired. Sign in again.',
                     { showRetry: true },
                 );
             },

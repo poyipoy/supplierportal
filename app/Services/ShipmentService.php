@@ -6,7 +6,9 @@ use App\Enums\ShipmentStatus;
 use App\Exceptions\BusinessRuleArgumentException;
 use App\Exceptions\CommercialInvoiceRequiredException;
 use App\Models\Attachment;
+use App\Models\DocumentTimelineEvent;
 use App\Models\FileInspection;
+use App\Models\MaterialClaim;
 use App\Models\PoDocument;
 use App\Models\PrItemAward;
 use App\Models\PurchaseOrder;
@@ -19,6 +21,7 @@ use App\Models\User;
 use App\Services\FileSecurity\FileInspectionService;
 use App\Services\Procurement\PreshipmentInspectionService;
 use App\Services\Procurement\ShipmentStateEngine;
+use App\Services\Timeline\DocumentTimelineRecorder;
 use App\Support\BusinessTime;
 use App\Support\NotificationCategory;
 use App\Support\Procurement\CustomsDocumentationProgressCalculator;
@@ -209,6 +212,7 @@ class ShipmentService
     {
         $invoiceNumber = $this->nullableTrim($data['invoice_number'] ?? null);
         $supplierReference = $this->nullableTrim($data['supplier_reference'] ?? null);
+        $replacement = $this->resolveReplacementFields($supplier, $data, (array) ($data['items'] ?? []));
 
         $shipment = Shipment::create([
             'shipment_number' => Shipment::generateShipmentNumber(),
@@ -218,9 +222,12 @@ class ShipmentService
             'estimated_arrival_date' => $data['estimated_arrival_date'] ?? BusinessTime::today()->addDays(14)->toDateString(),
             'invoice_number' => $invoiceNumber,
             'supplier_reference' => $supplierReference,
+            'is_replacement' => $replacement['is_replacement'],
+            'replacement_claim_id' => $replacement['replacement_claim_id'],
             'notes' => $data['notes'] ?? null,
             'created_by' => $supplier->id,
         ]);
+        app(DocumentTimelineRecorder::class)->created(DocumentTimelineEvent::SUBJECT_SHIPMENT, $shipment, $supplier);
 
         // Create default 4 shipment documents
         foreach (ShipmentDocument::DOC_TYPES as $docType) {
@@ -429,6 +436,26 @@ class ShipmentService
             }
             if (array_key_exists('supplier_reference', $data)) {
                 $attributes['supplier_reference'] = $this->nullableTrim($data['supplier_reference']);
+            }
+            if (array_key_exists('is_replacement', $data) || array_key_exists('replacement_claim_id', $data)) {
+                $effectiveItems = array_key_exists('items', $data)
+                    ? (array) $data['items']
+                    : $lockedShipment->items()
+                        ->get(['purchase_order_id'])
+                        ->map(static fn ($item): array => ['purchase_order_id' => (int) $item->purchase_order_id])
+                        ->all();
+                $replacement = $this->resolveReplacementFields(
+                    $supplier,
+                    [
+                        'is_replacement' => $data['is_replacement'] ?? $lockedShipment->is_replacement,
+                        'replacement_claim_id' => array_key_exists('replacement_claim_id', $data)
+                            ? $data['replacement_claim_id']
+                            : $lockedShipment->replacement_claim_id,
+                    ],
+                    $effectiveItems,
+                );
+                $attributes['is_replacement'] = $replacement['is_replacement'];
+                $attributes['replacement_claim_id'] = $replacement['replacement_claim_id'];
             }
             $lockedShipment->update($attributes);
 
@@ -788,6 +815,56 @@ class ShipmentService
             'shipment' => $lockedShipment->fresh(['items', 'documents', 'supplier', 'preshipmentInspection']),
             'commercial_invoice_required' => false,
             'commercial_invoice_message' => null,
+        ];
+    }
+
+    /**
+     * Resolve and authorize replacement shipment flags against supplier ownership and included POs.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<int, array<string, mixed>>  $items
+     * @return array{is_replacement: bool, replacement_claim_id: ?int}
+     */
+    private function resolveReplacementFields(User $supplier, array $data, array $items): array
+    {
+        $isReplacement = filter_var($data['is_replacement'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        if (! $isReplacement) {
+            return [
+                'is_replacement' => false,
+                'replacement_claim_id' => null,
+            ];
+        }
+
+        $rawClaim = $data['replacement_claim_id'] ?? null;
+        if ($rawClaim === null || trim((string) $rawClaim) === '') {
+            return [
+                'is_replacement' => true,
+                'replacement_claim_id' => null,
+            ];
+        }
+
+        $claim = is_int($rawClaim) || ctype_digit((string) $rawClaim)
+            ? MaterialClaim::query()->find((int) $rawClaim)
+            : (new MaterialClaim)->resolveRouteBinding((string) $rawClaim);
+
+        if (! $claim instanceof MaterialClaim || (int) $claim->supplier_id !== (int) $supplier->id) {
+            throw new BusinessRuleArgumentException(__('shipments.replacement.invalid_claim'));
+        }
+
+        $itemPoIds = collect($items)
+            ->pluck('purchase_order_id')
+            ->filter()
+            ->map(static fn ($id): int => (int) $id)
+            ->unique()
+            ->all();
+
+        if ($itemPoIds !== [] && ! in_array((int) $claim->po_id, $itemPoIds, true)) {
+            throw new BusinessRuleArgumentException(__('shipments.replacement.claim_po_mismatch'));
+        }
+
+        return [
+            'is_replacement' => true,
+            'replacement_claim_id' => (int) $claim->id,
         ];
     }
 

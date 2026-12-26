@@ -240,9 +240,15 @@
             @elseif(in_array($claim->status, [GaClaim::STATUS_SUBMITTED, GaClaim::STATUS_BASIC_VERIFIED], true))
                 <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('ga.verification.help') }}</p>
 
-                <div x-data="{ revisionOpen: @js($errors->any()) }" class="tw:grid tw:gap-3">
+                <div x-data="adasiRevisionToggle" data-alpine-config="{{ json_encode(['open' => $errors->any()], JSON_UNESCAPED_UNICODE) }}" class="tw:grid tw:gap-3">
                     <div class="tw:flex tw:flex-wrap tw:gap-2">
-                        <form method="POST" action="{{ route('finance.ga-claims.verify', $claim) }}" onsubmit="event.preventDefault(); window.AdasiAlert.confirm({title: {{ json_encode(__('ga.verification.approve_title'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, text: {{ json_encode(__('ga.verification.approve_confirm'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, confirmText: {{ json_encode(__('ga.verification.approve_yes'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, cancelText: {{ json_encode(__('local_invoice.actions.cancel'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}}).then(r => { if (r.isConfirmed) { window.AdasiButton?.submitForm ? window.AdasiButton.submitForm(this) : this.submit(); } });">
+                        <form method="POST" action="{{ route('finance.ga-claims.verify', $claim) }}"
+                            data-adasi-confirm-submit="confirm"
+                            data-confirm-use-button-submit="true"
+                            data-confirm-title="{{ __('ga.verification.approve_title') }}"
+                            data-confirm-text="{{ __('ga.verification.approve_confirm') }}"
+                            data-confirm-ok="{{ __('ga.verification.approve_yes') }}"
+                            data-confirm-cancel="{{ __('local_invoice.actions.cancel') }}">
                             @csrf
                             <input type="hidden" name="approve" value="1">
                             <x-ui.button type="submit" variant="primary" size="sm">
@@ -255,8 +261,8 @@
                             type="button"
                             variant="danger-outline"
                             size="sm"
-                            x-on:click="revisionOpen = !revisionOpen"
-                            x-bind:aria-expanded="revisionOpen.toString()"
+                            x-on:click="toggle()"
+                            x-bind:aria-expanded="expandedAttr"
                             aria-expanded="{{ $errors->any() ? 'true' : 'false' }}"
                             aria-controls="revisionCollapse"
                         >
@@ -265,7 +271,7 @@
                         </x-ui.button>
                     </div>
 
-                    <div id="revisionCollapse" x-show="revisionOpen" @unless($errors->any()) x-cloak @endunless>
+                    <div id="revisionCollapse" x-show="open" @unless($errors->any()) x-cloak @endunless>
                         <form method="POST" action="{{ route('finance.ga-claims.verify', $claim) }}" class="tw:space-y-2">
                             @csrf
                             <input type="hidden" name="approve" value="0">
@@ -359,7 +365,13 @@
                         @else
                             <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('ga.cancel.description') }}</p>
                             <form method="POST" action="{{ route('finance.ga-claims.cancel', $claim) }}" class="tw:mt-3 tw:space-y-2"
-                                onsubmit="event.preventDefault(); if (!this.reportValidity()) { return; } window.AdasiAlert.confirm({title: {{ json_encode(__('ga.cancel.title'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, text: {{ json_encode(__('ga.cancel.confirm', ['number' => $claim->claim_number, 'voucher' => $claim->paymentVoucher?->voucher_number ?? '-']), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, confirmText: {{ json_encode(__('ga.cancel.submit'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, cancelText: {{ json_encode(__('local_invoice.actions.cancel'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}}).then(r => { if (r.isConfirmed) { window.AdasiButton?.submitForm ? window.AdasiButton.submitForm(this) : this.submit(); } });">
+                                data-adasi-confirm-submit="confirm"
+                                data-confirm-validate="true"
+                                data-confirm-use-button-submit="true"
+                                data-confirm-title="{{ __('ga.cancel.title') }}"
+                                data-confirm-text="{{ __('ga.cancel.confirm', ['number' => $claim->claim_number, 'voucher' => $claim->paymentVoucher?->voucher_number ?? '-']) }}"
+                                data-confirm-ok="{{ __('ga.cancel.submit') }}"
+                                data-confirm-cancel="{{ __('local_invoice.actions.cancel') }}">
                                 @csrf
                                 <label for="finance-cancel-reason" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.cancel.reason') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
                                 <textarea
@@ -411,25 +423,31 @@
         @endphp
         <x-ui.record-pane id="ga-claim-resubmit" :active="$topActive === 'ga-claim-resubmit'">
             <h2 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('ga.detail.resubmit') }}</h2>
+            @php
+                $finResubmitFormConfig = [
+                    'claimType' => $finResubmitType,
+                    'updPeriod' => (string) old('upd_period', $finResubmitPrefill['upd_period']),
+                    'updNpk' => (string) old('upd_npk', $finResubmitPrefill['upd_npk']),
+                    'updItems' => $finResubmitUpdItems,
+                    'defaultDate' => $finResubmitToday,
+                    'labels' => [
+                        'updLineCount' => __('ga.upd.line_count', ['count' => ':count']),
+                        'updRowHeading' => __('ga.upd.row_heading', ['index' => ':index']),
+                        'updRowAdded' => __('ga.upd.row_added'),
+                        'updRowRemoved' => __('ga.upd.row_removed'),
+                        'updRemoveRow' => __('ga.upd.remove_row'),
+                    ],
+                ];
+            @endphp
             <form
                 method="POST"
                 action="{{ route('finance.ga-claims.resubmit', $claim) }}"
                 enctype="multipart/form-data"
                 data-async-submit
                 class="tw:grid tw:gap-4 tw:max-w-4xl"
-                x-data="gaClaimForm({
-                    claimType: @js($finResubmitType),
-                    updPeriod: @js((string) old('upd_period', $finResubmitPrefill['upd_period'])),
-                    updNpk: @js((string) old('upd_npk', $finResubmitPrefill['upd_npk'])),
-                    updItems: @js($finResubmitUpdItems),
-                    defaultDate: @js($finResubmitToday),
-                    labels: {
-                        updRowAdded: @js(__('ga.upd.row_added')),
-                        updRowRemoved: @js(__('ga.upd.row_removed')),
-                        updRemoveRow: @js(__('ga.upd.remove_row')),
-                    }
-                })"
+                x-data="gaClaimForm"
             >
+                <script type="application/json" data-alpine-config>{!! json_encode($finResubmitFormConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
                 @csrf
                 <x-ga.claim-bank-picker :claim="$claim" id-prefix="finance-resubmit" />
                 <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-4">
@@ -456,7 +474,7 @@
                         @enderror
                     </div>
 
-                    <div x-show="!isUpd" x-bind:class="isUpd ? 'tw:hidden' : ''">
+                    <div x-show="isNotUpd" x-bind:class="updHiddenClass">
                         <x-ui.date-picker
                             name="claim_date"
                             id="finance-resubmit-claim-date"
@@ -468,7 +486,7 @@
                     </div>
                 </div>
 
-                <div x-show="!isUpd">
+                <div x-show="isNotUpd">
                     <x-ui.input
                         name="amount"
                         id="finance-resubmit-amount"
@@ -484,7 +502,7 @@
                     />
                 </div>
 
-                <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isUpd" x-cloak x-bind:disabled="!isUpd">
+                <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isUpd" x-cloak x-bind:disabled="isNotUpd">
                     <legend class="tw:sr-only">{{ __('ga.upd.section_title') }}</legend>
                     @include('ga.claims.partials.upd-fields', [
                         'prefill' => $finResubmitPrefill,

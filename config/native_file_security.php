@@ -50,6 +50,8 @@ return [
         'minimum_free_bytes' => 0,
         'maximum_concurrent_batches' => 1,
         'allow_zip64' => false,
+        'max_compression_ratio' => 100,
+        'compression_ratio_min_uncompressed_bytes' => $mib,
     ],
     'office' => [
         'max_entries' => 1000,
@@ -59,6 +61,9 @@ return [
         'max_name_bytes' => 1024,
         'max_runtime_seconds' => 60,
         'allow_zip64' => false,
+        'max_compression_ratio' => 250,
+        'compression_ratio_min_uncompressed_bytes' => $mib,
+        'max_xml_attributes' => 64,
     ],
     // Dedicated streaming PO/GR readers retain their measured large-file contract.
     'streaming_office' => [
@@ -69,6 +74,9 @@ return [
         'max_name_bytes' => 1024,
         'max_runtime_seconds' => 60,
         'allow_zip64' => false,
+        'max_compression_ratio' => 250,
+        'compression_ratio_min_uncompressed_bytes' => $mib,
+        'max_xml_attributes' => 64,
     ],
     'images' => ['max_width' => 20000, 'max_height' => 20000, 'max_pixels' => 40000000],
     'pdf' => ['tail_bytes' => 64 * 1024],

@@ -24,6 +24,7 @@ import {
     isWorkspaceEmbedContext,
     resolveEmbedSafeNavigation,
 } from './workspace-navigation.js';
+import { readAlpineConfig } from './alpine/config-reader.js';
 
 const DEFAULT_STAGE_SIZE = 280;
 const MINI_PREVIEW_CSS_SIZE = 36;
@@ -129,8 +130,9 @@ function drawCroppedImage(canvas, image, { stageSize, outputSize, state, fillWhi
     ctx.restore();
 }
 
-export function profileAvatarForm(config = {}) {
-    const messages = config.messages || {};
+export function profileAvatarForm(initialConfig = null) {
+    const config = initialConfig || {};
+    let messages = config.messages || {};
 
     // Keep binary handles, DOM elements, and pointer maps out of Alpine's reactive proxy.
     const internal = {
@@ -214,6 +216,78 @@ export function profileAvatarForm(config = {}) {
             return this.existingUrl || null;
         },
 
+        get cropStageDragClass() {
+            return { 'is-dragging': this.isDragging };
+        },
+
+        get hasActiveAvatar() {
+            return Boolean(this.activeAvatarUrl);
+        },
+
+        get hasNoActiveAvatar() {
+            return !this.activeAvatarUrl;
+        },
+
+        get hasClientError() {
+            return this.clientError !== '';
+        },
+
+        get hasLightboxError() {
+            return this.lightboxError !== '';
+        },
+
+        get hasCropError() {
+            return this.cropError !== '';
+        },
+
+        get avatarButtonLabel() {
+            return this.hasExistingAvatar ? (messages.changeLabel || '') : (messages.chooseLabel || '');
+        },
+
+        get applyButtonLabel() {
+            return this.isApplyingCrop ? (messages.applyingLabel || '') : (messages.applyLabel || '');
+        },
+
+        get loadingBusyAttr() {
+            return this.isLoadingExisting ? 'true' : 'false';
+        },
+
+        get applyingBusyAttr() {
+            return this.isApplyingCrop ? 'true' : 'false';
+        },
+
+        get zoomValueText() {
+            return `${this.zoomPercent}%`;
+        },
+
+        get zoomOutDisabled() {
+            return this.isApplyingCrop || this.cropState.zoom <= 1;
+        },
+
+        get zoomInDisabled() {
+            return this.isApplyingCrop || this.cropState.zoom >= 3;
+        },
+
+        get panLeftDisabled() {
+            return this.isApplyingCrop || !this.canPanLeft;
+        },
+
+        get panUpDisabled() {
+            return this.isApplyingCrop || !this.canPanUp;
+        },
+
+        get panDownDisabled() {
+            return this.isApplyingCrop || !this.canPanDown;
+        },
+
+        get panRightDisabled() {
+            return this.isApplyingCrop || !this.canPanRight;
+        },
+
+        get resetDisabled() {
+            return this.isApplyingCrop || this.isDefaultCrop;
+        },
+
         get canPanLeft() {
             return this.cropState.offsetX > -this.panBounds.maxX + 0.5;
         },
@@ -238,7 +312,34 @@ export function profileAvatarForm(config = {}) {
             return isDefaultCropState(this.cropState);
         },
 
+        openLightboxFromEvent(event) {
+            this.openLightbox(event?.currentTarget || null);
+        },
+
+        openPickerFromEvent(event) {
+            this.openPicker(event?.currentTarget || null);
+        },
+
+        onZoomInput(event) {
+            this.setZoom(event?.target?.value);
+        },
+
+        zoomOut() { this.zoomBy(-0.15); },
+        zoomIn() { this.zoomBy(0.15); },
+        panLeft() { this.panBy(-12, 0); },
+        panUp() { this.panBy(0, -12); },
+        panDown() { this.panBy(0, 12); },
+        panRight() { this.panBy(12, 0); },
+        rotateLeft() { this.rotateBy(-90); },
+        rotateRight() { this.rotateBy(90); },
+
         init() {
+            if (!initialConfig) {
+                const cfg = readAlpineConfig(this.$el, {});
+                messages = cfg.messages || {};
+                this.hasExistingAvatar = Boolean(cfg.hasExistingAvatar);
+                this.existingUrl = cfg.existingUrl || null;
+            }
             internal.dialogEl = this.$refs.cropDialog || null;
             if (internal.dialogEl) {
                 internal.onModalHide = (event) => {

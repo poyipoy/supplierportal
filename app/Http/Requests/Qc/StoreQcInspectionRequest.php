@@ -32,10 +32,55 @@ class StoreQcInspectionRequest extends FormRequest
     {
         self::prepareInspectionInput($request, $poPrItems);
 
-        return $request->validate(
+        $validator = validator(
+            $request->all(),
             self::rulesFor($request, $poPrItems),
             self::messagesFor(),
         );
+
+        $validator->after(static function ($validator) use ($request): void {
+            foreach ((array) $request->input('items', []) as $index => $itemData) {
+                if (! is_array($itemData)) {
+                    continue;
+                }
+
+                $hasGood = array_key_exists('good_qty', $itemData) && $itemData['good_qty'] !== null && $itemData['good_qty'] !== '';
+                $hasNg = array_key_exists('ng_qty', $itemData) && $itemData['ng_qty'] !== null && $itemData['ng_qty'] !== '';
+
+                if ($hasGood !== $hasNg) {
+                    $missingField = $hasGood ? 'ng_qty' : 'good_qty';
+                    $validator->errors()->add(
+                        "items.{$index}.{$missingField}",
+                        __('qc.entry.qty_pair_required', ['position' => (int) $index + 1])
+                    );
+
+                    continue;
+                }
+
+                if (! $hasGood || ! $hasNg || ! is_numeric($itemData['good_qty']) || ! is_numeric($itemData['ng_qty'])) {
+                    continue;
+                }
+
+                $status = (string) ($itemData['status'] ?? '');
+                $ngQty = (int) $itemData['ng_qty'];
+
+                if ($status === 'ok' && $ngQty > 0) {
+                    $validator->errors()->add(
+                        "items.{$index}.ng_qty",
+                        __('qc.entry.ng_qty_must_be_zero_when_ok', ['position' => (int) $index + 1])
+                    );
+                }
+
+                if ($status === 'ng' && $ngQty < 1) {
+                    $validator->errors()->add(
+                        "items.{$index}.ng_qty",
+                        __('qc.entry.ng_qty_required_when_ng', ['position' => (int) $index + 1])
+                    );
+                }
+            }
+        });
+
+        return $validator->validate();
     }
 
     /**
@@ -54,6 +99,8 @@ class StoreQcInspectionRequest extends FormRequest
             'items.*.actual_length' => 'nullable|numeric',
             'items.*.actual_weight' => 'nullable|numeric|gt:0|max:999999.9999',
             'items.*.status' => 'required|in:ok,ng',
+            'items.*.good_qty' => 'nullable|integer|min:0|max:999999',
+            'items.*.ng_qty' => 'nullable|integer|min:0|max:999999',
             'items.*.notes' => 'nullable|string',
             'attachments' => 'nullable|array',
             'attachments.*' => 'nullable|array',

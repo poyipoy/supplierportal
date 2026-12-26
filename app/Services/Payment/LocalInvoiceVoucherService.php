@@ -9,6 +9,7 @@ use App\Models\LocalInvoiceGoodsReceipt;
 use App\Models\LocalInvoiceVoucher;
 use App\Models\PaymentBatch;
 use App\Models\PaymentItem;
+use App\Models\SupplierBankAccount;
 use App\Models\User;
 use App\Services\LocalInvoice\LocalFinanceAuditService;
 use App\Services\LocalInvoice\MakerCheckerService;
@@ -51,6 +52,10 @@ class LocalInvoiceVoucherService
             $invoice = LocalInvoice::whereKey($lockedItem->payable_id)->lockForUpdate()->firstOrFail();
             if (! $invoice->isReadyToPay()) {
                 throw new BusinessRuleException(__('finance.validation.invoice_not_ready', ['number' => $invoice->invoice_number]));
+            }
+            $lockedBank = SupplierBankAccount::findActiveVerifiedForSupplier((int) $invoice->supplier_id, true);
+            if (! SupplierBankAccount::matchesPaymentGroupSnapshot($lockedBank, $group)) {
+                throw new BusinessRuleException(__('finance_controls.bank_snapshot'));
             }
             $verification = $invoice->currentVerification()->lockForUpdate()->first();
             if (! $verification || ! $verification->is_locked) {
@@ -115,6 +120,6 @@ class LocalInvoiceVoucherService
 
     private function authorize(User $actor): void
     {
-        abort_unless($actor->is_active && ($actor->isFinance() || $actor->isAdmin()), 403);
+        abort_unless($actor->isAuthenticationEligible() && ($actor->isFinance() || $actor->isAdmin()), 403);
     }
 }

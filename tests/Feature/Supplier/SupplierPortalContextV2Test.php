@@ -226,7 +226,7 @@ class SupplierPortalContextV2Test extends TestCase
             ])
             ->get(route('supplier.dashboard'))
             ->assertRedirect(route('login'))
-            ->assertSessionHas('status', 'Your session has ended. Please sign in again.');
+            ->assertSessionHas('status', 'Your session ended. Sign in again.');
 
         $this->assertGuest();
     }
@@ -311,7 +311,7 @@ class SupplierPortalContextV2Test extends TestCase
         $response->assertSee('Dual Scope');
         $response->assertSee('Local Supplier');
         $response->assertSee('Material Procurement');
-        $response->assertSee('Invoice, Vendor Profile');
+        $response->assertSee('Invoice, Supplier Profile');
         $response->assertSee('Quotation, PO, Shipment');
         $response->assertDontSee('Import Supplier Portal');
     }
@@ -344,7 +344,7 @@ class SupplierPortalContextV2Test extends TestCase
         $response->assertSee('Material Procurement');
         $response->assertSee('Local Supplier');
         $response->assertSee('Quotation, PO, Shipment');
-        $response->assertSee('Invoice, Vendor Profile');
+        $response->assertSee('Invoice, Supplier Profile');
         $response->assertSee(__('local_invoice.labels.active', [], 'en'));
         $response->assertDontSee('Pengadaan Impor');
         $response->assertDontSee('Invoice Lokal');

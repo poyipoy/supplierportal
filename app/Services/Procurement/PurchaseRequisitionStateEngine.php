@@ -5,8 +5,10 @@ namespace App\Services\Procurement;
 use App\Enums\PurchaseRequisitionStatus;
 use App\Events\PurchaseRequisitionStatusTransitioned;
 use App\Exceptions\InvalidStateTransitionException;
+use App\Models\DocumentTimelineEvent;
 use App\Models\PurchaseRequisition;
 use App\Models\User;
+use App\Services\Timeline\DocumentTimelineRecorder;
 use Illuminate\Support\Facades\DB;
 
 class PurchaseRequisitionStateEngine
@@ -52,6 +54,16 @@ class PurchaseRequisitionStateEngine
                 $model->setAttribute($key, $value);
             }
             $model->syncOriginal();
+
+            app(DocumentTimelineRecorder::class)->record(
+                DocumentTimelineEvent::SUBJECT_PR,
+                $pr,
+                DocumentTimelineEvent::STATUS_CHANGED,
+                $current->value,
+                $target->value,
+                $actor,
+                $reason,
+            );
 
             PurchaseRequisitionStatusTransitioned::dispatch(
                 $pr,

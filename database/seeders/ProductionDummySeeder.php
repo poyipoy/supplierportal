@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 class ProductionDummySeeder extends Seeder
 {
@@ -38,6 +39,10 @@ class ProductionDummySeeder extends Seeder
 
     public function run(): void
     {
+        if (app()->isProduction()) {
+            throw new RuntimeException('ProductionDummySeeder must not run in production.');
+        }
+
         Model::unguarded(function () {
             $this->clearProductionDummyData();
 

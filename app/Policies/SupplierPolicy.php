@@ -30,4 +30,16 @@ class SupplierPolicy
     {
         return $this->viewImportDirectory($user);
     }
+
+    /** View Import Supplier Performance Scorecard dashboard and detail pages. */
+    public function viewImportScorecard(User $user): bool
+    {
+        return $user->isAuthenticationEligible() && ($user->isPurchasing() || $user->isAdmin());
+    }
+
+    /** Export Import Supplier Performance Scorecard XLSX (internal authorized roles only). */
+    public function exportImportScorecard(User $user): bool
+    {
+        return $this->viewImportScorecard($user);
+    }
 }

@@ -174,6 +174,9 @@ final class NegotiationFeatures
         }
 
         if (app()->environment('production')) {
+            if (strlen(trim($key)) < 32) {
+                return false;
+            }
             $lowerKey = strtolower($key);
             if (preg_match('/^(?:change[ _-]?me|your[ _-]|synthetic-|negotiation-test-)/', $lowerKey) === 1) {
                 return false;

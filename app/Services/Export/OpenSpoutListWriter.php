@@ -444,7 +444,7 @@ class OpenSpoutListWriter
             return new EmptyCell(null, $style);
         }
 
-        if ($value !== '-' && preg_match('/^(?:[\s\v\0\x{FEFF}]*[\t\r=+\-@])/u', $value) === 1) {
+        if ($value !== '-' && preg_match('/^(?:[\s\v\0\p{Cf}]*[\t\r=+\-@])/u', $value) === 1) {
             $value = SpreadsheetCellSanitizer::text($value, '', preserveWhitespace: true);
         }
 

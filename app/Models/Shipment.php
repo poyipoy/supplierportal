@@ -47,6 +47,8 @@ class Shipment extends Model
         'supplier_reference',
         'supplier_id',
         'status',
+        'is_replacement',
+        'replacement_claim_id',
         'shipment_date',
         'estimated_arrival_date',
         'actual_arrival_date',
@@ -59,6 +61,7 @@ class Shipment extends Model
     {
         return [
             'status' => ShipmentStatusCast::class,
+            'is_replacement' => 'boolean',
             'shipment_date' => 'date',
             'estimated_arrival_date' => 'date',
             'actual_arrival_date' => 'date',
@@ -76,6 +79,11 @@ class Shipment extends Model
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'supplier_id');
+    }
+
+    public function replacementClaim(): BelongsTo
+    {
+        return $this->belongsTo(MaterialClaim::class, 'replacement_claim_id');
     }
 
     public function items(): HasMany

@@ -16,11 +16,11 @@
 @endphp
 
 <div
-    x-data="{ visible: @js($show), timer: null, close() { this.visible = false } }"
-    x-init="if (visible && {{ (int) $duration }} > 0) timer = setTimeout(() => close(), {{ (int) $duration }})"
+    x-data="adasiInlineToast"
+    data-alpine-config="{{ json_encode(['show' => (bool) $show, 'duration' => (int) $duration]) }}"
     x-show="visible"
-    x-on:mouseenter="if (timer) clearTimeout(timer)"
-    x-on:mouseleave="if (visible && {{ (int) $duration }} > 0) timer = setTimeout(() => close(), {{ (int) $duration }})"
+    x-on:mouseenter="clearTimer()"
+    x-on:mouseleave="startTimer()"
     x-transition:enter="tw:transition tw:duration-standard tw:ease-standard"
     x-transition:enter-start="tw:translate-y-2 tw:opacity-0"
     x-transition:enter-end="tw:translate-y-0 tw:opacity-100"

@@ -84,7 +84,7 @@ test('the card branch keeps its supplier legend cards, coverage banner and colla
     const start = content.indexOf('@else\n\n<x-ui.toolbar');
     assert.ok(start > 0, 'card branch present');
     const card = content.slice(start);
-    assert.match(card, /x-data="\{ chartOpen: true \}"/);
+    assert.match(card, /x-data="adasiChartOpenToggle"/);
     assert.match(card, /id="comparisonChartCollapsibleBody" x-show="chartOpen"/);
     assert.match(card, /Item-Level Selection Coverage Banner/);
 });

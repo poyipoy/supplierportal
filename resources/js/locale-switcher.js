@@ -144,6 +144,14 @@ function morphChildNodes(liveParent, serverParent) {
         const liveChild = liveChildren[li];
         const serverChild = serverChildren[si];
 
+        // AdasiSelect wraps the live SELECT; the server still returns a native SELECT.
+        if (liveChild.hasAttribute?.('data-adasi-select') && serverChild.tagName === 'SELECT') {
+            morphDomTree(liveChild.querySelector?.('select'), serverChild);
+            li++;
+            si++;
+            continue;
+        }
+
         if (
             liveChild.nodeType === serverChild.nodeType
             && (liveChild.nodeType !== 1 || liveChild.tagName === serverChild.tagName)

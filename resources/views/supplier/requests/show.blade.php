@@ -75,7 +75,7 @@
             </x-ui.record-fields>
 
             <x-ui.record-fields :title="__('common.record_workspace.group_control')">
-                <x-ui.record-field :label="__('supplier_requests.detail.cancelled_at')" :value="$cancelledAt ? $regionalFormatter->timestamp($cancelledAt, 'datetime_comma') : '-'" :numeric="true" />
+                <x-ui.record-field :label="__('supplier_requests.detail.cancelled_at')" :value="$cancelledAt ? $regionalFormatter->zonedTimestamp($cancelledAt, 'datetime_comma') : '-'" :numeric="true" />
             </x-ui.record-fields>
         </x-ui.record-columns>
     @else
@@ -89,6 +89,12 @@
                 <x-ui.record-field :label="__('supplier.copy.procurement_period')" :value="$pr->period?->display_label ?? '-'" />
                 <x-ui.record-field :label="__('procurement.logistics.port_of_discharge')" :value="\App\Support\Procurement\LogisticsTerms::portLabel($pr->port_of_discharge)" />
                 <x-ui.record-field :label="__('procurement.logistics.incoterm')" :value="\App\Support\Procurement\LogisticsTerms::incotermLabel($pr->incoterm)" />
+                <x-ui.record-field :label="__('procurement.deadline.label')">
+                    <x-procurement.quotation-deadline :pr="$pr" />
+                </x-ui.record-field>
+                @if($pr->hasSealedOffers())
+                    <x-ui.record-field :label="__('procurement.sealed.label')" :value="__('procurement.sealed.supplier_notice')" />
+                @endif
             </x-ui.record-fields>
 
             <x-ui.record-fields :title="__('common.record_workspace.group_control')">

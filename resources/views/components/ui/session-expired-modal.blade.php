@@ -22,13 +22,14 @@
 @endphp
 
 <div
-    x-data="adasiSessionModal(@js($sessionModalCopy))"
+    x-data="adasiSessionModal"
     x-on:keydown.escape.window="handleEscape($event)"
     data-session-expired-host
 >
+    <script type="application/json" data-alpine-config>{!! json_encode($sessionModalCopy, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) !!}</script>
     {{-- Persistent top reminder bar shown only when the operator chose "Stay to Copy Data" on a dirty page --}}
     <div
-        x-show="showReminderBar && !open"
+        x-show="showReminder"
         x-cloak
         role="status"
         aria-live="polite"
@@ -94,7 +95,7 @@
                             <span x-show="isTimeoutReason">
                                 <x-ui.icon name="clock-alert" size="md" />
                             </span>
-                            <span x-show="!isTimeoutReason">
+                            <span x-show="isNotTimeoutReason">
                                 <x-ui.icon name="shield-alert" size="md" />
                             </span>
                         </div>
@@ -139,10 +140,10 @@
                                         {{ __('security.session_modal.dirty_help') }}
                                     </p>
                                     <ul
-                                        x-show="dirtyTabs.length > 0"
+                                        x-show="hasDirtyTabs"
                                         class="tw:m-0 tw:mt-2 tw:list-disc tw:space-y-1 tw:pl-4 tw:text-ui-xs tw:font-semibold"
                                     >
-                                        <template x-for="(tab, idx) in dirtyTabs" :key="tab.frameId || idx">
+                                        <template x-for="(tab, idx) in dirtyTabs" :key="dirtyTabKey(tab, idx)">
                                             <li class="tw:break-words" x-text="tab.title"></li>
                                         </template>
                                     </ul>
@@ -152,7 +153,7 @@
 
                         {{-- Inline error box for offline / 429 / 5xx check failures so operator can retry --}}
                         <div
-                            x-show="errorMessage !== ''"
+                            x-show="hasErrorMessage"
                             x-cloak
                             role="alert"
                             aria-live="assertive"
@@ -202,15 +203,15 @@
                             x-ref="reconnectButton"
                             x-on:click="triggerPrimaryAction()"
                             x-bind:disabled="busy"
-                            x-bind:aria-busy="busy ? 'true' : 'false'"
+                            x-bind:aria-busy="busyAttr"
                             data-session-modal-reconnect
                             class="tw:min-h-11 tw:sm:min-h-[var(--ui-control-height-md)]"
                         >
                             <span x-show="busy" class="ui-spinner" aria-hidden="true"></span>
-                            <span x-show="!busy && reconnectable" class="tw:inline-flex tw:shrink-0 tw:items-center" aria-hidden="true">
+                            <span x-show="showReconnectIcon" class="tw:inline-flex tw:shrink-0 tw:items-center" aria-hidden="true">
                                 <x-ui.icon name="refresh-cw" size="sm" />
                             </span>
-                            <span x-show="!busy && !reconnectable" class="tw:inline-flex tw:shrink-0 tw:items-center" aria-hidden="true">
+                            <span x-show="showLoginIcon" class="tw:inline-flex tw:shrink-0 tw:items-center" aria-hidden="true">
                                 <x-ui.icon name="log-in" size="sm" />
                             </span>
                             <span x-text="primaryActionLabel">

@@ -699,6 +699,8 @@ return [
         'failed' => 'PDF tidak dapat disiapkan. Coba lagi.',
         'document_failed' => 'Salah satu dokumen terpilih tidak dapat dimuat (HTTP :status).',
         'too_many' => 'Pilih paling banyak :max data untuk dicetak.',
+        'too_many_cells' => 'Pilihan cetak melebihi batas maksimum :max sel. Filter tabel atau gunakan ekspor Excel.',
+        'payload_too_large' => 'Ukuran data cetak terlalu besar untuk dirender ke PDF. Filter tabel atau gunakan ekspor Excel.',
         'no_selection' => 'Centang minimal satu data untuk dicetak.',
         'download_started' => 'Unduhan PDF dimulai.',
         'tab_label' => 'Cetak: :title',

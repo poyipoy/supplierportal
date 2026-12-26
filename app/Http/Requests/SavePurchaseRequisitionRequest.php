@@ -6,9 +6,13 @@ use App\Models\PrItem;
 use App\Models\PurchaseRequisition;
 use App\Support\Materials\UnitCatalog;
 use App\Support\Procurement\LogisticsTerms;
+use App\Support\Procurement\QuotationDeadline;
+use Closure;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class SavePurchaseRequisitionRequest extends FormRequest
 {
@@ -74,6 +78,9 @@ class SavePurchaseRequisitionRequest extends FormRequest
             // Optional on a draft, required on submit (decision 12).
             'port_of_discharge' => ['nullable', 'required_if:action,submitted', 'string', Rule::in(LogisticsTerms::ports())],
             'incoterm' => ['nullable', 'required_if:action,submitted', 'string', Rule::in(LogisticsTerms::incoterms())],
+            'quotation_deadline_date' => ['nullable', 'required_with:quotation_deadline_time', 'date_format:Y-m-d'],
+            'quotation_deadline_time' => ['nullable', 'date_format:H:i'],
+            'is_sealed' => ['sometimes', 'boolean'],
             'supplier_selection_present' => ['nullable', 'boolean'],
             'supplier_id' => ['nullable', 'integer', $activeSupplier],
             'supplier_ids' => ['nullable', 'array', 'max:50'],
@@ -99,9 +106,45 @@ class SavePurchaseRequisitionRequest extends FormRequest
         ];
     }
 
+    /** @return list<Closure> */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            if ($this->input('action') !== 'submitted'
+                || $validator->errors()->hasAny(['quotation_deadline_date', 'quotation_deadline_time'])) {
+                return;
+            }
+
+            try {
+                QuotationDeadline::assertSubmittable(QuotationDeadline::fromInput(
+                    $this->input('quotation_deadline_date'),
+                    $this->input('quotation_deadline_time'),
+                ), $this->sealRequested());
+            } catch (ValidationException $exception) {
+                $validator->errors()->merge($exception->errors());
+            }
+        }];
+    }
+
+    /** The posted choice, or what the edited requisition already stores. */
+    private function sealRequested(): bool
+    {
+        if ($this->has('is_sealed')) {
+            return $this->boolean('is_sealed');
+        }
+
+        $id = $this->route('requisition') ?? $this->route('id');
+        $pr = $id instanceof PurchaseRequisition ? $id : ($id === null ? null : PurchaseRequisition::query()->find($id));
+
+        return (bool) $pr?->is_sealed;
+    }
+
     public function messages(): array
     {
         return [
+            'quotation_deadline_date.required_with' => __('procurement.deadline.date_required_with_time'),
+            'quotation_deadline_date.date_format' => __('procurement.deadline.date_invalid'),
+            'quotation_deadline_time.date_format' => __('procurement.deadline.time_invalid'),
             'items.required' => __('purchasing.validation.material_required'),
             'items.*.material_master_id.required' => __('purchasing.validation.select_master'),
             'items.*.material_master_id.exists' => __('purchasing.validation.material_unavailable'),

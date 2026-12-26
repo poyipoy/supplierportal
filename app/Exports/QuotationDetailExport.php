@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Contracts\TracksExportProgress;
 use App\Exports\Concerns\InteractsWithExportProgress;
 use App\Models\Quotation;
+use App\Models\User;
 use App\Support\BusinessTime;
 use App\Support\Procurement\SnapshotRate;
 use App\Support\SpreadsheetCellSanitizer;
@@ -25,6 +26,26 @@ class QuotationDetailExport implements FromCollection, HasLocalePreference, Trac
         private readonly bool $includeReviewerNotes = true,
     ) {}
 
+    public function authorizeUser(User $user): void
+    {
+        abort_unless($user->isAuthenticationEligible(), 403);
+
+        if ($user->isSupplier()) {
+            abort_unless(
+                $user->hasSupplierScope('import')
+                && $this->forcedSupplierId !== null
+                && (int) $this->forcedSupplierId === (int) $user->id
+                && ! $this->includeReviewerNotes,
+                403
+            );
+
+            return;
+        }
+
+        abort_unless(in_array($user->role, ['admin', 'purchasing'], true), 403);
+        abort_if(Quotation::query()->find($this->quotationId)?->isSealedFor($user) === true, 403);
+    }
+
     public function collection(): Collection
     {
         $query = Quotation::with([
@@ -38,7 +59,8 @@ class QuotationDetailExport implements FromCollection, HasLocalePreference, Trac
         if ($this->forcedSupplierId !== null) {
             $query->where('supplier_id', $this->forcedSupplierId);
         } else {
-            $query->where('status', '!=', Quotation::STATUS_DRAFT);
+            // The queue worker does not call authorizeUser(), so the job itself refuses here.
+            $query->where('status', '!=', Quotation::STATUS_DRAFT)->unsealed();
         }
 
         $quotation = $query->firstOrFail();
@@ -151,6 +173,8 @@ class QuotationDetailExport implements FromCollection, HasLocalePreference, Trac
 
         if ($this->forcedSupplierId !== null) {
             $query->where('supplier_id', $this->forcedSupplierId);
+        } else {
+            $query->unsealed();
         }
 
         return $query->firstOrFail()->items()->count();

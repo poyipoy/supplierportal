@@ -165,6 +165,7 @@ class ExportController extends Controller
     public function quotationDetail(Request $request, Quotation $quotation)
     {
         abort_if($quotation->status === Quotation::STATUS_DRAFT, 404);
+        abort_if($quotation->isSealedFor($request->user()), 403, __('purchasing.sealed.decision_blocked'));
 
         if ($request->isMethod('get')) {
             return ExportConfirmation::make($request, __('purchasing.copy.detail_quotation'));

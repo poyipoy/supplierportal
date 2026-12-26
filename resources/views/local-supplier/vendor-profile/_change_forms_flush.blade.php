@@ -75,8 +75,8 @@
         class="ui-vendor-change__form"
         aria-labelledby="vendorProfileChangeTitle"
         x-data="vendorChangeForm"
-        x-on:input="track()"
-        x-on:change="track()"
+        x-on:input="track"
+        x-on:change="track"
         x-on:submit="confirmSubmit($event)"
         data-async-submit
         data-async-files-hint="false"
@@ -132,11 +132,11 @@
 
         <div class="ui-vendor-change__commands">
             <p class="ui-vendor-change__status" role="status" x-text="statusText">{{ __('local_procurement.vendor_ui.no_changes') }}</p>
-            <button type="button" class="ui-infor-form__cmd-btn ui-focus-ring" x-on:click="revert()" x-bind:disabled="!hasChanges" aria-label="{{ __('local_procurement.vendor_ui.revert_changes_label') }}" data-ui-tooltip="{{ __('local_procurement.vendor_ui.revert_changes_label') }}">
+            <button type="button" class="ui-infor-form__cmd-btn ui-focus-ring" x-on:click="revert" x-bind:disabled="isClean" aria-label="{{ __('local_procurement.vendor_ui.revert_changes_label') }}" data-ui-tooltip="{{ __('local_procurement.vendor_ui.revert_changes_label') }}">
                 <x-ui.icon name="undo-2" size="sm" aria-hidden="true" />
                 <span>{{ __('local_procurement.vendor_ui.revert_changes') }}</span>
             </button>
-            <button type="submit" class="ui-infor-form__cmd-btn ui-infor-form__cmd-btn--primary ui-focus-ring" x-bind:disabled="!hasChanges">
+            <button type="submit" class="ui-infor-form__cmd-btn ui-infor-form__cmd-btn--primary ui-focus-ring" x-bind:disabled="isClean">
                 <x-ui.icon name="send" size="sm" aria-hidden="true" />
                 <span>{{ __('local_procurement.vendor_ui.submit_profile_change') }}</span>
             </button>
@@ -171,7 +171,7 @@
             <x-ui.alert tone="warning" class="ui-vendor-change__notice">
                 <span id="vendorBankDocumentMissing">{{ __('local_procurement.vendor_ui.bank_document_missing') }}</span>
                 <span class="ui-vendor-change__notice-action">
-                    <x-ui.button type="button" variant="outline" size="sm" x-on:click="openDocuments()">
+                    <x-ui.button type="button" variant="outline" size="sm" x-on:click="openDocuments">
                         <x-ui.icon name="folder-open" size="sm" aria-hidden="true" />
                         <span>{{ __('local_procurement.vendor_ui.open_documents_tab') }}</span>
                     </x-ui.button>

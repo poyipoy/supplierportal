@@ -8,12 +8,14 @@ use App\Models\PaymentBatch;
 use App\Models\PaymentItem;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
+use App\Models\Quotation;
 use App\Models\User;
 use App\Services\MenuAccess\MenuAccessService;
 use App\Support\HashidCodec;
 use App\Support\PortalContext;
 use App\Support\PortalPath;
 use App\Support\StatusHelper;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -53,6 +55,25 @@ class DocumentChainResolverService
         };
     }
 
+    /** The same lookup and checks as resolve(), for callers that need only the document. */
+    public function authorizedDocument(User $actor, string $entityType, int|string $idOrHash): Model
+    {
+        if (! $actor->is_active) {
+            throw new AccessDeniedHttpException;
+        }
+
+        $id = $this->resolveId($idOrHash);
+
+        return match ($entityType) {
+            'import-pr' => $this->importPr($actor, $id),
+            'import-po' => $this->importPo($actor, $id),
+            'local-po' => $this->localPo($actor, $id),
+            'local-invoice' => $this->localInvoice($actor, $id),
+            'payment-batch' => $this->paymentBatch($actor, $id),
+            default => throw new NotFoundHttpException,
+        };
+    }
+
     private function resolveId(int|string $idOrHash): int
     {
         if (is_int($idOrHash)) {
@@ -70,7 +91,7 @@ class DocumentChainResolverService
     /**
      * @return array<string, mixed>
      */
-    private function resolveImportPr(User $actor, int $id): array
+    private function importPr(User $actor, int $id): PurchaseRequisition
     {
         $menuAccess = app(MenuAccessService::class);
 
@@ -90,6 +111,57 @@ class DocumentChainResolverService
                 throw new AccessDeniedHttpException;
             }
 
+            return $pr;
+        }
+
+        if (! in_array($actor->role, ['admin', 'purchasing'], true)) {
+            throw new AccessDeniedHttpException;
+        }
+        if ($actor->role === 'purchasing' && ! $menuAccess->canAccessSlug($actor, 'purchasing.requisitions')) {
+            throw new AccessDeniedHttpException;
+        }
+
+        return PurchaseRequisition::query()->findOrFail($id);
+    }
+
+    private function importPo(User $actor, int $id): PurchaseOrder
+    {
+        $menuAccess = app(MenuAccessService::class);
+
+        if ($actor->isSupplier()) {
+            if (! $actor->hasSupplierScope('import')
+                || ! $menuAccess->canAccessAnySlug($actor, ['supplier-import.purchase-orders', 'supplier-import.shipments', 'supplier-import.claims'], PortalContext::SCOPE_IMPORT)) {
+                throw new AccessDeniedHttpException;
+            }
+
+            $po = PurchaseOrder::query()
+                ->where('supplier_id', $actor->id)
+                ->whereKey($id)
+                ->first();
+
+            if (! $po) {
+                throw new AccessDeniedHttpException;
+            }
+        } else {
+            if ($actor->role === 'purchasing' && ! $menuAccess->canAccessSlug($actor, 'purchasing.purchase-orders')) {
+                throw new AccessDeniedHttpException;
+            }
+            if ($actor->role === 'qc' && ! $menuAccess->canAccessSlug($actor, 'qc.inspections')) {
+                throw new AccessDeniedHttpException;
+            }
+            $po = PurchaseOrder::query()->findOrFail($id);
+        }
+
+        Gate::forUser($actor)->authorize('view', $po);
+
+        return $po;
+    }
+
+    private function resolveImportPr(User $actor, int $id): array
+    {
+        $pr = $this->importPr($actor, $id);
+
+        if ($actor->isSupplier()) {
             $prReference = ($pr->pr_number !== null && trim((string) $pr->pr_number) !== '')
                 ? (string) $pr->pr_number
                 : __('purchasing.copy.draft');
@@ -119,13 +191,6 @@ class DocumentChainResolverService
                     'sla_summary' => [],
                 ];
             }
-        } elseif (in_array($actor->role, ['admin', 'purchasing'], true)) {
-            if ($actor->role === 'purchasing' && ! $menuAccess->canAccessSlug($actor, 'purchasing.requisitions')) {
-                throw new AccessDeniedHttpException;
-            }
-            $pr = PurchaseRequisition::query()->findOrFail($id);
-        } else {
-            throw new AccessDeniedHttpException;
         }
 
         $prReference = ($pr->pr_number !== null && trim((string) $pr->pr_number) !== '')
@@ -137,8 +202,8 @@ class DocumentChainResolverService
                 'type' => 'PR',
                 'label' => __('smart_panel.node_types.pr'),
                 'reference' => $prReference,
-                'status' => strtoupper((string) $pr->status),
-                'tone' => StatusHelper::prTone((string) $pr->status),
+                'status' => strtoupper($pr->statusFor($actor)),
+                'tone' => StatusHelper::prTone($pr->statusFor($actor)),
                 'date' => $pr->created_at?->format('Y-m-d'),
                 'url' => $actor->isSupplier()
                     ? $this->menuAwareRoutePath($actor, 'supplier.requests.show', $pr, PortalContext::SCOPE_IMPORT)
@@ -154,16 +219,23 @@ class DocumentChainResolverService
 
         $quotations = $quotationsQuery->get();
         foreach ($quotations as $quotation) {
+            $isSealed = ! $actor->isSupplier() && $pr->hasSealedOffers();
+            // "All unavailable" or a revision is part of the offer itself.
+            $status = $isSealed && $quotation->status !== Quotation::STATUS_DRAFT
+                ? Quotation::STATUS_SUBMITTED
+                : (string) $quotation->status;
             $nodes[] = [
                 'type' => 'QUOTATION',
                 'label' => __('smart_panel.node_types.quotation'),
                 'reference' => 'QUO-'.$quotation->hashid,
-                'status' => strtoupper((string) $quotation->status),
-                'tone' => StatusHelper::quotationTone((string) $quotation->status),
+                'status' => strtoupper($status),
+                'tone' => StatusHelper::quotationTone($status),
                 'date' => $quotation->submitted_at?->format('Y-m-d') ?? $quotation->created_at?->format('Y-m-d'),
-                'url' => $actor->isSupplier()
-                    ? $this->menuAwareRoutePath($actor, 'supplier.quotations.show', $quotation, PortalContext::SCOPE_IMPORT)
-                    : $this->menuAwareRoutePath($actor, 'purchasing.quotations.show', $quotation),
+                'url' => match (true) {
+                    $isSealed => null,
+                    $actor->isSupplier() => $this->menuAwareRoutePath($actor, 'supplier.quotations.show', $quotation, PortalContext::SCOPE_IMPORT),
+                    default => $this->menuAwareRoutePath($actor, 'purchasing.quotations.show', $quotation),
+                },
                 'current' => false,
             ];
         }
@@ -216,8 +288,8 @@ class DocumentChainResolverService
             'entity_type' => 'import-pr',
             'title' => $prReference,
             'subtitle' => __('smart_panel.node_types.pr'),
-            'status' => strtoupper((string) $pr->status),
-            'status_tone' => StatusHelper::prTone((string) $pr->status),
+            'status' => strtoupper($pr->statusFor($actor)),
+            'status_tone' => StatusHelper::prTone($pr->statusFor($actor)),
             'nodes' => $nodes,
             'documents' => [],
             'sla_summary' => $slaSummary,
@@ -229,33 +301,7 @@ class DocumentChainResolverService
      */
     private function resolveImportPo(User $actor, int $id): array
     {
-        $menuAccess = app(MenuAccessService::class);
-
-        if ($actor->isSupplier()) {
-            if (! $actor->hasSupplierScope('import')
-                || ! $menuAccess->canAccessAnySlug($actor, ['supplier-import.purchase-orders', 'supplier-import.shipments', 'supplier-import.claims'], PortalContext::SCOPE_IMPORT)) {
-                throw new AccessDeniedHttpException;
-            }
-
-            $po = PurchaseOrder::query()
-                ->where('supplier_id', $actor->id)
-                ->whereKey($id)
-                ->first();
-
-            if (! $po) {
-                throw new AccessDeniedHttpException;
-            }
-        } else {
-            if ($actor->role === 'purchasing' && ! $menuAccess->canAccessSlug($actor, 'purchasing.purchase-orders')) {
-                throw new AccessDeniedHttpException;
-            }
-            if ($actor->role === 'qc' && ! $menuAccess->canAccessSlug($actor, 'qc.inspections')) {
-                throw new AccessDeniedHttpException;
-            }
-            $po = PurchaseOrder::query()->findOrFail($id);
-        }
-
-        Gate::forUser($actor)->authorize('view', $po);
+        $po = $this->importPo($actor, $id);
 
         $po->loadMissing([
             'quotations.purchaseRequisition',
@@ -280,8 +326,8 @@ class DocumentChainResolverService
                     'type' => 'PR',
                     'label' => __('smart_panel.node_types.pr'),
                     'reference' => $pr->pr_number,
-                    'status' => strtoupper((string) $pr->status),
-                    'tone' => StatusHelper::prTone((string) $pr->status),
+                    'status' => strtoupper($pr->statusFor($actor)),
+                    'tone' => StatusHelper::prTone($pr->statusFor($actor)),
                     'date' => $pr->created_at?->format('Y-m-d'),
                     'url' => $actor->isSupplier()
                         ? $this->menuAwareRoutePath($actor, 'supplier.requests.show', $pr, PortalContext::SCOPE_IMPORT)
@@ -420,7 +466,7 @@ class DocumentChainResolverService
     /**
      * @return array<string, mixed>
      */
-    private function resolveLocalPo(User $actor, int $id): array
+    private function localPo(User $actor, int $id): LocalPurchaseOrder
     {
         $menuAccess = app(MenuAccessService::class);
 
@@ -450,6 +496,13 @@ class DocumentChainResolverService
         }
 
         Gate::forUser($actor)->authorize('view', $localPo);
+
+        return $localPo;
+    }
+
+    private function resolveLocalPo(User $actor, int $id): array
+    {
+        $localPo = $this->localPo($actor, $id);
 
         $localPo->loadMissing(['goodsReceipts', 'invoices', 'latestPoAttachment']);
 
@@ -542,7 +595,7 @@ class DocumentChainResolverService
     /**
      * @return array<string, mixed>
      */
-    private function resolveLocalInvoice(User $actor, int $id): array
+    private function localInvoice(User $actor, int $id): LocalInvoice
     {
         $menuAccess = app(MenuAccessService::class);
 
@@ -572,6 +625,14 @@ class DocumentChainResolverService
         }
 
         Gate::forUser($actor)->authorize('view', $invoice);
+
+        return $invoice;
+    }
+
+    private function resolveLocalInvoice(User $actor, int $id): array
+    {
+        $invoice = $this->localInvoice($actor, $id);
+        $menuAccess = app(MenuAccessService::class);
 
         $invoice->loadMissing([
             'localPurchaseOrder',
@@ -707,7 +768,7 @@ class DocumentChainResolverService
     /**
      * @return array<string, mixed>
      */
-    private function resolvePaymentBatch(User $actor, int $id): array
+    private function paymentBatch(User $actor, int $id): PaymentBatch
     {
         if (! in_array($actor->role, ['admin', 'finance', 'accounting', 'purchasing'], true)) {
             throw new AccessDeniedHttpException;
@@ -722,6 +783,14 @@ class DocumentChainResolverService
         if (! $menuAccess->canAccessPaymentBatch($actor, $batch, $area, allowPaidView: true)) {
             throw new AccessDeniedHttpException;
         }
+
+        return $batch;
+    }
+
+    private function resolvePaymentBatch(User $actor, int $id): array
+    {
+        $batch = $this->paymentBatch($actor, $id);
+        $menuAccess = app(MenuAccessService::class);
 
         $nodes = [
             [

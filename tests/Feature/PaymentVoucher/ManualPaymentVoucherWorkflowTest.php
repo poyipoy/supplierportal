@@ -314,14 +314,23 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
             ->assertOk()
             ->assertSee($gaClaim->claim_number);
 
-        // Purchasing can view detail and download supporting doc of Finance voucher
+        // Purchasing cannot view or download supporting doc of Finance voucher (SEC-123)
         $this->actingAs($this->purchasing)
             ->get(route('purchasing.payment-vouchers.show', $manualVoucher))
-            ->assertOk()
-            ->assertSee('PT Ekspedisi Pelabuhan Jaya');
+            ->assertForbidden();
 
         $this->actingAs($this->purchasing)
             ->get(route('purchasing.payment-vouchers.documents.show', [$manualVoucher, $doc]))
+            ->assertForbidden();
+
+        // Finance retains full view & download access to its voucher
+        $this->actingAs($this->finance)
+            ->get(route('finance.payment-vouchers.show', $manualVoucher))
+            ->assertOk()
+            ->assertSee('PT Ekspedisi Pelabuhan Jaya');
+
+        $this->actingAs($this->finance)
+            ->get(route('finance.payment-vouchers.documents.show', [$manualVoucher, $doc]))
             ->assertOk()
             ->assertHeader('X-Content-Type-Options', 'nosniff');
     }
@@ -364,7 +373,7 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
             ->assertJsonValidationErrors('dpp_amount');
     }
 
-    public function test_void_allows_cross_department_for_finance_purchasing_and_ga_with_reason_and_single_transition(): void
+    public function test_void_enforces_department_isolation_with_finance_admin_override_and_single_transition(): void
     {
         $this->actingAs($this->finance)->post(route('finance.payment-vouchers.store'), $this->manualBankPayload([
             'payee_name' => 'Finance Payee',
@@ -395,28 +404,41 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
             ])
             ->assertSessionHasErrors('void_reason');
 
-        // Purchasing can void Finance voucher (full parity with Finance on Payment Voucher)
+        // Purchasing cannot void Finance or GA vouchers (SEC-123)
         $this->actingAs($this->purchasing)
             ->post(route('purchasing.payment-vouchers.void', $financeVoucher), [
-                'void_reason' => 'Dibatalkan oleh purchasing lintas departemen',
+                'void_reason' => 'Unauthorized cross-department void',
             ])
-            ->assertRedirect(route('purchasing.payment-vouchers.show', $financeVoucher));
+            ->assertForbidden();
+        $this->actingAs($this->purchasing)
+            ->post(route('purchasing.payment-vouchers.void', $gaVoucher), [
+                'void_reason' => 'Unauthorized cross-department void',
+            ])
+            ->assertForbidden();
 
-        $financeVoucher->refresh();
-        $this->assertSame(PaymentVoucher::STATUS_CANCELLED, $financeVoucher->status);
-        $this->assertSame($this->purchasing->id, $financeVoucher->voided_by);
-
-        // GA can void Purchasing voucher (full parity with Finance on Payment Voucher)
+        // GA cannot void Finance or Purchasing vouchers (SEC-123)
+        $this->actingAs($this->ga)
+            ->post(route('ga.payment-vouchers.void', $financeVoucher), [
+                'void_reason' => 'Unauthorized cross-department void',
+            ])
+            ->assertForbidden();
         $this->actingAs($this->ga)
             ->post(route('ga.payment-vouchers.void', $purchasingVoucher), [
+                'void_reason' => 'Unauthorized cross-department void',
+            ])
+            ->assertForbidden();
+
+        // Purchasing can void its own department voucher
+        $this->actingAs($this->purchasing)
+            ->post(route('purchasing.payment-vouchers.void', $purchasingVoucher), [
                 'void_reason' => 'Nominal salah ketik',
             ])
-            ->assertRedirect(route('ga.payment-vouchers.show', $purchasingVoucher));
+            ->assertRedirect(route('purchasing.payment-vouchers.show', $purchasingVoucher));
 
         $purchasingVoucher->refresh();
         $this->assertSame(PaymentVoucher::STATUS_CANCELLED, $purchasingVoucher->status);
         $this->assertSame('Nominal salah ketik', $purchasingVoucher->void_reason);
-        $this->assertSame($this->ga->id, $purchasingVoucher->voided_by);
+        $this->assertSame($this->purchasing->id, $purchasingVoucher->voided_by);
 
         // Double void attempt is forbidden for all roles
         $this->actingAs($this->finance)
@@ -425,13 +447,20 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
             ])
             ->assertForbidden();
 
-        // Finance can void GA voucher
+        // Finance retains oversight to void GA and Finance vouchers
         $this->actingAs($this->finance)
             ->post(route('finance.payment-vouchers.void', $gaVoucher), [
                 'void_reason' => 'Transaksi dibatalkan',
             ])
             ->assertRedirect();
         $this->assertSame(PaymentVoucher::STATUS_CANCELLED, $gaVoucher->fresh()->status);
+
+        $this->actingAs($this->finance)
+            ->post(route('finance.payment-vouchers.void', $financeVoucher), [
+                'void_reason' => 'Koreksi Finance',
+            ])
+            ->assertRedirect();
+        $this->assertSame(PaymentVoucher::STATUS_CANCELLED, $financeVoucher->fresh()->status);
     }
 
     public function test_ga_can_issue_supplier_employee_and_manual_payment_vouchers_and_navigate_sidebar(): void
@@ -552,15 +581,18 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
         $this->actingAs($this->admin)->get(route('finance.payment-vouchers.show', $voucher))->assertOk();
         $this->actingAs($this->admin)->get(route('ga.payment-vouchers.show', $voucher))->assertOk();
 
+        // GA and Purchasing cannot duplicate a Finance voucher (SEC-123)
         $this->actingAs($this->purchasing)
             ->get(route('purchasing.payment-vouchers.create', ['duplicate_from' => $voucher->hash]))
-            ->assertOk()
-            ->assertSee('PT Duplicate Source')
-            ->assertSee('MEMO/2026/10')
-            ->assertDontSee($voucher->voucher_number);
+            ->assertForbidden();
 
         $this->actingAs($this->ga)
             ->get(route('ga.payment-vouchers.create', ['duplicate_from' => $voucher->hash]))
+            ->assertForbidden();
+
+        // Finance and Admin can duplicate Finance vouchers
+        $this->actingAs($this->finance)
+            ->get(route('finance.payment-vouchers.create', ['duplicate_from' => $voucher->hash]))
             ->assertOk()
             ->assertSee('PT Duplicate Source')
             ->assertSee('MEMO/2026/10')

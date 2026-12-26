@@ -31,9 +31,11 @@ use App\Support\Grid\GridFilterCriterion;
 use App\Support\Grid\GridQueryApplier;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
+use App\Support\Grid\QuotationDeadlineGrid;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\PortalPath;
 use App\Support\Procurement\ProcurementFeatures;
+use App\Support\Procurement\QuotationDeadline;
 use App\Support\PurchasingNavigation;
 use App\Support\SpreadsheetImportReader;
 use Illuminate\Database\Eloquent\Builder;
@@ -436,7 +438,8 @@ class QuotationController extends Controller
         $actor = $request->user();
         // Rows are PRs; only the rows that open a quotation belong to the quotation record window.
         $viewQuotationKeys = [];
-        $rows = $page->rows->map(static function (PurchaseRequisition $pr) use ($request, $supplierId, $actor, &$viewQuotationKeys): array {
+        $regionalFormatter = app(RegionalDisplayFormatter::class);
+        $rows = $page->rows->map(static function (PurchaseRequisition $pr) use ($request, $supplierId, $actor, $regionalFormatter, &$viewQuotationKeys): array {
             $isCancelled = $pr->isCancelledForSupplier($supplierId);
             $quotation = $pr->quotations->first();
             $effectiveStatus = $isCancelled ? 'cancelled' : ($quotation ? (string) $quotation->status : 'unresponded');
@@ -560,6 +563,9 @@ class QuotationController extends Controller
                         raw: $pr->updated_at,
                         formatted: $pr->updated_at ? BusinessTime::format($pr->updated_at, 'd M Y, H:i') : '—',
                     ),
+                    'quotation_deadline_at' => $isCancelled
+                        ? GridCells::datetime(null, '—', tz: '')
+                        : QuotationDeadlineGrid::cell($pr->quotation_deadline_at, (string) $pr->status, $regionalFormatter),
                     'item_count' => $itemCountCell,
                     'status' => $statusCell,
                 ],
@@ -589,6 +595,7 @@ class QuotationController extends Controller
                 'purchase_requisitions.pr_number',
                 'purchase_requisitions.status',
                 'purchase_requisitions.updated_at',
+                'purchase_requisitions.quotation_deadline_at',
             ])
             ->with([
                 'quotations' => static fn ($q) => $q
@@ -635,6 +642,7 @@ class QuotationController extends Controller
                 sortable: true,
                 filterable: true,
             ),
+            QuotationDeadlineGrid::supplierColumn($supplierId),
             GridColumn::number(
                 key: 'item_count',
                 sortable: true,
@@ -694,6 +702,7 @@ class QuotationController extends Controller
                 'width' => 180,
                 'minWidth' => 156,
             ],
+            QuotationDeadlineGrid::definition(),
             [
                 'field' => 'item_count',
                 'headerName' => __('supplier.copy.items'),
@@ -819,7 +828,7 @@ class QuotationController extends Controller
         $supplierId = (int) auth()->id();
 
         $pr = PurchaseRequisition::query()
-            ->select(['id', 'pr_number', 'status', 'cancelled_at'])
+            ->select(['id', 'pr_number', 'status', 'cancelled_at', 'quotation_deadline_at'])
             ->withExists([
                 'cancelledInvitedSuppliers as is_cancelled_invitation' => fn ($query) => $query->where('users.id', $supplierId),
             ])
@@ -846,7 +855,12 @@ class QuotationController extends Controller
             default => null,
         };
 
+        $deadline = $isCancelledForSupplier ? null : $pr->quotation_deadline_at;
+
         return response()->json([
+            'deadline_at' => QuotationDeadline::iso($deadline),
+            'server_now' => QuotationDeadline::iso(now()),
+            'deadline_label' => $deadline ? app(RegionalDisplayFormatter::class)->zonedTimestamp($deadline) : null,
             'available' => $available,
             'status' => $isCancelledForSupplier ? 'cancelled' : ($available ? 'open' : 'closed'),
             'code' => $code,
@@ -1018,7 +1032,7 @@ class QuotationController extends Controller
             return $this->cancelledAvailabilityResponse($request, $pr, $exception->errorCode, $exception->getMessage(), forceJson: true);
         }
 
-        $validator = Validator::make($request->all(), [
+        $validator = Validator::make(['import_file' => $request->file('import_file')], [
             'import_file' => [
                 'required',
                 File::types(['xlsx', 'xls', 'csv'])->max(10240),
@@ -1100,6 +1114,18 @@ class QuotationController extends Controller
                 $payload['allUnavailable'],
             );
         } catch (ProcurementAvailabilityException $exception) {
+            // The requisition is still open, only late: nothing is locked and the input is kept.
+            if ($exception->errorCode === ProcurementAvailabilityException::CODE_DEADLINE_PASSED) {
+                return $request->expectsJson()
+                    ? response()->json([
+                        'success' => false,
+                        'code' => $exception->errorCode,
+                        'message' => $exception->getMessage(),
+                        'errors' => ['action' => [$exception->getMessage()]],
+                    ], 422)
+                    : back()->withInput()->with('error', $exception->getMessage());
+            }
+
             return $this->cancelledAvailabilityResponse($request, $pr, $exception->errorCode, $exception->getMessage());
         }
     }

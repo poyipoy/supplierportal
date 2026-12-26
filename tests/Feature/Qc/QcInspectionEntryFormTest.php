@@ -81,6 +81,18 @@ class QcInspectionEntryFormTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/<input[^>]*name="items\[0\]\[status\]"[^>]*value="ng"[^>]*checked/', $html);
     }
 
+    public function test_the_form_compares_the_weight_with_the_offer_the_po_bought(): void
+    {
+        [$po, $shipment] = $this->arrivedPurchaseOrder('PO/10/2026/319', [
+            ['material_name' => 'S45C', 'shape' => 'Flat', 'thickness' => 10, 'width' => 100, 'length' => 200, 'weight_needed' => 8, 'offer' => ['offered_weight_per_unit' => 9.6]],
+        ]);
+
+        $html = $this->form($po, $shipment);
+
+        $this->assertStringContainsString('data-spec-type="weight" data-val="9.6"', $html);
+        $this->assertStringContainsString(__('qc.copy.requested_value', ['value' => '8']), $html);
+    }
+
     public function test_the_form_lists_only_the_lines_of_this_po_in_a_shared_shipment(): void
     {
         [$po, $shipment, $prItems] = $this->arrivedPurchaseOrder('PO/10/2026/305', $this->qcMaterials(2));
@@ -143,8 +155,8 @@ class QcInspectionEntryFormTest extends TestCase
         $this->actingAs($this->qc)->postJson(route('qc.inspections.store', $po), $payload)
             ->assertStatus(422)
             ->assertJsonValidationErrors([
-                'items.1.actual_width' => 'Line 2: Width has not been measured.',
-                'attachments.0' => 'Line 1: Evidence photos are required for every NG item.',
+                'items.1.actual_width' => 'Line 2: Width is missing.',
+                'attachments.0' => 'Line 1: Upload evidence photos for every NG item.',
             ])
             ->assertJsonMissingValidationErrors(['items.0.actual_length']);
 

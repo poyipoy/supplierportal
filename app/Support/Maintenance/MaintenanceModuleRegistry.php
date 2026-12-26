@@ -17,6 +17,7 @@ use App\Models\QuotationItem;
 use App\Models\Shipment;
 use App\Models\ShipmentDocument;
 use App\Models\SupplierAudit;
+use App\Models\SupplierImportLegalDocument;
 use App\Models\SupplierOverpaymentRefund;
 use App\Models\User;
 use Illuminate\Broadcasting\BroadcastController;
@@ -64,6 +65,7 @@ final class MaintenanceModuleRegistry
         'staff.ga_claims' => self::SCOPE_STAFF,
         'staff.ga_employees' => self::SCOPE_STAFF,
         'staff.departments' => self::SCOPE_STAFF,
+        'staff.business_calendar' => self::SCOPE_STAFF,
         'staff.materials' => self::SCOPE_STAFF,
         'staff.reference_prices' => self::SCOPE_STAFF,
         'staff.exchange_rates' => self::SCOPE_STAFF,
@@ -100,6 +102,7 @@ final class MaintenanceModuleRegistry
         'staff.ga_claims' => ['finance', 'purchasing', 'ga', 'qc', 'employee', 'accounting'],
         'staff.ga_employees' => ['ga', 'finance'],
         'staff.departments' => ['purchasing', 'finance'],
+        'staff.business_calendar' => ['finance'],
         'staff.materials' => ['purchasing'],
         'staff.reference_prices' => ['purchasing'],
         'staff.exchange_rates' => ['purchasing'],
@@ -132,6 +135,7 @@ final class MaintenanceModuleRegistry
         'purchasing.export.price-history' => ['import.price_history', 'import.export_history'],
         'purchasing.export.shipments' => ['import.shipments', 'import.export_history'],
         'purchasing.export.supplier-audits.detail' => ['local.supplier_audit'],
+        'purchasing.supplier-scorecards.export' => ['import.company_profile', 'import.export_history'],
         'qc.export.inspections' => ['staff.qc_inspections', 'import.export_history'],
         'finance.master-invoices.export' => ['local.invoices', 'staff.export_history'],
         'accounting.reports.export' => ['local.invoices', 'staff.export_history'],
@@ -158,6 +162,9 @@ final class MaintenanceModuleRegistry
         'supplier.outstanding-materials.*' => 'import.purchase_orders',
         'supplier.shipments.*' => 'import.shipments',
         'supplier.goods-locations.*' => 'import.shipments',
+        // Shows both orders and shipments, so either module blocks it.
+        'supplier.arrival-schedule.*' => ['import.purchase_orders', 'import.shipments'],
+        'purchasing.arrival-schedule.*' => ['import.purchase_orders', 'import.shipments'],
         'supplier.conversations.*' => 'import.chat',
         'conversations.*' => 'import.chat',
         'negotiations.*' => 'import.chat',
@@ -167,6 +174,7 @@ final class MaintenanceModuleRegistry
         'export-presets.*' => ['import.export_history', 'staff.export_history'],
         'supplier.announcements.*' => 'import.adasi_information',
         'supplier.company-profile.*' => 'import.company_profile',
+        'supplier.scorecard.*' => 'import.company_profile',
         'local-supplier.invoices.*' => 'local.invoices',
         'local-invoice-documents.*' => 'local.invoices',
         'local-supplier.purchase-orders.*' => 'local.purchase_orders',
@@ -190,6 +198,7 @@ final class MaintenanceModuleRegistry
         'purchasing.claims.*' => 'import.material_claims',
         'purchasing.conversations.*' => 'import.chat',
         'purchasing.import-suppliers.*' => 'import.company_profile',
+        'purchasing.supplier-scorecards.*' => 'import.company_profile',
         'purchasing.supplier-audits.*' => 'local.supplier_audit',
         'purchasing.local-vendors.*' => 'local.vendor_profile',
         'finance.vendor-master.*' => 'local.vendor_profile',
@@ -227,6 +236,7 @@ final class MaintenanceModuleRegistry
         'ga.employees.*' => 'staff.ga_employees',
         'finance.employees.*' => 'staff.ga_employees',
         'finance.departments.*' => 'staff.departments',
+        'finance.business-holidays.*' => 'staff.business_calendar',
         'purchasing.master-data.departments.*' => 'staff.departments',
         'purchasing.master-data.material-hs-code.*' => 'staff.materials',
         'purchasing.master-data.material-masters.*' => 'staff.materials',
@@ -257,6 +267,7 @@ final class MaintenanceModuleRegistry
         LocalGoodsReceipt::class => 'local.purchase_orders',
         SupplierOverpaymentRefund::class => 'staff.overpayments_forecast',
         SupplierAudit::class => 'local.supplier_audit',
+        SupplierImportLegalDocument::class => 'import.company_profile',
     ];
 
     /** Sign-in, account security, public receipts and public registration never stop for maintenance. */
@@ -281,6 +292,8 @@ final class MaintenanceModuleRegistry
         'context-panel.*', 'table-views.*', 'print-preview.*',
         // Browse/Zoom lookups serve many modules' forms and filters (LookupRegistry enforces role per entity).
         'ui.lookups.*',
+        // Document search drops the types whose module is under maintenance, per provider.
+        'global-search.*',
     ];
 
     /**

@@ -27,6 +27,40 @@
             ],
         ];
     })->all();
+    $policyRouteLabels = [];
+    foreach ($claimTypes as $claimTypeOption) {
+        $isGaChainedOption = $gaApprovalEnabled && in_array($claimTypeOption, $gaGatedTypes, true);
+        $policyRouteLabels[$claimTypeOption] = [
+            'on' => $isGaChainedOption
+                ? __('ga.approval_settings.route_dept_ga_finance')
+                : __('ga.approval_settings.route_dept_finance'),
+            'off' => $isGaChainedOption
+                ? __('ga.approval_settings.route_ga_finance')
+                : __('ga.approval_settings.route_direct_finance'),
+        ];
+    }
+    $approvalPolicyConfig = [
+        'savedEnabled' => $isEnabled,
+        'savedTypes' => $enabledTypes,
+        'globalEnabled' => $initialEnabled,
+        'selectedTypes' => $initialTypes,
+        'totalTypes' => $totalClaimTypes,
+        'selectedCountTpl' => __('ga.approval_settings.selected_count', ['selected' => ':selected', 'total' => ':total']),
+        'stateOnLabel' => __('ga.approval_settings.state_on'),
+        'stateOffLabel' => __('ga.approval_settings.state_off'),
+        'ruleRequiredLabel' => __('ga.approval_settings.rule_required'),
+        'ruleSkippedLabel' => __('ga.approval_settings.rule_skipped'),
+        'routes' => $policyRouteLabels,
+    ];
+    $deptOverridesConfig = ['depts' => $deptSearchIndex];
+    $deptBypassConfig = [
+        'selected' => array_values((array) old('claim_hashes', [])),
+        'selectedTpl' => __('ga.approval_settings.selected_claims_count', ['count' => ':count']),
+        'confirmTitle' => __('ga.approval_settings.bypass_confirm_title'),
+        'confirmText' => __('ga.approval_settings.bypass_confirm_text'),
+        'confirmYes' => __('ga.approval_settings.bypass_submit'),
+        'confirmNo' => __('local_invoice.actions.cancel'),
+    ];
 @endphp
 
 <div class="tw:grid tw:gap-6 tw:pb-12">
@@ -71,34 +105,9 @@
     {{-- Section 1: Global Policy & Per-Claim-Type Routing Matrix --}}
     <div
         class="tw:min-w-0"
-        x-data="{
-            savedEnabled: @js($isEnabled),
-            savedTypes: @js($enabledTypes),
-            globalEnabled: @js($initialEnabled),
-            selectedTypes: @js($initialTypes),
-            totalTypes: @js($totalClaimTypes),
-            selectedCountTpl: @js(__('ga.approval_settings.selected_count', ['selected' => ':selected', 'total' => ':total'])),
-            get activeSelectedCount() {
-                return this.globalEnabled ? this.selectedTypes.length : 0;
-            },
-            get isDirty() {
-                if (this.globalEnabled !== this.savedEnabled) return true;
-                if (this.selectedTypes.length !== this.savedTypes.length) return true;
-                const a = [...this.selectedTypes].sort();
-                const b = [...this.savedTypes].sort();
-                return a.some((val, idx) => val !== b[idx]);
-            },
-            selectedSummaryText() {
-                return this.selectedCountTpl
-                    .replace(':selected', String(this.activeSelectedCount))
-                    .replace(':total', String(this.totalTypes));
-            },
-            resetPolicy() {
-                this.globalEnabled = this.savedEnabled;
-                this.selectedTypes = [...this.savedTypes];
-            }
-        }"
+        x-data="adasiApprovalPolicy"
     >
+        <script type="application/json" data-alpine-config>{!! json_encode($approvalPolicyConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
         <x-ui.card :title="__('ga.approval_settings.global_section')">
         @if($settingRecord?->updater && $settingRecord?->updated_at)
             <x-slot:actions>
@@ -123,7 +132,7 @@
             <label
                 for="dept-head-global-switch"
                 class="ui-policy-toggle-row tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4 tw:rounded-ui-md tw:p-4 tw:cursor-pointer"
-                :class="{ 'is-active': globalEnabled }"
+                :class="globalRowClass"
             >
                 <span class="tw:min-w-0 tw:flex-1 tw:grid tw:gap-1">
                     <span class="tw:text-ui-sm tw:font-bold tw:text-on-surface">
@@ -136,8 +145,8 @@
                 <span class="tw:inline-flex tw:shrink-0 tw:items-center tw:gap-3">
                     <span
                         class="tw:text-ui-xs tw:font-bold"
-                        :class="globalEnabled ? 'tw:text-primary-text' : 'tw:text-on-surface-variant'"
-                        x-text="globalEnabled ? @js(__('ga.approval_settings.state_on')) : @js(__('ga.approval_settings.state_off'))"
+                        :class="globalStateClass"
+                        x-text="globalStateLabel"
                     >
                         {{ $initialEnabled ? __('ga.approval_settings.state_on') : __('ga.approval_settings.state_off') }}
                     </span>
@@ -154,29 +163,29 @@
                 </span>
             </label>
 
-            <div x-show="!globalEnabled" x-cloak>
+            <div x-show="isGlobalOff" x-cloak>
                 <x-ui.alert tone="info">
                     {{ __('ga.approval_settings.global_off_notice') }}
                 </x-ui.alert>
             </div>
 
             {{-- Preserve selected claim types in POST when fieldset is disabled while Global switch is OFF --}}
-            <template x-if="!globalEnabled">
+            <template x-if="isGlobalOff">
                 <div>
-                    <template x-for="preservedType in selectedTypes" :key="'keep-' + preservedType">
+                    <template x-for="preservedType in selectedTypes" :key="preservedType">
                         <input type="hidden" name="claim_types[]" :value="preservedType">
                     </template>
                 </div>
             </template>
 
-            <fieldset class="tw:m-0 tw:border-0 tw:p-0 tw:grid tw:gap-3" x-bind:disabled="!globalEnabled">
+            <fieldset class="tw:m-0 tw:border-0 tw:p-0 tw:grid tw:gap-3" x-bind:disabled="isGlobalOff">
                 <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
                     <legend class="tw:p-0 tw:text-ui-sm tw:font-bold tw:text-on-surface">
                         {{ __('ga.approval_settings.claim_types_label') }}
                     </legend>
                     <span
                         class="ui-tabular-nums tw:inline-flex tw:items-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:px-2.5 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant"
-                        x-text="selectedSummaryText()"
+                        x-text="selectedSummaryText"
                     >
                         {{ __('ga.approval_settings.selected_count', ['selected' => $initialEnabled ? count($initialTypes) : 0, 'total' => $totalClaimTypes]) }}
                     </span>
@@ -189,21 +198,13 @@
                     @foreach($claimTypes as $typeIndex => $type)
                         @php
                             $isChecked = in_array($type, $initialTypes, true);
-                            $isGaChained = $gaApprovalEnabled && in_array($type, $gaGatedTypes, true);
-                            $routeWhenOn = $isGaChained
-                                ? __('ga.approval_settings.route_dept_ga_finance')
-                                : __('ga.approval_settings.route_dept_finance');
-                            $routeWhenOff = $isGaChained
-                                ? __('ga.approval_settings.route_ga_finance')
-                                : __('ga.approval_settings.route_direct_finance');
+                            $routeWhenOn = $policyRouteLabels[$type]['on'];
+                            $routeWhenOff = $policyRouteLabels[$type]['off'];
                         @endphp
                         <label
                             for="claim-type-policy-{{ $typeIndex }}"
                             class="ui-policy-toggle-row tw:flex tw:items-center tw:justify-between tw:gap-4 tw:rounded-ui-sm tw:px-4 tw:py-3.5 tw:cursor-pointer"
-                            :class="{
-                                'is-active': globalEnabled && selectedTypes.includes(@js($type)),
-                                'is-disabled': !globalEnabled
-                            }"
+                            :class="typeRowClass(@js($type))"
                         >
                             <span class="tw:min-w-0 tw:flex-1 tw:grid tw:gap-1">
                                 <span class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-2 tw:gap-y-0.5">
@@ -212,15 +213,15 @@
                                     </span>
                                     <span
                                         class="tw:text-ui-xs tw:font-semibold"
-                                        :class="(globalEnabled && selectedTypes.includes(@js($type))) ? 'tw:text-primary-text' : 'tw:text-on-surface-variant'"
-                                        x-text="(globalEnabled && selectedTypes.includes(@js($type))) ? @js(__('ga.approval_settings.rule_required')) : @js(__('ga.approval_settings.rule_skipped'))"
+                                        :class="typeRuleClass(@js($type))"
+                                        x-text="typeRuleLabel(@js($type))"
                                     >
                                         {{ ($initialEnabled && $isChecked) ? __('ga.approval_settings.rule_required') : __('ga.approval_settings.rule_skipped') }}
                                     </span>
                                 </span>
                                 <span
                                     class="tw:text-ui-xs tw:text-on-surface-variant"
-                                    x-text="(globalEnabled && selectedTypes.includes(@js($type))) ? @js($routeWhenOn) : @js($routeWhenOff)"
+                                    x-text="typeRouteLabel(@js($type))"
                                 >
                                     {{ ($initialEnabled && $isChecked) ? $routeWhenOn : $routeWhenOff }}
                                 </span>
@@ -246,7 +247,7 @@
                         <x-ui.icon name="circle-alert" size="xs" class="tw:text-warning tw:shrink-0" />
                         <span>{{ __('ga.approval_settings.unsaved_changes') }}</span>
                     </span>
-                    <span x-show="!isDirty" class="tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums" x-text="selectedSummaryText()">
+                    <span x-show="isClean" class="tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums" x-text="selectedSummaryText">
                         {{ __('ga.approval_settings.selected_count', ['selected' => $initialEnabled ? count($initialTypes) : 0, 'total' => $totalClaimTypes]) }}
                     </span>
                 </div>
@@ -257,7 +258,7 @@
                         size="sm"
                         x-show="isDirty"
                         x-cloak
-                        x-on:click="resetPolicy()"
+                        x-on:click="resetPolicy"
                     >
                         <x-slot:leading><x-ui.icon name="rotate-ccw" size="sm" /></x-slot:leading>
                         {{ __('ga.approval_settings.reset_changes') }}
@@ -275,22 +276,9 @@
     {{-- Section 2: Per-Department Override --}}
     <div
         class="tw:min-w-0"
-        x-data="{
-            deptQuery: '',
-            deptFilter: 'all',
-            depts: @js($deptSearchIndex),
-            matchesDept(hash) {
-                const item = this.depts[hash];
-                if (!item) return true;
-                if (this.deptFilter === 'overrides' && !item.override) return false;
-                const q = this.deptQuery.trim().toLowerCase();
-                return q === '' || item.haystack.includes(q);
-            },
-            visibleCount() {
-                return Object.keys(this.depts).filter((hash) => this.matchesDept(hash)).length;
-            }
-        }"
+        x-data="adasiDeptOverrides"
     >
+        <script type="application/json" data-alpine-config>{!! json_encode($deptOverridesConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
         <x-ui.data-table
             :title="__('ga.approval_settings.departments_section')"
             :description="__('ga.approval_settings.departments_help')"
@@ -398,7 +386,8 @@
                             method="POST"
                             action="{{ route('finance.approval-settings.departments.update', $dept) }}"
                             class="tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:border-t tw:border-outline-variant tw:pt-2.5"
-                            x-data="{ saved: @js($mode), mode: @js($mode) }"
+                            x-data="adasiDeptModeForm"
+                            data-alpine-config="{{ json_encode(['saved' => $mode, 'mode' => $mode], JSON_UNESCAPED_UNICODE) }}"
                         >
                             @csrf
                             @method('PATCH')
@@ -417,13 +406,13 @@
                                     </option>
                                 @endforeach
                             </select>
-                            <x-ui.button type="submit" variant="outline-primary" size="sm" x-bind:disabled="mode === saved">
+                            <x-ui.button type="submit" variant="outline-primary" size="sm" x-bind:disabled="isUnchanged">
                                 {{ __('ga.approval_settings.save_department') }}
                             </x-ui.button>
                         </form>
                     </article>
                 @endforeach
-                <p x-show="visibleCount() === 0" x-cloak class="tw:m-0 tw:py-4 tw:text-center tw:text-ui-sm tw:text-on-surface-variant">
+                <p x-show="hasNoMatches" x-cloak class="tw:m-0 tw:py-4 tw:text-center tw:text-ui-sm tw:text-on-surface-variant">
                     {{ __('ga.approval_settings.dept_empty_filter') }}
                 </p>
             </x-slot:cards>
@@ -497,7 +486,8 @@
                                     method="POST"
                                     action="{{ route('finance.approval-settings.departments.update', $dept) }}"
                                     class="tw:inline-flex tw:flex-wrap tw:items-center tw:justify-end tw:gap-2"
-                                    x-data="{ saved: @js($mode), mode: @js($mode) }"
+                                    x-data="adasiDeptModeForm"
+                                    data-alpine-config="{{ json_encode(['saved' => $mode, 'mode' => $mode], JSON_UNESCAPED_UNICODE) }}"
                                 >
                                     @csrf
                                     @method('PATCH')
@@ -516,14 +506,14 @@
                                             </option>
                                         @endforeach
                                     </select>
-                                    <x-ui.button type="submit" variant="outline-primary" size="sm" x-bind:disabled="mode === saved">
+                                    <x-ui.button type="submit" variant="outline-primary" size="sm" x-bind:disabled="isUnchanged">
                                         {{ __('ga.approval_settings.save_department') }}
                                     </x-ui.button>
                                 </form>
                             </td>
                         </tr>
                     @endforeach
-                    <tr x-show="visibleCount() === 0" x-cloak>
+                    <tr x-show="hasNoMatches" x-cloak>
                         <td colspan="4" class="tw:py-6 tw:text-center tw:text-ui-sm tw:text-on-surface-variant">
                             {{ __('ga.approval_settings.dept_empty_filter') }}
                         </td>
@@ -573,50 +563,13 @@
                     method="POST"
                     action="{{ route('finance.approval-settings.bypass-dept-head') }}"
                     class="tw:grid tw:gap-4"
-                    x-data="{
-                        selected: @js((array) old('claim_hashes', [])),
-                        selectedTpl: @js(__('ga.approval_settings.selected_claims_count', ['count' => ':count'])),
-                        confirmTitle: @js(__('ga.approval_settings.bypass_confirm_title')),
-                        confirmText: @js(__('ga.approval_settings.bypass_confirm_text')),
-                        confirmYes: @js(__('ga.approval_settings.bypass_submit')),
-                        confirmNo: @js(__('local_invoice.actions.cancel')),
-                        init() {
-                            const gridEl = document.getElementById('pendingDeptHeadClaimsGrid');
-                            if (!gridEl) return;
-                            gridEl.addEventListener('adasi:ag-grid:selection-change', (event) => {
-                                const rows = Array.isArray(event?.detail?.selectedRows) ? event.detail.selectedRows : [];
-                                this.selected = rows
-                                    .filter((row) => row?.meta?.can_bypass !== false && typeof row?.id === 'string' && row.id !== '')
-                                    .map((row) => row.id);
-                            });
-                        },
-                        selectedLabel() {
-                            return this.selectedTpl.replace(':count', String(this.selected.length));
-                        },
-                        submitWithConfirm(form) {
-                            if (this.selected.length === 0) return;
-                            if (!form.reportValidity()) return;
-                            if (window.AdasiAlert && typeof window.AdasiAlert.confirm === 'function') {
-                                window.AdasiAlert.confirm({
-                                    title: this.confirmTitle,
-                                    text: this.confirmText,
-                                    confirmText: this.confirmYes,
-                                    cancelText: this.confirmNo,
-                                }).then((res) => {
-                                    if (res && res.isConfirmed) {
-                                        form.submit();
-                                    }
-                                });
-                                return;
-                            }
-                            form.submit();
-                        }
-                    }"
-                    x-on:submit.prevent="submitWithConfirm($el)"
+                    x-data="adasiDeptHeadBypass"
+                    x-on:submit.prevent="submitWithConfirm($event)"
                 >
+                    <script type="application/json" data-alpine-config>{!! json_encode($deptBypassConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
                     @csrf
 
-                    <template x-for="hash in selected" :key="'bypass-hash-' + hash">
+                    <template x-for="hash in selected" :key="hash">
                         <input type="hidden" name="claim_hashes[]" :value="hash">
                     </template>
 
@@ -640,10 +593,10 @@
                     </div>
 
                     <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-outline-variant tw:pt-3">
-                        <span class="ui-tabular-nums tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" role="status" aria-live="polite" x-text="selectedLabel()">
+                        <span class="ui-tabular-nums tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" role="status" aria-live="polite" x-text="selectedLabel">
                             {{ __('ga.approval_settings.selected_claims_count', ['count' => count((array) old('claim_hashes', []))]) }}
                         </span>
-                        <x-ui.button type="submit" variant="primary" size="md" x-bind:disabled="selected.length === 0">
+                        <x-ui.button type="submit" variant="primary" size="md" x-bind:disabled="hasNoSelection">
                             <x-slot:leading><x-ui.icon name="fast-forward" size="sm" /></x-slot:leading>
                             {{ __('ga.approval_settings.bypass_submit') }}
                         </x-ui.button>

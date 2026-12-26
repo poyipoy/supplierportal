@@ -1476,5 +1476,213 @@ export function adminMenuAccess() {
             }
             return this.t('status_bar.ready');
         },
+
+        // ─── CSP-safe getters & helpers ───
+        get rootStyle() { return { '--menu-access-left-width': `${this.leftWidth}px` }; },
+        get hasDirtyChanges() { return this.dirtyCount > 0; },
+        get dirtyBadgeText() { return this.tPlural('badges.unsaved_count', this.dirtyCount); },
+        get saveDisabled() { return this.saving || this.dirtyCount === 0 || !this.matrix; },
+        get discardDisabled() { return this.saving || this.dirtyCount === 0; },
+        get saveButtonLabel() { return this.saving ? this.t('actions.saving') : this.t('actions.save'); },
+        get splitClass() { return { 'tw:select-none': this.isDraggingSplitter }; },
+        get resizingAttr() { return this.isDraggingSplitter ? 'true' : null; },
+        get splitterClass() { return { 'is-dragging': this.isDraggingSplitter }; },
+        get activeRatioText() {
+            return this.t('badges.active_ratio', { allowed: this.liveStats.allowed, total: this.liveStats.total });
+        },
+        get showLastSaved() { return Boolean(this.matrix && this.matrix.last_updated_by); },
+        get showNeverSaved() { return Boolean(this.matrix && !this.matrix.last_updated_by); },
+        get lastSavedText() {
+            return this.t('status_bar.last_saved', {
+                time: this.matrix?.last_updated_at || '',
+                actor: this.matrix?.last_updated_by || '',
+            });
+        },
+        openCurrentAuditDialog() { this.openAuditDialog('current'); },
+
+        // Audit dialog helpers
+        get isAuditScopeCurrent() { return this.auditScope === 'current'; },
+        get isAuditScopeAll() { return this.auditScope === 'all'; },
+        get auditScopeCurrentClass() { return { 'is-active': this.auditScope === 'current' }; },
+        get auditScopeAllClass() { return { 'is-active': this.auditScope === 'all' }; },
+        get auditScopeCurrentPressed() { return (this.auditScope === 'current').toString(); },
+        get auditScopeAllPressed() { return (this.auditScope === 'all').toString(); },
+        get showAuditCount() { return !this.auditLoading && !this.auditError && this.auditLogs.length > 0; },
+        get auditEntriesCountText() { return this.tPlural('audit.entries_count', this.auditLogs.length); },
+        get auditSpinnerClass() { return { 'tw:animate-spin': this.auditLoading }; },
+        get showAuditError() { return !this.auditLoading && Boolean(this.auditError); },
+        get showAuditEmpty() { return !this.auditLoading && !this.auditError && this.auditLogs.length === 0; },
+        get showAuditList() { return !this.auditLoading && !this.auditError && this.auditLogs.length > 0; },
+        get auditSkeletonRows() { return [1, 2, 3]; },
+        get userSkeletonRows() { return [1, 2, 3, 4, 5]; },
+        get matrixSkeletonRows() { return [1, 2, 3, 4, 5, 6, 7, 8]; },
+        switchAuditCurrent() { this.switchAuditScope('current'); },
+        switchAuditAll() { this.switchAuditScope('all'); },
+        handleAuditBackdropClick(event) {
+            if (event?.target === this.$refs?.auditDialog) {
+                this.closeAuditDialog();
+            }
+        },
+        auditChangesOf(log) { return log?.changes || []; },
+        auditChangeAfterClass(ch) {
+            return {
+                'tw:text-success': ch?.after === 'allow',
+                'tw:text-error': ch?.after === 'deny',
+                'tw:text-on-surface': ch?.after !== 'allow' && ch?.after !== 'deny',
+            };
+        },
+
+        // Left pane helpers
+        get isRoleMode() { return this.mode === 'role'; },
+        get isUserMode() { return this.mode === 'user'; },
+        get roleTabClass() { return { 'is-active': this.mode === 'role' }; },
+        get userTabClass() { return { 'is-active': this.mode === 'user' }; },
+        get roleAriaSelected() { return (this.mode === 'role').toString(); },
+        get userAriaSelected() { return (this.mode === 'user').toString(); },
+        get roleTabIndex() { return this.mode === 'role' ? 0 : -1; },
+        get userTabIndex() { return this.mode === 'user' ? 0 : -1; },
+        get leftCollapsedAttr() { return this.isLeftCollapsed ? 'true' : null; },
+        get rightCollapsedAttr() { return this.isRightCollapsed ? 'true' : null; },
+        get hasRoleSearch() { return this.roleSearch.length > 0; },
+        get hasNoFilteredRoles() { return this.filteredRoles.length === 0; },
+        get hasUserSearch() { return this.userSearch.length > 0; },
+        get roleFilterOptionsList() { return this.bootstrap.roleFilterOptions || []; },
+        get showUsersError() { return !this.usersLoading && Boolean(this.usersError); },
+        get showUsersReady() { return !this.usersLoading && !this.usersError; },
+        get hasNoUsers() { return this.users.length === 0; },
+        get hasMultipleUserPages() { return this.userPagination.last_page > 1; },
+        get prevUserDisabled() { return this.userPagination.current_page <= 1 || this.usersLoading; },
+        get nextUserDisabled() { return this.userPagination.current_page >= this.userPagination.last_page || this.usersLoading; },
+        get userPageText() { return `${this.userPagination.current_page} / ${this.userPagination.last_page}`; },
+        switchToRoleMode() { this.switchMode('role'); },
+        switchToUserMode() { this.switchMode('user'); },
+        clearRoleSearch() { this.roleSearch = ''; },
+        clearUserSearch() { this.userSearch = ''; this.fetchUsers(1); },
+        fetchUsersFirstPage() { this.fetchUsers(1); },
+        fetchUsersCurrentPage() { this.fetchUsers(this.userPagination.current_page); },
+        fetchUsersPrevPage() { this.fetchUsers(this.userPagination.current_page - 1); },
+        fetchUsersNextPage() { this.fetchUsers(this.userPagination.current_page + 1); },
+        roleOptionClass(role) { return { 'is-selected': this.selectedProfileKey === role?.profile_key }; },
+        roleOptionCurrent(role) { return this.selectedProfileKey === role?.profile_key ? 'true' : null; },
+        roleIconMarkup(role) { return this.iconHtml(role?.icon, 'shield-check'); },
+        roleUsersCountText(role) { return this.tPlural('badges.users_count', role?.user_count); },
+        roleAllowedRatioText(role) {
+            return this.t('badges.active_ratio', { allowed: role?.allowed_count, total: role?.total_count });
+        },
+        selectRoleItem(role) { this.selectRole(role?.profile_key); },
+        userOptionClass(u) { return { 'is-selected': this.selectedUserId === u?.id }; },
+        userOptionCurrent(u) { return this.selectedUserId === u?.id ? 'true' : null; },
+        isUserInactive(u) { return !u?.is_active; },
+        userScopesOf(u) { return u?.scopes || []; },
+        userAllowedRatioText(u) {
+            return this.t('badges.active_ratio', { allowed: u?.allowed_count, total: u?.total_count });
+        },
+        hasOverrideAllow(u) { return Number(u?.override_allow_count) > 0; },
+        hasOverrideDeny(u) { return Number(u?.override_deny_count) > 0; },
+        overrideAllowBadge(u) { return `+${u?.override_allow_count ?? 0}`; },
+        overrideDenyBadge(u) { return `-${u?.override_deny_count ?? 0}`; },
+        selectUserItem(u) { this.selectUser(u?.id); },
+
+        // Tree pane helpers
+        get showMatrixError() { return !this.matrixLoading && Boolean(this.matrixError); },
+        get showMatrixEmpty() { return !this.matrixLoading && !this.matrixError && !this.matrix; },
+        get showMatrixContent() { return !this.matrixLoading && !this.matrixError && Boolean(this.matrix); },
+        get isMatrixRole() { return Boolean(this.matrix && this.matrix.mode === 'role'); },
+        get isMatrixUser() { return Boolean(this.matrix && this.matrix.mode === 'user'); },
+        get matrixRoleIconMarkup() { return this.iconHtml(this.matrix?.icon, 'shield-check'); },
+        get matrixUserScopes() { return this.matrix?.user?.scopes || []; },
+        get matrixUserName() { return this.matrix?.user?.name || ''; },
+        get matrixUserRoleLabel() { return this.matrix?.user?.role_label || ''; },
+        get matrixUserEmail() { return this.matrix?.user?.email || ''; },
+        get matrixUserIsLegacyAccounting() { return Boolean(this.matrix?.user?.is_legacy_accounting); },
+        get hasOverrideAllowStat() { return this.liveStats.override_allow > 0; },
+        get hasOverrideDenyStat() { return this.liveStats.override_deny > 0; },
+        get hasTreeSearch() { return this.treeSearch.length > 0; },
+        clearTreeSearch() { this.treeSearch = ''; },
+        get statusAllClass() { return { 'is-active': this.statusFilter === 'all' }; },
+        get statusAllowedClass() { return { 'is-active': this.statusFilter === 'allowed' }; },
+        get statusDeniedClass() { return { 'is-active': this.statusFilter === 'denied' }; },
+        get statusOverriddenClass() { return { 'is-active': this.statusFilter === 'overridden' }; },
+        get statusAllPressed() { return (this.statusFilter === 'all').toString(); },
+        get statusAllowedPressed() { return (this.statusFilter === 'allowed').toString(); },
+        get statusDeniedPressed() { return (this.statusFilter === 'denied').toString(); },
+        get statusOverriddenPressed() { return (this.statusFilter === 'overridden').toString(); },
+        setStatusAll() { this.statusFilter = 'all'; },
+        setStatusAllowed() { this.statusFilter = 'allowed'; },
+        setStatusDenied() { this.statusFilter = 'denied'; },
+        setStatusOverridden() { this.statusFilter = 'overridden'; },
+        get resetUserDisabled() {
+            return this.saving || (this.liveStats.override_allow === 0 && this.liveStats.override_deny === 0 && this.dirtyCount === 0);
+        },
+        get hasNoUserScopes() { return Boolean(this.matrix && this.matrix.mode === 'user' && (this.matrix.tree || []).length === 0); },
+        get hasNoVisibleRows() { return Boolean(this.matrix && (this.matrix.tree || []).length > 0 && this.visibleRows.length === 0); },
+        rowDepthAttr(row) { return (row?.depth ?? 0) + 1; },
+        rowClass(row) {
+            return {
+                'ui-menu-tree__row--group': row?.type === 'group',
+                'ui-menu-tree__row--scope': Boolean(row?.isScopeRoot),
+                'ui-menu-tree__row--dirty': row?.type === 'item' && Boolean(row?.dirty),
+            };
+        },
+        rowStyle(row) { return { paddingInlineStart: `${0.75 + (row?.depth ?? 0) * 1.375}rem` }; },
+        isRowGroup(row) { return row?.type === 'group'; },
+        isRowItem(row) { return row?.type === 'item'; },
+        isRowItemRole(row) { return row?.type === 'item' && this.matrix?.mode === 'role'; },
+        isRowItemUser(row) { return row?.type === 'item' && this.matrix?.mode === 'user'; },
+        isRowGroupUser(row) { return row?.type === 'group' && this.matrix?.mode === 'user'; },
+        rowExpandedAttr(row) { return String(Boolean(row?.expanded)); },
+        isRowCollapsed(row) { return !row?.expanded; },
+        rowToggleAriaLabel(row) { return this.t('aria.toggle_branch', { label: row?.label }); },
+        toggleRowGroupExpanded(row) { this.toggleGroupExpanded(row?.slug); },
+        isRowTriChecked(row) { return row?.triState === 'checked'; },
+        syncGroupCheckbox(el, row) {
+            if (el) el.indeterminate = row?.triState === 'indeterminate';
+        },
+        rowGroupCheckboxAriaLabel(row) { return this.t('aria.group_checkbox', { label: row?.label }); },
+        handleGroupCheckboxChange(row) {
+            if (this.matrix?.mode === 'role') {
+                this.toggleRoleGroup(row);
+            } else {
+                this.toggleUserGroupCheckbox(row);
+            }
+        },
+        rowRoleCheckboxAriaLabel(row) { return this.t('aria.role_checkbox', { label: row?.label }); },
+        rowIconMarkup(row) { return this.iconHtml(row?.icon, row?.type === 'group' ? 'folder' : 'file-text'); },
+        rowLabelClass(row) { return row?.type === 'group' ? 'tw:font-bold tw:text-on-surface' : 'tw:font-medium tw:text-on-surface'; },
+        rowCountText(row) { return `(${row?.allowedCount ?? 0}/${row?.totalCount ?? 0})`; },
+        rowHasDynamicGate(row) { return row?.type === 'item' && Boolean(row?.dynamicGate); },
+        rowDynamicGateTitle(row) {
+            return row?.dynamicGate === 'ga_approvals'
+                ? this.t('badges.dynamic_gate_ga_approvals')
+                : this.t('badges.dynamic_gate_dept_head');
+        },
+        rowHasOverrides(row) { return Number(row?.overrideCount) > 0; },
+        rowOverrideCountText(row) { return `${row?.overrideCount ?? 0} ${this.t('filters.status_overridden')}`; },
+        rowInheritAriaLabel(row) { return `${this.t('actions.group_inherit')}: ${row?.label || ''}`; },
+        rowAllowAriaLabel(row) { return `${this.t('actions.group_allow')}: ${row?.label || ''}`; },
+        rowDenyAriaLabel(row) { return `${this.t('actions.group_deny')}: ${row?.label || ''}`; },
+        applyRowGroupInherit(row) { this.applyUserGroupEffect(row, 'inherit'); },
+        applyRowGroupAllow(row) { this.applyUserGroupEffect(row, 'allow'); },
+        applyRowGroupDeny(row) { this.applyUserGroupEffect(row, 'deny'); },
+        rowIsRoleAllowedChip(row) { return !row?.isLocked && Boolean(row?.canAccess); },
+        rowIsRoleDeniedChip(row) { return !row?.isLocked && !row?.canAccess; },
+        rowSourceIsLocked(row) { return row?.source === 'locked'; },
+        rowSourceIsOverrideAllow(row) { return row?.source === 'override_allow'; },
+        rowSourceIsOverrideDeny(row) { return row?.source === 'override_deny'; },
+        rowSourceIsRoleAllow(row) { return row?.source === 'role_allow'; },
+        rowSourceIsRoleDeny(row) { return row?.source === 'role_deny'; },
+        rowEffectGroupAriaLabel(row) { return this.t('aria.user_effect_group', { label: row?.label }); },
+        rowInheritClass(row) { return { 'is-inherit': row?.overrideEffect === 'inherit' }; },
+        rowAllowClass(row) { return { 'is-allow': row?.overrideEffect === 'allow' }; },
+        rowDenyClass(row) { return { 'is-deny': row?.overrideEffect === 'deny' }; },
+        rowInheritChecked(row) { return (row?.overrideEffect === 'inherit').toString(); },
+        rowAllowChecked(row) { return (row?.overrideEffect === 'allow').toString(); },
+        rowDenyChecked(row) { return (row?.overrideEffect === 'deny').toString(); },
+        rowInheritTabIndex(row) { return row?.isLocked ? -1 : (row?.overrideEffect === 'inherit' ? 0 : -1); },
+        rowAllowTabIndex(row) { return row?.isLocked ? -1 : (row?.overrideEffect === 'allow' ? 0 : -1); },
+        rowDenyTabIndex(row) { return row?.isLocked ? -1 : (row?.overrideEffect === 'deny' ? 0 : -1); },
+        setRowInherit(row) { this.setUserLeafEffect(row, 'inherit'); },
+        setRowAllow(row) { this.setUserLeafEffect(row, 'allow'); },
+        setRowDeny(row) { this.setUserLeafEffect(row, 'deny'); },
     };
 }

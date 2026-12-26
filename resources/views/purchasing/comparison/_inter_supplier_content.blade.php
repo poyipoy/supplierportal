@@ -675,6 +675,8 @@
                     </div>
                     {!! $interChartFrame !!}
                 </section>
+            @elseif($selectedPr?->hasSealedOffers())
+                @include('purchasing.comparison._sealed_state', ['pr' => $selectedPr])
             @elseif(request('pr_id'))
                 <x-ui.alert tone="warning">{{ __('purchasing.copy.no_data_found_for_the_selected_pr') }}</x-ui.alert>
             @else
@@ -966,7 +968,7 @@
     @endif
 
     {{-- Grafik Batang --}}
-    <x-ui.card :title="__('purchasing.comparison_analytics.chart_title', ['currency' => $currency])" x-data="{ chartOpen: true }">
+    <x-ui.card :title="__('purchasing.comparison_analytics.chart_title', ['currency' => $currency])" x-data="adasiChartOpenToggle" data-alpine-config="{{ json_encode(['chartOpen' => true, 'hideLabel' => __('common.actions.hide'), 'showLabel' => __('common.actions.show')], JSON_UNESCAPED_UNICODE) }}">
         <x-slot:actions>
             <div class="tw:flex tw:flex-wrap tw:items-end tw:gap-3">
                 <div class="tw:inline-flex tw:gap-1 tw:rounded-ui-sm tw:border tw:border-outline tw:p-1" role="group" aria-label="{{ __('purchasing.comparison_analytics.chart_scale') }}" x-show="chartOpen">
@@ -980,12 +982,12 @@
                     type="button"
                     variant="outline"
                     size="sm"
-                    @click="chartOpen = !chartOpen"
-                    ::aria-expanded="chartOpen.toString()"
+                    x-on:click="toggle"
+                    ::aria-expanded="expandedAttr"
                     aria-controls="comparisonChartCollapsibleBody"
                 >
-                    <x-ui.icon name="chevron-down" size="sm" class="tw:transition-transform tw:duration-150" ::class="chartOpen ? 'tw:rotate-180' : ''" />
-                    <span x-text="chartOpen ? @js(__('common.actions.hide')) : @js(__('common.actions.show'))">{{ __('common.actions.hide') }}</span>
+                    <x-ui.icon name="chevron-down" size="sm" class="tw:transition-transform tw:duration-150" ::class="chevronClass" />
+                    <span x-text="toggleLabel">{{ __('common.actions.hide') }}</span>
                 </x-ui.button>
             </div>
         </x-slot:actions>
@@ -1019,6 +1021,10 @@
     @endif
 
     {!! $interAwardForm !!}
+@elseif($selectedPr?->hasSealedOffers())
+    <x-ui.card padding="none">
+        @include('purchasing.comparison._sealed_state', ['pr' => $selectedPr])
+    </x-ui.card>
 @elseif(request('pr_id'))
     <x-ui.alert tone="warning">{{ __('purchasing.copy.no_data_found_for_the_selected_pr') }}</x-ui.alert>
 @else

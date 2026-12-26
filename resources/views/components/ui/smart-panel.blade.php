@@ -1,7 +1,7 @@
 @auth
 <div
     id="adasi-smart-panel"
-    class="tw:fixed tw:inset-0 tw:z-drawer tw:hidden tw:overscroll-contain"
+    class="tw:fixed tw:inset-0 tw:z-modal tw:hidden tw:overscroll-contain"
     role="dialog"
     aria-modal="true"
     aria-labelledby="smart-panel-title"
@@ -53,7 +53,7 @@
             </header>
 
             {{-- Tabs --}}
-            <nav class="tw:shrink-0 tw:flex tw:gap-1 tw:overflow-x-auto tw:border-b tw:border-outline-variant tw:px-4 tw:sm:px-5" role="tablist" aria-label="{{ __('smart_panel.title') }}">
+            <nav class="tw:shrink-0 tw:flex tw:gap-1 tw:overflow-x-auto tw:border-b tw:border-outline-variant tw:px-3 tw:sm:px-4" role="tablist" aria-label="{{ __('smart_panel.title') }}">
                 <button
                     type="button"
                     id="smart-panel-tab-chain"
@@ -62,7 +62,7 @@
                     aria-controls="smart-panel-pane-chain"
                     tabindex="0"
                     data-smart-panel-tab="chain"
-                    class="ui-focus-ring tw:inline-flex tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:gap-2 tw:min-h-[2.5rem] tw:pointer-coarse:min-h-[3rem] tw:py-[0.375rem] tw:px-[0.875rem] tw:text-[0.875rem] tw:leading-tight tw:font-semibold tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-primary tw:bg-transparent tw:text-primary-text"
+                    class="ui-focus-ring tw:inline-flex tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:gap-1.5 tw:min-h-[2.5rem] tw:pointer-coarse:min-h-[3rem] tw:py-[0.375rem] tw:px-2.5 tw:text-ui-xs tw:leading-tight tw:font-semibold tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-primary tw:bg-transparent tw:text-primary-text"
                 >
                     <span>{{ __('smart_panel.tabs.chain') }}</span>
                     <span data-smart-panel-tab-count="chain" class="ui-smart-panel-tab-count ui-tabular-nums tw:hidden" hidden></span>
@@ -75,7 +75,7 @@
                     aria-controls="smart-panel-pane-preview"
                     tabindex="-1"
                     data-smart-panel-tab="preview"
-                    class="ui-focus-ring tw:inline-flex tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:gap-2 tw:min-h-[2.5rem] tw:pointer-coarse:min-h-[3rem] tw:py-[0.375rem] tw:px-[0.875rem] tw:text-[0.875rem] tw:leading-tight tw:font-semibold tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-transparent tw:bg-transparent tw:text-on-surface-variant tw:hover:text-on-surface"
+                    class="ui-focus-ring tw:inline-flex tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:gap-1.5 tw:min-h-[2.5rem] tw:pointer-coarse:min-h-[3rem] tw:py-[0.375rem] tw:px-2.5 tw:text-ui-xs tw:leading-tight tw:font-semibold tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-transparent tw:bg-transparent tw:text-on-surface-variant tw:hover:text-on-surface"
                 >
                     <span>{{ __('smart_panel.tabs.preview') }}</span>
                     <span data-smart-panel-tab-count="preview" class="ui-smart-panel-tab-count ui-tabular-nums tw:hidden" hidden></span>
@@ -88,10 +88,23 @@
                     aria-controls="smart-panel-pane-sla"
                     tabindex="-1"
                     data-smart-panel-tab="sla"
-                    class="ui-focus-ring tw:inline-flex tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:gap-2 tw:min-h-[2.5rem] tw:pointer-coarse:min-h-[3rem] tw:py-[0.375rem] tw:px-[0.875rem] tw:text-[0.875rem] tw:leading-tight tw:font-semibold tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-transparent tw:bg-transparent tw:text-on-surface-variant tw:hover:text-on-surface"
+                    class="ui-focus-ring tw:inline-flex tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:gap-1.5 tw:min-h-[2.5rem] tw:pointer-coarse:min-h-[3rem] tw:py-[0.375rem] tw:px-2.5 tw:text-ui-xs tw:leading-tight tw:font-semibold tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-transparent tw:bg-transparent tw:text-on-surface-variant tw:hover:text-on-surface"
                 >
                     <span>{{ __('smart_panel.tabs.sla') }}</span>
                     <span data-smart-panel-tab-count="sla" class="ui-smart-panel-tab-count ui-tabular-nums tw:hidden" hidden></span>
+                </button>
+                <button
+                    type="button"
+                    id="smart-panel-tab-timeline"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="smart-panel-pane-timeline"
+                    tabindex="-1"
+                    data-smart-panel-tab="timeline"
+                    class="ui-focus-ring tw:hidden tw:inline-flex tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:gap-1.5 tw:min-h-[2.5rem] tw:pointer-coarse:min-h-[3rem] tw:py-[0.375rem] tw:px-2.5 tw:text-ui-xs tw:leading-tight tw:font-semibold tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-transparent tw:bg-transparent tw:text-on-surface-variant tw:hover:text-on-surface"
+                    hidden
+                >
+                    <span>{{ __('timeline.tab') }}</span>
                 </button>
             </nav>
 
@@ -202,6 +215,28 @@
                     class="ui-focus-ring tw:hidden tw:space-y-2.5"
                     hidden
                 ></div>
+
+                {{-- Tab 4: Timeline, loaded on first open --}}
+                <div
+                    id="smart-panel-pane-timeline"
+                    role="tabpanel"
+                    aria-labelledby="smart-panel-tab-timeline"
+                    tabindex="0"
+                    data-smart-panel-pane="timeline"
+                    data-timeline-label="{{ __('timeline.label') }}"
+                    class="ui-focus-ring tw:hidden"
+                    hidden
+                >
+                    <x-ui.inline-loader data-timeline-loading :label="__('timeline.loading')" class="tw:py-8 tw:hidden" hidden />
+                    <div data-timeline-error role="alert" class="tw:hidden tw:p-4 tw:rounded-ui-md tw:border tw:border-error/40 tw:bg-error-container tw:text-error-container-foreground" hidden>
+                        <p class="tw:m-0 tw:mb-3 tw:text-ui-sm tw:font-semibold">{{ __('timeline.error') }}</p>
+                        <x-ui.button type="button" variant="outline" size="sm" class="tw:min-h-[40px]" data-timeline-retry>
+                            <x-slot:leading><x-ui.icon name="refresh-cw" size="xs" /></x-slot:leading>
+                            {{ __('smart_panel.retry') }}
+                        </x-ui.button>
+                    </div>
+                    <div data-timeline-content class="tw:flex tw:min-w-0 tw:flex-col tw:gap-3"></div>
+                </div>
             </div>
         </div>
     </div>

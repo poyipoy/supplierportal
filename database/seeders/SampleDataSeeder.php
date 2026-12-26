@@ -13,11 +13,16 @@ use App\Models\QuotationItem;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 class SampleDataSeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->isProduction()) {
+            throw new RuntimeException('SampleDataSeeder must not run in production.');
+        }
+
         $purchasing = User::where('role', 'purchasing')->first();
         $supplier1User = User::with('supplier')->where('email', 'supplier1@test.com')->first();
         $supplier2User = User::with('supplier')->where('email', 'supplier2@test.com')->first();

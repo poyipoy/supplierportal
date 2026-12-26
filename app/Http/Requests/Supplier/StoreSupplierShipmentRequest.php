@@ -39,6 +39,8 @@ class StoreSupplierShipmentRequest extends FormRequest
             // E11: supplier's own source document number.
             'supplier_reference' => 'nullable|string|max:120',
             'notes' => 'nullable|string|max:1000',
+            'is_replacement' => 'nullable|boolean',
+            'replacement_claim_id' => 'nullable|string|max:64',
             'items' => $requiredRule.'|array|min:1',
             'items.*' => 'required|array',
             'items.*.purchase_order_id' => 'required|integer|exists:purchase_orders,id',

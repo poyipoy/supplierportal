@@ -1,0 +1,61 @@
+<?php
+
+return [
+    'tab' => 'Timeline',
+    'label' => 'Document history, oldest first',
+    'loading' => 'Loading timeline...',
+    'error' => 'The timeline could not be loaded. Check your connection and try again.',
+    'empty' => 'No status history is recorded for this document yet.',
+    'title' => [
+        'created' => ':document created',
+        'status_changed' => ':document status changed',
+        'invited' => 'Supplier invited to quote',
+        'uninvited' => 'Supplier invitation cancelled',
+        'deadline_set' => 'Quotation deadline set',
+        'deadline_extended' => 'Quotation deadline extended',
+        'offers_opened' => 'Sealed offers opened',
+        'acknowledged' => 'Supplier responded to the purchase order',
+        'material_progress' => 'Material progress updated',
+    ],
+    'document' => [
+        'pr' => 'Requisition',
+        'quotation' => 'Quotation',
+        'po' => 'Purchase order',
+        'shipment' => 'Shipment',
+        'qc' => 'QC inspection',
+        'claim' => 'Material claim',
+    ],
+    'status' => [
+        'from_to' => 'From :from to :to',
+        'is' => 'Status: :status',
+    ],
+    'actor' => [
+        'by' => 'By :actor',
+        'system' => 'System',
+        'purchasing' => 'Purchasing ADASI',
+        'qc' => 'QC ADASI',
+        'finance' => 'Finance ADASI',
+        'admin' => 'Admin ADASI',
+        'other' => 'ADASI',
+        'supplier' => 'Supplier',
+    ],
+    'award' => [
+        'selection_cleared' => 'Award selection cleared',
+        'ordered_qty_selected' => 'Ordered quantity set',
+        'spec_accepted' => 'Offered specification accepted',
+        'spec_acceptance_revoked' => 'Specification acceptance revoked',
+        'ordered_values_frozen' => 'Ordered quantity and price fixed on the purchase order',
+        'award_released_for_revision' => 'Award released for a price revision',
+        'other' => 'Award updated',
+    ],
+    'items' => '{1} 1 item|[2,*] :count items',
+    'reason' => [
+        'label' => 'Note',
+        'automatic' => 'Updated automatically from shipments, inspections and claims.',
+    ],
+    'notice' => [
+        'truncated' => 'Only the latest :count entries are shown. Older entries exist.',
+        'recorded_from' => 'Status details are recorded from :date.',
+        'not_recorded' => 'Status changes are recorded from now on. Nothing earlier is available.',
+    ],
+];

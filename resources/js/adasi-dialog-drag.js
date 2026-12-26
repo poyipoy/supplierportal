@@ -78,6 +78,8 @@ export function bootDialogDrag(doc = typeof document !== 'undefined' ? document 
                 moved = true;
                 dialog.setAttribute('data-dialog-moved', '');
                 dialog.classList.add('is-dragging');
+                const CustomEventCtor = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
+                if (CustomEventCtor) dialog.dispatchEvent?.(new CustomEventCtor('adasi:dialog-drag-start', { bubbles: false }));
             }
             const { x, y } = clampDialogOffset({
                 rect, dx, dy, startX, startY,

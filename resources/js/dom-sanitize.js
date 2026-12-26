@@ -66,12 +66,27 @@ function isDangerousSrcset(value) {
     });
 }
 
+function isInsideContainer(container, el) {
+    if (typeof container?.contains === 'function') {
+        return container.contains(el);
+    }
+    if (el && el.parentNode !== undefined) {
+        let current = el.parentNode;
+        while (current) {
+            if (current === container) return true;
+            current = current.parentNode;
+        }
+        return false;
+    }
+    return el?.isConnected !== false;
+}
+
 function sanitizeNodeTree(container, blocked, options) {
     if (!container || typeof container.querySelectorAll !== 'function') return;
 
     const nodes = Array.from(container.querySelectorAll('*'));
     for (const el of nodes) {
-        if (el.isConnected === false) continue;
+        if (!isInsideContainer(container, el)) continue;
         const tag = el.tagName.toLowerCase();
 
         if (tag === 'script') {

@@ -28,7 +28,6 @@ use App\Support\Grid\GridQueryApplier;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
-use App\Support\NumberFormat;
 use App\Support\PortalPath;
 use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
@@ -540,7 +539,6 @@ class QcInspectionController extends Controller
             [$quotationItem, $shipmentItem] = $row;
             $prItem = $quotationItem->prItem;
             $shape = PrItem::canonicalShape($prItem->shape);
-            $weight = $prItem->weight_needed === null ? null : NumberFormat::maxDecimals($prItem->weight_needed, 4);
 
             return [
                 'pr_item_id' => $prItem->id,
@@ -551,7 +549,7 @@ class QcInspectionController extends Controller
                 'consignment_weight' => $shipmentItem?->actual_weight_kg,
                 'measurements' => [
                     ...$quotationItem->orderedSpecification(),
-                    'weight' => ['value' => $weight, 'display' => $weight ?? '-', 'source' => 'requested', 'requested' => $weight],
+                    'weight' => $quotationItem->orderedWeight(),
                 ],
             ];
         })->values()->all();

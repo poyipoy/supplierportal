@@ -5,8 +5,10 @@ namespace App\Services\Procurement;
 use App\Enums\QcInspectionStatus;
 use App\Events\QcInspectionStatusTransitioned;
 use App\Exceptions\InvalidStateTransitionException;
+use App\Models\DocumentTimelineEvent;
 use App\Models\QcInspection;
 use App\Models\User;
+use App\Services\Timeline\DocumentTimelineRecorder;
 use Illuminate\Support\Facades\DB;
 
 class QcInspectionStateEngine
@@ -52,6 +54,16 @@ class QcInspectionStateEngine
                 $model->setAttribute($key, $value);
             }
             $model->syncOriginal();
+
+            app(DocumentTimelineRecorder::class)->record(
+                DocumentTimelineEvent::SUBJECT_QC,
+                $inspection,
+                DocumentTimelineEvent::STATUS_CHANGED,
+                $current->value,
+                $target->value,
+                $actor,
+                $reason,
+            );
 
             QcInspectionStatusTransitioned::dispatch(
                 $inspection,

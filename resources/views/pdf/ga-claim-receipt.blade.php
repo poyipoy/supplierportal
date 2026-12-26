@@ -13,17 +13,6 @@
     $label = fn (string $key) => trans('documents.receipt.'.$key, [], 'en');
     $money = fn ($value) => 'Rp '.number_format((float) $value, 0, ',', '.');
 
-    $maskAccount = function (?string $number): string {
-        $digits = trim((string) $number);
-        if ($digits === '') {
-            return '-';
-        }
-
-        return mb_strlen($digits) <= 4
-            ? $digits
-            : str_repeat('*', mb_strlen($digits) - 4).mb_substr($digits, -4);
-    };
-
     $employee = $claim->employee;
     $claimBank = $claim->resolvedBankDetails();
     $receipt = $claim->receipt;
@@ -64,7 +53,7 @@
         <tr>
             <td class="field-label">{{ $label('bank_account') }}</td>
             <td>:</td>
-            <td>{{ ($claimBank['bank_name'] ?? '') !== '' ? $claimBank['bank_name'] : '-' }} {{ $maskAccount($claimBank['account_number'] ?? null) }} / {{ ($claimBank['account_holder_name'] ?? '') !== '' ? $claimBank['account_holder_name'] : '-' }}</td>
+            <td>{{ ($claimBank['bank_name'] ?? '') !== '' ? $claimBank['bank_name'] : '-' }} {{ FormDocument::maskAccount($claimBank['account_number'] ?? null) }} / {{ ($claimBank['account_holder_name'] ?? '') !== '' ? $claimBank['account_holder_name'] : '-' }}</td>
         </tr>
         <tr>
             <td class="field-label">{{ $label('submitted_at') }}</td>

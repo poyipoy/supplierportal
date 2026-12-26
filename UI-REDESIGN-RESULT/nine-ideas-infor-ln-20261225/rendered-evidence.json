@@ -1,0 +1,135 @@
+{
+  "contract": "ADASI Portal Supplier Infor LN Flush UI Remediation Contract: DESIGN.md (sections 6, 9, 10, 11, 14), AGENTS.md (Panduan UI & UI Language Policy), and docs/plans/IMPLEMENTATION-PLAN-UI-AUDIT-REMEDIATION-20261225.md covering all 18 audit findings (F-01 through F-18) across features T1 through T9 plus Wave 6 and Wave 7 re-verification fixes.",
+  "targetViewports": [
+    "1366x768",
+    "768x1024",
+    "390x844",
+    "683x384 (200% zoom)"
+  ],
+  "accessibility": {
+    "status": "pass",
+    "evidence": "Verified via WCAG 2.2 AA contrast script (contrast-check.py: Dark --ui-option-selected-bg 11.66:1 to 12.95:1 primary text and 6.91:1 to 7.68:1 secondary text across all 5 accent presets; Dark --ui-kbd-border 3.69:1 >= 3.0:1; Arrival Schedule active KPI 6.89:1 primary / 6.80:1 light danger / 7.82:1 dark danger) and live headless Chromium DOM checks across T1-T9 in Light and Dark themes plus EN and ID locales: 0 console errors, 0 CSP violations, 0 missing accessible names, 0 broken pointer cursors on enabled controls, 0 skipped heading levels, checkbox target >= 24px on PR Create Tab 2, non-color status icons on Global Search and Sealed Badge, Escape isolation closing Top Layer date/time pickers before parent <dialog>, and prefers-reduced-motion handling on global-search <progress>."
+  },
+  "responsive": {
+    "status": "pass",
+    "evidence": "Verified live in headless Chromium at 1366x768, 768x1024, 390x844, and 683x384 (deviceScaleFactor 2, 200% zoom): scrollWidth <= clientWidth (0px horizontal page overflow) across T8 Arrival Schedule PO/Shipments/Calendar, T2/T3 PR Create Tab 2, T2 Extend Deadline Dialog, T7 PO Timeline & Smart Panel, T5 Invoice Detail, and T1 Office Holidays. Smart Panel 4-tab nav fits cleanly at 575px/575px with zero desktop horizontal scrollbar."
+  },
+  "contentStates": {
+    "loading": {
+      "status": "pass",
+      "evidence": "Verified T9 Global Search native <progress class=\"ui-global-search__progress\"> indicator (split vendor pseudo-elements + reduced-motion 6s duration) keeping existing results visible during fetch; T6 PDF reading state shown immediately in Step 1 and Step 2; T7 Smart Panel Timeline lazy-loaded via AJAX with loading announcement; T8 Arrival Schedule AJAX month navigation and AG Grid server-mode loading overlay."
+    },
+    "empty": {
+      "status": "pass",
+      "evidence": "Verified T9 Global Search hint, short-query (<2 chars), and zero-match empty states in EN and ID ('ZZZZZ_NO_MATCH_999' lists searched document types and suggests full document number); T6 blank PDF renders visible 0-candidate info notice in Step 1 and Step 2; T7 uses <x-ui.empty-state compact> when no timeline entries exist; T8 AG Grid empty filter state and calendar empty day cells verified."
+    },
+    "error": {
+      "status": "pass",
+      "evidence": "Verified T6 corrupt/damaged PDF displays explicit unreadable-PDF warning with icon in both Step 1 and Step 2 while letting the user fill fields manually; T7 Smart Panel Timeline error fallback renders actionable message; DocumentTimelineService safely guards malformed bidding event payload timestamps (regression tested); T2/T3 PR validation preserves Tab 2 selection when deadline or is_sealed validation fails."
+    },
+    "partial": {
+      "status": "pass",
+      "evidence": "Verified T6 partial PDF extraction: valid invoice PDF fills matched fields ('Matches the PDF' for invoice number, 'Read from PDF: 20 Dec 2026' for date) while keeping missing values (e.g. DPP) manual without breaking submission; T7 record views keep non-event operational facts separate from lifecycle timeline entries; T8 Arrival Schedule sorts untimed PO statuses (waiting_qc, claim_needed) showing dash placeholder strictly last in Due Days sort."
+    },
+    "success": {
+      "status": "pass",
+      "evidence": "Verified live click-throughs: T1 1-click drill arrow opens Edit Holiday modal with Date label bound to calendar trigger and Escape isolation; T2 dragged #extendDeadlineDialog opens Top Layer time picker (driftX 0px, driftY 4px) and date picker (popoverOpen true, driftX 0px) with zero left-edge clipping and Escape closing only the picker; T5 uniform inline Back / Receipt / Payment Advice actions across Finance, Purchasing, and Supplier Local plus Purchasing Smart Panel Document Chain (5 nodes); T8 KPI tile filter, filter Apply and Reset clearing both browse display and hidden hashid input, Due Days ascending sort (18 days late down to 7 days left, then untimed rows), and AJAX calendar jump (2026-10, probeAlive true)."
+    },
+    "permission": {
+      "status": "pass",
+      "evidence": "Verified via live multi-role checks and PHPUnit isolation suites (ArrivalScheduleTest 20/20, SealedBiddingTest 63/63, SealedOfferLeakTest 7/7, UserTableViewPolicyTest, BusinessCalendar suite): Supplier Import Arrival Schedule enforces import scope, team_eligible: false, hides supplier filter/column and Drafts KPI tile, and blocks cross-supplier access; Purchasing invoice Smart Panel Document Chain is gated by MenuAccessService; T1 holiday edit drill arrow renders only for authorized holiday managers; sealed quotation data never leaks before opening."
+    }
+  },
+  "renderedEvidence": [
+    {
+      "viewport": "1366x768",
+      "artifact": "screenshots-after/after-t8-purchasing-po-1366.png",
+      "observation": "T8 Arrival Schedule PO tab (Light, Purchasing): Infor LN 360 KPI tile strip above server-mode AG Grid, Reset hidden with no active filters, Due Days badges clearly legible, zero overflow and zero console errors."
+    },
+    {
+      "viewport": "1366x768",
+      "artifact": "screenshots-after/after-t8-purchasing-po-dark-1366.png",
+      "observation": "T8 Arrival Schedule PO tab (Dark, Purchasing): Dark surfaces, KPI borders, status chips, and AG Grid rows keep clear contrast and alignment."
+    },
+    {
+      "viewport": "1366x768",
+      "artifact": "screenshots-after/after-t8-supplier-po-1366.png",
+      "observation": "T8 Arrival Schedule PO tab (Light, Supplier Import): Supplier column, supplier filter, and Drafts tile are omitted for Supplier role."
+    },
+    {
+      "viewport": "1366x768",
+      "artifact": "screenshots-after/after-t9-global-search-dark-1366.png",
+      "observation": "T9 Global Search (Dark): Active result highlight rgb(28, 47, 69) contrasts clearly against dialog rgb(47, 51, 57), kbd border rgb(131, 139, 151) passes WCAG 1.4.11, and all status chips include non-color SVG icons."
+    },
+    {
+      "viewport": "1366x768",
+      "artifact": "screenshots-after/after-t2-t3-pr-create-tab2-1366.png",
+      "observation": "T2/T3 PR Create Tab 2 (Light): Two-column Infor horizontal grid with aligned Date+Time pair, top-aligned labels, full Seal offers helper copy visible above the fold, and >= 24px checkbox hit target."
+    },
+    {
+      "viewport": "1366x768",
+      "artifact": "screenshots-after/after-t2-extend-dialog-drag-picker-1366.png",
+      "observation": "T2 Extend Deadline Dialog dragged +130px,+45px (Light): Intact left dialog border (overflow: visible), Top Layer time picker aligned with driftX 0px and driftY 4px, Escape closes picker only."
+    },
+    {
+      "viewport": "1366x768",
+      "artifact": "screenshots-reverify/reverify-t2-extend-dialog-dark-1366.png",
+      "observation": "T2 Extend Deadline Dialog post-Wave 6 fix (Dark): Crisp 'New deadline time (WIB):' colon with zero stray space, Top Layer date picker open without clipping, readable statusbar."
+    },
+    {
+      "viewport": "1366x768",
+      "artifact": "screenshots-reverify/reverify-t1-holiday-modal-dark-1366.png",
+      "observation": "T1 Office Holidays post-drill Edit Holiday modal (Dark): 1-click drill opens Edit Holiday modal, Date label activates calendar trigger, statusbar shows Edit Holiday | WIB."
+    },
+    {
+      "viewport": "1366x768",
+      "artifact": "screenshots-after/after-t5-purchasing-inv-1366.png",
+      "observation": "T5 Local Invoice Detail (Purchasing, Light): Uniform inline Back -> Receipt -> Payment Advice toolbar order matching Finance and Supplier Local views."
+    },
+    {
+      "viewport": "1366x768",
+      "artifact": "screenshots-after/after-t6-pdf-status-1366.png",
+      "observation": "T6 Local Invoice Create PDF status (Light): Visible 0-candidate info notice with icon in Step 1 and Step 2, zero inline style attributes."
+    },
+    {
+      "viewport": "1366x768",
+      "artifact": "screenshots-reverify/reverify-t7-po-timeline-dark-1366.png",
+      "observation": "T7 PO Detail Timeline (Dark): Flat Flush timeline rows, non-event facts preserved, ordered heading hierarchy H1 -> H2 -> H3."
+    },
+    {
+      "viewport": "1366x768",
+      "artifact": "screenshots-reverify/reverify-t7-smart-panel-timeline-dark-1366.png",
+      "observation": "T7 Smart Panel Timeline tab (Dark): All 4 tabs fit without horizontal scroll; WIB timestamp '24/11/2026, 16:28 WIB' loaded via AJAX."
+    },
+    {
+      "viewport": "768x1024",
+      "artifact": "screenshots-reverify/reverify-t8-calendar-768.png",
+      "observation": "T8 Arrival Schedule Calendar post-Wave 6 Reset fix (Tablet 768px, Light): Clean 7-column month grid, supplier browse clear button properly hidden after Reset, zero horizontal overflow (753/753)."
+    },
+    {
+      "viewport": "390x844",
+      "artifact": "screenshots-reverify/reverify-t8-calendar-390.png",
+      "observation": "T8 Arrival Schedule Calendar post-Wave 6 Reset fix (Mobile 390px, Light): Stacked filter bar without stuck browse clear button, responsive calendar cells, zero horizontal overflow (390/390)."
+    },
+    {
+      "viewport": "390x844",
+      "artifact": "screenshots-reverify/reverify-t2-pr-create-tab2-390.png",
+      "observation": "T2/T3 PR Create Tab 2 (Mobile 390px, Dark): Stacked 1-column form controls, legible labels and helper text, zero horizontal overflow (390/390) and 0 undersized targets."
+    },
+    {
+      "viewport": "683x384 (200% zoom)",
+      "artifact": "screenshots-reverify/reverify-t8-po-zoom200.png",
+      "observation": "T8 Arrival Schedule PO tab post-Wave 6 Reset fix at 200% zoom (683x384, DSF 2, Light): KPI tiles, filter bar, and AG Grid reflow cleanly with zero horizontal page overflow (668/668) and clean empty supplier browse field."
+    },
+    {
+      "viewport": "390x844",
+      "artifact": "screenshots-reverify/pass2-t9-search-dark-390.png",
+      "observation": "T9 Global Search post-Wave 7 fixes (Mobile 390px, Dark): Input trailing padding 36px clears spinner, Escape mid-flight resets spinner and aria-busy, dialog fits 366/390 with zero horizontal overflow, active row highlight and status chip icons crisp."
+    },
+    {
+      "viewport": "390x844",
+      "artifact": "screenshots-reverify/pass2-t8-supplier-shipments-390.png",
+      "observation": "T8 Arrival Schedule Shipments tab (Supplier Import, Mobile 390px, Light): Drafts KPI tile shown for Supplier role, supplier filter omitted, 2-column responsive KPI grid above AG Grid, zero horizontal overflow (390/390)."
+    }
+  ]
+}

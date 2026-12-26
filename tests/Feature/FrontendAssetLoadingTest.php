@@ -62,7 +62,7 @@ class FrontendAssetLoadingTest extends TestCase
     {
         $this->get(route('login'))->assertOk()
             ->assertSee('type="password"', false)
-            ->assertSee(':type="visible ? \'text\' : \'password\'"', false)
+            ->assertSee(':type="inputType"', false)
             ->assertSee(':disabled="false"', false)
             ->assertSee('aria-label="'.__('auth.login.show_password').'"', false);
     }

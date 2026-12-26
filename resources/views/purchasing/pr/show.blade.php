@@ -6,14 +6,18 @@
 @section('content')
 @php
     $hasReachedSubmitted = in_array($pr->status, ['submitted', 'rejected', 'bidding', 'completed', 'cancelled'], true);
-    $hasReachedBidding = in_array($pr->status, ['bidding', 'completed'], true);
     $isCancelled = $pr->isCancelled();
     $isOwner = $pr->created_by === auth()->id();
     $backUrl = \App\Support\PurchasingNavigation::backUrl('purchasing.requisitions.index');
+    $canExtendDeadline = auth()->user()->role === 'purchasing'
+        && in_array($pr->status, \App\Services\Procurement\QuotationDeadlineService::EXTENDABLE_STATUSES, true)
+        // Once the offers are read, the deadline cannot move.
+        && ! ($pr->is_sealed && $pr->offers_opened_at !== null);
 
     $prItemsLocal = \App\Support\Grid\ProcurementDetailLocalGrids::prItems($pr->items, $regionalFormatter, $pr, request());
     $prQuotationsLocal = \App\Support\Grid\ProcurementDetailLocalGrids::prQuotations($pr, $quotations, $lowestTotalIdr, $submittedQuotationCount, $regionalFormatter, request());
-    $discussionQuotations = $pr->quotations
+    // No chat about an offer that may not be read yet (the service refuses it too).
+    $discussionQuotations = $pr->quotations && ! $pr->hasSealedOffers()
         ? $pr->quotations->whereIn('status', ['submitted', 'revision_requested', 'accepted'])->unique('supplier_id')
         : collect();
 
@@ -39,37 +43,6 @@
         default => __('purchasing.copy.this_requisition_has_been_submitted_and_is_active_in_procurement'),
     };
 
-    // Timeline: the former workflow progress list, as label/value rows with a state.
-    $stepState = fn (bool $done, bool $current) => $done
-        ? ['tone' => 'success', 'label' => __('common.record_workspace.step_done')]
-        : ($current
-            ? ['tone' => 'info', 'label' => __('common.record_workspace.step_current')]
-            : ['tone' => 'neutral', 'label' => __('common.record_workspace.step_pending')]);
-    $timeline = [
-        [
-            'label' => __('purchasing.copy.created_draft'),
-            'detail' => $regionalFormatter->timestamp($pr->created_at, 'datetime_comma'),
-            'state' => $stepState(true, false),
-        ],
-        [
-            'label' => __('purchasing.copy.submitted'),
-            'detail' => $hasReachedSubmitted ? $regionalFormatter->timestamp($pr->updated_at, 'datetime_comma') : null,
-            'state' => $stepState($hasReachedSubmitted, false),
-        ],
-    ];
-    if ($isCancelled) {
-        $timeline[] = [
-            'label' => __('status.pr.cancelled'),
-            'detail' => $pr->cancelled_at ? $regionalFormatter->timestamp($pr->cancelled_at, 'datetime_comma') : null,
-            'state' => ['tone' => 'error', 'label' => __('status.pr.cancelled')],
-        ];
-    } else {
-        $timeline[] = [
-            'label' => __('purchasing.copy.supplier_bidding'),
-            'detail' => null,
-            'state' => $stepState($pr->status === 'completed', $pr->status === 'bidding'),
-        ];
-    }
 @endphp
 
 <x-ui.record-workspace
@@ -126,17 +99,28 @@
                         <span>{{ __('purchasing.copy.revise_resubmit') }}</span>
                     </x-ui.button>
                 @endif
+                @if($canExtendDeadline)
+                    <x-ui.button variant="outline" size="sm" data-ui-modal-open="#extendDeadlineDialog">
+                        <x-ui.icon name="clock" size="sm" />
+                        <span>{{ __($pr->quotation_deadline_at ? 'purchasing.deadline.extend' : 'purchasing.deadline.set') }}</span>
+                    </x-ui.button>
+                @endif
                 @if($canCancelPr)
                     <x-ui.button
                         type="button"
                         id="btn-cancel-pr"
                         variant="danger-outline"
                         size="sm"
-                        x-data
-                        x-on:click="$dispatch('open-ui-dialog', 'cancel-pr-dialog')"
+                        data-open-ui-dialog="cancel-pr-dialog"
                     >
                         <x-ui.icon name="x-circle" size="sm" />
                         <span>{{ __('purchasing.copy.cancel_pr') }}</span>
+                    </x-ui.button>
+                @endif
+                @if($canOpenOffers)
+                    <x-ui.button size="sm" data-ui-modal-open="#openOffersDialog" aria-describedby="sealedOffersState" :disabled="! $pr->isQuotationClosed()">
+                        <x-ui.icon name="lock-open" size="sm" />
+                        <span>{{ __('purchasing.sealed.open_button') }}</span>
                     </x-ui.button>
                 @endif
             </x-slot:actions>
@@ -155,8 +139,7 @@
                     <x-ui.grid-command-item
                         icon="user-plus"
                         id="btn-manage-suppliers"
-                        x-data
-                        x-on:click="$dispatch('open-ui-dialog', 'manage-pr-suppliers')"
+                        data-open-ui-dialog="manage-pr-suppliers"
                     >{{ __('purchasing.copy.manage_invited_suppliers') }}</x-ui.grid-command-item>
                 @endif
                 <x-ui.grid-command-item
@@ -182,6 +165,14 @@
             <x-ui.record-field :label="__('purchasing.copy.created_by')" :value="$pr->creator->name ?? null" />
             <x-ui.record-field :label="__('procurement.logistics.port_of_discharge')" :value="\App\Support\Procurement\LogisticsTerms::portLabel($pr->port_of_discharge)" />
             <x-ui.record-field :label="__('procurement.logistics.incoterm')" :value="\App\Support\Procurement\LogisticsTerms::incotermLabel($pr->incoterm)" />
+            <x-ui.record-field :label="__('procurement.deadline.label')">
+                <x-procurement.quotation-deadline :pr="$pr" />
+            </x-ui.record-field>
+            @if($sealedState !== null)
+                <x-ui.record-field :label="__('purchasing.sealed.field')">
+                    <span id="sealedOffersState">{{ $sealedState }}</span>
+                </x-ui.record-field>
+            @endif
         </x-ui.record-fields>
 
         <x-ui.record-fields :title="__('common.record_workspace.group_control')">
@@ -191,14 +182,14 @@
             @if($hasReachedSubmitted)
                 <x-ui.record-field :label="__('purchasing.copy.incoming_supplier_quotations')" :value="(string) $submittedQuotationCount" :numeric="true" />
             @endif
-            <x-ui.record-field :label="__('purchasing.copy.date_created')" :value="$regionalFormatter->timestamp($pr->created_at, 'datetime_comma')" :numeric="true" />
+            <x-ui.record-field :label="__('purchasing.copy.date_created')" :value="$regionalFormatter->zonedTimestamp($pr->created_at, 'datetime_comma')" :numeric="true" />
             <x-ui.record-field id="prItemTotals" :label="__('procurement.totals.total')" :numeric="true">
                 <span class="tw:me-4">{{ __('procurement.totals.total_qty') }}: {{ $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($totalQty)) }}</span>
                 <span>{{ __('procurement.totals.total_kg') }}: {{ $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($totalKg)) }} kg</span>
             </x-ui.record-field>
             @if($isCancelled)
                 <x-ui.record-field :label="__('procurement.pr_record.cancelled_by')" :value="$pr->cancelledBy?->name" />
-                <x-ui.record-field :label="__('procurement.pr_record.cancelled_at')" :value="$pr->cancelled_at ? $regionalFormatter->timestamp($pr->cancelled_at, 'datetime_comma') : null" :numeric="true" />
+                <x-ui.record-field :label="__('procurement.pr_record.cancelled_at')" :value="$pr->cancelled_at ? $regionalFormatter->zonedTimestamp($pr->cancelled_at, 'datetime_comma') : null" :numeric="true" />
             @endif
             @if($workflowNote)
                 <x-ui.record-field :label="__('procurement.pr_record.workflow')" :value="$workflowNote" :wide="true" />
@@ -297,7 +288,7 @@
             <x-ui.record-pane id="pr-invitations">
                 <x-ui.record-fields :title="__('purchasing.copy.invitation_history')">
                     @foreach($invitationEvents as $event)
-                        <x-ui.record-field :label="$regionalFormatter->timestamp($event->created_at, 'datetime_comma')" :numeric="true" :wide="true">
+                        <x-ui.record-field :label="$regionalFormatter->zonedTimestamp($event->created_at, 'datetime_comma')" :numeric="true" :wide="true">
                             <span class="tw:font-semibold">{{ __($event->event === \App\Models\PrSupplierInvitationEvent::ADDED ? 'purchasing.copy.invitation_event_added' : 'purchasing.copy.invitation_event_removed', ['supplier' => $event->supplier?->supplier?->company_name ?? $event->supplier?->name ?? '-', 'actor' => $event->actor?->name ?? '-']) }}</span>
                             @if($event->reason)
                                 <span class="tw:block tw:font-normal tw:text-on-surface-variant">{{ __('purchasing.copy.invitation_event_reason', ['reason' => $event->reason]) }}</span>
@@ -308,21 +299,24 @@
             </x-ui.record-pane>
         @endif
 
-        {{-- Timeline: workflow progress (replaces the former progress list). --}}
         <x-ui.record-pane id="pr-timeline">
-            <x-ui.record-fields :title="__('purchasing.copy.workflow_progress')">
-                @foreach($timeline as $step)
-                    <x-ui.record-field :label="$step['label']">
-                        <x-ui.status-chip :tone="$step['state']['tone']" size="sm">{{ $step['state']['label'] }}</x-ui.status-chip>
-                        @if($step['detail'])
-                            <span class="tw:ms-2 tw:font-normal tw:text-on-surface-variant ui-tabular-nums">{{ $step['detail'] }}</span>
-                        @endif
-                    </x-ui.record-field>
-                @endforeach
-            </x-ui.record-fields>
+            @if($isCancelled)
+                <x-ui.record-fields>
+                    <x-ui.record-field :label="__('status.pr.cancelled')" :value="$pr->cancelled_at ? $regionalFormatter->zonedTimestamp($pr->cancelled_at, 'datetime_comma') : '-'" :numeric="true" />
+                </x-ui.record-fields>
+            @endif
+            <x-ui.timeline type="pr" :document="$pr" heading-level="h2" />
         </x-ui.record-pane>
     </x-slot:bottom>
 </x-ui.record-workspace>
+
+@if($canExtendDeadline)
+    @include('purchasing.pr._deadline_dialog')
+@endif
+
+@if($canOpenOffers && $pr->isQuotationClosed())
+    @include('purchasing.pr._open_offers_dialog', ['offerCount' => $submittedQuotationCount])
+@endif
 
 @if($canManageSuppliers)
     <x-ui.dialog name="manage-pr-suppliers" maxWidth="2xl"
@@ -330,21 +324,9 @@
                  :title="__('purchasing.copy.manage_invited_suppliers')"
                  :description="__('purchasing.copy.manage_invited_suppliers_description')">
         <div
-            x-data="{
-                pendingRemove: null,
-                removeReason: '',
-                confirmTemplate: @js(__('purchasing.copy.invitation_remove_confirm_text')),
-                startRemove(actionUrl, supplierName) {
-                    this.pendingRemove = { actionUrl, supplierName };
-                    this.removeReason = '';
-                    this.$nextTick(() => this.$refs.keepRemoveBtn?.focus({ preventScroll: true }));
-                },
-                cancelRemove() {
-                    this.pendingRemove = null;
-                    this.removeReason = '';
-                },
-            }"
-            x-on:close-ui-dialog.window="if ($event.detail === 'manage-pr-suppliers' || $event.detail?.name === 'manage-pr-suppliers') cancelRemove()"
+            x-data="adasiPrManageSuppliers"
+            data-alpine-config="{{ json_encode(['confirmTemplate' => __('purchasing.copy.invitation_remove_confirm_text')], JSON_UNESCAPED_UNICODE) }}"
+            x-on:close-ui-dialog.window="handleDialogClose($event)"
         >
             @if($errors->has('supplier_ids') || $errors->has('supplier') || $errors->has('reason'))
                 <x-ui.alert tone="error" :title="__('purchasing.copy.invitation_change_failed')" class="tw:mb-4">
@@ -384,7 +366,9 @@
                                     size="sm"
                                     class="js-remove-invited"
                                     aria-label="{{ $removeAccessibleLabel }}"
-                                    x-on:click="startRemove({{ \Illuminate\Support\Js::from(route('purchasing.requisitions.suppliers.destroy', [$pr, $invited])) }}, {{ \Illuminate\Support\Js::from($invitedName) }})"
+                                    data-remove-url="{{ route('purchasing.requisitions.suppliers.destroy', [$pr, $invited]) }}"
+                                    data-remove-name="{{ $invitedName }}"
+                                    x-on:click="startRemoveFromEl($event)"
                                 >
                                     <x-ui.icon name="user-minus" size="sm" />
                                     <span>{{ __('purchasing.copy.invitation_remove_supplier') }}</span>
@@ -395,15 +379,15 @@
                 </ul>
 
                 <div
-                    x-show="pendingRemove !== null"
+                    x-show="hasPendingRemove"
                     x-cloak
                     class="tw:mt-3 tw:rounded-ui-md tw:border tw:border-error tw:bg-error-container tw:p-3.5 tw:text-on-error-container"
                     role="region"
                     aria-labelledby="confirm-remove-supplier-title"
                 >
                     <h4 id="confirm-remove-supplier-title" class="tw:m-0 tw:text-ui-sm tw:font-semibold">{{ __('purchasing.copy.invitation_remove_confirm_title') }}</h4>
-                    <p class="tw:m-0 tw:mt-1 tw:text-ui-xs" x-text="pendingRemove ? confirmTemplate.replace(':supplier', pendingRemove.supplierName) : ''"></p>
-                    <form x-bind:action="pendingRemove?.actionUrl || '#'" method="POST" class="tw:mt-3 tw:grid tw:gap-2.5">
+                    <p class="tw:m-0 tw:mt-1 tw:text-ui-xs" x-text="confirmText"></p>
+                    <form x-bind:action="removeActionUrl" method="POST" class="tw:mt-3 tw:grid tw:gap-2.5">
                         @csrf
                         @method('DELETE')
                         <input type="hidden" name="return_url" value="{{ \App\Support\PurchasingNavigation::currentUrlForReturn() }}">
@@ -422,7 +406,7 @@
                             <p id="remove-supplier-reason-hint" class="tw:m-0 tw:mt-1 tw:text-ui-xs">{{ __('purchasing.copy.invitation_remove_reason_hint') }}</p>
                         </div>
                         <div class="tw:flex tw:flex-wrap tw:justify-end tw:gap-2">
-                            <x-ui.button type="button" variant="outline" size="sm" x-ref="keepRemoveBtn" x-on:click="cancelRemove()">
+                            <x-ui.button type="button" variant="outline" size="sm" x-ref="keepRemoveBtn" x-on:click="cancelRemove">
                                 {{ __('purchasing.copy.invitation_keep_supplier') }}
                             </x-ui.button>
                             <x-ui.button type="submit" variant="danger" size="sm">
@@ -458,7 +442,7 @@
         </div>
 
         <x-slot:actions>
-            <x-ui.button type="button" variant="outline" data-dialog-initial-focus x-data x-on:click="$dispatch('close-ui-dialog', 'manage-pr-suppliers')">{{ __('purchasing.copy.cancel') }}</x-ui.button>
+            <x-ui.button type="button" variant="outline" data-dialog-initial-focus data-close-ui-dialog="manage-pr-suppliers">{{ __('purchasing.copy.cancel') }}</x-ui.button>
             @if($invitableSuppliers->isNotEmpty())
                 <x-ui.button type="submit" form="add-pr-suppliers-form">
                     <x-ui.icon name="user-plus" size="sm" />
@@ -478,29 +462,13 @@
         :description="__('purchasing.copy.cancel_pr_description', ['pr_number' => $pr->pr_number ?? '-'])"
     >
         <div
-            x-data="{
-                reason: @js(old('cancellation_reason', '')),
-                touched: @js($errors->has('cancellation_reason')),
-                serverError: @js($errors->first('cancellation_reason', '')),
-                get hasClientError() {
-                    return this.touched && this.reason.trim().length < 5;
-                },
-                get hasError() {
-                    return Boolean(this.serverError) || this.hasClientError;
-                },
-                get errorText() {
-                    if (this.serverError) return this.serverError;
-                    if (this.hasClientError) return @js(__('purchasing.copy.cancellation_reason_required'));
-                    return '';
-                },
-                validateBeforeSubmit(event) {
-                    this.touched = true;
-                    if (this.reason.trim().length < 5) {
-                        event.preventDefault();
-                        this.$nextTick(() => this.$refs.reasonInput?.focus());
-                    }
-                },
-            }"
+            x-data="adasiPrCancelDialog"
+            data-alpine-config="{{ json_encode([
+                'reason' => old('cancellation_reason', ''),
+                'touched' => $errors->has('cancellation_reason'),
+                'serverError' => $errors->first('cancellation_reason', ''),
+                'requiredMessage' => __('purchasing.copy.cancellation_reason_required'),
+            ], JSON_UNESCAPED_UNICODE) }}"
         >
             <x-ui.alert tone="warning" class="tw:mb-4">
                 {{ __('purchasing.copy.cancel_pr_warning') }}
@@ -528,17 +496,17 @@
                         minlength="5"
                         maxlength="1000"
                         x-model="reason"
-                        x-on:blur="touched = true"
-                        x-on:input="serverError = ''"
-                        x-bind:aria-invalid="hasError ? 'true' : 'false'"
-                        x-bind:aria-describedby="hasError ? 'pr-cancellation-reason-hint pr-cancellation-reason-error' : 'pr-cancellation-reason-hint'"
+                        x-on:blur="onBlur"
+                        x-on:input="onInput"
+                        x-bind:aria-invalid="ariaInvalidAttr"
+                        x-bind:aria-describedby="ariaDescribedBy"
                         placeholder="{{ __('purchasing.copy.cancellation_reason_placeholder') }}"
                         class="ui-textarea"
-                        x-bind:class="hasError ? 'is-invalid' : ''"
+                        x-bind:class="inputErrorClass"
                     ></textarea>
                     <div class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:text-ui-xs tw:text-on-surface-variant">
                         <span id="pr-cancellation-reason-hint">{{ __('purchasing.copy.cancellation_reason_hint') }}</span>
-                        <span class="ui-tabular-nums" x-text="`${reason.length}/1000`">0/1000</span>
+                        <span class="ui-tabular-nums" x-text="reasonLengthText">0/1000</span>
                     </div>
                     <p
                         id="pr-cancellation-reason-error"
@@ -553,7 +521,7 @@
         </div>
 
         <x-slot:actions>
-            <x-ui.button type="button" variant="outline" data-dialog-initial-focus x-data x-on:click="$dispatch('close-ui-dialog', 'cancel-pr-dialog')">
+            <x-ui.button type="button" variant="outline" data-dialog-initial-focus data-close-ui-dialog="cancel-pr-dialog">
                 {{ __('purchasing.copy.keep_pr') }}
             </x-ui.button>
             <x-ui.button type="submit" form="cancel-pr-form" variant="danger">

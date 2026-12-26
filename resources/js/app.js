@@ -2,13 +2,15 @@ import './debug-logger.js';
 import { bootTableScrollHints, refreshTableScrollHints, syncTableScrollElement } from './table-scroll-hints.js';
 import { AdasiModal, bootAdasiModals } from './adasi-modal.js';
 import { bootDialogDrag } from './adasi-dialog-drag.js';
+import { bootGlobalSearchTrigger } from './global-search-trigger.js';
 import { AdasiDropdown, bootAdasiDropdowns } from './adasi-dropdown.js';
 import { AdasiSelect, bootAdasiSelects } from './adasi-select.js';
 import { AdasiTooltip, bootAdasiTooltips } from './adasi-tooltip.js';
 import { AdasiTabs, bootAdasiTabs } from './adasi-tabs.js';
+import { installConfirmSubmitDelegator } from './confirm-submit.js';
 import { bootPdfViewer } from './pdf-viewer.js';
 import { t } from './i18n.js';
-import Alpine from 'alpinejs';
+import Alpine from '@alpinejs/csp';
 import { searchableFreeInput } from './searchable-free-input';
 import './password-assistance';
 import './unsaved-changes';
@@ -33,6 +35,10 @@ import { searchableSelect } from './searchable-select';
 import { bindSidebarSplitter } from './splitter';
 import { bindSidebarTree } from './sidebar-tree';
 import { registerToastCenter } from './toast-center';
+import { registerUiPrimitives } from './alpine/ui-primitives.js';
+import { registerAuthProfileComponents } from './alpine/auth-profile.js';
+import { registerFinanceGaComponents } from './alpine/finance-ga.js';
+import { registerProcurementAdminComponents } from './alpine/procurement-admin.js';
 import { toInternalPortalUrl } from './portal-link-resolver.js';
 import { isSameOriginUrl } from './workspace-shell-core';
 
@@ -53,11 +59,17 @@ bootDialogDrag(document, window);
 bootAdasiDropdowns(document);
 bootAdasiTooltips(document);
 bootAdasiTabs(document);
+bootGlobalSearchTrigger(window);
+installConfirmSubmitDelegator(document, window);
 bootPdfViewer(window);
 Alpine.data('searchableSelect', searchableSelect);
 Alpine.data('searchableFreeInput', searchableFreeInput);
 Alpine.data('adasiFileUploadComponent', adasiFileUploadComponent);
 Alpine.data('adasiSessionModal', adasiSessionModal);
+registerUiPrimitives(Alpine);
+registerAuthProfileComponents(Alpine);
+registerFinanceGaComponents(Alpine);
+registerProcurementAdminComponents(Alpine);
 // A file dropped outside an upload control must never navigate away from an unsaved form.
 installDocumentDropGuard();
 
@@ -269,6 +281,102 @@ Alpine.data('adasiShell', () => ({
 
     get sidebarIsExpanded() {
         return this.viewportIsDesktop ? !this.desktopCollapsed : this.mobileOpen;
+    },
+
+    get sidebarAriaExpanded() {
+        return this.viewportIsDesktop ? (!this.desktopCollapsed).toString() : this.mobileOpen.toString();
+    },
+
+    get sidebarToggleIconClass() {
+        return this.sidebarIsExpanded ? 'is-expanded' : 'is-collapsed';
+    },
+
+    get sidebarClass() {
+        return { collapsed: this.desktopCollapsed, show: this.mobileOpen };
+    },
+
+    get mobileOverlayClass() {
+        return { show: this.mobileOpen };
+    },
+
+    get mainWrapperClass() {
+        return { expanded: this.desktopCollapsed };
+    },
+
+    get sidebarDataState() {
+        return this.viewportIsDesktop
+            ? (this.desktopCollapsed ? 'collapsed' : 'expanded')
+            : (this.mobileOpen ? 'open' : 'closed');
+    },
+
+    get sidebarAriaHidden() {
+        return this.viewportIsDesktop ? 'false' : (!this.mobileOpen).toString();
+    },
+
+    get sidebarIsInert() {
+        return !this.viewportIsDesktop && !this.mobileOpen;
+    },
+
+    get sidebarRoleAttr() {
+        return (!this.viewportIsDesktop && this.mobileOpen) ? 'dialog' : null;
+    },
+
+    get sidebarAriaModal() {
+        return (!this.viewportIsDesktop && this.mobileOpen) ? 'true' : null;
+    },
+
+    get searchInputTabIndex() {
+        return (this.viewportIsDesktop && this.desktopCollapsed) ? '-1' : '0';
+    },
+
+    get hasMenuSearchQuery() {
+        return this.menuSearchQuery.trim().length > 0;
+    },
+
+    get hasMenuSearchNoResults() {
+        return this.menuSearchQuery.trim().length > 0 && this.menuSearchMatchCount === 0;
+    },
+
+    get splitterHidden() {
+        return !this.viewportIsDesktop;
+    },
+
+    get splitterAriaDisabled() {
+        return !this.viewportIsDesktop ? 'true' : 'false';
+    },
+
+    get splitterTabIndex() {
+        return this.viewportIsDesktop ? '0' : '-1';
+    },
+
+    requestSidebarToggle(event) {
+        this.$dispatch('ui-sidebar-toggle', { trigger: event?.currentTarget || this.$el });
+    },
+
+    handleSidebarToggleEvent(event) {
+        this.toggleSidebar(event?.detail?.trigger);
+    },
+
+    handleSidebarLocateEvent(event) {
+        this.locateSidebarItem(event?.detail || {});
+    },
+
+    closeMobileSidebarNoFocus() {
+        this.closeMobileSidebar(false);
+    },
+
+    closeMobileSidebarDefault() {
+        this.closeMobileSidebar(true);
+    },
+
+    syncBodyNavOpen() {
+        document.body.classList.toggle('ui-nav-open', Boolean(this.mobileOpen));
+    },
+
+    handleSidebarClick(event) {
+        if (!this.viewportIsDesktop && event?.target?.closest?.('a[href]')) {
+            this.closeMobileSidebar(false);
+        }
     },
 
     get sidebarToggleLabel() {
@@ -684,10 +792,12 @@ const bootImports = () => {
     if (hasMarker(ADVANCED_EXPORT_SELECTOR)) window.AdasiAdvancedExport.initialize(document);
     if (hasMarker('[data-dashboard-audience] [data-editor-config]')) import('./dashboard-editor');
     if (hasMarker('[data-quotation-form-export]')) import('./quotation-form-export');
+    if (hasMarker('[data-quotation-deadline], [data-quotation-deadline-dialog]')) import('./quotation-deadline').then(module => module.bootQuotationDeadlines(document));
     if (hasMarker('[data-quotation-availability-guard]')) import('./quotation-availability-guard').then(module => module.initQuotationAvailabilityGuards());
     if (hasMarker('[data-pr-form-export]')) import('./pr-form-export');
     if (hasMarker('#prFormTotals')) import('./pr-totals-sync');
     if (hasMarker('[data-po-document-upload]')) import('./po-document-upload').then(module => module.bootPoDocumentUploads());
+    if (hasMarker('[data-invoice-pdf-reading]')) import('./invoice-pdf-suggestions').then(module => module.bootInvoicePdfSuggestions(document));
     if (hasMarker('[data-print-preview]')) import('./print-preview').then(module => module.bootPrintPreview(document));
     if (hasMarker('[data-grid-record-detail]')) import('./grid/record-detail-page').then(module => module.bootGridRecordDetail(document));
     if (hasMarker('[data-adasi-time-picker]')) import('./time-picker').then(module => module.bootTimePickers(document));
@@ -733,7 +843,23 @@ const bootImports = () => {
 };
 
 document.addEventListener('click', (event) => {
-    const link = event.target instanceof Element ? event.target.closest('a[data-drill-link]') : null;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+
+    const openDialogTrigger = target.closest('[data-open-ui-dialog]');
+    if (openDialogTrigger && openDialogTrigger.dataset.openUiDialog) {
+        openDialogTrigger.focus?.({ preventScroll: true });
+        window.dispatchEvent(new CustomEvent('open-ui-dialog', { detail: openDialogTrigger.dataset.openUiDialog }));
+        return;
+    }
+
+    const closeDialogTrigger = target.closest('[data-close-ui-dialog]');
+    if (closeDialogTrigger && closeDialogTrigger.dataset.closeUiDialog) {
+        window.dispatchEvent(new CustomEvent('close-ui-dialog', { detail: closeDialogTrigger.dataset.closeUiDialog }));
+        return;
+    }
+
+    const link = target.closest('a[data-drill-link]');
     if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
         return;
     }

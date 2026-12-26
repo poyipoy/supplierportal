@@ -158,8 +158,9 @@
             method="POST"
             action="{{ route('profile.notifications.update') }}"
             class="tw:grid tw:grid-cols-1 tw:gap-4"
-            x-data="notificationPreferencesForm(@js($formConfig))"
+            x-data="notificationPreferencesForm"
         >
+            <script type="application/json" data-alpine-config>{!! json_encode($formConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
             @csrf
             @method('PATCH')
 
@@ -181,11 +182,11 @@
                             <button
                                 type="button"
                                 role="tab"
-                                :aria-selected="scopeTab === '{{ $scopeValue }}'"
+                                :aria-selected="scopeSelectedAttr('{{ $scopeValue }}')"
                                 aria-controls="notification-preferences-panel"
-                                :tabindex="scopeTab === '{{ $scopeValue }}' ? 0 : -1"
+                                :tabindex="scopeTabIndex('{{ $scopeValue }}')"
                                 class="ui-tab ui-focus-ring tw:flex tw:min-h-[2.5rem] tw:pointer-coarse:min-h-[3rem] tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:gap-2 tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:px-[0.875rem] tw:py-[0.375rem] tw:text-[0.875rem] tw:leading-tight tw:font-semibold ui-motion"
-                                :class="scopeTab === '{{ $scopeValue }}' ? 'tw:border-primary tw:text-primary' : 'tw:border-transparent tw:text-on-surface-variant tw:hover:border-outline tw:hover:text-on-surface'"
+                                :class="scopeTabClass('{{ $scopeValue }}')"
                                 @click="setScope('{{ $scopeValue }}')"
                             >
                                 {{ __($scopeLabel) }}
@@ -220,9 +221,9 @@
                             </div>
                             <button
                                 type="button"
-                                x-show="query.trim().length > 0"
+                                x-show="hasQuery"
                                 x-cloak
-                                @click="query = ''; applyFilters(); $refs.searchInput?.focus()"
+                                @click="clearSearchAndFocus()"
                                 aria-label="{{ __('notifications.preferences.clear_search') }}"
                                 class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-0 tw:flex tw:w-8 tw:cursor-pointer tw:items-center tw:justify-center tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:text-on-surface"
                             >
@@ -235,7 +236,7 @@
                                         type="button"
                                         class="ui-focus-ring ui-motion tw:relative tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:shrink-0 tw:items-center tw:justify-center tw:gap-1.5 tw:whitespace-nowrap tw:max-sm:whitespace-normal tw:max-sm:px-2 tw:max-sm:py-1 tw:max-sm:text-center tw:border tw:border-outline tw:bg-surface tw:px-3 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container tw:first:rounded-l-ui-sm tw:last:rounded-r-ui-sm tw:[&:not(:first-child)]:-ml-px tw:aria-pressed:z-10 tw:aria-pressed:border-primary tw:aria-pressed:bg-primary tw:aria-pressed:text-on-primary"
                                         aria-pressed="{{ $loop->first ? 'true' : 'false' }}"
-                                        :aria-pressed="filter === '{{ $filterValue }}' ? 'true' : 'false'"
+                                        :aria-pressed="filterPressedAttr('{{ $filterValue }}')"
                                         @click="setFilter('{{ $filterValue }}')"
                                     >
                                         {{ $filterLabel }}
@@ -270,7 +271,7 @@
                                             data-ui-dropdown-item
                                             class="dropdown-item ui-focus-ring ui-motion tw:flex tw:w-full tw:min-h-11 tw:cursor-pointer tw:items-start tw:gap-2 tw:rounded-ui-xs tw:border-0 tw:bg-transparent tw:px-3 tw:py-2 tw:text-start tw:whitespace-normal tw:hover:bg-surface-container"
                                             aria-current="false"
-                                            :aria-current="presetActive('{{ $preset }}') ? 'true' : 'false'"
+                                            :aria-current="presetCurrentAttr('{{ $preset }}')"
                                             @click="applyPreset('{{ $preset }}')"
                                         >
                                             <span class="tw:min-w-0 tw:flex-1">
@@ -286,7 +287,7 @@
                             </div>
 
                         <p class="tw:m-0 tw:ms-auto tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:text-ui-xs tw:tabular-nums tw:text-on-surface-variant">
-                            <span x-show="query.trim().length > 0" x-cloak class="tw:rounded-ui-xs tw:bg-surface-container tw:px-1.5 tw:py-0.5 tw:font-semibold tw:text-on-surface" x-text="shownMessage"></span>
+                            <span x-show="hasQuery" x-cloak class="tw:rounded-ui-xs tw:bg-surface-container tw:px-1.5 tw:py-0.5 tw:font-semibold tw:text-on-surface" x-text="shownMessage"></span>
                             <span x-text="summaryText()">{{ __('notifications.preferences.summary', ['enabled' => $onCount, 'total' => $totalEventsCount, 'silent' => $inboxOnlyCount, 'off' => $totalEventsCount - $onCount]) }}</span>
                         </p>
                 </div>
@@ -326,12 +327,14 @@
                                         type="checkbox"
                                         class="ui-focus-ring tw:h-4 tw:w-4 tw:shrink-0 tw:cursor-pointer tw:accent-primary"
                                         data-ignore-dirty="true"
+                                        data-category-id="{{ $categoryId }}"
+                                        data-channel="{{ $channel }}"
                                         aria-label="{{ __('notifications.preferences.bulk_'.$channel, ['category' => $categoryLabel]) }}"
                                         @if($channel === 'inbox') @checked($allInbox) @endif
-                                        :checked="bulkState('{{ $categoryId }}', '{{ $channel }}') === 'all'"
+                                        :checked="isBulkAll('{{ $categoryId }}', '{{ $channel }}')"
                                         :disabled="bulkDisabled('{{ $categoryId }}', '{{ $channel }}')"
-                                        x-effect="$el.indeterminate = bulkState('{{ $categoryId }}', '{{ $channel }}') === 'some'"
-                                        @change="setBulk('{{ $categoryId }}', '{{ $channel }}', $el.checked)"
+                                        x-effect="syncBulkIndeterminate($el, '{{ $categoryId }}', '{{ $channel }}')"
+                                        @change="onBulkChange($event)"
                                     >
                                     <span aria-hidden="true">{{ $channelLabel }}</span>
                                 </label>
@@ -359,7 +362,7 @@
                             data-scope="{{ $meta[$key]['scope'] }}"
                             data-priority="{{ $isActionRequired ? 'action_required' : 'info' }}"
                             class="tw:grid tw:gap-x-4 tw:gap-y-1 tw:border-t tw:border-outline-variant tw:px-4 tw:py-3 tw:md:items-center {{ $rowGrid }}"
-                            x-show="visible['{{ $key }}']"
+                            x-show="isRowVisible('{{ $key }}')"
                             @unless($initialVisible[$key]) style="display: none;" @endunless
                         >
                             <div class="tw:min-w-0">
@@ -378,7 +381,7 @@
                                         id="notification-{{ $key }}-warning"
                                         role="alert"
                                         class="action-required-note tw:m-0 tw:mt-1.5 tw:inline-flex tw:items-start tw:gap-1 tw:text-ui-xs tw:text-warning"
-                                        x-show="!state['{{ $key }}'].inbox"
+                                        x-show="isInboxOff('{{ $key }}')"
                                         @if($inbox) style="display: none;" @endif
                                     >
                                         <x-ui.icon name="triangle-alert" size="xs" class="tw:mt-px tw:shrink-0" />
@@ -397,10 +400,11 @@
                                             type="checkbox"
                                             name="notification_preferences[{{ $key }}]"
                                             value="1"
+                                            data-event-key="{{ $key }}"
                                             class="ui-focus-ring tw:h-5 tw:w-5 tw:shrink-0 tw:cursor-pointer tw:accent-primary"
                                             @checked($inbox)
-                                            :checked="state['{{ $key }}'].inbox"
-                                            @change="setInbox('{{ $key }}', $el.checked)"
+                                            :checked="isInboxOn('{{ $key }}')"
+                                            @change="onInboxChange($event)"
                                             aria-describedby="{{ $describedBy }}"
                                             aria-invalid="{{ $errors->has($field) ? 'true' : 'false' }}"
                                         >
@@ -412,19 +416,20 @@
                                     <label
                                         for="{{ $controlId }}-popup"
                                         class="tw:inline-flex tw:min-h-11 tw:cursor-pointer tw:items-center tw:gap-2 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:md:min-w-11 tw:md:justify-center"
-                                        :class="state['{{ $key }}'].inbox ? '' : 'tw:cursor-not-allowed tw:opacity-50'"
+                                        :class="popupLabelClass('{{ $key }}')"
                                     >
                                         <input
                                             id="{{ $controlId }}-popup"
                                             type="checkbox"
                                             name="notification_delivery[{{ $key }}]"
                                             value="normal"
+                                            data-event-key="{{ $key }}"
                                             class="ui-focus-ring tw:h-5 tw:w-5 tw:shrink-0 tw:cursor-pointer tw:accent-primary tw:disabled:cursor-not-allowed"
                                             @checked($inbox && $popup)
                                             @disabled(! $inbox)
-                                            :checked="state['{{ $key }}'].inbox && state['{{ $key }}'].popup"
-                                            :disabled="!state['{{ $key }}'].inbox"
-                                            @change="setPopup('{{ $key }}', $el.checked)"
+                                            :checked="isPopupOn('{{ $key }}')"
+                                            :disabled="isPopupDisabled('{{ $key }}')"
+                                            @change="onPopupChange($event)"
                                             aria-describedby="notification-{{ $key }}-help"
                                         >
                                         <span class="tw:md:sr-only">{{ $channels['popup'] }}</span>
@@ -437,7 +442,7 @@
             @endforeach
             </div>
 
-            <div x-cloak x-show="visibleCount === 0" class="tw:border tw:border-outline tw:bg-surface tw:rounded-ui-sm tw:p-6">
+            <div x-cloak x-show="hasNoVisible" class="tw:border tw:border-outline tw:bg-surface tw:rounded-ui-sm tw:p-6">
                 <x-ui.empty-state
                     icon="search-x"
                     :title="__('notifications.preferences.empty')"
@@ -461,18 +466,18 @@
                         type="button"
                         variant="ghost"
                         size="sm"
-                        x-on:click="$dispatch('open-ui-dialog', 'reset-notification-preferences')"
+                        x-on:click="openResetDialog()"
                     >
                         <x-ui.icon name="rotate-ccw" size="xs" />
                         <span>{{ __('notifications.preferences.reset') }}</span>
                     </x-ui.button>
                     <span class="tw:hidden tw:sm:inline-block tw:h-4 tw:w-px tw:bg-outline-variant" aria-hidden="true"></span>
                     <div class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-ui-xs" role="status" aria-live="polite">
-                        <span x-show="dirtyCount > 0" x-cloak class="tw:inline-flex tw:items-center tw:gap-1.5 tw:font-semibold tw:text-warning">
+                        <span x-show="isDirty" x-cloak class="tw:inline-flex tw:items-center tw:gap-1.5 tw:font-semibold tw:text-warning">
                             <span class="tw:h-2 tw:w-2 tw:rounded-full tw:bg-warning" aria-hidden="true"></span>
                             <span x-text="unsavedText()">{{ __('notifications.preferences.unsaved', ['count' => 0]) }}</span>
                         </span>
-                        <span x-show="dirtyCount === 0" class="tw:text-on-surface-variant">{{ __('notifications.preferences.no_changes') }}</span>
+                        <span x-show="isClean" class="tw:text-on-surface-variant">{{ __('notifications.preferences.no_changes') }}</span>
                     </div>
                 </x-slot:left>
                 <x-slot:right>
@@ -480,14 +485,14 @@
                         type="button"
                         variant="ghost"
                         @click="discard()"
-                        x-bind:disabled="dirtyCount === 0"
+                        x-bind:disabled="discardDisabled"
                         disabled
                     >
                         {{ __('notifications.preferences.discard') }}
                     </x-ui.button>
                     <x-ui.button
                         type="submit"
-                        x-bind:disabled="dirtyCount === 0"
+                        x-bind:disabled="saveDisabled"
                     >
                         {{ __('common.actions.save') }}
                     </x-ui.button>
@@ -568,7 +573,7 @@
             <x-ui.button
                 type="button"
                 variant="outline"
-                x-on:click="$dispatch('close-ui-dialog', 'reset-notification-preferences')"
+                data-close-ui-dialog="reset-notification-preferences"
             >
                 {{ __('common.actions.cancel') }}
             </x-ui.button>

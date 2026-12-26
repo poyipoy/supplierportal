@@ -108,7 +108,7 @@
                     type="button"
                     variant="outline"
                     size="sm"
-                    x-on:click="$dispatch('open-ui-dialog', 'logout-other-devices')"
+                    data-open-ui-dialog="logout-other-devices"
                 >
                     <x-slot:leading><x-ui.icon name="log-out" size="xs" /></x-slot:leading>
                     {{ __('security.logout_devices') }}

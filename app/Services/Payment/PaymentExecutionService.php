@@ -15,6 +15,7 @@ use App\Models\LocalInvoiceVoucher;
 use App\Models\PaymentBatch;
 use App\Models\PaymentGroup;
 use App\Models\PaymentItem;
+use App\Models\SupplierBankAccount;
 use App\Models\User;
 use App\Services\Ga\GaAdvanceSettlementService;
 use App\Services\Ga\GaClaimService;
@@ -47,7 +48,7 @@ class PaymentExecutionService
      */
     public function markGroupPaid(PaymentGroup $group, array $data, User $actor): PaymentGroup
     {
-        if (! $actor->isFinance() && ! $actor->isAdmin()) {
+        if (! $actor->isAuthenticationEligible() || (! $actor->isFinance() && ! $actor->isAdmin())) {
             throw new BusinessRuleArgumentException(__('finance.execution_validation.role'));
         }
 
@@ -123,6 +124,10 @@ class PaymentExecutionService
                     if ($inv && $inv->status !== LocalInvoice::STATUS_PAID) {
                         if (! $inv->isReadyToPay()) {
                             throw new BusinessRuleException(__('finance.execution_validation.invoice_status', ['number' => $inv->invoice_number, 'status' => $inv->status]));
+                        }
+                        $lockedBank = SupplierBankAccount::findActiveVerifiedForSupplier((int) $inv->supplier_id, true);
+                        if (! SupplierBankAccount::matchesPaymentGroupSnapshot($lockedBank, $grp)) {
+                            throw new BusinessRuleException(__('finance_controls.bank_snapshot'));
                         }
 
                         app(LocalInvoiceStateEngine::class)->transition(
@@ -215,7 +220,7 @@ class PaymentExecutionService
      */
     public function markEntireBatchPaid(PaymentBatch $batch, array $data, User $actor): PaymentBatch
     {
-        if (! $actor->isFinance() && ! $actor->isAdmin()) {
+        if (! $actor->isAuthenticationEligible() || (! $actor->isFinance() && ! $actor->isAdmin())) {
             throw new BusinessRuleArgumentException(__('finance.execution_validation.role'));
         }
 
@@ -288,9 +293,6 @@ class PaymentExecutionService
                                     $transferAmount = (string) $data['custom_amounts'][$item->id];
                                     if (bccomp($transferAmount, (string) $voucher->amount, 2) < 0) {
                                         $correctionReason = trim((string) ($data['correction_reasons'][$item->id] ?? ''));
-                                        if ($correctionReason === '') {
-                                            $correctionReason = 'Penyesuaian transfer kurang bayar saat pelunasan DRP';
-                                        }
                                     }
                                 }
 
@@ -298,7 +300,7 @@ class PaymentExecutionService
                                     'amount' => $transferAmount,
                                     'transfer_reference' => $data['transfer_reference'],
                                     'transfer_date' => $data['transfer_date'],
-                                    'correction_reason' => $correctionReason,
+                                    'correction_reason' => $correctionReason !== '' ? $correctionReason : null,
                                     'notes' => $data['payment_notes'] ?? null,
                                     'override_reason' => $data['override_reason'] ?? null,
                                 ], $actor);
@@ -309,11 +311,12 @@ class PaymentExecutionService
                                     $correctionAmount = (string) $data['custom_amounts'][$item->id];
                                 }
                                 if (bccomp($correctionAmount, '0.00', 2) > 0) {
+                                    $correctionReason = trim((string) ($data['correction_reasons'][$item->id] ?? ''));
                                     $this->paymentService->recordCorrection($existingPayment, [
                                         'amount' => $correctionAmount,
                                         'transfer_reference' => $data['transfer_reference'],
                                         'transfer_date' => $data['transfer_date'],
-                                        'correction_reason' => $data['correction_reasons'][$item->id] ?? 'Batch paid clearance',
+                                        'correction_reason' => $correctionReason !== '' ? $correctionReason : null,
                                         'notes' => $data['payment_notes'] ?? null,
                                         'override_reason' => $data['override_reason'] ?? null,
                                     ], $actor);

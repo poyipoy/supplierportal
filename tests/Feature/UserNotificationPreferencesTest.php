@@ -25,7 +25,7 @@ class UserNotificationPreferencesTest extends TestCase
     public function test_phase_five_registry_and_flat_event_form(): void
     {
         $registry = config('notification_preferences');
-        $this->assertCount(51, $registry);
+        $this->assertCount(52, $registry);
         $expectedKeys = [
             'pr_submitted', 'pr_supplier_invited', 'pr_supplier_removed', 'pr_cancelled', 'quotation_submitted', 'quotation_revised', 'quotation_accepted', 'quotation_rejected',
             'quotation_revision_requested', 'quotation_negotiation_message', 'conversation_message_created',
@@ -38,13 +38,13 @@ class UserNotificationPreferencesTest extends TestCase
             'local_invoice_resubmitted', 'local_invoice_cancelled', 'local_invoice_physical_received',
             'local_invoice_approved', 'local_invoice_revision_requested', 'local_invoice_rejected',
             'local_invoice_partial_payment', 'local_invoice_paid', 'local_invoice_overpaid',
-            'local_invoice_refund_settled', 'local_invoice_physical_delivery_reminder',
+            'local_invoice_refund_settled', 'local_invoice_physical_delivery_reminder', 'local_invoice_delivery_date_closed',
             'supplier_audit_assigned', 'supplier_audit_revision_requested', 'supplier_audit_result_published',
             'supplier_audit_cancelled', 'supplier_audit_deadline_changed', 'supplier_audit_invoice_blocked',
             'supplier_audit_submitted',
         ];
         $this->assertEqualsCanonicalizing($expectedKeys, array_keys($registry));
-        $this->assertCount(51, array_unique(array_column($registry, 'source_event')));
+        $this->assertCount(52, array_unique(array_column($registry, 'source_event')));
         foreach ($registry as $entry) {
             $this->assertSame(SystemNotification::class, $entry['class']);
             $this->assertTrue($entry['default']);

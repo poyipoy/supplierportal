@@ -11,6 +11,7 @@ use App\Http\Requests\Supplier\StoreSupplierShipmentRequest;
 use App\Http\Requests\Supplier\UpdateShipmentPreshipmentRequest;
 use App\Http\Requests\Supplier\UpdateSupplierShipmentRequest;
 use App\Models\Attachment;
+use App\Models\MaterialClaim;
 use App\Models\PurchaseOrder;
 use App\Models\Shipment;
 use App\Models\ShipmentDocument;
@@ -614,8 +615,14 @@ class SupplierShipmentController extends Controller
 
         $shipment = null;
         $preshipment = $this->preshipmentPrefill(null);
+        $replacementClaims = MaterialClaim::query()
+            ->where('supplier_id', $supplierId)
+            ->with('purchaseOrder:id,po_number')
+            ->latest('id')
+            ->limit(50)
+            ->get();
 
-        return view('supplier.shipments.create', compact('purchaseOrders', 'poItems', 'preselectedPoId', 'shipment', 'notReadyCount', 'preshipment'));
+        return view('supplier.shipments.create', compact('purchaseOrders', 'poItems', 'preselectedPoId', 'shipment', 'notReadyCount', 'preshipment', 'replacementClaims'));
     }
 
     /**
@@ -623,7 +630,7 @@ class SupplierShipmentController extends Controller
      */
     public function edit($id)
     {
-        $shipment = Shipment::with(['items', 'preshipmentInspection'])->findOrFail($id);
+        $shipment = Shipment::with(['items', 'preshipmentInspection', 'replacementClaim'])->findOrFail($id);
         Gate::authorize('view', $shipment);
         if ($shipment->status !== Shipment::STATUS_DRAFT) {
             return redirect()->route('supplier.shipments.show', $shipment)
@@ -692,8 +699,14 @@ class SupplierShipmentController extends Controller
 
         $preselectedPoId = null;
         $preshipment = $this->preshipmentPrefill($shipment);
+        $replacementClaims = MaterialClaim::query()
+            ->where('supplier_id', auth()->id())
+            ->with('purchaseOrder:id,po_number')
+            ->latest('id')
+            ->limit(50)
+            ->get();
 
-        return view('supplier.shipments.create', compact('purchaseOrders', 'poItems', 'preselectedPoId', 'shipment', 'notReadyCount', 'preshipment'));
+        return view('supplier.shipments.create', compact('purchaseOrders', 'poItems', 'preselectedPoId', 'shipment', 'notReadyCount', 'preshipment', 'replacementClaims'));
     }
 
     /**
@@ -1008,12 +1021,28 @@ class SupplierShipmentController extends Controller
      */
     private function shipmentFormData(Request $request): array
     {
+        $isReplacement = $request->boolean('is_replacement');
+        $replacementClaimId = null;
+        if ($isReplacement && $request->filled('replacement_claim_id')) {
+            $rawClaim = trim((string) $request->input('replacement_claim_id'));
+            if (ctype_digit($rawClaim)) {
+                throw ValidationException::withMessages(['replacement_claim_id' => __('shipments.replacement.invalid_claim')]);
+            }
+            $claim = (new MaterialClaim)->resolveRouteBinding($rawClaim);
+            if (! $claim instanceof MaterialClaim) {
+                throw ValidationException::withMessages(['replacement_claim_id' => __('shipments.replacement.invalid_claim')]);
+            }
+            $replacementClaimId = (int) $claim->id;
+        }
+
         return [
             'shipment_date' => $request->input('shipment_date'),
             'estimated_arrival_date' => $request->input('estimated_arrival_date'),
             ...($request->has('invoice_number') ? ['invoice_number' => $request->input('invoice_number')] : []),
             'supplier_reference' => $request->input('supplier_reference'),
             'notes' => $request->input('notes'),
+            'is_replacement' => $isReplacement,
+            'replacement_claim_id' => $replacementClaimId,
             'items' => $request->input('items'),
             'preshipment' => $this->extractPreshipmentPayload($request),
         ];

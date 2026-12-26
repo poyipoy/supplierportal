@@ -50,6 +50,17 @@ export function findDrillAction(rowData, drillKey) {
     return action;
 }
 
+/** Enabled non-GET drill command (e.g. row-edit modal trigger) matching the configured drillKey. */
+export function findCommandDrillAction(rowData, drillKey) {
+    const key = sanitizeDrillKey(drillKey);
+    if (!key || !Array.isArray(rowData?.actions)) return null;
+    const action = rowData.actions.find((a) => a && typeof a === 'object' && a.key === key);
+    if (!action) return null;
+    const method = String(action.method || 'GET').toUpperCase();
+    if (method === 'GET' || action.disabled === true || !isSafeGridUrl(action.url)) return null;
+    return action;
+}
+
 /** Build the drill cell: an `<a>` with a contextual name, a button for universal record detail, or an empty `aria-hidden` span. */
 export function createDrillCellElement({ rowData, rowNode = null, drillKey, onRecordDetail = null, hostEl = null, i18n = {}, doc, win }) {
     const action = findDrillAction(rowData, drillKey);
@@ -93,6 +104,46 @@ export function createDrillCellElement({ rowData, rowNode = null, drillKey, onRe
         if (icon) link.appendChild(icon);
 
         return link;
+    }
+
+    const commandAction = findCommandDrillAction(rowData, drillKey);
+    if (commandAction) {
+        const button = doc.createElement('button');
+        button.type = 'button';
+        button.className = 'ui-ag-drill ui-focus-ring';
+        button.setAttribute('data-ag-drill', 'action');
+        button.setAttribute('data-ag-action-key', String(commandAction.key || ''));
+        button.setAttribute('data-mmt-ignore', 'true');
+        const rowLabel = resolveRowContextLabel(rowData);
+        const visibleLabel = String(commandAction.label || commandAction.key || 'Open').trim();
+        button.setAttribute('aria-label', buildContextualActionLabel(
+            visibleLabel,
+            rowLabel,
+            i18n?.a11y?.action_with_context || ':action - :row',
+        ));
+        button.setAttribute('data-ui-tooltip', visibleLabel);
+        button.addEventListener('click', (event) => {
+            if (event.defaultPrevented) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const CustomEventCtor = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
+            if (hostEl && typeof hostEl.dispatchEvent === 'function' && CustomEventCtor) {
+                hostEl.dispatchEvent(new CustomEventCtor('adasi:ag-grid:action', {
+                    bubbles: true,
+                    cancelable: true,
+                    detail: {
+                        action: commandAction,
+                        rowData,
+                        rowNode: rowNode || { data: rowData },
+                        buttonEl: button,
+                    },
+                }));
+            }
+        });
+        const icon = cloneGridIcon(hostEl, 'arrow-right', doc);
+        if (icon) button.appendChild(icon);
+
+        return button;
     }
 
     const detailHandler = typeof onRecordDetail === 'function' ? onRecordDetail : getRecordDetailHandler(hostEl);

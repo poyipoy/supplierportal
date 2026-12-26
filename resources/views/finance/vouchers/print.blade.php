@@ -4,15 +4,9 @@
 
     $drpAt = $voucher->batch->finalized_at ?? $voucher->batch->created_at ?? null;
     $drpDate = $drpAt ? \App\Support\BusinessTime::toBusiness($drpAt)->locale('en')->translatedFormat('d M Y') : '-';
-    // The bank fee is charged per transfer (payment group), which can carry several vouchers. This voucher shows its
-    // proportional share; the shares add up to the group fee. Fee/subtotal only change in DRAFT, and a voucher needs a finalized DRP,
-    // so this is stable. voucher.amount (the settlement amount) is untouched: only the printed total is net of the fee.
-    $group = $voucher->group ?? null;
-    $feeShare = \App\Support\Money::ZERO;
-    if ($group && \App\Support\Money::compare($group->bank_fee, \App\Support\Money::ZERO) > 0) {
-        $weights = collect($group->activeItems ?? [])->mapWithKeys(fn ($item) => [$item->id => $item->amount])->all();
-        $feeShare = \App\Support\Money::allocate($group->bank_fee, $weights)[$voucher->payment_item_id ?? null] ?? \App\Support\Money::ZERO;
-    }
+    // Fee/subtotal only change in DRAFT, and a voucher needs a finalized DRP, so the share is stable.
+    // voucher.amount (the settlement amount) is untouched: only the printed total is net of the fee.
+    $feeShare = \App\Models\LocalInvoiceVoucher::bankFeeShare($voucher->group ?? null, $voucher->payment_item_id ?? null);
     $printedTotal = \App\Support\Money::subtract($voucher->amount, $feeShare);
     $printedWords = \App\Support\Money::compare($feeShare, \App\Support\Money::ZERO) > 0
         ? app(\App\Services\Payment\PaymentVoucherService::class)->terbilang((float) $printedTotal).' Rupiah'

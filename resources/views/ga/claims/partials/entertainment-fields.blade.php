@@ -38,7 +38,7 @@
     <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:px-3.5 tw:py-2.5">
         <div class="tw:text-ui-xs tw:text-on-surface-variant">
             <span class="tw:font-semibold tw:text-on-surface">{{ __('ga.entertainment.total_summary_label') }}</span>
-            <span class="tw:ms-1.5 ui-tabular-nums" x-text="`(${items.length} ${@js(__('ga.entertainment.events_unit'))} · ${totalRelationsCount} ${@js(__('ga.entertainment.relations_unit'))})`"></span>
+            <span class="tw:ms-1.5 ui-tabular-nums" x-text="summaryCountText"></span>
         </div>
         <output role="status" aria-live="polite" aria-atomic="true" class="ui-tabular-nums tw:text-base tw:font-bold tw:text-primary" x-text="formattedTotalAmount">
             Rp 0,00
@@ -51,19 +51,20 @@
             <section
                 class="tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface tw:p-4 tw:grid tw:gap-4"
                 :data-entertainment-item="itemIdx"
-                x-init="$nextTick(() => initEventCard($el, item, @js($id)))"
+                data-id-prefix="{{ $id }}"
+                x-init="initEventCardFromEl($el, item)"
             >
                 <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:border-b tw:border-outline-variant tw:pb-2.5">
-                    <h3 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface" x-text="labels.eventHeading ? labels.eventHeading.replace(':index', itemIdx + 1) : `Kegiatan #${itemIdx + 1}`"></h3>
+                    <h3 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface" x-text="eventHeadingText(itemIdx)"></h3>
                     <div class="tw:flex tw:items-center tw:gap-2">
-                        <span class="ui-tabular-nums tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" x-show="item.amount !== ''" x-text="`Rp ${item.amount}`"></span>
+                        <span class="ui-tabular-nums tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" x-show="hasItemAmount(item)" x-text="formattedItemAmount(item)"></span>
                         <x-ui.button
                             type="button"
                             variant="danger-outline"
                             size="sm"
-                            x-show="items.length > 1"
+                            x-show="canRemoveItem"
                             x-on:click="removeItem(itemIdx)"
-                            x-bind:aria-label="(labels.removeEvent || 'Hapus kegiatan #:index').replace(':index', itemIdx + 1)"
+                            x-bind:aria-label="removeEventAriaLabel(itemIdx)"
                         >
                             <x-slot:leading><x-ui.icon name="trash-2" size="sm" /></x-slot:leading>
                             {{ __('ga.entertainment.remove_event') }}
@@ -80,25 +81,25 @@
                         :max="$today"
                         required
                         x-model="item.given_on"
-                        x-bind:name="`entertainment_items[${itemIdx}][given_on]`"
+                        x-bind:name="itemFieldName(itemIdx, 'given_on')"
                     />
 
                     <div class="tw:grid tw:content-start tw:gap-1.5">
-                        <label :for="`{{ $id }}-${item._uid}-type`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                        <label :for="itemFieldId(@js($id), item, 'type')" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('ga.entertainment.type') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>
                         </label>
                         <select
-                            :id="`{{ $id }}-${item._uid}-type`"
-                            :name="`entertainment_items[${itemIdx}][type]`"
+                            :id="itemFieldId(@js($id), item, 'type')"
+                            :name="itemFieldName(itemIdx, 'type')"
                             class="ui-select tw:min-h-[var(--ui-control-height-md)]"
                             required
                             x-model="item.type"
-                            x-on:change="refresh()"
+                            x-on:change="refresh"
                         >
                             <option value="">{{ __('ga.form.type_option') }}</option>
                             @foreach($formTypes as $type)
                                 @if($type === $otherType)
-                                    <option value="meal" x-show="item.type === 'meal'">{{ GaEntertainmentDetail::typeLabel('meal') }}</option>
+                                    <option value="meal" x-show="isMealType(item)">{{ GaEntertainmentDetail::typeLabel('meal') }}</option>
                                 @endif
                                 <option value="{{ $type }}">{{ GaEntertainmentDetail::typeLabel($type) }}</option>
                             @endforeach
@@ -106,13 +107,13 @@
                     </div>
 
                     <div class="tw:grid tw:content-start tw:gap-1.5">
-                        <label :for="`{{ $id }}-${item._uid}-venue-name`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                        <label :for="itemFieldId(@js($id), item, 'venue-name')" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('ga.entertainment.venue_name') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>
                         </label>
                         <input
                             type="text"
-                            :id="`{{ $id }}-${item._uid}-venue-name`"
-                            :name="`entertainment_items[${itemIdx}][venue_name]`"
+                            :id="itemFieldId(@js($id), item, 'venue-name')"
+                            :name="itemFieldName(itemIdx, 'venue_name')"
                             x-model="item.venue_name"
                             maxlength="200"
                             autocomplete="off"
@@ -123,32 +124,32 @@
                     </div>
                 </div>
 
-                <div x-show="item.type === @js($otherType)" x-cloak class="tw:grid tw:content-start tw:gap-1.5">
-                    <label :for="`{{ $id }}-${item._uid}-type-note`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                <div x-show="isOtherEntertainmentType(item)" x-cloak class="tw:grid tw:content-start tw:gap-1.5">
+                    <label :for="itemFieldId(@js($id), item, 'type-note')" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('ga.entertainment.type_note') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>
                     </label>
                     <input
                         type="text"
-                        :id="`{{ $id }}-${item._uid}-type-note`"
-                        :name="`entertainment_items[${itemIdx}][type_note]`"
+                        :id="itemFieldId(@js($id), item, 'type-note')"
+                        :name="itemFieldName(itemIdx, 'type_note')"
                         x-model="item.type_note"
                         maxlength="150"
                         autocomplete="off"
-                        x-bind:required="item.type === @js($otherType)"
-                        x-bind:disabled="item.type !== @js($otherType)"
+                        x-bind:required="isOtherEntertainmentType(item)"
+                        x-bind:disabled="isNotOtherEntertainmentType(item)"
                         class="ui-input tw:min-h-[var(--ui-control-height-md)]"
                     >
                 </div>
 
                 <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-12 tw:items-start tw:gap-4">
                     <div class="tw:min-w-0 tw:sm:col-span-6 tw:grid tw:content-start tw:gap-1.5">
-                        <label :for="`{{ $id }}-${item._uid}-venue-address`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                        <label :for="itemFieldId(@js($id), item, 'venue-address')" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('ga.entertainment.venue_address') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>
                         </label>
                         <input
                             type="text"
-                            :id="`{{ $id }}-${item._uid}-venue-address`"
-                            :name="`entertainment_items[${itemIdx}][venue_address]`"
+                            :id="itemFieldId(@js($id), item, 'venue-address')"
+                            :name="itemFieldName(itemIdx, 'venue_address')"
                             x-model="item.venue_address"
                             maxlength="500"
                             autocomplete="off"
@@ -159,16 +160,16 @@
                     </div>
 
                     <div class="tw:min-w-0 tw:sm:col-span-4 tw:grid tw:content-start tw:gap-1.5">
-                        <label :for="`{{ $id }}-${item._uid}-amount`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                        <label :for="itemFieldId(@js($id), item, 'amount')" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('ga.entertainment.value') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>
                         </label>
                         <input
                             type="text"
                             inputmode="decimal"
-                            :id="`{{ $id }}-${item._uid}-amount`"
-                            :name="`entertainment_items[${itemIdx}][amount]`"
+                            :id="itemFieldId(@js($id), item, 'amount')"
+                            :name="itemFieldName(itemIdx, 'amount')"
                             x-model="item.amount"
-                            x-on:input="refresh()"
+                            x-on:input="refresh"
                             placeholder="{{ __('ga.form.example_amount') }}"
                             required
                             data-format-number="true"
@@ -179,7 +180,7 @@
                     </div>
 
                     <div class="tw:min-w-0 tw:sm:col-span-2 tw:grid tw:content-start tw:gap-1.5">
-                        <label :for="`{{ $id }}-${item._uid}-total-person`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                        <label :for="itemFieldId(@js($id), item, 'total-person')" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('ga.entertainment.total_person') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>
                         </label>
                         <input
@@ -188,16 +189,16 @@
                             min="1"
                             max="999"
                             step="1"
-                            :id="`{{ $id }}-${item._uid}-total-person`"
-                            :name="`entertainment_items[${itemIdx}][total_person]`"
-                            :aria-describedby="`{{ $id }}-${item._uid}-total-person-help`"
+                            :id="itemFieldId(@js($id), item, 'total-person')"
+                            :name="itemFieldName(itemIdx, 'total_person')"
+                            :aria-describedby="itemFieldId(@js($id), item, 'total-person-help')"
                             x-model="item.total_person"
-                            x-bind:min="Math.max(1, item.relations.length)"
-                            x-on:input="refresh()"
+                            x-bind:min="itemMinTotalPerson(item)"
+                            x-on:input="refresh"
                             required
                             class="ui-input ui-tabular-nums tw:min-h-[var(--ui-control-height-md)]"
                         >
-                        <p :id="`{{ $id }}-${item._uid}-total-person-help`" class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('ga.entertainment.total_person_help') }}</p>
+                        <p :id="itemFieldId(@js($id), item, 'total-person-help')" class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('ga.entertainment.total_person_help') }}</p>
                     </div>
                 </div>
 
@@ -207,25 +208,25 @@
 
                     {{-- Per-Event Remote Relation Lookup Combobox --}}
                     <div class="tw:relative tw:grid tw:gap-1.5" @click.outside="closeRelationSearch(itemIdx)">
-                        <label :for="`{{ $id }}-${item._uid}-rel-search`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                        <label :for="itemFieldId(@js($id), item, 'rel-search')" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('ga.entertainment.relation_search') }}
                         </label>
                         <div class="tw:relative">
                             <input
                                 type="text"
-                                :id="`{{ $id }}-${item._uid}-rel-search`"
+                                :id="itemFieldId(@js($id), item, 'rel-search')"
                                 x-model="item._searchQuery"
                                 x-on:focus="openRelationSearch(itemIdx)"
-                                x-on:input="scheduleRelationSearch(itemIdx)"
+                                x-on:input="handleRelationSearchInput(itemIdx, $event)"
                                 x-on:keydown.arrow-down.prevent="navigateRelationSearch(itemIdx, 1)"
                                 x-on:keydown.arrow-up.prevent="navigateRelationSearch(itemIdx, -1)"
                                 x-on:keydown.enter="confirmRelationSearch(itemIdx, $event)"
                                 x-on:keydown.escape.prevent="closeRelationSearch(itemIdx)"
                                 role="combobox"
                                 aria-autocomplete="list"
-                                :aria-expanded="item._searchOpen ? 'true' : 'false'"
-                                :aria-controls="`{{ $id }}-${item._uid}-rel-listbox`"
-                                :aria-activedescendant="item._searchOpen && item._searchHighlighted >= 0 ? `{{ $id }}-${item._uid}-rel-opt-${item._searchHighlighted}` : null"
+                                :aria-expanded="itemSearchExpanded(item)"
+                                :aria-controls="itemFieldId(@js($id), item, 'rel-listbox')"
+                                :aria-activedescendant="itemActiveDescendant(@js($id), item)"
                                 data-ignore-dirty="true"
                                 autocomplete="off"
                                 autocorrect="off"
@@ -237,25 +238,25 @@
                         </div>
 
                         <div
-                            x-show="item._searchOpen && (item._searchLoading || item._searchResults.length > 0 || (relationAllowCustom && item._searchQuery.trim().length > 0))"
+                            x-show="itemSearchBoxVisible(item)"
                             x-cloak
-                            :id="`{{ $id }}-${item._uid}-rel-listbox`"
+                            :id="itemFieldId(@js($id), item, 'rel-listbox')"
                             role="listbox"
                             class="tw:absolute tw:left-0 tw:right-0 tw:top-full tw:z-20 tw:mt-1 tw:max-h-52 tw:overflow-y-auto tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:p-1 tw:shadow-ui-2 tw:grid tw:gap-0.5"
                         >
                             <div x-show="item._searchLoading" class="tw:px-2.5 tw:py-2 tw:text-ui-xs tw:text-on-surface-variant">
                                 {{ __('common.select.loading') }}
                             </div>
-                            <template x-for="(opt, optIdx) in item._searchResults" :key="opt.value || optIdx">
+                            <template x-for="(opt, optIdx) in item._searchResults" :key="optIdx">
                                 <button
                                     type="button"
                                     role="option"
-                                    :id="`{{ $id }}-${item._uid}-rel-opt-${optIdx}`"
-                                    :aria-selected="item._searchHighlighted === optIdx ? 'true' : 'false'"
+                                    :id="itemOptId(@js($id), item, optIdx)"
+                                    :aria-selected="itemOptSelected(item, optIdx)"
                                     x-on:mousedown.prevent
                                     x-on:click="selectRelationOption(itemIdx, opt)"
                                     class="tw:w-full tw:border-0 tw:text-left tw:rounded-ui-sm tw:px-2.5 tw:py-2 tw:cursor-pointer tw:grid tw:gap-0.5 ui-motion"
-                                    :class="item._searchHighlighted === optIdx ? 'tw:bg-primary-container tw:text-on-primary-container' : 'tw:bg-transparent tw:text-on-surface tw:hover:bg-surface-container-high'"
+                                    :class="itemOptClass(item, optIdx)"
                                 >
                                     <span class="tw:text-ui-xs tw:font-semibold" x-text="opt.label"></span>
                                     <span class="tw:text-ui-xs tw:text-on-surface-variant" x-show="opt.sublabel" x-text="opt.sublabel"></span>
@@ -265,13 +266,13 @@
                                 type="button"
                                 role="option"
                                 aria-selected="false"
-                                x-show="relationAllowCustom && item._searchQuery.trim().length > 0"
+                                x-show="itemCustomOptionVisible(item)"
                                 x-on:mousedown.prevent
                                 x-on:click="useCustomRelationSearch(itemIdx)"
                                 class="tw:w-full tw:border tw:border-dashed tw:border-primary/40 tw:bg-primary/5 tw:text-left tw:rounded-ui-sm tw:px-2.5 tw:py-2 tw:text-ui-xs tw:text-primary tw:font-semibold tw:cursor-pointer"
                             >
                                 <span>{{ __('ga.entertainment.relation_add_custom') }}: </span>
-                                <span x-text="item._searchQuery.trim()"></span>
+                                <span x-text="itemTrimmedQuery(item)"></span>
                             </button>
                         </div>
                     </div>
@@ -279,11 +280,11 @@
                     <div
                         tabindex="0"
                         role="region"
-                        :aria-labelledby="`{{ $id }}-${item._uid}-relations-caption`"
+                        :aria-labelledby="itemFieldId(@js($id), item, 'relations-caption')"
                         class="ui-focus-ring tw:overflow-x-auto tw:rounded-ui-sm tw:border tw:border-outline-variant"
                     >
                         <table data-adasi-matrix class="ui-table ui-table--sm tw:w-full tw:border-collapse tw:text-ui-xs ga-relations-table">
-                            <caption :id="`{{ $id }}-${item._uid}-relations-caption`" class="tw:sr-only">{{ __('ga.entertainment.section_relations') }}</caption>
+                            <caption :id="itemFieldId(@js($id), item, 'relations-caption')" class="tw:sr-only">{{ __('ga.entertainment.section_relations') }}</caption>
                             <thead class="tw:bg-[var(--ui-table-header-bg)] tw:border-b tw:border-outline">
                                 <tr class="tw:text-left tw:text-on-surface">
                                     <th scope="col" class="tw:px-2.5 tw:py-2 tw:font-bold tw:uppercase tw:tracking-wider">{{ __('ga.entertainment.relation_name') }}</th>
@@ -305,8 +306,8 @@
                                                     autocomplete="off"
                                                     required
                                                     x-model="row.{{ $field }}"
-                                                    :name="`entertainment_items[${itemIdx}][relations][${relIdx}][{{ $field }}]`"
-                                                    :aria-label="(labels.rowLabel || ':field (baris :row)').replace(':field', @js(__('ga.entertainment.'.($field === 'name' ? 'relation_name' : $field)))).replace(':row', relIdx + 1)"
+                                                    :name="relationFieldName(itemIdx, relIdx, @js($field))"
+                                                    :aria-label="relationAriaLabel(@js(__('ga.entertainment.'.($field === 'name' ? 'relation_name' : $field))), relIdx)"
                                                 >
                                             </td>
                                         @endforeach
@@ -318,8 +319,8 @@
                                                 size="md"
                                                 :label="__('ga.entertainment.actions')"
                                                 x-on:click="removeRelation(itemIdx, relIdx)"
-                                                x-bind:aria-label="(labels.removeRelation || 'Hapus baris :row').replace(':row', relIdx + 1)"
-                                                x-bind:title="(labels.removeRelation || 'Hapus baris :row').replace(':row', relIdx + 1)"
+                                                x-bind:aria-label="removeRelationAriaLabel(relIdx)"
+                                                x-bind:title="removeRelationAriaLabel(relIdx)"
                                             />
                                         </td>
                                     </tr>
@@ -329,7 +330,7 @@
                     </div>
 
                     <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-3">
-                        <x-ui.button type="button" variant="outline" size="sm" data-relation-add x-on:click="addRelation(itemIdx)" x-bind:disabled="item.relations.length >= maxRelations">
+                        <x-ui.button type="button" variant="outline" size="sm" data-relation-add x-on:click="addRelation(itemIdx)" x-bind:disabled="itemAddRelationDisabled(item)">
                             <x-slot:leading><x-ui.icon name="plus" size="sm" /></x-slot:leading>
                             {{ __('ga.entertainment.add_relation') }}
                         </x-ui.button>
@@ -341,7 +342,7 @@
     </div>
 
     <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
-        <x-ui.button type="button" variant="outline-primary" size="sm" data-entertainment-item-add x-on:click="addItem()" x-bind:disabled="items.length >= maxItems">
+        <x-ui.button type="button" variant="outline-primary" size="sm" data-entertainment-item-add x-on:click="addItem" x-bind:disabled="addItemDisabled">
             <x-slot:leading><x-ui.icon name="plus" size="sm" /></x-slot:leading>
             {{ __('ga.entertainment.add_event') }}
         </x-ui.button>

@@ -126,6 +126,90 @@
     }
 }
 
+/* Evidence export header controls: match x-ui.button sm geometry and .neg-channel-radio internal tint. */
+.neg-evidence-form {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.neg-evidence-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: var(--ui-control-height-sm, 2.125rem);
+    padding: 0.25rem 0.625rem;
+    border: 1px solid var(--ui-input-border);
+    border-radius: var(--md-shape-sm);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface-variant);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    transition-property: border-color, background-color, color;
+    transition-duration: var(--ui-motion-fast, 150ms);
+    transition-timing-function: var(--ui-easing-standard, cubic-bezier(.2, 0, 0, 1));
+}
+
+.neg-evidence-toggle:hover {
+    background-color: var(--md-surface-container);
+    color: var(--md-on-surface);
+}
+
+.neg-evidence-toggle:has(input:checked) {
+    border-color: color-mix(in srgb, var(--md-warning) 60%, var(--md-outline));
+    background-color: var(--md-warning-container);
+    color: var(--md-on-warning-container);
+}
+
+.neg-evidence-toggle:has(input:focus-visible) {
+    outline: var(--ui-focus-ring-width, 2px) solid var(--md-focus-ring, var(--ui-input-focus, var(--md-primary)));
+    outline-offset: 2px;
+}
+
+@supports selector(:has(*)) {
+    .neg-evidence-toggle .ui-check:focus-visible {
+        outline: none;
+    }
+}
+
+.neg-evidence-toggle .ui-check {
+    width: 0.9375rem;
+    height: 0.9375rem;
+    margin: 0;
+    accent-color: var(--md-primary);
+}
+
+.neg-evidence-toggle:has(input:checked) .ui-check {
+    accent-color: var(--md-warning);
+}
+
+@media (pointer: coarse) {
+    .neg-evidence-toggle {
+        min-height: 2.75rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .neg-evidence-toggle {
+        transition: none;
+    }
+}
+
+@media (forced-colors: active) {
+    .neg-evidence-toggle {
+        border-color: ButtonBorder;
+    }
+
+    .neg-evidence-toggle:has(input:checked) {
+        border-color: Highlight;
+    }
+}
+
 /* Pane shell: edge-to-edge under the underline tab bar (overrides generic record-pane vertical gap). */
 .neg-pane > * + * {
     margin-block-start: 0;

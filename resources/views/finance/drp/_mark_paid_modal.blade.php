@@ -1,34 +1,15 @@
 @php
     $batchHash = $batch->getRouteKey();
+    $markPaidConfig = [
+        'overpaymentSummaryTpl' => __('finance.drp_ui.overpayment_summary'),
+        'overpaymentDiffTpl' => __('finance.drp_ui.overpayment_diff'),
+        'underpaymentDiffTpl' => __('finance.drp_ui.underpayment_diff'),
+    ];
 @endphp
 <dialog class="ui-native-dialog" id="markPaidModal-{{ $batchHash }}" aria-labelledby="markPaidModalTitle-{{ $batchHash }}" closedby="any"
-     x-data="{
-         hasAdjustment: false,
-         adjustments: {},
-         updateItem(id, expected, actualVal) {
-             const actual = parseFloat(actualVal) || 0;
-             const diff = Math.round((actual - expected) * 100) / 100;
-             this.adjustments[id] = { expected, actual, diff };
-         },
-         get totalOverpayment() {
-             if (!this.hasAdjustment) return 0;
-             let total = 0;
-             for (const key in this.adjustments) {
-                 if (this.adjustments[key] && this.adjustments[key].diff > 0.009) {
-                     total += this.adjustments[key].diff;
-                 }
-             }
-             return Math.round(total * 100) / 100;
-         },
-         get overpaidCount() {
-             if (!this.hasAdjustment) return 0;
-             let count = 0;
-             for (const key in this.adjustments) {
-                 if (this.adjustments[key] && this.adjustments[key].diff > 0.009) count++;
-             }
-             return count;
-         }
-     }">
+     x-data="adasiMarkPaidModal"
+     x-on:adasi:mark-paid-item-change="handleItemChange($event)">
+    <script type="application/json" data-alpine-config>{!! json_encode($markPaidConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable {{ $batch->batch_type === \App\Models\PaymentBatch::TYPE_SUPPLIER ? 'modal-lg' : '' }}">
         <form method="POST" action="{{ route('finance.drp.paid.mark-paid', $batch) }}">
             @csrf
@@ -141,14 +122,14 @@
                                         {{ __('finance.drp_ui.adjustment_help') }}
                                     </p>
 
-                                    <template x-if="hasAdjustment && totalOverpayment > 0.009">
+                                    <template x-if="hasOverpayment">
                                         <div class="tw:rounded-lg tw:border tw:border-warning-container-foreground/35 tw:bg-warning-container/40 tw:p-3 tw:text-ui-xs">
                                             <div class="tw:flex tw:items-center tw:gap-2 tw:text-warning-container-foreground tw:font-bold">
                                                 <x-ui.icon name="alert-circle" size="sm" />
                                                 <span>{{ __('finance.drp_ui.overpayment_warning') }}</span>
                                             </div>
                                             <div class="tw:mt-1 tw:text-on-surface">
-                                                <span x-text="{{ json_encode(__('finance.drp_ui.overpayment_summary'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}.replace(':amount', () => totalOverpayment.toLocaleString('id-ID')).replace(':count', () => String(overpaidCount))"></span>
+                                                <span x-text="overpaymentSummaryText"></span>
                                             </div>
                                             <p class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1 tw:mb-0">
                                                 {{ __('finance.drp_ui.overpayment_notice') }}
@@ -190,17 +171,14 @@
                                                         </div>
                                                     @else
                                                         <div class="tw:bg-surface tw:p-2.5 tw:rounded-sm tw:border tw:border-outline-variant"
-                                                             x-data="{
-                                                                 expected: {{ (float) $defaultPayAmount }},
-                                                                 actual: '{{ (float) $defaultPayAmount }}',
-                                                                 get diff() {
-                                                                     return Math.round(((parseFloat(this.actual) || 0) - this.expected) * 100) / 100;
-                                                                 },
-                                                                 init() {
-                                                                     updateItem('{{ $item->id }}', this.expected, this.actual);
-                                                                     this.$watch('actual', val => updateItem('{{ $item->id }}', this.expected, val));
-                                                                 }
-                                                             }">
+                                                             x-data="adasiMarkPaidItem"
+                                                             data-alpine-config="{{ json_encode([
+                                                                 'itemId' => (string) $item->id,
+                                                                 'expected' => (float) $defaultPayAmount,
+                                                                 'actual' => (string) (float) $defaultPayAmount,
+                                                                 'overpaymentDiffTpl' => __('finance.drp_ui.overpayment_diff'),
+                                                                 'underpaymentDiffTpl' => __('finance.drp_ui.underpayment_diff'),
+                                                             ], JSON_UNESCAPED_UNICODE) }}">
                                                             <div class="tw:flex tw:justify-between tw:items-start tw:mb-1.5">
                                                                 <div>
                                                                     <div class="tw:flex tw:items-center tw:gap-1.5">
@@ -252,31 +230,31 @@
                                                                         name="custom_amounts[{{ $item->id }}]"
                                                                         x-model="actual"
                                                                         class="ui-input ui-input--sm ui-tabular-nums"
-                                                                        :disabled="!hasAdjustment"
+                                                                        :disabled="noAdjustment"
                                                                         :required="hasAdjustment"
                                                                     >
                                                                 </div>
                                                                 <div>
-                                                                    <template x-if="diff > 0.009">
+                                                                    <template x-if="isOverpaid">
                                                                         <div class="tw:text-ui-xs tw:font-semibold tw:text-primary tw:py-1">
-                                                                            <x-ui.icon name="arrow-up-right" size="sm" /> <span x-text="{{ json_encode(__('finance.drp_ui.overpayment_diff'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}.replace(':amount', () => Math.abs(diff).toLocaleString('id-ID'))"></span>
+                                                                            <x-ui.icon name="arrow-up-right" size="sm" /> <span x-text="overpaymentDiffText"></span>
                                                                         </div>
                                                                     </template>
-                                                                    <template x-if="diff < -0.009">
+                                                                    <template x-if="isUnderpaid">
                                                                         <div>
                                                                             <div class="tw:text-ui-xs tw:font-semibold tw:text-warning tw:py-1">
-                                                                                <x-ui.icon name="arrow-down-right" size="sm" /> <span x-text="{{ json_encode(__('finance.drp_ui.underpayment_diff'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}.replace(':amount', () => Math.abs(diff).toLocaleString('id-ID'))"></span>
+                                                                                <x-ui.icon name="arrow-down-right" size="sm" /> <span x-text="underpaymentDiffText"></span>
                                                                             </div>
                                                                             <input
                                                                                 type="text"
                                                                                 name="correction_reasons[{{ $item->id }}]"
                                                                                 placeholder="{{ __('finance.payment.underpayment_reason') }}"
                                                                                 class="ui-input ui-input--sm tw:text-ui-xs tw:mt-1"
-                                                                                :disabled="!hasAdjustment"
+                                                                                :disabled="noAdjustment"
                                                                             >
                                                                         </div>
                                                                     </template>
-                                                                    <template x-if="Math.abs(diff) <= 0.009">
+                                                                    <template x-if="isExact">
                                                                         <div class="tw:text-ui-xs tw:text-success tw:py-1">
                                                                             <x-ui.icon name="check" size="sm" /> {{ __($isCorrectionRequired ? 'finance.closure.remaining_settlement' : 'finance.closure.matches_voucher') }}
                                                                         </div>

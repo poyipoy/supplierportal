@@ -827,7 +827,7 @@ class MissionFiveImportTest extends TestCase
             ->assertSee('Import Mode')
             ->assertSee('Fill Empty Fields Only')
             ->assertSee('Replace Imported Fields')
-            ->assertSee('Only fills offer fields that are still empty. Existing values entered in the form are preserved.')
+            ->assertSee('Fills empty offer fields only. Existing form values remain unchanged.')
             ->assertSee('Replaces the matching offer fields for the same PR items using values from the spreadsheet. It does not create additional quotation items.')
             ->assertSee('quotationImportPreviewUrl', false);
 

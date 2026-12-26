@@ -9,12 +9,14 @@ use App\Http\Middleware\EnforceAuthSessionSecurity;
 use App\Http\Middleware\EnforceMaintenance;
 use App\Http\Middleware\EnforceMenuAccess;
 use App\Http\Middleware\EnforcePasswordChange;
+use App\Http\Middleware\EnforceRegistrationGeoAccess;
 use App\Http\Middleware\EnforceSupplierDomain;
 use App\Http\Middleware\EnsurePasswordConfirmation;
 use App\Http\Middleware\EnsurePendingTwoFactorChallenge;
 use App\Http\Middleware\EnsureRegistrationSession;
 use App\Http\Middleware\EnsureSsoSession;
 use App\Http\Middleware\LimitOperationalRequests;
+use App\Http\Middleware\MarkWorkspacePreload;
 use App\Http\Middleware\NoStoreResponse;
 use App\Http\Middleware\ProjectPortalLinks;
 use App\Http\Middleware\RememberPurchasingListUrl;
@@ -27,6 +29,7 @@ use App\Services\MenuAccess\MenuAccessService;
 use App\Support\RateLimitResponse;
 use App\Support\WorkspaceShell;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -50,18 +53,25 @@ return Application::configure(basePath: dirname(__DIR__))
         then: function (): void {
             // OAuth token requests are stateless; never attach the web group here.
             Route::post('/oauth/token', function () {
-                abort_unless(config('sso.enabled'), 404);
-
-                try {
-                    $response = app()->call([app(AccessTokenController::class), 'issueToken']);
-                } catch (OAuthServerException $exception) {
-                    $response = $exception->getResponse();
-                } catch (Throwable) {
-                    // Never render/report raw protocol exceptions with request secrets.
-                    $response = response()->json(['error' => 'server_error'], 503);
+                if (! config('sso.enabled')) {
+                    $response = response()->json(['error' => 'not_found'], 404);
+                } else {
+                    try {
+                        $response = app()->call([app(AccessTokenController::class), 'issueToken']);
+                    } catch (OAuthServerException $exception) {
+                        $response = $exception->getResponse();
+                    } catch (Throwable) {
+                        // Never render/report raw protocol exceptions with request secrets.
+                        $response = response()->json(['error' => 'server_error'], 503);
+                    }
                 }
                 $response->headers->set('Cache-Control', 'no-store, private');
                 $response->headers->set('Pragma', 'no-cache');
+                $response->headers->set('X-Content-Type-Options', 'nosniff');
+                $response->headers->set('Cross-Origin-Resource-Policy', 'same-origin');
+                if (app()->isProduction() && request()->isSecure()) {
+                    $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+                }
 
                 return $response;
             })->middleware('throttle:60,1')->name('passport.token');
@@ -105,11 +115,11 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->authenticateSessions();
 
-        // Outermost in the web group so responses rendered from exceptions thrown by inner
-        // middleware (e.g. the 419 from ValidateCsrfToken) still get the security headers.
-        $middleware->web(prepend: [
-            AddSecurityHeaders::class,
-        ], append: [
+        // Global outermost security headers so all responses (web routes, 419 CSRF,
+        // fallback 404/OPTIONS/405, and geo-blocked 404s) carry identical headers & CSP nonces.
+        $middleware->append(AddSecurityHeaders::class);
+
+        $middleware->web(prepend: [MarkWorkspacePreload::class], append: [
             ApplyUserLocale::class,
             ShareAuthSplashState::class,
             DecodeHashids::class,
@@ -125,6 +135,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
         $middleware->appendToPriorityList(StartSession::class, ApplyUserLocale::class);
         $middleware->appendToPriorityList(ApplyUserLocale::class, ShareAuthSplashState::class);
+        $middleware->prependToPriorityList(EncryptCookies::class, EnforceRegistrationGeoAccess::class);
 
         $middleware->alias([
             'role' => RoleMiddleware::class,
@@ -134,6 +145,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'mfa.pending' => EnsurePendingTwoFactorChallenge::class,
             'no-store' => NoStoreResponse::class,
             'registration.session' => EnsureRegistrationSession::class,
+            'registration.geo' => EnforceRegistrationGeoAccess::class,
             'menu.access' => EnforceMenuAccess::class,
         ]);
 
@@ -152,6 +164,20 @@ return Application::configure(basePath: dirname(__DIR__))
         });
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $sensitiveFlashFields = [
+            'current_password',
+            'password',
+            'password_confirmation',
+            'previous_password',
+            'previous_access_key',
+            'access_key',
+            'code',
+            'recovery_code',
+            'one_time_password',
+            'cf-turnstile-response',
+        ];
+        $exceptions->dontFlash($sensitiveFlashFields);
+
         // A GET fallback must not turn unknown mutating paths into 405 responses.
         $exceptions->map(function (MethodNotAllowedHttpException $exception) {
             $request = request();
@@ -177,13 +203,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // is feedback rather than a server error. Only this marker is mapped;
         // every other exception (database, filesystem, bugs) stays generic.
         $exceptions->dontReport(BusinessRuleViolation::class);
-        $exceptions->render(function (BusinessRuleViolation $exception, Request $request) {
+        $exceptions->render(function (BusinessRuleViolation $exception, Request $request) use ($sensitiveFlashFields) {
             if ($request->expectsJson()) {
                 return response()->json(['success' => false, 'message' => $exception->getMessage()], 422);
             }
 
             return back()
-                ->withInput($request->except(['password', 'password_confirmation', 'current_password']))
+                ->withInput($request->except($sensitiveFlashFields))
                 ->with('error', $exception->getMessage());
         });
 

@@ -116,14 +116,28 @@
             </x-ui.alert>
         @endif
 
+@php
+    $savedViewsConfig = [
+        'tableViews' => $savedTableViews ?? [],
+        'printDefaults' => $savedPrintDefaults ?? [],
+        'copy' => [
+            'viewHelp' => __('customization.saved_views.confirm_delete_view_help', ['name' => ':name']),
+            'printHelp' => __('customization.saved_views.confirm_reset_print_help', ['name' => ':name']),
+            'viewDeleted' => __('customization.saved_views.view_deleted'),
+            'printReset' => __('customization.saved_views.print_reset'),
+            'failed' => __('customization.saved_views.delete_failed'),
+        ],
+    ];
+@endphp
         <form
             method="POST"
             action="{{ route('profile.customization.update') }}"
             id="customizationForm"
             data-track-unsaved="false"
             class="tw:grid tw:gap-5"
-            x-data="customizationForm(@js($alpineConfig))"
+            x-data="customizationForm"
         >
+            <script type="application/json" data-alpine-config>{!! json_encode($alpineConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
             @csrf
             @method('PATCH')
             <input type="hidden" name="supplier_context" value="{{ $supplierContext ?? '' }}">
@@ -528,7 +542,7 @@
                     <div class="tw:grid tw:min-w-0 tw:flex-1 tw:gap-1">
                         <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
                             <h2 id="quick-access-title" class="tw:m-0 tw:text-ui-base tw:font-semibold">{{ __('customization.sections.quick_access') }}</h2>
-                            <span class="ui-tabular-nums tw:inline-flex tw:items-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-2 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" x-text="copy.quickAccessCount.replace(':count', quickAccessSelectedCount).replace(':limit', quickAccessLimit)"></span>
+                            <span class="ui-tabular-nums tw:inline-flex tw:items-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-2 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" x-text="quickAccessCountText"></span>
                         </div>
                         <p id="quick-access-help" class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('customization.shortcut_help') }}</p>
                         @if(auth()->user()->isSupplier() && $supplierContext === null)
@@ -546,7 +560,7 @@
                 @endif
                 <div class="ui-density-settings-body tw:grid tw:p-0">
                     @if(count($quickAccessChoices))
-                        <p class="tw:m-0 tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-error/30 tw:bg-error-container tw:px-3 tw:py-2 tw:text-ui-xs tw:font-semibold tw:text-on-error-container" x-show="quickAccessSelectedCount >= quickAccessLimit" x-cloak>
+                        <p class="tw:m-0 tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-error/30 tw:bg-error-container tw:px-3 tw:py-2 tw:text-ui-xs tw:font-semibold tw:text-on-error-container" x-show="quickAccessAtLimit" x-cloak>
                             <x-ui.icon name="circle-alert" size="xs" />
                             <span>{{ __('customization.quick_access_limit_reached') }}</span>
                         </p>
@@ -570,25 +584,25 @@
 
             <x-ui.action-bar>
                 <x-slot:left>
-                    <x-ui.button type="button" variant="ghost" size="sm" x-on:click="$dispatch('open-ui-dialog', 'reset-customization')">
+                    <x-ui.button type="button" variant="ghost" size="sm" x-on:click="openResetDialog()">
                         <x-ui.icon name="rotate-ccw" size="xs" />
                         <span>{{ __('customization.reset_all') }}</span>
                     </x-ui.button>
                     <span class="tw:hidden tw:sm:inline-block tw:h-4 tw:w-px tw:bg-outline-variant" aria-hidden="true"></span>
                     <span class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-ui-xs" role="status" aria-live="polite">
-                        <template x-if="dirtyCount > 0">
+                        <template x-if="hasDirtyChanges">
                             <span class="tw:inline-flex tw:items-center tw:gap-1.5 tw:font-semibold tw:text-warning">
                                 <span class="tw:h-2 tw:w-2 tw:rounded-full tw:bg-warning" aria-hidden="true"></span>
-                                <span x-text="copy.unsaved.replace(':count', dirtyCount)"></span>
+                                <span x-text="unsavedText"></span>
                             </span>
                         </template>
-                        <template x-if="dirtyCount === 0">
+                        <template x-if="isClean">
                             <span class="tw:text-on-surface-variant" x-text="copy.noChanges"></span>
                         </template>
                     </span>
                 </x-slot:left>
                 <x-slot:right>
-                    <x-ui.button type="button" variant="ghost" x-on:click="discard()" x-bind:disabled="dirtyCount === 0" disabled>
+                    <x-ui.button type="button" variant="ghost" x-on:click="discard()" x-bind:disabled="isClean" disabled>
                         {{ __('customization.discard') }}
                     </x-ui.button>
                     <x-ui.button type="submit" x-bind:disabled="saveDisabled">
@@ -609,14 +623,14 @@
                     <x-ui.button
                         type="button"
                         variant="outline"
-                        x-on:click="$dispatch('close-ui-dialog', 'reset-customization')"
+                        x-on:click="closeResetDialog()"
                     >
                         {{ __('customization.keep') }}
                     </x-ui.button>
                     <x-ui.button
                         type="button"
                         variant="danger"
-                        x-on:click="resetAll(); $dispatch('close-ui-dialog', 'reset-customization')"
+                        x-on:click="confirmResetAll()"
                     >
                         {{ __('customization.reset_action') }}
                     </x-ui.button>
@@ -625,61 +639,8 @@
         </form>
 
         {{-- Saved Table Views & Print Defaults (outside main preference form) ---------------- --}}
-        <div
-            x-data="{
-                tableViews: @js($savedTableViews ?? []),
-                printDefaults: @js($savedPrintDefaults ?? []),
-                pending: null,
-                busy: false,
-                copy: @js([
-                    'viewHelp' => __('customization.saved_views.confirm_delete_view_help', ['name' => ':name']),
-                    'printHelp' => __('customization.saved_views.confirm_reset_print_help', ['name' => ':name']),
-                    'viewDeleted' => __('customization.saved_views.view_deleted'),
-                    'printReset' => __('customization.saved_views.print_reset'),
-                    'failed' => __('customization.saved_views.delete_failed'),
-                ]),
-                askDelete(kind, id, label, url) {
-                    this.pending = { kind, id, label, url };
-                    this.$dispatch('open-ui-dialog', 'confirm-saved-view-delete');
-                },
-                get confirmMessage() {
-                    if (!this.pending) return '';
-                    const tpl = this.pending.kind === 'view' ? this.copy.viewHelp : this.copy.printHelp;
-                    return tpl.replace(':name', this.pending.label);
-                },
-                async confirmDelete() {
-                    if (!this.pending || this.busy) return;
-                    this.busy = true;
-                    const item = this.pending;
-                    const csrf = document.querySelector('meta[name=csrf-token]')?.content || '';
-                    try {
-                        const res = await fetch(item.url, {
-                            method: 'DELETE',
-                            credentials: 'same-origin',
-                            headers: {
-                                Accept: 'application/json',
-                                'X-Requested-With': 'XMLHttpRequest',
-                                ...(csrf ? { 'X-CSRF-TOKEN': csrf } : {}),
-                            },
-                        });
-                        if (!res.ok) throw new Error('HTTP ' + res.status);
-                        if (item.kind === 'view') {
-                            this.tableViews = this.tableViews.filter((row) => row.id !== item.id);
-                            window.AdasiToast?.success?.(this.copy.viewDeleted);
-                        } else {
-                            this.printDefaults = this.printDefaults.filter((row) => row.key !== item.id);
-                            window.AdasiToast?.success?.(this.copy.printReset);
-                        }
-                        this.pending = null;
-                        this.$dispatch('close-ui-dialog', 'confirm-saved-view-delete');
-                    } catch {
-                        window.AdasiToast?.error?.(this.copy.failed);
-                    } finally {
-                        this.busy = false;
-                    }
-                },
-            }"
-        >
+        <div x-data="adasiSavedViews">
+            <script type="application/json" data-alpine-config>{!! json_encode($savedViewsConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
             <x-ui.card id="saved-views" data-settings-section aria-labelledby="saved-views-title">
                 <x-slot:header>
                     <h2 id="saved-views-title" class="tw:m-0 tw:text-ui-base tw:font-semibold">{{ __('customization.sections.saved_views') }}</h2>
@@ -689,10 +650,10 @@
                     <section aria-labelledby="saved-table-views-heading" class="tw:grid tw:gap-2.5">
                         <div class="tw:flex tw:items-center tw:gap-2">
                             <h3 id="saved-table-views-heading" class="tw:m-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('customization.saved_views.table_views_heading') }}</h3>
-                            <span class="ui-tabular-nums tw:inline-flex tw:items-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-2 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" x-text="tableViews.length">{{ count($savedTableViews ?? []) }}</span>
+                            <span class="ui-tabular-nums tw:inline-flex tw:items-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-2 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" x-text="tableViewsCount">{{ count($savedTableViews ?? []) }}</span>
                         </div>
-                        <p x-show="tableViews.length === 0" class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant">{{ __('customization.saved_views.table_views_empty') }}</p>
-                        <div x-show="tableViews.length > 0" class="tw:grid tw:gap-2" data-saved-table-views-list>
+                        <p x-show="hasNoTableViews" class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant">{{ __('customization.saved_views.table_views_empty') }}</p>
+                        <div x-show="hasTableViews" class="tw:grid tw:gap-2" data-saved-table-views-list>
                             <template x-for="view in tableViews" :key="view.id">
                                 <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-3.5 tw:py-2.5" :data-saved-table-view-row="view.id">
                                     <div class="tw:min-w-0 tw:flex-1">
@@ -701,7 +662,7 @@
                                             <template x-if="view.is_default">
                                                 <x-ui.status-chip tone="info">{{ __('customization.saved_views.default_badge') }}</x-ui.status-chip>
                                             </template>
-                                            <template x-if="view.scope === 'team'">
+                                            <template x-if="isTeamView(view)">
                                                 <x-ui.status-chip tone="neutral">{{ __('customization.saved_views.team_badge') }}</x-ui.status-chip>
                                             </template>
                                         </div>
@@ -711,7 +672,8 @@
                                         type="button"
                                         variant="danger-outline"
                                         size="sm"
-                                        x-on:click="askDelete('view', view.id, view.name, view.delete_url)"
+                                        x-bind:data-view-id="view.id"
+                                        x-on:click="askDeleteViewFromEl($el)"
                                     >
                                         <x-slot:leading><x-ui.icon name="trash-2" size="xs" /></x-slot:leading>
                                         {{ __('customization.saved_views.delete_view') }}
@@ -724,10 +686,10 @@
                     <section aria-labelledby="saved-print-defaults-heading" class="tw:grid tw:gap-2.5 tw:border-t tw:border-outline-variant tw:pt-5">
                         <div class="tw:flex tw:items-center tw:gap-2">
                             <h3 id="saved-print-defaults-heading" class="tw:m-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('customization.saved_views.print_defaults_heading') }}</h3>
-                            <span class="ui-tabular-nums tw:inline-flex tw:items-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-2 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" x-text="printDefaults.length">{{ count($savedPrintDefaults ?? []) }}</span>
+                            <span class="ui-tabular-nums tw:inline-flex tw:items-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-2 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" x-text="printDefaultsCount">{{ count($savedPrintDefaults ?? []) }}</span>
                         </div>
-                        <p x-show="printDefaults.length === 0" class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant">{{ __('customization.saved_views.print_defaults_empty') }}</p>
-                        <div x-show="printDefaults.length > 0" class="tw:grid tw:gap-2" data-saved-print-defaults-list>
+                        <p x-show="hasNoPrintDefaults" class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant">{{ __('customization.saved_views.print_defaults_empty') }}</p>
+                        <div x-show="hasPrintDefaults" class="tw:grid tw:gap-2" data-saved-print-defaults-list>
                             <template x-for="item in printDefaults" :key="item.key">
                                 <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-3.5 tw:py-2.5" :data-saved-print-default-row="item.key">
                                     <div class="tw:min-w-0 tw:flex-1">
@@ -738,7 +700,8 @@
                                         type="button"
                                         variant="outline"
                                         size="sm"
-                                        x-on:click="askDelete('print', item.key, item.label, item.delete_url)"
+                                        x-bind:data-print-key="item.key"
+                                        x-on:click="askDeletePrintFromEl($el)"
                                     >
                                         <x-slot:leading><x-ui.icon name="rotate-ccw" size="xs" /></x-slot:leading>
                                         {{ __('customization.saved_views.reset_print') }}
@@ -759,7 +722,7 @@
                     <x-ui.button
                         type="button"
                         variant="outline"
-                        x-on:click="pending = null; $dispatch('close-ui-dialog', 'confirm-saved-view-delete')"
+                        x-on:click="cancelDelete()"
                     >
                         {{ __('common.actions.cancel') }}
                     </x-ui.button>

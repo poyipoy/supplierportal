@@ -216,20 +216,22 @@ class ExchangeRateController extends Controller
     {
         Gate::authorize('create', ExchangeRate::class);
 
-        $request->validate([
+        $validated = $request->validate([
             'currency' => ['required', Rule::in(ExchangeRate::CURRENCIES)],
-            'rate_to_idr' => 'required|numeric|min:1',
-            'valid_from' => 'required|date',
+            'rate_to_idr' => ['required', 'numeric', 'min:1', 'max:1000000000', 'regex:/^\d{1,10}(\.\d{1,4})?$/'],
+            'valid_from' => ['required', 'date'],
         ]);
 
-        ExchangeRate::create([
-            'currency' => $request->currency,
-            'rate_to_idr' => $request->rate_to_idr,
-            'valid_from' => $request->valid_from,
-            'created_by' => auth()->id(),
-        ]);
+        DB::transaction(static function () use ($validated, $request): void {
+            ExchangeRate::create([
+                'currency' => $validated['currency'],
+                'rate_to_idr' => $validated['rate_to_idr'],
+                'valid_from' => $validated['valid_from'],
+                'created_by' => $request->user()?->id,
+            ]);
+        });
 
-        $message = __('admin.feedback.rate_added', ['currency' => $request->currency]);
+        $message = __('admin.feedback.rate_added', ['currency' => $validated['currency']]);
         if ($request->expectsJson()) {
             return response()->json(['redirect' => route($this->masterRoutePrefix().'.exchange-rates.index', ['tab' => 'effective']), 'message' => $message]);
         }

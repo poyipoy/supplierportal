@@ -10,6 +10,7 @@ use App\Models\PrItem;
 use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
 use App\Models\User;
+use App\Support\Procurement\SealedOffers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -25,6 +26,9 @@ class ConversationAccessService
         return DB::transaction(function () use ($quotation, $actor, $request): Conversation {
             $pr = PurchaseRequisition::whereKey($quotation->pr_id)->lockForUpdate()->firstOrFail();
             abort_if($pr->isCancelled(), 422);
+            if ($actor->role === 'purchasing') {
+                SealedOffers::assertOpened($pr);
+            }
             PrItem::where('pr_id', $pr->id)->orderBy('id')->lockForUpdate()->get(['id']);
             $quotation = Quotation::whereKey($quotation->id)->lockForUpdate()->firstOrFail();
             abort_unless(in_array($quotation->status, Quotation::CHAT_STATUSES, true), 422);

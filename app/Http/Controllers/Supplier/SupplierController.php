@@ -2,18 +2,21 @@
 
 namespace App\Http\Controllers\Supplier;
 
+use App\Data\Scorecard\ScorecardPeriod;
 use App\Http\Controllers\Controller;
 use App\Models\Announcement;
 use App\Models\Period;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
+use App\Services\Scorecard\ImportSupplierScorecardService;
 use App\Support\BusinessTime;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
 class SupplierController extends Controller
 {
-    public function dashboard()
+    public function dashboard(Request $request, ImportSupplierScorecardService $scorecardService)
     {
         $sid = auth()->id();
 
@@ -26,6 +29,7 @@ class SupplierController extends Controller
                 $belumDirespons = PurchaseRequisition::whereIn('status', ['submitted', 'bidding'])
                     ->visibleToSupplier($sid)
                     ->whereHas('period', fn ($q) => $q->where('status', 'open'))
+                    ->quotationOpen()
                     ->whereDoesntHave('quotations', fn ($q) => $q->where('supplier_id', $sid))->count();
                 $monthStart = BusinessTime::toStorage(BusinessTime::now()->startOfMonth());
                 $monthEnd = BusinessTime::toStorage(BusinessTime::now()->endOfMonth());
@@ -45,7 +49,10 @@ class SupplierController extends Controller
             ->visibleToSupplier($sid)
             ->whereHas('period', fn ($q) => $q->where('status', 'open'))
             ->whereDoesntHave('quotations', fn ($q) => $q->where('supplier_id', $sid))
-            ->orderBy('created_at', 'desc')->take(5)->get();
+            ->quotationOpen()
+            // Nearest deadline first; requisitions without one follow, newest first.
+            ->orderByRaw('quotation_deadline_at IS NULL, quotation_deadline_at')
+            ->orderByDesc('created_at')->take(5)->get();
 
         $poTerbaru = PurchaseOrder::with([
             'quotations.purchaseRequisition.period',
@@ -58,9 +65,14 @@ class SupplierController extends Controller
         $announcements = Announcement::whereNotNull('published_at')
             ->orderBy('published_at', 'desc')->take(3)->get();
 
+        $scorecard = $scorecardService->evaluate(
+            $request->user(),
+            ScorecardPeriod::fromInput($request->query('period')),
+        );
+
         return view('supplier.dashboard', compact(
             'periodeAktif', 'belumDirespons', 'penawaranTerkirim', 'poDiterima',
-            'prBelumRespons', 'poTerbaru', 'announcements'
+            'prBelumRespons', 'poTerbaru', 'announcements', 'scorecard'
         ));
     }
 }

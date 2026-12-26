@@ -60,7 +60,10 @@ class PasswordAssistanceTest extends TestCase
         $dialog = $xpath->query('//*[@role="dialog"][@aria-modal="true"]');
         $this->assertCount(1, $dialog);
         $this->assertSame('Copy the details manually', trim($xpath->evaluate('string(//*[@id="'.$dialog->item(0)->getAttribute('aria-labelledby').'"])')));
-        $this->assertStringContainsString('open: false', $xpath->query('ancestor::*[@x-data][1]', $dialog->item(0))->item(0)->getAttribute('x-data'));
+        $dialogRoot = $xpath->query('ancestor::*[@x-data][1]', $dialog->item(0))->item(0);
+        $this->assertSame('adasiDialog', $dialogRoot->getAttribute('x-data'));
+        $dialogConfig = json_decode($dialogRoot->getAttribute('data-alpine-config'), true);
+        $this->assertSame(false, $dialogConfig['show'] ?? null);
         $this->assertCount(3, $xpath->query('//*[@role="dialog"]//button[@data-password-assistance-copy]'));
         $this->assertCount(1, $xpath->query('//*[@role="dialog"]//*[@role="status"]'));
         $this->assertCount(1, $xpath->query('//*[@role="dialog"]//button[@aria-label="Close dialog"]'));
@@ -74,13 +77,13 @@ class PasswordAssistanceTest extends TestCase
         $this->assertStringContainsString('Contact Person: [Contact Person]', $parameters['body']);
 
         // Simplified layout: no email sub-heading/help copy, WhatsApp is one outline button with the vector logo.
-        $response->assertDontSeeText('Get help by email')->assertDontSeeText('082136753958');
+        $response->assertDontSeeText('Get help by email')->assertDontSeeText('080000000000');
         $whatsapp = $xpath->query('//a[@data-password-assistance-whatsapp]');
         $this->assertCount(1, $whatsapp);
         $link = $whatsapp->item(0);
         $this->assertSame('_blank', $link->getAttribute('target'));
         $this->assertStringContainsString('noopener', $link->getAttribute('rel'));
-        $this->assertStringStartsWith('https://wa.me/6282136753958?text=', $link->getAttribute('href'));
+        $this->assertStringStartsWith('https://wa.me/6280000000000?text=', $link->getAttribute('href'));
         parse_str((string) parse_url($link->getAttribute('href'), PHP_URL_QUERY), $whatsappQuery);
         $this->assertStringContainsString('I need help resetting my Supplier Portal password.', $whatsappQuery['text']);
         $this->assertStringContainsString("Company Name: [Company Name]\nRegistered Email: [Registered Email]", $whatsappQuery['text']);
@@ -115,9 +118,12 @@ class PasswordAssistanceTest extends TestCase
         return new DOMXPath($document);
     }
 
-    public function test_support_email_defaults_to_the_adasi_contact(): void
+    public function test_support_email_defaults_to_the_non_pii_placeholder(): void
     {
-        $this->assertSame('raihan.ramadhan@astra-daido.co.id', config('support.supplier_email'));
+        $this->assertSame('support@example.test', config('support.supplier_email'));
+        $this->assertSame('080000000000', config('support.supplier_whatsapp'));
+        $this->assertNotSame('raihan.ramadhan@astra-daido.co.id', config('support.supplier_email'));
+        $this->assertNotSame('082136753958', config('support.supplier_whatsapp'));
     }
 
     public function test_invalid_support_destination_never_creates_an_active_mailto_link(): void
@@ -135,7 +141,7 @@ class PasswordAssistanceTest extends TestCase
                 ->assertDontSee('href="mailto:', false)
                 ->assertDontSee('<script>alert(1)</script>', false)
                 ->assertSeeText('Chat on WhatsApp')
-                ->assertSee('href="https://wa.me/6282136753958?text=', false);
+                ->assertSee('href="https://wa.me/6280000000000?text=', false);
         }
     }
 }

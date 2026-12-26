@@ -815,6 +815,43 @@ test('corner filter spans full .ag-header height (header + filter row) and updat
     ctrl.destroy();
 });
 
+test('an empty grid is measured again once its horizontal scrollbar has a height', () => {
+    const header = Object.assign(createFakeElement('div'), { offsetHeight: 57, offsetTop: 0 });
+    header.classList.add('ag-header');
+    const scrollbar = Object.assign(createFakeElement('div'), { offsetHeight: 0 });
+    const viewportEl = createFakeElement('div');
+    viewportEl.querySelector = (sel) => ({ '.ag-header': header, '.ag-body-horizontal-scroll': scrollbar })[sel] ?? null;
+
+    const observed = [];
+    let resized = null;
+    let measurements = 0;
+    const ctrl = createCornerFilterController({
+        container: createFakeElement('section'),
+        viewportEl,
+        state: { qbeVisible: true, filters: {}, isEmpty: true },
+        doc: createFakeDoc(),
+        win: {
+            ResizeObserver: class {
+                constructor(callback) { resized = callback; }
+                observe(el) { observed.push(el); }
+                disconnect() {}
+            },
+        },
+        listen: () => {},
+        onHeaderResize: () => { measurements += 1; },
+    });
+    assert.deepEqual(observed, [header, scrollbar]);
+
+    resized();
+    assert.equal(measurements, 0, 'nothing has changed size yet');
+
+    scrollbar.offsetHeight = 16;
+    resized();
+    assert.equal(measurements, 1);
+
+    ctrl.destroy();
+});
+
 test('lookup modal QBE cell preserves operator button, active filter icon, and structured URL params', () => {
     const prevDoc = globalThis.document;
     try {

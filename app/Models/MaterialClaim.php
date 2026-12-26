@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Casts\MaterialClaimStatusCast;
 use App\Enums\MaterialClaimStatus;
 use App\Traits\HasHashids;
+use Closure;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -29,6 +30,16 @@ class MaterialClaim extends Model
     public const STATUS_REJECTED = 'rejected';
 
     public const STATUS_CLOSED = 'closed';
+
+    /** Validation rule for the free-text fields: their columns are TEXT, which holds 65,535 bytes. */
+    public static function fitsTextColumn(): Closure
+    {
+        return static function (string $attribute, string $value, Closure $fail): void {
+            if (strlen($value) > 65535) {
+                $fail(__('claims.validation.text_too_long'));
+            }
+        };
+    }
 
     protected $fillable = [
         'inspection_id',
