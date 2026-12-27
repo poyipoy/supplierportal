@@ -277,6 +277,8 @@ final class EmployeeGridBuilder
                     'active_bank_count' => $activeBanksCount,
                     'linked_email' => $emp->user ? (string) $emp->user->email : null,
                     'linked_role' => $emp->user ? strtoupper((string) $emp->user->role) : null,
+                    'linked_user_id' => $emp->user ? (string) $emp->user->id : '',
+                    'linked_user_name' => $emp->user ? (string) $emp->user->name : '',
                     'show_url' => $showUrl,
                     'update_url' => $updateUrl,
                 ],

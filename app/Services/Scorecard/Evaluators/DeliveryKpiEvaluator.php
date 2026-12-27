@@ -44,19 +44,24 @@ class DeliveryKpiEvaluator
                 }
             }
 
-            $nonReplacementShipments = $po->shipmentItems
-                ->map(static fn ($item) => $item->shipment)
-                ->filter(static fn ($s): bool => $s instanceof Shipment && ! $s->is_replacement && in_array((string) $s->status, [Shipment::STATUS_SUBMITTED, Shipment::STATUS_ARRIVED], true))
-                ->unique('id')
-                ->sortBy('id')
-                ->values();
+            $nonReplacementById = [];
+            foreach ($po->shipmentItems as $item) {
+                $s = $item->shipment;
+                if (
+                    $s instanceof Shipment
+                    && ! $s->is_replacement
+                    && ($s->status === Shipment::STATUS_SUBMITTED || $s->status === Shipment::STATUS_ARRIVED)
+                ) {
+                    $nonReplacementById[(int) $s->id] = $s;
+                }
+            }
+            ksort($nonReplacementById, SORT_NUMERIC);
 
             $shipmentRows = [];
             $shipmentDays = [];
             $invalidReason = null;
 
-            foreach ($nonReplacementShipments as $shipment) {
-                /** @var Shipment $shipment */
+            foreach ($nonReplacementById as $shipment) {
                 $firstQcAt = $firstQcByShipment[(int) $shipment->id] ?? null;
                 if ($firstQcAt === null) {
                     continue;
@@ -67,8 +72,10 @@ class DeliveryKpiEvaluator
                     break;
                 }
 
-                $days = ScorecardMath::calendarDaysWibNullable($shipment->submitted_at, $firstQcAt);
-                if ($days === null) {
+                $submittedBiz = BusinessTime::toBusiness($shipment->submitted_at);
+                $firstQcBiz = BusinessTime::toBusiness($firstQcAt);
+                $days = (int) $submittedBiz->startOfDay()->diffInDays($firstQcBiz->startOfDay(), false);
+                if ($days < 0) {
                     $invalidReason = 'invalid_timestamp_order';
                     break;
                 }
@@ -78,8 +85,8 @@ class DeliveryKpiEvaluator
                     'shipment_id' => $shipment->id,
                     'shipment_hash' => $shipment->hash,
                     'shipment_number' => $shipment->shipment_number,
-                    'submitted_date' => BusinessTime::toBusiness($shipment->submitted_at)->toDateString(),
-                    'qc_date' => BusinessTime::toBusiness($firstQcAt)->toDateString(),
+                    'submitted_date' => $submittedBiz->toDateString(),
+                    'qc_date' => $firstQcBiz->toDateString(),
                     'days' => $days,
                 ];
             }

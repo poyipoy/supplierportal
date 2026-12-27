@@ -3,8 +3,11 @@
 namespace App\Console\Commands;
 
 use App\Models\Conversation;
+use App\Models\LocalInvoice;
 use App\Models\LocalPurchaseOrder;
+use App\Models\PurchaseOrder;
 use App\Models\User;
+use App\Support\WorkspaceShell;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Http\Request;
@@ -24,6 +27,7 @@ class ProfileCriticalPaths extends Command
         {--json : Emit machine-readable JSON}
         {--length=25 : Grid page size}
         {--runs=1 : Measured runs per path after one warm-up run; P50/P95 are taken over these}
+        {--embedded : Measure the actual embedded page instead of its outer workspace shell}
         {--only= : Comma-separated path names to profile}';
 
     protected $description = 'Profile representative read-only application paths in a local environment';
@@ -41,9 +45,18 @@ class ProfileCriticalPaths extends Command
         config(['session.driver' => 'array', 'sso.enabled' => false]);
 
         $users = [
+            'admin' => $this->activeUser('admin'),
             'purchasing' => $this->activeUser('purchasing'),
             'qc' => $this->activeUser('qc'),
             'finance' => $this->activeUser('finance'),
+            'ga' => $this->activeUser('ga'),
+            'accounting' => $this->activeUser('accounting'),
+            'employee' => User::query()
+                ->where('role', 'employee')
+                ->where('is_active', true)
+                ->where('account_status', User::ACCOUNT_STATUS_ACTIVE)
+                ->whereHas('employee', static fn ($query) => $query->where('is_active', true))
+                ->orderBy('id')->first(),
             'supplier_import' => User::query()->importEligible()->orderBy('id')->first(),
             'supplier_local' => User::query()->localEligible()->orderBy('id')->first(),
         ];
@@ -66,6 +79,7 @@ class ProfileCriticalPaths extends Command
                 'laravel' => app()->version(),
                 'database' => DB::connection()->getDatabaseName(),
                 'runs_per_path' => $runs,
+                'embedded_pages' => (bool) $this->option('embedded'),
             ],
             'dataset' => $this->datasetCounts(),
             'profiles' => $profiles,
@@ -107,10 +121,20 @@ class ProfileCriticalPaths extends Command
         $vsBestRange = ['date_from' => '2020-01', 'date_to' => '2035-12'];
 
         return [
+            'login' => ['guest', $page('login')],
+            'admin.dashboard' => ['admin', $page('admin.dashboard')],
+            'admin.users.index' => ['admin', $page('admin.users.index')],
             'purchasing.dashboard' => ['purchasing', $page('purchasing.dashboard')],
             'supplier.dashboard' => ['supplier_import', $page('supplier.dashboard')],
+            'purchasing.requisitions.index' => ['purchasing', $page('purchasing.requisitions.index')],
             'purchasing.requisitions.grid-data' => ['purchasing', $grid('purchasing.requisitions.grid-data')],
+            'purchasing.requisitions.create' => ['purchasing', $page('purchasing.requisitions.create')],
             'purchasing.purchase-orders.grid-data' => ['purchasing', $grid('purchasing.purchase-orders.grid-data')],
+            'purchasing.purchase-orders.show' => ['purchasing', function () use ($page) {
+                $order = PurchaseOrder::query()->orderByDesc('id')->first();
+
+                return $order ? $page('purchasing.purchase-orders.show', [$order])() : 'no import purchase order';
+            }],
             'purchasing.comparison.inter-supplier' => ['purchasing', $page('purchasing.comparison.inter-supplier')],
             'purchasing.comparison.historical' => ['purchasing', function () use ($users) {
                 $supplier = $users['supplier_import'];
@@ -140,10 +164,17 @@ class ProfileCriticalPaths extends Command
                     : $grid('purchasing.comparison.vs-best.grid-data', $vsBestRange + ['search' => $keyword])();
             }],
             'purchasing.quotations.index' => ['purchasing', $page('purchasing.quotations.index')],
+            'qc.dashboard' => ['qc', $page('qc.dashboard')],
             'qc.inspections.history.grid-data' => ['qc', $grid('qc.inspections.history.grid-data')],
             'purchasing.claims.history.grid-data' => ['purchasing', $grid('purchasing.claims.history.grid-data')],
             'finance.dashboard' => ['finance', $page('finance.dashboard')],
             'finance.invoices.index' => ['finance', $page('finance.invoices.index')],
+            'finance.invoices.show' => ['finance', function () use ($page) {
+                $invoice = LocalInvoice::query()->orderByDesc('id')->first();
+
+                return $invoice ? $page('finance.invoices.show', [$invoice])() : 'no local invoice';
+            }],
+            'finance.employees.index' => ['finance', $page('finance.employees.index', query: ['per_page' => 100])],
             'finance.local-procurement.index' => ['finance', $page('finance.local-procurement.index')],
             'finance.local-procurement.goods-receipts.grid-data' => ['finance', function () use ($length) {
                 $purchaseOrder = LocalPurchaseOrder::query()->withCount('goodsReceipts')->orderByDesc('goods_receipts_count')->orderBy('id')->first();
@@ -152,7 +183,13 @@ class ProfileCriticalPaths extends Command
                     ? [route('finance.local-procurement.goods-receipts.grid-data', $purchaseOrder), $this->gridQuery($length), true]
                     : 'no local purchase order';
             }],
+            'local-supplier.dashboard' => ['supplier_local', $page('local-supplier.dashboard')],
             'local-supplier.invoices.index' => ['supplier_local', $page('local-supplier.invoices.index')],
+            'ga.dashboard' => ['ga', $page('ga.dashboard')],
+            'ga.employees.index' => ['ga', $page('ga.employees.index', query: ['per_page' => 100])],
+            'ga.employees.grid-data' => ['ga', $grid('ga.employees.grid-data')],
+            'employee.claims.index' => ['employee', $page('employee.claims.index')],
+            'accounting.dashboard' => ['accounting', $page('accounting.dashboard')],
             'notifications.unread-count' => ['purchasing', $json('notifications.unread-count')],
             'notifications.summary' => ['purchasing', $json('notifications.summary')],
             'conversations.unread-count' => ['purchasing', $json('conversations.unread-count')],
@@ -175,14 +212,14 @@ class ProfileCriticalPaths extends Command
     {
         $result = ['path' => $path, 'role' => $role, 'query_count' => 0, 'sql_ms' => 0.0, 'response_ms' => 0.0, 'p50_ms' => 0.0,
             'p95_ms' => 0.0, 'runs' => 0, 'peak_mb' => 0.0, 'response_bytes' => 0, 'http_status' => null, 'status' => 'ok',
-            'error' => null, 'slowest_queries' => []];
+            'error' => null, 'slowest_queries' => [], 'samples_ms' => []];
 
-        if (! $user) {
+        if (! $user && $role !== 'guest') {
             return ['status' => 'skipped', 'error' => "no active {$role} user"] + $result;
         }
 
         try {
-            Auth::guard('web')->setUser($user);
+            $this->setProfileUser($user);
             $target = $resolve();
         } catch (Throwable $exception) {
             return ['status' => 'error', 'error' => $exception::class.': '.$exception->getMessage()] + $result;
@@ -192,13 +229,16 @@ class ProfileCriticalPaths extends Command
         }
 
         [$url, $query, $ajax] = $target;
+        if ($role !== 'guest' && ! $ajax && $this->option('embedded')) {
+            $query[WorkspaceShell::EMBED_QUERY_PARAM] = '1';
+        }
         $timings = [];
         if (function_exists('memory_reset_peak_usage')) {
             memory_reset_peak_usage();
         }
 
         for ($run = 0; $run <= $runs; $run++) {
-            Auth::guard('web')->setUser($user);
+            $this->setProfileUser($user);
             DB::beginTransaction();
             DB::flushQueryLog();
             DB::enableQueryLog();
@@ -253,8 +293,18 @@ class ProfileCriticalPaths extends Command
             'response_ms' => round($timings[intdiv(count($timings) - 1, 2)], 2),
             'p50_ms' => round($timings[intdiv(count($timings) - 1, 2)], 2),
             'p95_ms' => round($timings[(int) ceil(0.95 * count($timings)) - 1], 2),
+            'samples_ms' => array_map(static fn (float $elapsed): float => round($elapsed, 2), $timings),
             'peak_mb' => round(memory_get_peak_usage(true) / 1_048_576, 2),
         ]);
+    }
+
+    private function setProfileUser(?User $user): void
+    {
+        if ($user === null) {
+            Auth::guard('web')->forgetUser();
+        } else {
+            Auth::guard('web')->setUser($user);
+        }
     }
 
     private function activeUser(string $role): ?User
@@ -293,6 +343,7 @@ class ProfileCriticalPaths extends Command
             'messages',
             'material_claims',
             'qc_inspections',
+            'employees',
         ])->mapWithKeys(fn (string $table): array => [$table => DB::table($table)->count()])->all();
     }
 }

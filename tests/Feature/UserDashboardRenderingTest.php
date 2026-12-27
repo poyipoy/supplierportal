@@ -21,12 +21,12 @@ class UserDashboardRenderingTest extends TestCase
         });
         $cases = [
             ['admin', 'admin', 'admin.dashboard', 'summary', 'rates', 'Administrative Attention', 'Manage Users'],
-            ['purchasing', 'purchasing', 'purchasing.dashboard', 'metrics', 'exceptions', 'Operational Action Queue', 'Create Requisition'],
-            ['finance', 'finance', 'finance.dashboard', 'batches', 'forecast', 'Payment Forecast', 'Finance AP Dashboard'],
+            ['purchasing', 'purchasing', 'purchasing.dashboard', 'metrics', 'exceptions', 'Action Required', 'Create Requisition'],
+            ['finance', 'finance', 'finance.dashboard', 'ops_charts', 'forecast', 'Payment Forecast', 'Finance AP Dashboard'],
             ['accounting', 'accounting', 'accounting.dashboard', 'lifecycle', 'invoices', 'Recent Submissions', 'Invoice Register'],
             ['qc', 'qc', 'qc.dashboard', 'charts', 'waiting', 'Recent Inspection Activity', 'View Full History'],
-            ['ga', 'ga', 'ga.dashboard', 'claims', 'statuses', __('ga.verification.basic_label', [], 'en'), __('ga.review.new_claim', [], 'en')],
-            ['supplier', 'supplier.import', 'supplier.dashboard', 'metrics', 'orders', 'Latest Purchase Orders', 'Supplier Dashboard'],
+            ['ga', 'ga', 'ga.dashboard', 'employees', 'statuses', __('dashboard.infor.ga.group_employees', [], 'en'), __('payment_voucher.actions.new', [], 'en')],
+            ['supplier', 'supplier.import', 'supplier.dashboard', 'analytics', 'metrics', 'Latest Purchase Orders', 'Supplier Dashboard'],
             ['supplier', 'supplier.local', 'local-supplier.dashboard', 'company', 'invoices', __('finance.labels.invoices_recent', [], 'en'), __('local_invoice.actions.submit', [], 'en')],
         ];
         foreach ($cases as [$role, $audience, $route, $hidden, $required, $requiredTitle, $action]) {
@@ -73,8 +73,8 @@ class UserDashboardRenderingTest extends TestCase
     {
         $cases = [
             ['admin', 'admin', 'admin.dashboard', ['admin.summary' => 12, 'admin.rates' => 8, 'admin.shortcuts' => 4, 'admin.notifications' => 12]],
-            ['purchasing', 'purchasing', 'purchasing.dashboard', ['purchasing.exceptions' => 12, 'purchasing.metrics' => 12, 'purchasing.analytics' => 12, 'purchasing.recent_requisitions' => 5, 'purchasing.arrivals' => 7]],
-            ['supplier', 'supplier.import', 'supplier.dashboard', ['supplier.import.metrics' => 12, 'supplier.import.quotations' => 12, 'supplier.import.orders' => 8, 'supplier.import.updates' => 4]],
+            ['purchasing', 'purchasing', 'purchasing.dashboard', ['purchasing.exceptions' => 6, 'purchasing.metrics' => 6, 'purchasing.analytics' => 12]],
+            ['supplier', 'supplier.import', 'supplier.dashboard', ['supplier.import.metrics' => 6, 'supplier.import.analytics' => 6]],
         ];
 
         foreach ($cases as [$role, $audience, $route, $widths]) {
@@ -93,12 +93,12 @@ class UserDashboardRenderingTest extends TestCase
             ->assertSee('class="tw:min-w-0 tw:lg:col-span-12" data-dashboard-widget="admin.rates"', false);
 
         $purchasing = $this->dashboardUser('purchasing', 'purchasing', ['purchasing' => [
-            'hidden' => ['purchasing.recent_requisitions'],
-            'order' => ['purchasing.exceptions', 'purchasing.arrivals', 'purchasing.metrics', 'purchasing.analytics', 'purchasing.recent_requisitions'],
+            'hidden' => ['purchasing.metrics'],
+            'order' => ['purchasing.exceptions', 'purchasing.metrics', 'purchasing.analytics'],
         ]]);
         $this->actingAs($purchasing)->get(route('purchasing.dashboard'))->assertOk()
-            ->assertSee('class="tw:min-w-0 tw:lg:col-span-12" data-dashboard-widget="purchasing.arrivals"', false)
-            ->assertDontSee('data-dashboard-widget="purchasing.recent_requisitions"', false);
+            ->assertSee('class="tw:min-w-0 tw:lg:col-span-12" data-dashboard-widget="purchasing.exceptions"', false)
+            ->assertDontSee('data-dashboard-widget="purchasing.metrics"', false);
     }
 
     private function dashboardUser(string $role, string $audience, ?array $layouts = null): User

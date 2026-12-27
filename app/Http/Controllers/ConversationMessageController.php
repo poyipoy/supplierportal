@@ -86,6 +86,7 @@ class ConversationMessageController extends Controller
             'supplierUser.supplier',
             'latestMessage.sender',
             'negotiationThread',
+            'participants',
         ])
             ->findOrFail($id);
 

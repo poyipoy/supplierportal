@@ -13,6 +13,18 @@ class PrItem extends Model
 {
     use HasHashids;
 
+    protected static function booted(): void
+    {
+        static::saved(static function (): void {
+            PurchaseRequisition::bumpTotalsCacheVersion();
+            PurchaseOrder::bumpTotalsCacheVersion();
+        });
+        static::deleted(static function (): void {
+            PurchaseRequisition::bumpTotalsCacheVersion();
+            PurchaseOrder::bumpTotalsCacheVersion();
+        });
+    }
+
     public const DEFAULT_UNIT = UnitCatalog::DEFAULT_UNIT;
 
     public const HS_SOURCE_AUTO = 'auto';

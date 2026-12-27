@@ -52,41 +52,54 @@ class QuantityKpiEvaluator
                 continue;
             }
 
-            $inspectedShipmentIds = $po->qcInspections
-                ->pluck('shipment_id')
-                ->filter()
-                ->map(static fn ($id): int => (int) $id)
-                ->unique()
-                ->all();
-
-            $activeShipments = $po->shipmentItems
-                ->map(static fn ($item) => $item->shipment)
-                ->filter(static fn ($s): bool => $s instanceof Shipment && ! $s->is_replacement && in_array((string) $s->status, [Shipment::STATUS_SUBMITTED, Shipment::STATUS_ARRIVED], true))
-                ->unique('id')
-                ->values();
-
-            $hasInTransit = $activeShipments->contains(static fn (Shipment $s): bool => $s->status === Shipment::STATUS_SUBMITTED);
-            $hasUninspectedArrived = $activeShipments->contains(
-                static fn (Shipment $s): bool => $s->status === Shipment::STATUS_ARRIVED && ! in_array((int) $s->id, $inspectedShipmentIds, true)
-            );
-
-            $isReplacementByShipment = [];
-            foreach ($po->shipmentItems as $si) {
-                if ($si->shipment instanceof Shipment) {
-                    $isReplacementByShipment[(int) $si->shipment->id] = (bool) $si->shipment->is_replacement;
+            $inspectedShipmentIdSet = [];
+            foreach ($po->qcInspections as $inspection) {
+                if ($inspection->shipment_id) {
+                    $inspectedShipmentIdSet[(int) $inspection->shipment_id] = true;
                 }
             }
 
-            $nonReplacementInspections = $po->qcInspections->filter(static function ($inspection) use ($isReplacementByShipment): bool {
-                if ($inspection->shipment_id === null) {
-                    return true;
+            $hasInTransit = false;
+            $hasUninspectedArrived = false;
+            $isReplacementByShipment = [];
+            foreach ($po->shipmentItems as $si) {
+                $s = $si->shipment;
+                if (! $s instanceof Shipment) {
+                    continue;
                 }
+                $sid = (int) $s->id;
+                $isReplacement = (bool) $s->is_replacement;
+                $isReplacementByShipment[$sid] = $isReplacement;
 
-                return ! ($isReplacementByShipment[(int) $inspection->shipment_id] ?? false);
-            });
+                if (! $isReplacement) {
+                    if ($s->status === Shipment::STATUS_SUBMITTED) {
+                        $hasInTransit = true;
+                    } elseif ($s->status === Shipment::STATUS_ARRIVED && ! isset($inspectedShipmentIdSet[$sid])) {
+                        $hasUninspectedArrived = true;
+                    }
+                }
+            }
 
-            $nonReplacementItems = $nonReplacementInspections->flatMap(static fn ($inspection) => $inspection->items);
-            if ($nonReplacementItems->isEmpty() || $nonReplacementItems->contains(static fn ($item): bool => $item->good_qty === null || $item->ng_qty === null)) {
+            $goodQty = 0;
+            $ngQty = 0;
+            $hasAnyNonReplacementItem = false;
+            $hasNullQc = false;
+            foreach ($po->qcInspections as $inspection) {
+                if ($inspection->shipment_id !== null && ($isReplacementByShipment[(int) $inspection->shipment_id] ?? false)) {
+                    continue;
+                }
+                foreach ($inspection->items as $item) {
+                    $hasAnyNonReplacementItem = true;
+                    if ($item->good_qty === null || $item->ng_qty === null) {
+                        $hasNullQc = true;
+                        break 2;
+                    }
+                    $goodQty += (int) $item->good_qty;
+                    $ngQty += (int) $item->ng_qty;
+                }
+            }
+
+            if (! $hasAnyNonReplacementItem || $hasNullQc) {
                 $excludedCount++;
                 $breakdown[] = [
                     'po_id' => $po->id,
@@ -105,8 +118,6 @@ class QuantityKpiEvaluator
                 continue;
             }
 
-            $goodQty = (int) $nonReplacementItems->sum('good_qty');
-            $ngQty = (int) $nonReplacementItems->sum('ng_qty');
             $physicalArrivedQty = $goodQty + $ngQty;
 
             $isFinalizedStatus = in_array((string) $po->status, ['completed', 'closed'], true);

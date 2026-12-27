@@ -63,16 +63,37 @@ class EmployeeController extends Controller
         $routePrefix = $this->routePrefix($request);
         $ssr = $grid->ssrPayload($request, $routePrefix, $selectedDepartment);
 
-        $allowedLinkRoles = EmployeeAccountService::linkableRolesFor($actor);
-        $availableUsers = $accounts->availableInternalUsers(null, $actor);
-        $allLinkableUsers = User::query()
-            ->whereIn('role', $allowedLinkRoles)
-            ->where('is_active', true)
-            ->where('account_status', User::ACCOUNT_STATUS_ACTIVE)
-            ->with('employee:id,user_id,name')
-            ->orderBy('name')
-            ->get(['id', 'name', 'email', 'role']);
-        $activeDepartments = Department::query()->active()->orderBy('name')->get(['id', 'name']);
+        // Grid rows already carry the edit payload. Only a failed submission needs a
+        // server-rendered edit form and the lookup labels for its original input.
+        $oldModal = $request->old('_employee_modal');
+        $failedEditEmployee = null;
+        if (is_string($oldModal) && str_starts_with($oldModal, 'edit_')) {
+            $token = substr($oldModal, 5);
+            $employeeId = ctype_digit($token) ? (int) $token : HashidCodec::decode($token);
+            if ($employeeId !== null) {
+                $failedEditEmployee = $ssr['employees']->getCollection()->firstWhere('id', $employeeId);
+                if ($failedEditEmployee === null && ! ctype_digit($token)) {
+                    $failedEditEmployee = Employee::query()
+                        ->with(['user:id,name,email,role,is_active', 'departmentRef:id,name,is_active'])
+                        ->withCount('activeBankAccounts')
+                        ->find($employeeId);
+                }
+            }
+        }
+        $restoreAddForm = $oldModal === 'add';
+        $availableUsers = $restoreAddForm ? $accounts->availableInternalUsers(null, $actor) : collect();
+        $allLinkableUsers = $failedEditEmployee
+            ? User::query()
+                ->whereIn('role', EmployeeAccountService::linkableRolesFor($actor))
+                ->where('is_active', true)
+                ->where('account_status', User::ACCOUNT_STATUS_ACTIVE)
+                ->with('employee:id,user_id,name')
+                ->orderBy('name')
+                ->get(['id', 'name', 'email', 'role'])
+            : collect();
+        $activeDepartments = ($restoreAddForm || $failedEditEmployee)
+            ? Department::query()->active()->orderBy('name')->get(['id', 'name'])
+            : collect();
         $canEditDepartment = $actor->isFinance() || $actor->isAdmin();
 
         $initialSearch = GridRequest::queryString($request, 'search');
@@ -101,6 +122,7 @@ class EmployeeController extends Controller
             'availableUsers' => $availableUsers,
             'allLinkableUsers' => $allLinkableUsers,
             'activeDepartments' => $activeDepartments,
+            'failedEditEmployee' => $failedEditEmployee,
             'canEditDepartment' => $canEditDepartment,
             'routePrefix' => $routePrefix,
             'initialSearch' => $initialSearch,
@@ -481,6 +503,9 @@ class EmployeeController extends Controller
     ) {
         $actor = $request->user();
         $canEditDepartment = $actor->isFinance() || $actor->isAdmin();
+        if ($request->filled('_employee_modal')) {
+            $request->merge(['_employee_modal' => 'edit_'.$employee->hash]);
+        }
         $rawAccountMode = $request->input('account_mode', EmployeeAccountService::MODE_KEEP);
         $accountMode = is_string($rawAccountMode) ? $rawAccountMode : EmployeeAccountService::MODE_KEEP;
         $allowedLinkRoles = EmployeeAccountService::linkableRolesFor($actor);

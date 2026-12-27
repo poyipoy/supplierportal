@@ -26,6 +26,18 @@ final class SealedOffers
         $query->whereRaw('NOT '.self::sealedSql($prIdColumn));
     }
 
+    /**
+     * Keep only rows whose already-joined requisition alias is not sealed.
+     * Callers must join `$prAlias` on the quotation's `pr_id` so the predicate
+     * evaluates against the exact same requisition row as `whereUnsealed()`.
+     */
+    public static function whereUnsealedOnJoinedRequisition(
+        Builder|QueryBuilder $query,
+        string $prAlias = 'purchase_requisitions',
+    ): void {
+        $query->whereRaw("NOT ({$prAlias}.is_sealed = 1 AND {$prAlias}.offers_opened_at IS NULL)");
+    }
+
     /** SQL that is true when the requisition behind $prIdColumn is sealed. */
     public static function sealedSql(string $prIdColumn = 'quotations.pr_id'): string
     {

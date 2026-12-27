@@ -99,6 +99,22 @@ class PriceComparisonVsBestEligibilityTest extends TestCase
         $this->assertSame(0, $this->vsBest(['material_name' => 'Unknown Material'])->json('pagination.total'));
     }
 
+    public function test_deferred_default_page_matches_explicit_sort_and_invalidates_on_new_quote(): void
+    {
+        $defaultRows = $this->vsBest()->json('data');
+        $explicitRows = $this->vsBest(['sort' => json_encode([['col' => 'potential_difference', 'dir' => 'desc']], JSON_THROW_ON_ERROR)])->json('data');
+
+        $this->assertSame(array_column($explicitRows, 'id'), array_column($defaultRows, 'id'));
+
+        $newPr = PurchaseRequisition::create(['period_id' => $this->period->id, 'created_by' => $this->purchasing->id, 'pr_number' => 'REQ/CUR/NEW', 'status' => 'bidding']);
+        $newItem = $newPr->items()->create($this->itemAttributes('Flat'));
+        $newQuote = Quotation::create(['pr_id' => $newPr->id, 'supplier_id' => $this->supplier->id, 'exchange_rate_id' => $this->rate->id, 'currency' => 'USD', 'status' => 'submitted', 'submitted_at' => '2026-10-02 09:00:00']);
+        $newQuoteItem = $newQuote->items()->create(['pr_item_id' => $newItem->id, 'is_available' => true, 'price_per_kg' => 25, 'amount' => 250]);
+
+        $afterRows = $this->vsBest()->json('data');
+        $this->assertSame((string) $newQuoteItem->id, $afterRows[0]['id']);
+    }
+
     private function vsBest(array $filters = [])
     {
         return $this->actingAs($this->purchasing)

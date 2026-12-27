@@ -248,6 +248,52 @@
                         @if(! $isPeriodCappedInitial) hidden @endif
                     >{{ $isPeriodCappedInitial ? __($pca.'.chart_axis_capped_note', ['shown' => 6, 'total' => $chartPeriodCount]) : '' }}</p>
                 </div>
+                @if(! empty($selectedMaterialName) && ! $isMultiMaterial)
+                    @php
+                        $frontierUrl = route('purchasing.analytics.comparison.historical-frontier', array_filter([
+                            'material_name' => $selectedMaterialName,
+                            'shape' => $selectedShape ?? null,
+                            'currency' => $currency,
+                            'supplier_id' => $selectedSupplierId ?? null,
+                        ], static fn ($v): bool => $v !== null && $v !== ''));
+                        $pricingFrontierI18n = array_merge(__('charts.pricing'), __('charts.legend'));
+                    @endphp
+                    <div class="tw:mt-3" data-pricing-analytics-root>
+                        <script type="application/json" data-pricing-analytics-i18n>@json($pricingFrontierI18n)</script>
+                        <x-ui.chart
+                            id="historicalBestFrontierChart"
+                            :label="__('charts.pricing.frontier_title')"
+                            :title="__('charts.pricing.frontier_title')"
+                            :subtitle="__('charts.pricing.frontier_subtitle')"
+                            direction="lower"
+                            formula-version="pricing-v1.0"
+                            :methodology="__('charts.pricing.frontier_methodology')"
+                            :analytics-endpoint="$frontierUrl"
+                            analytics-kind="pricing-frontier"
+                            export-filename="purchasing-best-price-frontier"
+                            :deferred="true"
+                            :show-toolbar="true"
+                            :show-csv-export="true"
+                            :empty-message="__('charts.pricing.empty_frontier')"
+                            plot-class="tw:h-64"
+                        >
+                            <x-slot:scope>{{ $selectedMaterialName }} ({{ $currency }})</x-slot:scope>
+                            <x-slot:table>
+                                <table class="ui-table tw:w-full tw:m-0">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">{{ __('charts.pricing.col_date') }}</th>
+                                            <th scope="col">{{ __('charts.pricing.col_po') }}</th>
+                                            <th scope="col">{{ __('charts.pricing.col_observed') }}</th>
+                                            <th scope="col">{{ __('charts.pricing.col_frontier') }}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody data-adasi-chart-table-body></tbody>
+                                </table>
+                            </x-slot:table>
+                        </x-ui.chart>
+                    </div>
+                @endif
 @php $historicalChartFrame = ob_get_clean(); @endphp
 @php ob_start(); @endphp
         <section id="historicalSupportingSection" class="tw:grid tw:min-w-0 tw:gap-2{{ $isFlushHistorical && ! $chartData ? ' tw:hidden' : '' }}" aria-labelledby="historicalSupportingTable-title" @if($isFlushHistorical) data-historical-data-part @endif>

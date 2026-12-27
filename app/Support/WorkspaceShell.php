@@ -102,6 +102,7 @@ class WorkspaceShell
         '*.materials',
         '*.search',
         // JSON endpoints that are not pages (they return data, never HTML).
+        '*.analytics.*',
         'ui.lookups.*',
         'global-search.*',
         'finance.invoices.summary',

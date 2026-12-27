@@ -503,7 +503,17 @@ function initWorkbenchInstance(workbenchEl) {
         });
 
         const ChartCtor = window.Chart;
-        if (!canvas || typeof ChartCtor !== 'function') return;
+        if (!canvas) return;
+        if (typeof ChartCtor !== 'function') {
+            if (!workbenchEl.dataset.waitingForChartJs && typeof window.AdasiLoadChartJs === 'function') {
+                workbenchEl.dataset.waitingForChartJs = 'true';
+                window.AdasiLoadChartJs().then((loaded) => {
+                    delete workbenchEl.dataset.waitingForChartJs;
+                    if (typeof loaded === 'function') renderSummary(currentSummary);
+                });
+            }
+            return;
+        }
 
         const colors = theme?.getColors?.() || {};
         const hasValues = slices.some((s) => Number(s[valueField]) > 0);

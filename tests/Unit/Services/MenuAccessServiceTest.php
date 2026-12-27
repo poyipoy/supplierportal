@@ -13,6 +13,7 @@ use App\Services\MenuAccess\MenuAccessService;
 use App\Support\PortalContext;
 use Illuminate\Cache\Events\RetrievingKey;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Tests\TestCase;
@@ -287,5 +288,27 @@ class MenuAccessServiceTest extends TestCase
 
         $this->expectException(BusinessRuleViolation::class);
         $this->service->updateUserOverrides($qc, [$adminUsersMenu->id => UserMenuOverride::EFFECT_ALLOW], $admin);
+    }
+
+    public function test_storage_readiness_is_cached_across_service_instances_without_repeated_schema_queries(): void
+    {
+        $this->assertTrue($this->service->isStorageReady());
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            app()->forgetInstance(MenuAccessService::class);
+            $fresh = app(MenuAccessService::class);
+            $this->assertTrue($fresh->isStorageReady());
+            $queries = DB::getQueryLog();
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $schemaQueries = array_filter(
+            $queries,
+            static fn (array $entry): bool => str_contains(strtolower((string) ($entry['query'] ?? '')), 'information_schema'),
+        );
+        $this->assertSame([], $schemaQueries, 'Cached storage readiness must not query information_schema on repeat requests.');
     }
 }

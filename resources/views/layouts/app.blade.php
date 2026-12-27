@@ -13,6 +13,8 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     @auth
         <meta name="adasi-print-preview-url" content="{{ route('print-preview.show', ['printJob' => 'printjobplaceholder']) }}">
+        <meta name="adasi-telemetry-enabled" content="{{ config('observability.frontend_telemetry_enabled', false) ? '1' : '0' }}">
+        <meta name="adasi-telemetry-url" content="{{ route('telemetry.frontend.store') }}">
     @endauth
     <script>
         window.AdasiLoginUrl = @js(route('login'));

@@ -38,4 +38,26 @@ class HashidCodecTest extends TestCase
             }
         }
     }
+
+    public function test_encode_memoization_respects_active_connection_and_config_changes(): void
+    {
+        HashidCodec::clearMemo();
+
+        config(['portal_urls.long_hashids.enabled' => false]);
+        $shortFirst = HashidCodec::encode(42);
+        $shortSecond = HashidCodec::encode(42);
+        $this->assertSame($shortFirst, $shortSecond);
+        $this->assertSame(Hashids::connection('main')->encode(42), $shortSecond);
+
+        config(['portal_urls.long_hashids.enabled' => true]);
+        $longFirst = HashidCodec::encode(42);
+        $longSecond = HashidCodec::encode(42);
+        $this->assertSame($longFirst, $longSecond);
+        $this->assertSame(Hashids::connection('long')->encode(42), $longSecond);
+        $this->assertNotSame($shortFirst, $longFirst);
+
+        HashidCodec::clearMemo();
+        config(['portal_urls.long_hashids.enabled' => false]);
+        $this->assertSame($shortFirst, HashidCodec::encode(42));
+    }
 }

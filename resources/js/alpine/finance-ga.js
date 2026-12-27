@@ -617,6 +617,11 @@ export function paymentForecastModule(initialConfig = null) {
             forecastRequestSeq += 1;
             activeForecastController?.abort?.();
             activeForecastController = null;
+            if (this._onThemeChange && globalThis.window?.removeEventListener) {
+                globalThis.window.removeEventListener('adasi:theme-change', this._onThemeChange);
+                globalThis.window.removeEventListener('adasi:accent-change', this._onThemeChange);
+                this._onThemeChange = null;
+            }
             forecastChart?.destroy?.();
             forecastChart = null;
         },
@@ -640,17 +645,69 @@ export function paymentForecastModule(initialConfig = null) {
             const canvas = globalThis.document?.getElementById?.('paymentForecastChart');
             const theme = globalThis.window?.AdasiChart;
             const ChartCtor = globalThis.Chart || globalThis.window?.Chart;
-            if (!canvas || !theme || typeof ChartCtor !== 'function') return;
+            if (!canvas || !theme) return;
+            if (typeof ChartCtor !== 'function') {
+                if (!this._waitingForChartJs && typeof globalThis.window?.AdasiLoadChartJs === 'function') {
+                    this._waitingForChartJs = true;
+                    globalThis.window.AdasiLoadChartJs().then((loaded) => {
+                        this._waitingForChartJs = false;
+                        if (typeof loaded === 'function') this.initChart();
+                    });
+                }
+                return;
+            }
+
+            if (forecastChart) {
+                forecastChart.destroy();
+                forecastChart = null;
+            }
 
             const labels = this.currentData.map((d) => d.short_label || d.label || d.week || d.month);
             const periodAmounts = this.currentData.map((d) => d.period_amount);
             const cumulativeAmounts = this.currentData.map((d) => d.cumulative_amount);
             const self = this;
+            const reducedMotion = Boolean(globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+            const lineColor = theme.color('series-3');
+            const barColor = theme.color('series-1');
+            const surfaceColor = theme.color('surface');
+            const gridColor = theme.color('gridLine');
             const scales = theme.getScales({
                 yMaxTicks: 5,
                 yBeginAtZero: true,
                 yFormat: theme.compactTicks('Rp '),
             });
+            scales.x = {
+                ...scales.x,
+                border: { display: false },
+                grid: { display: false },
+            };
+            scales.y = {
+                ...scales.y,
+                border: { display: false, dash: [2, 4] },
+                grid: { ...(scales.y?.grid || {}), color: gridColor, drawTicks: false },
+            };
+
+            // Subtle Artificial Analysis vertical crosshair guide on hover (purely visual).
+            const verticalCrosshair = {
+                id: 'forecastVerticalCrosshair',
+                afterDatasetsDraw(chartInstance) {
+                    const active = chartInstance.tooltip?.getActiveElements?.();
+                    if (!active || active.length === 0) return;
+                    const x = active[0].element?.x;
+                    if (!Number.isFinite(x)) return;
+                    const { ctx, chartArea } = chartInstance;
+                    const colors = theme.getColors?.() || {};
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.setLineDash([3, 3]);
+                    ctx.strokeStyle = colors.gridLine || colors.outlineVariant || '#CBD5E1';
+                    ctx.lineWidth = 1;
+                    ctx.moveTo(x, chartArea.top);
+                    ctx.lineTo(x, chartArea.bottom);
+                    ctx.stroke();
+                    ctx.restore();
+                },
+            };
 
             forecastChart = new ChartCtor(canvas, {
                 data: {
@@ -661,7 +718,15 @@ export function paymentForecastModule(initialConfig = null) {
                             label: String(this.labels.accumulation || ''),
                             data: cumulativeAmounts,
                             order: 1,
-                            ...theme.lineDataset({ color: theme.color('series-3'), pointStyle: 'circle', multi: false }),
+                            ...theme.lineDataset({ color: lineColor, pointStyle: 'circle', multi: false }),
+                            fill: false,
+                            borderWidth: 2,
+                            tension: 0,
+                            pointRadius: 4,
+                            pointHoverRadius: 6,
+                            pointBackgroundColor: lineColor,
+                            pointBorderColor: surfaceColor,
+                            pointBorderWidth: 1.5,
                         },
                         {
                             type: 'bar',
@@ -669,10 +734,17 @@ export function paymentForecastModule(initialConfig = null) {
                             data: periodAmounts,
                             order: 2,
                             ...theme.barDataset({ index: 0 }),
+                            backgroundColor: barColor,
+                            borderRadius: { topLeft: 3, topRight: 3 },
+                            borderSkipped: false,
+                            maxBarThickness: 36,
                         },
                     ],
                 },
                 options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: reducedMotion ? false : { duration: 150, easing: 'easeOutCubic' },
                     interaction: {
                         mode: 'index',
                         intersect: false,
@@ -709,7 +781,14 @@ export function paymentForecastModule(initialConfig = null) {
                     },
                     scales,
                 },
+                plugins: [verticalCrosshair],
             });
+
+            if (!this._onThemeChange && globalThis.window?.addEventListener) {
+                this._onThemeChange = () => this.initChart();
+                globalThis.window.addEventListener('adasi:theme-change', this._onThemeChange);
+                globalThis.window.addEventListener('adasi:accent-change', this._onThemeChange);
+            }
         },
 
         updateChart() {

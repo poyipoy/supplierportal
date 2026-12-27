@@ -85,6 +85,7 @@ class ConversationAccessService
         if ($participant && $participant->removed_at === null) {
             if ($actor->id !== $member->id && in_array($participant->role, ['COLLABORATOR', 'AUDITOR'], true)) {
                 $participant->update(['role' => $role, 'can_decide' => $canDecide && $role !== 'AUDITOR']);
+                $chat->unsetRelation('participants');
                 if ($thread && $participant->wasChanged()) {
                     $audit = app(NegotiationAuditRecorder::class)->record($thread, 'participant_updated', $actor, AuditContext::fromRequest($request), [
                         'user_id' => $member->id, 'role' => $participant->role, 'can_decide' => $participant->can_decide,
@@ -97,6 +98,7 @@ class ConversationAccessService
         }
         $participant ??= new ConversationParticipant(['conversation_id' => $chat->id, 'user_id' => $member->id]);
         $participant->fill(['side' => 'BUYER', 'role' => $role, 'can_decide' => $canDecide && $role !== 'AUDITOR', 'added_by' => $actor->id, 'joined_at' => now(), 'removed_at' => null])->save();
+        $chat->unsetRelation('participants');
         $message = $chat->messages()->create(['sender_id' => $actor->id, 'type' => 'system', 'body' => __('negotiation.participant_joined', ['name' => $member->name])]);
         if ($thread) {
             app(NegotiationAuditRecorder::class)->record($thread, 'participant_joined', $actor, AuditContext::fromRequest($request), ['user_id' => $member->id, 'role' => $role]);
@@ -118,6 +120,7 @@ class ConversationAccessService
                 return;
             }
             $participant->update(['removed_at' => now()]);
+            $chat->unsetRelation('participants');
             if ($thread) {
                 $audit = app(NegotiationAuditRecorder::class)->record($thread, 'participant_removed', $request->user(), AuditContext::fromRequest($request), ['user_id' => $participant->user_id]);
                 RelayNegotiationEvent::enqueueForAudit($audit, conversation: $chat, actor: $request->user());

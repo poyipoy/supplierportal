@@ -58,6 +58,11 @@ Schedule::command('supplier-audits:notify-invoice-blocked')
     ->timezone(config('app.business_timezone', 'Asia/Jakarta'))
     ->withoutOverlapping();
 
+Schedule::command('scorecards:snapshot-monthly')
+    ->monthlyOn(1, '01:30')
+    ->timezone(config('app.business_timezone', 'Asia/Jakarta'))
+    ->withoutOverlapping();
+
 Schedule::command('negotiations:verify-audit')
     ->dailyAt('02:45')
     ->timezone(config('app.business_timezone', 'Asia/Jakarta'))

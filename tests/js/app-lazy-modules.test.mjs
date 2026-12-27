@@ -11,6 +11,8 @@ test('page-specific modules are not part of the entry bundle', () => {
         assert.match(app, new RegExp(`import\\('\\./${module}'\\)`), `${module} must still be loaded where its markup is present`);
     }
     assert.doesNotMatch(app, /^import[^\n]*'ag-grid-community'/m, 'ag-grid-community must never be statically imported in app.js');
+    assert.doesNotMatch(app, /^import[^\n]*'chart\.js'/m, 'chart.js must never be statically imported in app.js');
+    assert.doesNotMatch(app, /^import[^\n]*'\.\/charts\/(chartjs-runtime|index)/m, 'chart analytics runtime must stay dynamically imported');
     assert.doesNotMatch(app, /pdfjs-dist|invoice-pdf-(reader|parse)/, 'pdf.js and the invoice reader load only through invoice-pdf-suggestions');
     assert.doesNotMatch(
         read('resources/js/invoice-pdf-reader.js'),

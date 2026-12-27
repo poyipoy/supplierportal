@@ -156,6 +156,46 @@
                 <x-ui.record-field :label="__('supplier_audit.fields.cancel_reason')" :value="$audit->cancel_reason" :wide="true" />
             </x-ui.record-fields>
         </x-ui.record-columns>
+
+        <div class="tw:mt-4" data-ops-analytics-root>
+            <script type="application/json" data-ops-analytics-i18n>@json(array_merge(__('charts.operations'), __('charts.legend')))</script>
+            <x-ui.chart
+                id="purchasingAuditSectionAchievementChart"
+                :label="__('charts.operations.audit_title')"
+                :title="__('charts.operations.audit_title')"
+                :subtitle="__('charts.operations.audit_subtitle')"
+                direction="higher"
+                :formula-version="$scale ? 'audit-scale-v2' : 'audit-yesno-v1'"
+                :methodology="__('charts.operations.audit_methodology')"
+                :analytics-endpoint="route('purchasing.analytics.supplier-audits.show', $audit)"
+                analytics-kind="operations-audit-sections"
+                export-filename="supplier-audit-sections"
+                :deferred="true"
+                :show-toolbar="true"
+                :show-csv-export="true"
+                :empty-message="__('charts.operations.empty_audit')"
+                plot-class="tw:h-72"
+            >
+                <x-slot:toolbar>
+                    <button type="button" class="ui-chart-aa__tool-btn" data-audit-sort="lowest" aria-pressed="true">{{ __('charts.operations.sort_lowest') }}</button>
+                    <button type="button" class="ui-chart-aa__tool-btn" data-audit-sort="order" aria-pressed="false">{{ __('charts.operations.sort_order') }}</button>
+                </x-slot:toolbar>
+                <x-slot:scope>{{ $audit->period_label }}</x-slot:scope>
+                <x-slot:table>
+                    <table class="ui-table tw:w-full tw:m-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">{{ __('charts.operations.col_section') }}</th>
+                                <th scope="col">{{ __('charts.operations.col_achievement') }}</th>
+                                <th scope="col">{{ __('charts.operations.col_score') }}</th>
+                                <th scope="col">{{ __('charts.operations.col_coverage') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody data-adasi-chart-table-body></tbody>
+                    </table>
+                </x-slot:table>
+            </x-ui.chart>
+        </div>
     </x-ui.record-pane>
 
     <x-slot:bottom>

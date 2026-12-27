@@ -13,19 +13,16 @@ return [
             'admin.notifications' => ['slot' => 'notifications', 'label' => 'dashboard.widgets.recent_administrative_activity', 'required' => false, 'span' => 12, 'kind' => 'list'],
         ]],
         'purchasing' => ['route' => 'purchasing.dashboard', 'roles' => ['purchasing'], 'context' => null, 'widgets' => [
-            'purchasing.exceptions' => ['slot' => 'exceptions', 'label' => 'dashboard.widgets.operational_action_queue', 'required' => true, 'span' => 12, 'kind' => 'list'],
-            'purchasing.metrics' => ['slot' => 'metrics', 'label' => 'dashboard.widgets.purchasing_metrics', 'required' => false, 'span' => 12, 'kind' => 'metrics'],
+            // The tabbed operational queues below the splitter are a fixed part of the page.
+            'purchasing.exceptions' => ['slot' => 'exceptions', 'label' => 'dashboard.widgets.operational_action_queue', 'required' => true, 'span' => 6, 'kind' => 'metrics'],
+            'purchasing.metrics' => ['slot' => 'metrics', 'label' => 'dashboard.widgets.purchasing_metrics', 'required' => false, 'span' => 6, 'kind' => 'metrics'],
             'purchasing.analytics' => ['slot' => 'analytics', 'label' => 'dashboard.widgets.charts_and_exchange_rate_benchmark', 'required' => false, 'span' => 12, 'kind' => 'chart'],
-            'purchasing.recent_requisitions' => ['slot' => 'recent_requisitions', 'label' => 'dashboard.widgets.recent_requisitions', 'required' => false, 'span' => 5, 'kind' => 'table'],
-            'purchasing.arrivals' => ['slot' => 'arrivals', 'label' => 'dashboard.widgets.upcoming_po_arrivals', 'required' => true, 'span' => 7, 'kind' => 'table'],
-            'purchasing.po_acknowledgements' => ['slot' => 'po_acknowledgements', 'label' => 'dashboard.widgets.po_acknowledgement_queue', 'required' => false, 'span' => 12, 'kind' => 'table'],
         ]],
         'finance' => ['route' => 'finance.dashboard', 'roles' => ['finance', 'admin'], 'context' => null, 'widgets' => [
+            // The tabbed operational queues below the splitter are a fixed part of the page.
             'finance.statuses' => ['slot' => 'statuses', 'label' => 'dashboard.widgets.invoice_status_actions', 'required' => true, 'span' => 12, 'kind' => 'metrics'],
-            'finance.three_way_exceptions' => ['slot' => 'three_way_exceptions', 'label' => 'dashboard.widgets.three_way_match_exceptions', 'required' => false, 'span' => 12, 'kind' => 'table'],
             'finance.forecast' => ['slot' => 'forecast', 'label' => 'dashboard.widgets.payment_forecast', 'required' => true, 'span' => 12, 'kind' => 'chart'],
-            'finance.batches' => ['slot' => 'batches', 'label' => 'dashboard.widgets.recent_payment_batches', 'required' => false, 'span' => 12, 'kind' => 'table'],
-            'finance.invoices' => ['slot' => 'invoices', 'label' => 'dashboard.widgets.recent_invoice_submissions', 'required' => false, 'span' => 12, 'kind' => 'table'],
+            'finance.ops_charts' => ['slot' => 'ops_charts', 'label' => 'dashboard.widgets.finance_ops_analytics', 'required' => false, 'span' => 12, 'kind' => 'chart'],
         ]],
         'accounting' => ['route' => 'accounting.dashboard', 'roles' => ['accounting', 'finance', 'admin'], 'context' => null, 'widgets' => [
             'accounting.statuses' => ['slot' => 'statuses', 'label' => 'dashboard.widgets.invoice_status_actions', 'required' => true, 'span' => 12, 'kind' => 'metrics'],
@@ -33,24 +30,24 @@ return [
             'accounting.invoices' => ['slot' => 'invoices', 'label' => 'dashboard.widgets.recent_submissions', 'required' => true, 'span' => 12, 'kind' => 'table'],
         ]],
         'qc' => ['route' => 'qc.dashboard', 'roles' => ['qc'], 'context' => null, 'widgets' => [
-            // The inspection lists under these three panels are a fixed part of the page.
-            'qc.waiting' => ['slot' => 'waiting', 'label' => 'dashboard.widgets.waiting_inspection_action', 'required' => true, 'span' => 4, 'kind' => 'metrics'],
-            'qc.metrics' => ['slot' => 'metrics', 'label' => 'dashboard.widgets.inspection_metrics', 'required' => false, 'span' => 4, 'kind' => 'metrics'],
-            'qc.charts' => ['slot' => 'charts', 'label' => 'dashboard.widgets.quality_charts', 'required' => false, 'span' => 4, 'kind' => 'chart'],
+            // The inspection lists under these panels are a fixed part of the page.
+            'qc.waiting' => ['slot' => 'waiting', 'label' => 'dashboard.widgets.waiting_inspection_action', 'required' => true, 'span' => 6, 'kind' => 'metrics'],
+            'qc.metrics' => ['slot' => 'metrics', 'label' => 'dashboard.widgets.inspection_metrics', 'required' => false, 'span' => 6, 'kind' => 'metrics'],
+            'qc.charts' => ['slot' => 'charts', 'label' => 'dashboard.widgets.quality_charts', 'required' => false, 'span' => 12, 'kind' => 'chart'],
         ]],
         'ga' => ['route' => 'ga.dashboard', 'roles' => ['ga', 'admin'], 'context' => null, 'widgets' => [
             'ga.statuses' => ['slot' => 'statuses', 'label' => 'dashboard.widgets.employee_master_summary', 'required' => true, 'span' => 12, 'kind' => 'metrics'],
             'ga.employees' => ['slot' => 'employees', 'label' => 'dashboard.widgets.recent_employees', 'required' => false, 'span' => 12, 'kind' => 'table'],
         ]],
         'supplier.import' => ['route' => 'supplier.dashboard', 'roles' => ['supplier'], 'context' => 'import', 'widgets' => [
-            'supplier.import.metrics' => ['slot' => 'metrics', 'label' => 'dashboard.widgets.supplier_metrics', 'required' => false, 'span' => 12, 'kind' => 'metrics'],
-            'supplier.import.quotations' => ['slot' => 'quotations', 'label' => 'dashboard.widgets.outstanding_quotations', 'required' => true, 'span' => 12, 'kind' => 'table'],
-            'supplier.import.orders' => ['slot' => 'orders', 'label' => 'dashboard.widgets.purchase_orders_and_claim_responses', 'required' => true, 'span' => 8, 'kind' => 'table'],
-            'supplier.import.updates' => ['slot' => 'updates', 'label' => 'dashboard.widgets.announcements_and_purchasing_support', 'required' => false, 'span' => 4, 'kind' => 'list'],
+            // The tabbed worklists below the splitter are a fixed part of the page.
+            'supplier.import.metrics' => ['slot' => 'metrics', 'label' => 'dashboard.widgets.supplier_metrics', 'required' => true, 'span' => 6, 'kind' => 'metrics'],
+            'supplier.import.analytics' => ['slot' => 'analytics', 'label' => 'dashboard.widgets.supplier_scorecard_analytics', 'required' => false, 'span' => 6, 'kind' => 'chart'],
         ]],
         'supplier.local' => ['route' => 'local-supplier.dashboard', 'roles' => ['supplier'], 'context' => 'local', 'widgets' => [
             'supplier.local.statuses' => ['slot' => 'statuses', 'label' => 'dashboard.widgets.invoice_status', 'required' => true, 'span' => 12, 'kind' => 'metrics'],
             'supplier.local.company' => ['slot' => 'company', 'label' => 'dashboard.widgets.company_and_tax_summary', 'required' => false, 'span' => 12, 'kind' => 'summary'],
+            'supplier.local.analytics' => ['slot' => 'analytics', 'label' => 'dashboard.widgets.local_supplier_billing_analytics', 'required' => false, 'span' => 12, 'kind' => 'chart'],
             'supplier.local.invoices' => ['slot' => 'invoices', 'label' => 'dashboard.widgets.recent_invoices', 'required' => true, 'span' => 12, 'kind' => 'table'],
         ]],
     ],

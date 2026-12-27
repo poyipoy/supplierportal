@@ -14,11 +14,13 @@ use App\Services\Pricing\ReferencePriceRuleResolver;
 use App\Services\Pricing\VsBestPriceQueryService;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
+use App\Support\Analytics\AnalyticsMath;
 use App\Support\Grid\GridAction;
 use App\Support\Grid\GridCells;
 use App\Support\Grid\GridColumn;
 use App\Support\Grid\GridColumnMap;
 use App\Support\Grid\GridFilterCriterion;
+use App\Support\Grid\GridPageResult;
 use App\Support\Grid\GridQueryApplier;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
@@ -175,26 +177,75 @@ class VsBestPriceComparisonController extends Controller
             );
         }
 
-        $page = GridQueryApplier::apply(
-            query: $outerQuery,
-            request: $gridRequest,
-            columns: $columnMap,
-            defaultOrder: static function (QueryBuilder $q): void {
-                $q->orderByRaw('vs_best_rows.potential_difference_idr DESC')
-                    ->orderBy('vs_best_rows.material_name', 'asc');
-            },
-            tieBreaker: static function (QueryBuilder $q): void {
-                $q->orderBy('vs_best_rows.current_item_id', 'asc');
-            },
-            precomputedTotal: (int) ($summary['total_rows'] ?? 0),
-        );
+        $totalRows = (int) ($summary['total_rows'] ?? 0);
+        if (! $hasQbeFilters && $keyword === '' && $gridRequest->sort === []) {
+            $offset = $gridRequest->offset();
+            $limit = $gridRequest->limit();
+            if ($totalRows === 0 || $offset >= $totalRows) {
+                $rows = collect();
+            } else {
+                $pageIds = $this->queryService->resolveDefaultOrderedPageIds(
+                    $dateFrom,
+                    $dateTo,
+                    $currency,
+                    $context,
+                    $material,
+                    $offset,
+                    $limit,
+                );
+                if ($pageIds === []) {
+                    $rows = collect();
+                } else {
+                    $hydratedById = (clone $innerBase)
+                        ->whereIntegerInRaw('current_items.id', $pageIds)
+                        ->get()
+                        ->keyBy(static fn (object $row): int => (int) $row->current_item_id);
+                    $ordered = [];
+                    foreach ($pageIds as $pageId) {
+                        if ($hydratedById->has($pageId)) {
+                            $ordered[] = $hydratedById->get($pageId);
+                        }
+                    }
+                    $rows = collect($ordered);
+                }
+            }
+
+            $page = new GridPageResult(
+                rows: $rows,
+                total: $totalRows,
+                request: $gridRequest,
+                appliedSort: [],
+                appliedFilters: [],
+            );
+        } else {
+            $page = GridQueryApplier::apply(
+                query: $outerQuery,
+                request: $gridRequest,
+                columns: $columnMap,
+                defaultOrder: static function (QueryBuilder $q): void {
+                    $q->orderByRaw('vs_best_rows.potential_difference_idr DESC')
+                        ->orderBy('vs_best_rows.material_name', 'asc');
+                },
+                tieBreaker: static function (QueryBuilder $q): void {
+                    $q->orderBy('vs_best_rows.current_item_id', 'asc');
+                },
+                precomputedTotal: $totalRows,
+            );
+        }
 
         $scale = $currency === 'IDR' ? 2 : 4;
         $references = $this->benchmarkReferences($page->rows, $currency);
+        $diffPercentValues = [];
+        foreach ($page->rows as $pageRow) {
+            if ($pageRow->diff_percent !== null && is_numeric($pageRow->diff_percent)) {
+                $diffPercentValues[] = (float) $pageRow->diff_percent;
+            }
+        }
+        $diffHeatThresholds = AnalyticsMath::quintileThresholds($diffPercentValues);
 
         return GridResponse::fromPage(
             page: $page,
-            rowMapper: function (object $row) use ($request, $returnUrl, $currency, $competitiveThreshold, $scale, $references): array {
+            rowMapper: function (object $row) use ($request, $returnUrl, $currency, $competitiveThreshold, $scale, $references, $diffHeatThresholds): array {
                 $prUrl = PortalPath::routePath(
                     'purchasing.requisitions.show',
                     [
@@ -348,12 +399,22 @@ class VsBestPriceComparisonController extends Controller
                             raw: $row->best_price !== null ? Money::normalize((string) $row->best_price, 4) : null,
                             formatted: $bestOrigText ?? '—',
                         ),
-                        'diff_per_kg' => GridCells::text(
-                            raw: $row->diff_idr_per_kg !== null ? Money::normalize((string) $row->diff_idr_per_kg, $scale) : null,
-                            formatted: $diffFormatted,
-                            tooltip: $diffPctText !== '-' ? $diffPctText : null,
-                            subtitle: $diffPctText !== '-' ? $diffPctText : null,
-                        ),
+                        'diff_per_kg' => (function () use ($row, $scale, $diffFormatted, $diffPctText, $diffHeatThresholds): array {
+                            $cell = GridCells::text(
+                                raw: $row->diff_idr_per_kg !== null ? Money::normalize((string) $row->diff_idr_per_kg, $scale) : null,
+                                formatted: $diffFormatted,
+                                tooltip: $diffPctText !== '-' ? $diffPctText : null,
+                                subtitle: $diffPctText !== '-' ? $diffPctText : null,
+                            );
+                            if ($row->diff_percent !== null && is_numeric($row->diff_percent)) {
+                                $bucket = AnalyticsMath::heatBucket((float) $row->diff_percent, $diffHeatThresholds, higherIsBetter: false);
+                                if ($bucket !== null) {
+                                    $cell['heat_bucket'] = $bucket;
+                                }
+                            }
+
+                            return $cell;
+                        })(),
                         'potential_difference' => GridCells::money(
                             raw: $row->potential_difference_idr !== null ? Money::normalize((string) $row->potential_difference_idr, $scale) : null,
                             formatted: $this->formatAnalyticAmount($row->potential_difference_idr, $currency),
@@ -501,6 +562,7 @@ class VsBestPriceComparisonController extends Controller
                 'sortable' => true,
                 'stacked' => true,
                 'align' => 'right',
+                'heatScale' => true,
                 'width' => 155,
                 'minWidth' => 130,
             ],
@@ -698,7 +760,11 @@ class VsBestPriceComparisonController extends Controller
         $historical = app(HistoricalReferencePriceService::class);
         $historical->clearMemo();
         app(ReferencePriceRuleResolver::class)->preload();
-        $historical->preloadForBenchmarkPairs($quotationItems->pluck('prItem')->unique('id')->values(), $quotationItems->values());
+        $historical->preloadForBenchmarkPairs(
+            $quotationItems->pluck('prItem')->unique('id')->values(),
+            $quotationItems->values(),
+            useVersionedCache: true,
+        );
         $resolver = app(ReferencePriceBenchmarkResolver::class);
 
         $references = [];

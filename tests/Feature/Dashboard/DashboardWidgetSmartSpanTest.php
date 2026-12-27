@@ -17,15 +17,15 @@ class DashboardWidgetSmartSpanTest extends TestCase
 
         $purchasing = User::factory()->create(['role' => 'purchasing', 'is_active' => true, 'account_status' => 'ACTIVE']);
         $purchasingLayout = array_column($service->layoutFor($purchasing, []), null, 'key');
-        $this->assertArrayHasKey('purchasing.po_acknowledgements', $purchasingLayout);
-        $this->assertSame(12, $purchasingLayout['purchasing.po_acknowledgements']['span']);
-        $this->assertSame(12, $purchasingLayout['purchasing.po_acknowledgements']['effective_span']);
+        $this->assertArrayHasKey('purchasing.analytics', $purchasingLayout);
+        $this->assertSame(12, $purchasingLayout['purchasing.analytics']['span']);
+        $this->assertSame(12, $purchasingLayout['purchasing.analytics']['effective_span']);
 
         $finance = User::factory()->create(['role' => 'finance', 'is_active' => true, 'account_status' => 'ACTIVE']);
         $financeLayout = array_column($service->layoutFor($finance, []), null, 'key');
-        $this->assertArrayHasKey('finance.three_way_exceptions', $financeLayout);
-        $this->assertSame(12, $financeLayout['finance.three_way_exceptions']['span']);
-        $this->assertSame(12, $financeLayout['finance.three_way_exceptions']['effective_span']);
+        $this->assertArrayHasKey('finance.ops_charts', $financeLayout);
+        $this->assertSame(12, $financeLayout['finance.ops_charts']['span']);
+        $this->assertSame(12, $financeLayout['finance.ops_charts']['effective_span']);
     }
 
     public function test_purchasing_and_finance_dashboards_render_the_new_queues(): void

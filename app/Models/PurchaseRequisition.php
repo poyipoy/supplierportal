@@ -16,11 +16,38 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class PurchaseRequisition extends Model
 {
     use HasFactory, HasHashids, SoftDeletes;
+
+    private const TOTALS_CACHE_VERSION_KEY = 'pr:totals_cache_version';
+
+    protected static function booted(): void
+    {
+        static::saved(static fn () => self::bumpTotalsCacheVersion());
+        static::deleted(static fn () => self::bumpTotalsCacheVersion());
+        static::restored(static fn () => self::bumpTotalsCacheVersion());
+    }
+
+    public static function totalsCacheVersion(): int
+    {
+        return (int) Cache::get(self::TOTALS_CACHE_VERSION_KEY, 1);
+    }
+
+    public static function bumpTotalsCacheVersion(): void
+    {
+        try {
+            if (Cache::add(self::TOTALS_CACHE_VERSION_KEY, 2)) {
+                return;
+            }
+            Cache::increment(self::TOTALS_CACHE_VERSION_KEY);
+        } catch (\Throwable) {
+            Cache::forever(self::TOTALS_CACHE_VERSION_KEY, self::totalsCacheVersion() + 1);
+        }
+    }
 
     public const STATUS_DRAFT = 'draft';
 

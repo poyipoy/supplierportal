@@ -786,4 +786,83 @@ class HistoricalReferencePriceServiceTest extends TestCase
         $this->assertSame(1, $janResult->poCount);
         $this->assertSame('233.3333', $janResult->weightedAveragePricePerKg);
     }
+
+    public function test_live_preload_caches_spec_lines_and_invalidates_on_po_or_benchmark_writes(): void
+    {
+        $rule = $this->rules->where('category_key', '1-15')->firstOrFail();
+
+        $this->createHistoricalPo(
+            material: $this->materialA,
+            shape: 'Flat',
+            thickness: 10,
+            pricePerKg: '100.0000',
+            kg: '10.0000',
+            currency: 'IDR',
+            createdAt: '2026-02-01 10:00:00'
+        );
+
+        $pairs = [['material_master_id' => $this->materialA->id, 'shape' => 'Flat', 'rule' => $rule]];
+
+        $this->service->clearMemo();
+        $this->service->preloadForMaterialRules($pairs);
+        $first = $this->service->calculate($this->materialA->id, 'Flat', $rule, 'IDR', 2026);
+        $this->assertSame('100.0000', $first->weightedAveragePricePerKg);
+        $this->assertSame(1, $first->lineCount);
+
+        // Second preload with cleared in-memory memo should hit versioned cross-request cache (0 portal_po queries).
+        $this->service->clearMemo();
+        DB::enableQueryLog();
+        try {
+            $this->service->preloadForMaterialRules($pairs);
+            $warmQueries = array_column(DB::getQueryLog(), 'query');
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+        $this->assertSame([], array_values(array_filter($warmQueries, static fn (string $sql): bool => str_contains($sql, "'portal_po' as source_type"))));
+
+        // Adding a new PO bumps PurchaseOrder::totalsCacheVersion() and invalidates cached spec lines.
+        $this->createHistoricalPo(
+            material: $this->materialA,
+            shape: 'Flat',
+            thickness: 10,
+            pricePerKg: '300.0000',
+            kg: '10.0000',
+            currency: 'IDR',
+            createdAt: '2026-03-01 10:00:00'
+        );
+
+        $this->service->clearMemo();
+        $this->service->preloadForMaterialRules($pairs);
+        $afterPo = $this->service->calculate($this->materialA->id, 'Flat', $rule, 'IDR', 2026);
+        $this->assertSame('200.0000', $afterPo->weightedAveragePricePerKg);
+        $this->assertSame(2, $afterPo->lineCount);
+
+        // Adding a HistoricalBenchmarkLine directly bumps HistoricalBenchmarkLine::cacheVersion() too.
+        HistoricalBenchmarkLine::create([
+            'po_number' => 'PO-IMP-CACHE-TEST',
+            'po_number_normalized' => 'PO-IMP-CACHE-TEST',
+            'line_no' => 1,
+            'po_date' => '2026-04-01',
+            'po_datetime_utc' => '2026-04-01 03:00:00',
+            'po_year' => 2026,
+            'supplier_name' => 'Legacy Cache Supplier',
+            'material_master_id' => $this->materialA->id,
+            'material_code_snapshot' => $this->materialA->material_code,
+            'shape' => 'Flat',
+            'key_dimension' => '10.0000',
+            'rounded_dimension' => 10,
+            'ordered_weight_kg' => '20.0000',
+            'currency' => 'IDR',
+            'price_per_kg' => '500.0000',
+            'created_by' => $this->purchasing->id,
+            'updated_by' => $this->purchasing->id,
+        ]);
+
+        $this->service->clearMemo();
+        $this->service->preloadForMaterialRules($pairs);
+        $afterBenchmark = $this->service->calculate($this->materialA->id, 'Flat', $rule, 'IDR', 2026);
+        $this->assertSame('350.0000', $afterBenchmark->weightedAveragePricePerKg);
+        $this->assertSame(3, $afterBenchmark->lineCount);
+    }
 }

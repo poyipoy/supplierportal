@@ -146,6 +146,19 @@ window.AdasiAdvancedExport = Object.freeze({
 const AG_GRID_SELECTOR = '[data-adasi-ag-grid]';
 let agGridModule = null;
 const loadAgGrid = () => (agGridModule ??= import('./grid/adasi-ag-grid'));
+
+const CHART_CANVAS_SELECTOR = '[data-adasi-chart], [data-adasi-analytics-chart], [data-adasi-chart-dialog]';
+const ANALYTICS_CHART_SELECTOR = '[data-adasi-analytics-chart]';
+let chartJsRuntimePromise = null;
+let analyticsChartsPromise = null;
+const loadChartJsRuntime = () => (chartJsRuntimePromise ??= import('./charts/chartjs-runtime')
+    .then((module) => module.ensureChartJs())
+    .catch(() => {
+        chartJsRuntimePromise = null;
+        return null;
+    }));
+const loadAnalyticsCharts = () => (analyticsChartsPromise ??= import('./charts/index'));
+window.AdasiLoadChartJs = () => (typeof window.Chart === 'function' ? Promise.resolve(window.Chart) : loadChartJsRuntime());
 window.AdasiAgGrid = Object.freeze({
     create: (container, options = {}) => loadAgGrid().then((module) => module.createAdasiAgGrid(container, options)),
     boot: (root = document) => {
@@ -816,6 +829,11 @@ const bootImports = () => {
     }
     if (hasMarker('[data-pr-items-preview-drawer]')) import('./grid/adasi-pr-items-preview').then(module => module.bootPrItemsPreviewDrawers(document));
     if (hasMarker('[data-workbench-360]')) import('./workbench-360').then(module => module.bootWorkbench360(document));
+    if (hasMarker('[data-dashboard-audience], [data-workbench-360], meta[name="adasi-telemetry-enabled"][content="1"]')) {
+        import('./observability/index').then((module) => module.bootDashboardObservability(document));
+    }
+    if (hasMarker(CHART_CANVAS_SELECTOR)) loadChartJsRuntime();
+    if (hasMarker(ANALYTICS_CHART_SELECTOR)) loadAnalyticsCharts().then((module) => module.bootAnalyticsCharts(document));
     if (hasMarker('[data-adasi-chart-dialog]')) import('./chart-dialog').then(module => module.bootChartDialogs(document));
     if (hasMarker('[data-pr-infor-form]')) import('./pr-infor-form').then(module => module.bootPrInforForm(document));
     if (hasMarker('[data-record-workspace]')) {
@@ -887,8 +905,13 @@ if (document.readyState === 'loading') {
 // boot newly injected matrix / AG Grids after swap.
 document.addEventListener('adasi:server-tabs:before-swap', (event) => {
     const root = event.target instanceof Element ? event.target : null;
-    if (!root || !window.AdasiAgGrid) return;
-    root.querySelectorAll(AG_GRID_SELECTOR).forEach((el) => window.AdasiAgGrid.destroy(el));
+    if (!root) return;
+    if (window.AdasiAgGrid) {
+        root.querySelectorAll(AG_GRID_SELECTOR).forEach((el) => window.AdasiAgGrid.destroy(el));
+    }
+    if (window.AdasiAnalyticsCharts?.destroy) {
+        root.querySelectorAll(ANALYTICS_CHART_SELECTOR).forEach((el) => window.AdasiAnalyticsCharts.destroy(el));
+    }
 });
 
 document.addEventListener('adasi:server-tabs:updated', (event) => {
@@ -903,6 +926,8 @@ document.addEventListener('adasi:server-tabs:updated', (event) => {
     if (root?.querySelector('[data-inter-comparison-matrix], [data-inter-award-form]')) import('./inter-supplier-offer-grid').then(module => module.bootInterSupplierOfferGrid(document));
     // Price Comparison tabs swap one 360 workbench (and its chart dialog) for another.
     if (root?.querySelector('[data-workbench-360]')) import('./workbench-360').then(module => module.bootWorkbench360(root));
+    if (root?.querySelector(CHART_CANVAS_SELECTOR)) loadChartJsRuntime();
+    if (root?.querySelector(ANALYTICS_CHART_SELECTOR)) loadAnalyticsCharts().then((module) => module.bootAnalyticsCharts(root));
     if (root?.querySelector('[data-adasi-chart-dialog]')) import('./chart-dialog').then(module => module.bootChartDialogs(root));
     if (root?.querySelector('[data-record-workspace]')) import('./record-workspace').then(module => module.bootRecordWorkspaces(root));
     if (root?.querySelector('[data-finance-invoice-verification]')) import('./finance-invoice-verification').then(module => module.bootFinanceInvoiceVerification(root));

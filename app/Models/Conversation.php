@@ -69,8 +69,15 @@ class Conversation extends Model
             return null;
         }
 
+        $side = $user->isSupplier() ? 'SUPPLIER' : 'BUYER';
+        if ($this->relationLoaded('participants')) {
+            return $this->participants->first(static fn (ConversationParticipant $participant): bool => (int) $participant->user_id === (int) $user->id
+                && $participant->side === $side
+                && $participant->removed_at === null);
+        }
+
         return $this->participants()->where('user_id', $user->id)
-            ->where('side', $user->isSupplier() ? 'SUPPLIER' : 'BUYER')->whereNull('removed_at')->first();
+            ->where('side', $side)->whereNull('removed_at')->first();
     }
 
     // ─── Relationships ───

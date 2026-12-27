@@ -7,20 +7,20 @@ use App\Models\ExchangeRate;
 use App\Models\MaterialClaim;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
-use App\Services\RegionalDisplayFormatter;
 use App\Support\BusinessTime;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class PurchasingController extends Controller
 {
-    public function dashboard(RegionalDisplayFormatter $regionalFormatter)
+    public const DASHBOARD_WIDGETS_CACHE_KEY = 'purchasing_dashboard_widgets';
+
+    public function dashboard()
     {
-        // ─── Cached dashboard widgets (10 menit) ───
+        // Cached dashboard KPI and operational exception counts (10 minutes).
         $dashboardData = Cache::remember(
-            'purchasing_dashboard_widgets',
+            self::DASHBOARD_WIDGETS_CACHE_KEY,
             BusinessTime::now()->addMinutes(10),
             function () {
                 $today = BusinessTime::today();
@@ -30,29 +30,6 @@ class PurchasingController extends Controller
                 $poBerjalan = PurchaseOrder::whereIn('status', ['active', 'overdue', 'waiting_qc'])->count();
                 $materialMingguIni = PurchaseOrder::where('status', 'active')
                     ->whereBetween('estimated_arrival', [$today->toDateString(), $today->copy()->addDays(7)->toDateString()])->count();
-
-                // Chart: PR by month using one grouped query instead of six separate queries.
-                $sixMonthsAgo = BusinessTime::toStorage(BusinessTime::now()->subMonths(5)->startOfMonth());
-                $prCounts = PurchaseRequisition::where('created_at', '>=', $sixMonthsAgo)
-                    ->selectRaw('YEAR(created_at) as yr, MONTH(created_at) as mn, COUNT(*) as total')
-                    ->groupByRaw('YEAR(created_at), MONTH(created_at)')
-                    ->get()
-                    ->keyBy(fn ($row) => $row->yr.'-'.$row->mn);
-
-                $prMonthlyCounts = [];
-                for ($i = 5; $i >= 0; $i--) {
-                    $d = BusinessTime::now()->subMonths($i);
-                    $key = $d->year.'-'.$d->month;
-                    $prMonthlyCounts[] = [
-                        'year' => $d->year,
-                        'month' => $d->month,
-                        'count' => (int) ($prCounts->get($key)?->total ?? 0),
-                    ];
-                }
-
-                // Chart: PO status distribution.
-                $poStatusDist = PurchaseOrder::selectRaw('status, COUNT(*) as total')
-                    ->groupBy('status')->pluck('total', 'status')->toArray();
 
                 // Operational checks
                 $documentStatusSubquery = DB::table('purchase_orders')
@@ -88,22 +65,13 @@ class PurchasingController extends Controller
 
                 return compact(
                     'prAktif', 'menungguPenawaran', 'poBerjalan', 'materialMingguIni',
-                    'prMonthlyCounts', 'poStatusDist', 'poDocumentsIncomplete',
-                    'completedPrWithoutPo', 'waitingQcLong', 'claimsPastDeadline'
+                    'poDocumentsIncomplete', 'completedPrWithoutPo', 'waitingQcLong', 'claimsPastDeadline'
                 );
             }
         );
 
         // Extract cached data
         extract($dashboardData);
-
-        $prPerBulan = array_map(
-            fn (array $row) => [
-                'label' => $regionalFormatter->monthYear(Carbon::create($row['year'], $row['month'], 1)),
-                'count' => $row['count'],
-            ],
-            $prMonthlyCounts
-        );
 
         $operationalChecks = [
             [
@@ -160,7 +128,7 @@ class PurchasingController extends Controller
 
         return view('purchasing.dashboard', compact(
             'prAktif', 'menungguPenawaran', 'poBerjalan', 'materialMingguIni',
-            'prPerBulan', 'poStatusDist', 'prTerbaru', 'poTerdekat', 'latestRates',
+            'prTerbaru', 'poTerdekat', 'latestRates',
             'operationalChecks', 'pendingPoAcknowledgements'
         ));
     }

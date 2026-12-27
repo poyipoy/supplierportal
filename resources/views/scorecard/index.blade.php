@@ -8,6 +8,19 @@
     $indexRoute = $routePrefix.'.supplier-scorecards.index';
     $showRoute = $routePrefix.'.supplier-scorecards.show';
     $exportRoute = $routePrefix.'.supplier-scorecards.export';
+    $analyticsOverviewUrl = route($routePrefix.'.analytics.scorecards.overview', array_filter([
+        'period' => $period->months,
+        'grade' => in_array($gradeFilter, ['A', 'B', 'C'], true) ? $gradeFilter : null,
+    ], static fn ($v): bool => $v !== null && $v !== ''));
+    $formulaVersion = (string) config('analytics.scorecard.formula_version', 'scorecard-v2.0');
+    $scorecardAnalyticsI18n = array_merge(__('charts.scorecard'), __('charts.legend'), [
+        'kpi_price' => __('scorecard.kpis.price'),
+        'kpi_quality' => __('scorecard.kpis.quality'),
+        'kpi_delivery' => __('scorecard.kpis.delivery'),
+        'kpi_quantity' => __('scorecard.kpis.quantity'),
+        'kpi_after_sales' => __('scorecard.kpis.after_sales'),
+        'kpi_legality' => __('scorecard.kpis.legality'),
+    ]);
     $exportParams = array_filter([
         'period' => $period->months,
         'grade' => $gradeFilter,
@@ -115,6 +128,206 @@
             ]) }}
         </p>
     </x-ui.card>
+
+    {{-- Performance Analytics Visual Suite (C1, C2, C3, C8a) --}}
+    <section aria-labelledby="scorecardAnalyticsHeading" class="tw:grid tw:gap-4" data-scorecard-analytics-root>
+        <h2 class="tw:sr-only" id="scorecardAnalyticsHeading">{{ __('charts.scorecard.section_heading') }}</h2>
+        <script type="application/json" data-scorecard-analytics-i18n>@json($scorecardAnalyticsI18n)</script>
+
+        <x-ui.chart
+            id="scorecardRankedChart"
+            :label="__('charts.scorecard.ranked_title')"
+            :title="__('charts.scorecard.ranked_title')"
+            :subtitle="__('charts.scorecard.ranked_subtitle')"
+            direction="higher"
+            :formula-version="$formulaVersion"
+            :methodology="__('charts.scorecard.ranked_methodology')"
+            :analytics-endpoint="$analyticsOverviewUrl"
+            analytics-kind="scorecard-ranked"
+            export-filename="import-scorecard-ranking"
+            :show-toolbar="true"
+            :show-csv-export="true"
+            :empty-message="__('charts.scorecard.empty_scorecard')"
+            plot-class="tw:h-80"
+        >
+            <x-slot:toolbar>
+                <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-mode="ranked" aria-pressed="true">{{ __('charts.scorecard.mode_ranked') }}</button>
+                <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-mode="stacked" aria-pressed="false">{{ __('charts.scorecard.mode_stacked') }}</button>
+                <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-cap aria-pressed="false" hidden>{{ __('charts.scorecard.show_top_15') }}</button>
+            </x-slot:toolbar>
+            <x-slot:scope>{{ __('charts.scorecard.scope_summary', ['visible' => $totalSuppliers, 'total' => $totalSuppliers, 'rated' => $totalSuppliers - ($gradeCounts['N/A'] ?? 0)]) }}</x-slot:scope>
+            <x-slot:table>
+                <table class="ui-table tw:w-full tw:m-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">{{ __('charts.scorecard.col_supplier') }}</th>
+                            <th scope="col">{{ __('charts.scorecard.col_grade') }}</th>
+                            <th scope="col">{{ __('charts.scorecard.col_total') }}</th>
+                            <th scope="col">{{ __('charts.scorecard.col_pos') }}</th>
+                            <th scope="col">{{ __('scorecard.kpis.price') }}</th>
+                            <th scope="col">{{ __('scorecard.kpis.quality') }}</th>
+                            <th scope="col">{{ __('scorecard.kpis.delivery') }}</th>
+                            <th scope="col">{{ __('scorecard.kpis.quantity') }}</th>
+                            <th scope="col">{{ __('scorecard.kpis.after_sales') }}</th>
+                            <th scope="col">{{ __('scorecard.kpis.legality') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody data-adasi-chart-table-body></tbody>
+                </table>
+            </x-slot:table>
+        </x-ui.chart>
+
+        <div class="tw:grid tw:gap-4 tw:xl:grid-cols-2">
+            <x-ui.chart
+                id="scorecardParetoChart"
+                :label="__('charts.scorecard.pareto_title')"
+                :title="__('charts.scorecard.pareto_title')"
+                :subtitle="__('charts.scorecard.pareto_subtitle')"
+                direction="higher"
+                :formula-version="$formulaVersion"
+                :methodology="__('charts.scorecard.pareto_methodology')"
+                :analytics-endpoint="$analyticsOverviewUrl"
+                analytics-kind="scorecard-pareto"
+                export-filename="import-scorecard-pareto"
+                :deferred="true"
+                :show-toolbar="true"
+                :show-csv-export="true"
+                :empty-message="__('charts.scorecard.empty_scatter')"
+                plot-class="tw:h-80"
+            >
+                <x-slot:toolbar>
+                    <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-x-metric="price_score" aria-pressed="true">{{ __('charts.scorecard.x_price_score') }}</button>
+                    <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-x-metric="delivery_median_days" aria-pressed="false">{{ __('charts.scorecard.x_delivery_days') }}</button>
+                    <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-scale="log" aria-pressed="false" aria-disabled="true">{{ __('charts.scorecard.scale_log') }}</button>
+                    <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-trajectory aria-pressed="false">{{ __('charts.scorecard.trajectory_toggle') }}</button>
+                </x-slot:toolbar>
+                <x-slot:filters>
+                    <label for="scorecardParetoHsFamily" class="tw:font-semibold tw:text-on-surface-variant">{{ __('charts.scorecard.hs_family_label') }}</label>
+                    <select id="scorecardParetoHsFamily" class="ui-select ui-select--sm tw:max-w-[14rem]" data-scorecard-hs-family>
+                        <option value="all">{{ __('charts.scorecard.all_hs_families') }}</option>
+                    </select>
+                </x-slot:filters>
+                <x-slot:scope>{{ __('charts.scorecard.all_hs_families') }}</x-slot:scope>
+                <x-slot:table>
+                    <table class="ui-table tw:w-full tw:m-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">{{ __('charts.scorecard.col_supplier') }}</th>
+                                <th scope="col">{{ __('charts.scorecard.col_grade') }}</th>
+                                <th scope="col">X</th>
+                                <th scope="col">Y</th>
+                                <th scope="col">{{ __('charts.scorecard.col_pos') }}</th>
+                                <th scope="col">{{ __('scorecard.export.cols.status') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody data-adasi-chart-table-body></tbody>
+                    </table>
+                </x-slot:table>
+            </x-ui.chart>
+
+            <x-ui.chart
+                id="scorecardWhiskerChart"
+                :label="__('charts.scorecard.whisker_title')"
+                :title="__('charts.scorecard.whisker_title')"
+                :subtitle="__('charts.scorecard.whisker_subtitle')"
+                direction="lower"
+                :formula-version="$formulaVersion"
+                :methodology="__('charts.scorecard.whisker_methodology')"
+                :analytics-endpoint="$analyticsOverviewUrl"
+                analytics-kind="scorecard-whisker"
+                export-filename="import-scorecard-delivery-whisker"
+                :deferred="true"
+                :show-toolbar="true"
+                :show-csv-export="true"
+                :empty-message="__('charts.scorecard.empty_whisker')"
+                plot-class="tw:h-80"
+            >
+                <x-slot:scope>{{ __('charts.scorecard.col_shipments') }}</x-slot:scope>
+                <x-slot:table>
+                    <table class="ui-table tw:w-full tw:m-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">{{ __('charts.scorecard.col_supplier') }}</th>
+                                <th scope="col">{{ __('charts.scorecard.col_shipments') }}</th>
+                                <th scope="col">{{ __('charts.scorecard.col_median') }}</th>
+                                <th scope="col">{{ __('charts.scorecard.col_iqr') }}</th>
+                                <th scope="col">{{ __('charts.scorecard.col_range') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody data-adasi-chart-table-body></tbody>
+                    </table>
+                </x-slot:table>
+            </x-ui.chart>
+        </div>
+
+        <x-ui.chart
+            id="scorecardHeatmapMatrix"
+            :label="__('charts.scorecard.heatmap_title')"
+            :title="__('charts.scorecard.heatmap_title')"
+            :subtitle="__('charts.scorecard.heatmap_subtitle')"
+            direction="higher"
+            :formula-version="$formulaVersion"
+            :methodology="__('charts.scorecard.heatmap_methodology')"
+            :analytics-endpoint="$analyticsOverviewUrl"
+            analytics-kind="scorecard-heatmap"
+            export-filename="import-scorecard-kpi-matrix"
+            :deferred="true"
+            :no-canvas="true"
+            :hint="false"
+            :auto-summary="false"
+            :show-toolbar="true"
+            :show-csv-export="true"
+            :empty-message="__('charts.scorecard.empty_scorecard')"
+        />
+
+        <x-ui.chart
+            id="scorecardHeadToHeadChart"
+            :label="__('charts.scorecard.h2h_title')"
+            :title="__('charts.scorecard.h2h_title')"
+            :subtitle="__('charts.scorecard.h2h_subtitle')"
+            direction="higher"
+            :formula-version="$formulaVersion"
+            :methodology="__('charts.scorecard.h2h_methodology')"
+            :analytics-endpoint="$analyticsOverviewUrl"
+            analytics-kind="scorecard-h2h"
+            export-filename="import-scorecard-head-to-head"
+            :deferred="true"
+            :show-toolbar="true"
+            :show-csv-export="true"
+            :empty-message="__('charts.scorecard.h2h_empty')"
+            plot-class="tw:h-64"
+            data-h2h-endpoint="{{ route($routePrefix.'.analytics.scorecards.head-to-head', ['period' => $period->months]) }}"
+        >
+            <x-slot:toolbar>
+                <button type="button" class="ui-chart-aa__tool-btn" data-h2h-mode="diverging" aria-pressed="true">{{ __('charts.scorecard.h2h_mode_diverging') }}</button>
+                <button type="button" class="ui-chart-aa__tool-btn" data-h2h-mode="radar" aria-pressed="false">{{ __('charts.scorecard.h2h_mode_radar') }}</button>
+            </x-slot:toolbar>
+            <x-slot:filters>
+                <label for="scorecardH2hSelectA" class="tw:font-semibold tw:text-on-surface-variant">{{ __('charts.scorecard.h2h_supplier_a') }}</label>
+                <select id="scorecardH2hSelectA" class="ui-select ui-select--sm tw:max-w-[13rem]" data-h2h-select="a"></select>
+                <label for="scorecardH2hSelectB" class="tw:font-semibold tw:text-on-surface-variant">{{ __('charts.scorecard.h2h_supplier_b') }}</label>
+                <select id="scorecardH2hSelectB" class="ui-select ui-select--sm tw:max-w-[13rem]" data-h2h-select="b"></select>
+                <label for="scorecardH2hSelectC" class="tw:font-semibold tw:text-on-surface-variant">{{ __('charts.scorecard.h2h_supplier_c') }}</label>
+                <select id="scorecardH2hSelectC" class="ui-select ui-select--sm tw:max-w-[13rem]" data-h2h-select="c">
+                    <option value="">{{ __('charts.scorecard.h2h_none_option') }}</option>
+                </select>
+            </x-slot:filters>
+            <x-slot:scope>A vs B</x-slot:scope>
+            <x-slot:table>
+                <table class="ui-table tw:w-full tw:m-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">KPI</th>
+                            <th scope="col">{{ __('charts.scorecard.h2h_supplier_a') }}</th>
+                            <th scope="col">{{ __('charts.scorecard.h2h_supplier_b') }}</th>
+                            <th scope="col">Delta (A - B)</th>
+                        </tr>
+                    </thead>
+                    <tbody data-adasi-chart-table-body></tbody>
+                </table>
+            </x-slot:table>
+        </x-ui.chart>
+    </section>
 
     {{-- Supplier Scorecard Grid --}}
     @if($scorecards->isEmpty())

@@ -67,9 +67,11 @@ final readonly class ScorecardPeriod
             return false;
         }
 
-        $wib = BusinessTime::toBusiness($timestamp);
-        $endExclusiveWib = $this->endDateWib->addDay()->startOfDay();
+        $storage = $timestamp instanceof CarbonInterface
+            ? $timestamp
+            : CarbonImmutable::parse($timestamp, $this->startStorage->getTimezone());
 
-        return $wib->greaterThanOrEqualTo($this->startDateWib) && $wib->lessThan($endExclusiveWib);
+        return $storage->greaterThanOrEqualTo($this->startStorage)
+            && $storage->lessThan($this->endExclusiveStorage);
     }
 }

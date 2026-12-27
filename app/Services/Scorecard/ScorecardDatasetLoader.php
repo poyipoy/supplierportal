@@ -4,6 +4,7 @@ namespace App\Services\Scorecard;
 
 use App\Data\Scorecard\ScorecardPeriod;
 use App\Models\Attachment;
+use App\Models\ExchangeRate;
 use App\Models\PurchaseOrder;
 use App\Models\SupplierImportLegalDocument;
 use App\Models\User;
@@ -18,8 +19,8 @@ use WeakMap;
  */
 class ScorecardDatasetLoader
 {
-    /** Relations PurchaseOrder::orderedLines() and the Harga KPI read. */
-    private const PRICE_RELATIONS = ['exchangeRate', 'awards', 'quotations.items.prItem', 'quotations.exchange_rate'];
+    /** Relations PurchaseOrder::orderedLines() and the Harga KPI read (exchange rates are hydrated once in memory). */
+    private const PRICE_RELATIONS_WITHOUT_RATES = ['awards', 'quotations.items.prItem'];
 
     /** Older POs per supplier, newest first, that are searched for previous prices before the whole history is. */
     private const RECENT_PRICE_POS = 100;
@@ -64,6 +65,8 @@ class ScorecardDatasetLoader
         }
 
         // 2. Eager-load full operational graphs ONLY for in-window QC POs.
+        /** @var array<int, ExchangeRate> $exchangeRatesById */
+        $exchangeRatesById = [];
         $qcPos = new EloquentCollection;
         $qcPosBySupplier = collect();
         $prIds = [];
@@ -71,7 +74,8 @@ class ScorecardDatasetLoader
             $qcPos = PurchaseOrder::query()
                 ->whereIn('id', $qcPoIds)
                 ->with([
-                    ...self::PRICE_RELATIONS,
+                    'awards',
+                    'quotations.items',
                     'quotations.purchaseRequisition.items',
                     'qcInspections' => static fn ($q) => $q->orderBy('inspected_at')->orderBy('id'),
                     'qcInspections.items',
@@ -83,6 +87,9 @@ class ScorecardDatasetLoader
                 ->orderBy('created_at')
                 ->orderBy('id')
                 ->get();
+
+            $this->hydratePrItemsFromRequisitions($qcPos);
+            $this->hydrateExchangeRates($qcPos, $exchangeRatesById);
 
             foreach ($qcPos as $po) {
                 foreach ($po->quotations as $quotation) {
@@ -116,7 +123,7 @@ class ScorecardDatasetLoader
 
         // 4. Chronological POs for the Harga KPI (active window + the older POs it is compared with).
         $orderedLines = new WeakMap;
-        $pricePosBySupplier = $this->loadPricePos($supplierIds, $period, $qcPos, $orderedLines)->groupBy('supplier_id');
+        $pricePosBySupplier = $this->loadPricePos($supplierIds, $period, $qcPos, $orderedLines, $exchangeRatesById)->groupBy('supplier_id');
 
         // 5. Batch-load Import Supplier Legal Documents.
         $legalDocsBySupplier = SupplierImportLegalDocument::query()
@@ -161,10 +168,16 @@ class ScorecardDatasetLoader
      * @param  list<int>  $supplierIds
      * @param  EloquentCollection<int, PurchaseOrder>  $qcPos  Already carry PRICE_RELATIONS, so they are reused
      * @param  WeakMap<PurchaseOrder, Collection>  $orderedLines  Receives the lines resolved here
+     * @param  array<int, ExchangeRate>  $exchangeRatesById  Shared exchange rate identity map across load batches
      * @return EloquentCollection<int, PurchaseOrder>
      */
-    private function loadPricePos(array $supplierIds, ScorecardPeriod $period, EloquentCollection $qcPos, WeakMap $orderedLines): EloquentCollection
-    {
+    private function loadPricePos(
+        array $supplierIds,
+        ScorecardPeriod $period,
+        EloquentCollection $qcPos,
+        WeakMap $orderedLines,
+        array &$exchangeRatesById,
+    ): EloquentCollection {
         $loaded = $qcPos->keyBy('id');
         $inWindow = PurchaseOrder::query()
             ->whereIn('supplier_id', $supplierIds)
@@ -173,7 +186,7 @@ class ScorecardDatasetLoader
             ->where('created_at', '<', $period->endExclusiveStorageString())
             ->pluck('id')
             ->all();
-        $this->loadMissingPos($loaded, $inWindow);
+        $this->loadMissingPos($loaded, $inWindow, $exchangeRatesById);
         $selected = array_fill_keys($inWindow, true);
 
         // The query proposes candidates, newest first. PriceKpiEvaluator decides whether a PO really holds
@@ -183,7 +196,7 @@ class ScorecardDatasetLoader
         foreach ([self::RECENT_PRICE_POS, null] as $newest) {
             $candidates = $this->previousPriceCandidates($supplierIds, $period, $wanted, $newest);
             while ($candidates !== []) {
-                $this->loadMissingPos($loaded, array_unique(array_column($candidates, 0)));
+                $this->loadMissingPos($loaded, array_unique(array_column($candidates, 0)), $exchangeRatesById);
 
                 foreach ($candidates as $supplierMaterial => $poIds) {
                     $poId = $poIds[0];
@@ -210,16 +223,105 @@ class ScorecardDatasetLoader
     /**
      * @param  EloquentCollection<int, PurchaseOrder>  $loaded  Keyed by id; receives the missing POs
      * @param  array<int, int>  $ids
+     * @param  array<int, ExchangeRate>  $exchangeRatesById
      */
-    private function loadMissingPos(EloquentCollection $loaded, array $ids): void
+    private function loadMissingPos(EloquentCollection $loaded, array $ids, array &$exchangeRatesById): void
     {
         $missing = array_values(array_filter($ids, static fn (int $id): bool => ! $loaded->has($id)));
         if ($missing === []) {
             return;
         }
 
-        foreach (PurchaseOrder::query()->whereIn('id', $missing)->with(self::PRICE_RELATIONS)->get() as $po) {
+        $fetched = PurchaseOrder::query()
+            ->whereIn('id', $missing)
+            ->with(self::PRICE_RELATIONS_WITHOUT_RATES)
+            ->get();
+
+        $this->hydrateExchangeRates($fetched, $exchangeRatesById);
+
+        foreach ($fetched as $po) {
             $loaded->put($po->id, $po);
+        }
+    }
+
+    /**
+     * Reuse PrItem models already loaded on `quotations.purchaseRequisition.items` instead of
+     * executing a second `pr_items` query and hydrating duplicate models per quotation item.
+     *
+     * @param  EloquentCollection<int, PurchaseOrder>  $pos
+     */
+    private function hydratePrItemsFromRequisitions(EloquentCollection $pos): void
+    {
+        $prItemsById = [];
+        foreach ($pos as $po) {
+            foreach ($po->quotations as $quotation) {
+                $pr = $quotation->purchaseRequisition;
+                if ($pr !== null && $pr->relationLoaded('items')) {
+                    foreach ($pr->items as $prItem) {
+                        $prItemsById[(int) $prItem->id] = $prItem;
+                    }
+                }
+            }
+        }
+
+        $unmatched = [];
+        foreach ($pos as $po) {
+            foreach ($po->quotations as $quotation) {
+                foreach ($quotation->items as $qItem) {
+                    $prItemId = $qItem->pr_item_id !== null ? (int) $qItem->pr_item_id : null;
+                    if ($prItemId !== null && isset($prItemsById[$prItemId])) {
+                        $qItem->setRelation('prItem', $prItemsById[$prItemId]);
+                    } else {
+                        $unmatched[] = $qItem;
+                    }
+                }
+            }
+        }
+
+        if ($unmatched !== []) {
+            EloquentCollection::make($unmatched)->loadMissing('prItem');
+        }
+    }
+
+    /**
+     * Hydrate both `po.exchangeRate` and `quotation.exchange_rate` from a single shared map
+     * instead of repeating 2 exchange_rates queries on every PO load batch.
+     *
+     * @param  iterable<int, PurchaseOrder>  $pos
+     * @param  array<int, ExchangeRate>  $exchangeRatesById
+     */
+    private function hydrateExchangeRates(iterable $pos, array &$exchangeRatesById): void
+    {
+        $missingRateIds = [];
+        foreach ($pos as $po) {
+            if ($po->exchange_rate_id !== null && ! isset($exchangeRatesById[(int) $po->exchange_rate_id])) {
+                $missingRateIds[(int) $po->exchange_rate_id] = (int) $po->exchange_rate_id;
+            }
+            if ($po->relationLoaded('quotations')) {
+                foreach ($po->quotations as $quotation) {
+                    if ($quotation->exchange_rate_id !== null && ! isset($exchangeRatesById[(int) $quotation->exchange_rate_id])) {
+                        $missingRateIds[(int) $quotation->exchange_rate_id] = (int) $quotation->exchange_rate_id;
+                    }
+                }
+            }
+        }
+
+        if ($missingRateIds !== []) {
+            foreach (ExchangeRate::query()->whereIn('id', array_values($missingRateIds))->get() as $rate) {
+                $exchangeRatesById[(int) $rate->id] = $rate;
+            }
+        }
+
+        foreach ($pos as $po) {
+            $poRateId = $po->exchange_rate_id !== null ? (int) $po->exchange_rate_id : null;
+            $po->setRelation('exchangeRate', $poRateId !== null ? ($exchangeRatesById[$poRateId] ?? null) : null);
+
+            if ($po->relationLoaded('quotations')) {
+                foreach ($po->quotations as $quotation) {
+                    $qRateId = $quotation->exchange_rate_id !== null ? (int) $quotation->exchange_rate_id : null;
+                    $quotation->setRelation('exchange_rate', $qRateId !== null ? ($exchangeRatesById[$qRateId] ?? null) : null);
+                }
+            }
         }
     }
 

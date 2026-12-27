@@ -17,7 +17,7 @@
 @endphp
 
 <li @class(['ui-qc-tiles__item', 'ui-qc-tiles__item--wide' => $wide])>
-    <{{ $href ? 'a' : 'div' }} class="{{ $tileClass }}"@if($href) href="{{ $href }}"@endif>
+    <{{ $href ? 'a' : 'div' }} class="{{ $tileClass }}"@if($href) href="{{ $href }}" data-infor-figure-tile @endif>
         <span class="ui-qc-tile__value ui-tabular-nums">{{ $value }}</span>
         <span class="ui-qc-tile__label">{{ $label }}</span>
         @if(filled($detail))

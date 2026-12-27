@@ -273,6 +273,36 @@ class ConversationReadPathTest extends TestCase
         $this->assertContains('throttle:conversations.poll', $route->gatherMiddleware());
     }
 
+    public function test_drawer_show_does_not_repeat_participant_policy_queries(): void
+    {
+        $pr = $this->createRequisition();
+        $this->createQuotation($pr);
+        $conversation = $this->createConversation($pr);
+        $conversation->messages()->create([
+            'sender_id' => $this->supplier->id,
+            'body' => 'Check participant query count',
+        ]);
+
+        $this->actingAs($this->purchasing);
+        $this->getJson(route('conversations.drawer.show', $conversation))->assertOk();
+
+        DB::enableQueryLog();
+        try {
+            $response = $this->getJson(route('conversations.drawer.show', $conversation))->assertOk();
+            $queries = array_column(DB::getQueryLog(), 'query');
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+
+        $response->assertJsonPath('can_message', true);
+        $participantSelects = array_filter(
+            $queries,
+            static fn (string $sql): bool => str_starts_with($sql, 'select * from `conversation_participants`') && ! str_contains($sql, 'for update'),
+        );
+        $this->assertLessThanOrEqual(1, count($participantSelects), 'Drawer show should reuse eager-loaded participants across policy checks.');
+    }
+
     private function drawerQueryCount(Conversation $muted, int $count): int
     {
         app(NotificationPreferenceService::class)->forget($this->purchasing);

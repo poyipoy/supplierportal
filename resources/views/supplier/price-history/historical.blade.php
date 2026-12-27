@@ -189,6 +189,51 @@
                 </x-ui.chart>
             </x-ui.card>
 
+            @if($selectedMaterialName && $selectedCurrency)
+                @php
+                    $ownFrontierUrl = route('supplier.analytics.price-history.frontier', [
+                        'material_name' => $selectedMaterialName,
+                        'currency' => $selectedCurrency,
+                    ]);
+                    $supplierFrontierI18n = array_merge(__('charts.pricing'), __('charts.legend'));
+                @endphp
+                <div class="tw:mb-4" data-pricing-analytics-root>
+                    <script type="application/json" data-pricing-analytics-i18n>@json($supplierFrontierI18n)</script>
+                    <x-ui.chart
+                        id="supplierBestFrontierChart"
+                        :label="__('charts.pricing.frontier_title')"
+                        :title="__('charts.pricing.frontier_title')"
+                        :subtitle="__('charts.pricing.frontier_subtitle')"
+                        direction="lower"
+                        formula-version="pricing-v1.0"
+                        :methodology="__('charts.pricing.frontier_methodology')"
+                        :analytics-endpoint="$ownFrontierUrl"
+                        analytics-kind="pricing-frontier"
+                        export-filename="supplier-best-price-frontier"
+                        :deferred="true"
+                        :show-toolbar="true"
+                        :show-csv-export="true"
+                        :empty-message="__('charts.pricing.empty_frontier')"
+                        plot-class="tw:h-64"
+                    >
+                        <x-slot:scope>{{ $selectedMaterialName }} ({{ $selectedCurrency }})</x-slot:scope>
+                        <x-slot:table>
+                            <table class="ui-table tw:w-full tw:m-0">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">{{ __('charts.pricing.col_date') }}</th>
+                                        <th scope="col">{{ __('charts.pricing.col_po') }}</th>
+                                        <th scope="col">{{ __('charts.pricing.col_observed') }}</th>
+                                        <th scope="col">{{ __('charts.pricing.col_frontier') }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody data-adasi-chart-table-body></tbody>
+                            </table>
+                        </x-slot:table>
+                    </x-ui.chart>
+                </div>
+            @endif
+
             {{-- 2 Metrics Summary --}}
             <section class="{{ \App\Support\Ui\Surface::flush() ? 'ui-surface--flush ui-flush-edge tw:grid tw:bg-surface tw:sm:grid-cols-2 tw:sm:divide-x tw:sm:divide-outline-variant' : 'tw:grid tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:sm:grid-cols-2 tw:sm:divide-x tw:sm:divide-outline-variant tw:mb-4' }}" id="historicalSummary" aria-label="{{ __('supplier.copy.historical_price_summary') }}">
                 <div class="tw:p-3.5">
@@ -285,7 +330,6 @@
 @endsection
 
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js" integrity="sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ" crossorigin="anonymous"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const filterForm = document.getElementById('historicalFilterForm');
@@ -441,6 +485,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     if (chartCanvas && historicalChartData) {
+        const mountSupplierHistoryChart = () => {
         const theme = window.AdasiChart;
         if (typeof window.Chart !== 'function' || !theme) {
             showHistoricalChartFallback();
@@ -512,6 +557,13 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (error) {
             window.AdasiDebug?.error('Supplier price history chart initialization failed:', error);
             showHistoricalChartFallback();
+        }
+        };
+        if (typeof window.Chart === 'function') {
+            mountSupplierHistoryChart();
+        } else {
+            window.addEventListener('adasi:chartjs-ready', mountSupplierHistoryChart, { once: true });
+            window.AdasiLoadChartJs?.();
         }
     }
 });

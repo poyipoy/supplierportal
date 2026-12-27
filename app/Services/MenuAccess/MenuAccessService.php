@@ -33,8 +33,17 @@ class MenuAccessService
 
     private const EFFECTIVE_CACHE_PREFIX = 'menu_access:eff:';
 
+    private const STORAGE_READY_CACHE_PREFIX = 'menu_access:storage_ready:v1:';
+
     /** @var array<string, array{allowed_slugs: array<string, true>, route_rules: list<array{slug: string, allowed: bool, patterns: list<string>, exclude_patterns: list<string>}>, tree: list<array<string, mixed>>}> */
     private array $resolvedCache = [];
+
+    /** @var array<string, MenuRouteAccessIndex> */
+    private array $routeAccessIndexes = [];
+
+    private ?MenuRouteAccessIndex $alwaysAllowedIndex = null;
+
+    private array $alwaysAllowedPatterns = [];
 
     private ?bool $storageReadyMemo = null;
 
@@ -106,6 +115,9 @@ class MenuAccessService
     public function clearMemo(): void
     {
         $this->resolvedCache = [];
+        $this->routeAccessIndexes = [];
+        $this->alwaysAllowedIndex = null;
+        $this->alwaysAllowedPatterns = [];
         $this->storageReadyMemo = null;
         $this->versionMemo = [];
     }
@@ -121,13 +133,41 @@ class MenuAccessService
             return $this->storageReadyMemo;
         }
 
+        $cacheKey = null;
         try {
-            return $this->storageReadyMemo = Schema::hasTable('menus')
+            $cacheKey = $this->storageReadyCacheKey();
+            if (Cache::get($cacheKey) === true) {
+                return $this->storageReadyMemo = true;
+            }
+        } catch (\Throwable) {
+            $cacheKey = null;
+        }
+
+        try {
+            $ready = Schema::hasTable('menus')
                 && Schema::hasTable('role_menu_permissions')
                 && Schema::hasTable('user_menu_overrides');
+
+            if ($ready && $cacheKey !== null) {
+                try {
+                    Cache::put($cacheKey, true, now()->addMinutes(10));
+                } catch (\Throwable) {
+                    // Cache write failures must never break menu access checks.
+                }
+            }
+
+            return $this->storageReadyMemo = $ready;
         } catch (\Throwable) {
             return $this->storageReadyMemo = false;
         }
+    }
+
+    private function storageReadyCacheKey(): string
+    {
+        $connectionName = DB::getDefaultConnection();
+        $databaseName = (string) DB::connection($connectionName)->getDatabaseName();
+
+        return self::STORAGE_READY_CACHE_PREFIX.sha1($connectionName.'|'.$databaseName);
     }
 
     /**
@@ -231,7 +271,20 @@ class MenuAccessService
 
         $patterns = config('menu_access.always_allowed_routes', []);
 
-        return is_array($patterns) && Str::is($patterns, $routeName);
+        if (! is_array($patterns)) {
+            return false;
+        }
+
+        if ($this->alwaysAllowedIndex === null || $this->alwaysAllowedPatterns !== $patterns) {
+            $this->alwaysAllowedPatterns = $patterns;
+            $this->alwaysAllowedIndex = new MenuRouteAccessIndex([[
+                'allowed' => true,
+                'patterns' => array_values(array_map(static fn ($pattern): string => (string) $pattern, $patterns)),
+                'exclude_patterns' => [],
+            ]], defaultAllowed: false);
+        }
+
+        return $this->alwaysAllowedIndex->allows($routeName);
     }
 
     /**
@@ -239,11 +292,7 @@ class MenuAccessService
      */
     public function canAccessRoute(User $user, string $routeName, ?string $scope = null): bool
     {
-        if (! $this->isEnforcementEnabled() || ! $this->isStorageReady()) {
-            return true;
-        }
-
-        if ($this->isAlwaysAllowedRoute($routeName)) {
+        if (! $this->isEnforcementEnabled() || $this->isAlwaysAllowedRoute($routeName) || ! $this->isStorageReady()) {
             return true;
         }
 
@@ -252,38 +301,13 @@ class MenuAccessService
             return true;
         }
 
-        $state = $this->resolveEffectiveState($user, $profileKey);
+        $indexKey = $user->getKey().':'.$profileKey;
+        $index = $this->routeAccessIndexes[$indexKey] ??= new MenuRouteAccessIndex(
+            $this->resolveEffectiveState($user, $profileKey)['route_rules'],
+        );
 
-        $bestScore = -1;
-        $matchedAllowed = false;
-        $matchedAny = false;
-
-        foreach ($state['route_rules'] as $rule) {
-            if ($rule['exclude_patterns'] !== [] && Str::is($rule['exclude_patterns'], $routeName)) {
-                continue;
-            }
-
-            $ruleScore = $this->matchPatternsSpecificity($rule['patterns'], $routeName);
-            if ($ruleScore < 0) {
-                continue;
-            }
-
-            $matchedAny = true;
-            if ($ruleScore > $bestScore) {
-                $bestScore = $ruleScore;
-                $matchedAllowed = $rule['allowed'];
-            } elseif ($ruleScore === $bestScore && $rule['allowed']) {
-                // Any-of semantics for shared sibling detail routes (e.g. DRP batch detail).
-                $matchedAllowed = true;
-            }
-        }
-
-        if (! $matchedAny) {
-            // Route is outside this profile's menu registry; existing Role/Scope/Policy rules govern it.
-            return true;
-        }
-
-        return $matchedAllowed;
+        // Unmatched routes retain their existing Role/Scope/Policy rules.
+        return $index->allows($routeName);
     }
 
     /**
@@ -1425,32 +1449,6 @@ class MenuAccessService
             'employee' => 'employee.claims.index',
             default => null,
         };
-    }
-
-    /**
-     * Return highest pattern specificity score if any pattern matches, or -1 if none match.
-     *
-     * @param  list<string>  $patterns
-     */
-    private function matchPatternsSpecificity(array $patterns, string $routeName): int
-    {
-        $best = -1;
-
-        foreach ($patterns as $pattern) {
-            if (! Str::is($pattern, $routeName)) {
-                continue;
-            }
-
-            $score = str_contains($pattern, '*')
-                ? strlen(str_replace('*', '', $pattern))
-                : 10000 + strlen($pattern);
-
-            if ($score > $best) {
-                $best = $score;
-            }
-        }
-
-        return $best;
     }
 
     /**

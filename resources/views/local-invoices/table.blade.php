@@ -86,7 +86,7 @@
                     <th scope="col">{{ __('local_invoice.labels.term_days') }}</th>
                     <th scope="col">{{ __('local_invoice.labels.due_date') }}</th>
                     <th scope="col">{{ __('local_invoice.labels.status') }}</th>
-                    <th scope="col" class="tw:text-end" style="min-width: 110px;">{{ __('common.table.action') }}</th>
+                    <th scope="col" class="tw:text-end" style="min-width: 88px;">{{ __('common.table.action') }}</th>
                 </tr>
             @else
                 <tr>
@@ -105,7 +105,7 @@
                     @if($payments ?? false)
                         <th scope="col">{{ __('local_invoice.labels.payment_date') }}</th>
                     @endif
-                    <th scope="col" class="tw:text-end" style="min-width: 130px;">{{ __('common.table.action') }}</th>
+                    <th scope="col" class="tw:text-end" style="min-width: 88px;">{{ __('common.table.action') }}</th>
                 </tr>
             @endif
         </thead>
@@ -152,7 +152,7 @@
                                     {{ trans_choice('common.final_review.net_days', $term, ['count' => $term]) }}
                                 </span>
                             @else
-                                <span class="tw:text-ui-xs tw:text-on-surface-variant">&mdash;</span>
+                                <span class="tw:text-ui-xs tw:text-on-surface-variant">-</span>
                             @endif
                         </td>
                         <td>
@@ -177,7 +177,7 @@
                                     @endif
                                 @endif
                             @else
-                                <span class="tw:text-ui-xs tw:text-on-surface-variant">&mdash;</span>
+                                <span class="tw:text-ui-xs tw:text-on-surface-variant">-</span>
                             @endif
                         </td>
                         <td>
@@ -187,12 +187,12 @@
                                 </x-ui.status-chip>
                                 @if($row->overpaymentRefund)
                                     @if($row->overpaymentRefund->status === \App\Models\SupplierOverpaymentRefund::STATUS_OPEN)
-                                        <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-warning-container tw:text-warning-container-foreground tw:w-max">
+                                        <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-warning-container tw:text-warning-container-foreground tw:w-fit tw:max-w-full">
                                             <x-ui.icon name="alert-circle" size="xs" />
                                             {{ __('local_invoice.closure.overpayment_refund', ['amount' => $regionalFormatter->number(number_format((float) $row->overpaymentRefund->overpayment_amount, 0, ',', '.'), 'indonesian')]) }}
                                         </span>
                                     @elseif($row->overpaymentRefund->status === \App\Models\SupplierOverpaymentRefund::STATUS_SETTLED)
-                                        <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-success-container tw:text-success-container-foreground tw:w-max">
+                                        <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-success-container tw:text-success-container-foreground tw:w-fit tw:max-w-full">
                                             <x-ui.icon name="check-circle" size="xs" />
                                             {{ __('finance.refund.completed') }}
                                         </span>
@@ -252,12 +252,12 @@
                             </x-ui.status-chip>
                             @if($row->overpaymentRefund)
                                 @if($row->overpaymentRefund->status === \App\Models\SupplierOverpaymentRefund::STATUS_OPEN)
-                                    <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-warning-container tw:text-warning-container-foreground tw:mt-1 tw:w-max">
+                                    <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-warning-container tw:text-warning-container-foreground tw:mt-1 tw:w-fit tw:max-w-full">
                                         <x-ui.icon name="alert-circle" size="xs" />
                                         {{ __('local_invoice.closure.overpayment_refund', ['amount' => $regionalFormatter->number(number_format((float) $row->overpaymentRefund->overpayment_amount, 0, ',', '.'), 'indonesian')]) }}
                                     </span>
                                 @elseif($row->overpaymentRefund->status === \App\Models\SupplierOverpaymentRefund::STATUS_SETTLED)
-                                    <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-success-container tw:text-success-container-foreground tw:mt-1 tw:w-max">
+                                    <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-success-container tw:text-success-container-foreground tw:mt-1 tw:w-fit tw:max-w-full">
                                         <x-ui.icon name="check-circle" size="xs" />
                                         {{ __('finance.refund.completed') }}
                                     </span>
@@ -271,7 +271,7 @@
                                     {{ trans_choice('common.final_review.net_days', $term, ['count' => $term]) }}
                                 </span>
                             @else
-                                <span class="tw:text-ui-xs tw:text-on-surface-variant">&mdash;</span>
+                                <span class="tw:text-ui-xs tw:text-on-surface-variant">-</span>
                             @endif
                         </td>
                         @if(!auth()->user()?->isSupplier())
@@ -297,14 +297,14 @@
                                     @endif
                                 @endif
                             @else
-                                <span class="tw:text-ui-xs tw:text-on-surface-variant">—</span>
+                                <span class="tw:text-ui-xs tw:text-on-surface-variant">-</span>
                             @endif
                         </td>
                         @endif
                         @if($payments ?? false)
                             <td>
                                 <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface">
-                                    {{ $row->scheduled_payment_date ? $regionalFormatter->date($row->scheduled_payment_date, 'human') : '—' }}
+                                    {{ $row->scheduled_payment_date ? $regionalFormatter->date($row->scheduled_payment_date, 'human') : '-' }}
                                 </span>
                             </td>
                         @endif

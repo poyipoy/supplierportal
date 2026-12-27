@@ -12,6 +12,12 @@ class HistoricalBenchmarkLine extends Model
 {
     use HasHashids;
 
+    protected static function booted(): void
+    {
+        static::saved(static fn () => self::bumpCacheVersion());
+        static::deleted(static fn () => self::bumpCacheVersion());
+    }
+
     protected $fillable = [
         'import_id',
         'po_number',
@@ -116,4 +122,3 @@ class HistoricalBenchmarkLine extends Model
         return $this->belongsTo(User::class, 'updated_by');
     }
 }
-

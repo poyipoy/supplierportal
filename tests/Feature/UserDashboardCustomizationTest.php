@@ -110,11 +110,11 @@ class UserDashboardCustomizationTest extends TestCase
             'supplier_context' => 'local', 'dashboard' => ['hidden' => ['supplier.local.company'], 'order' => []],
         ]))->assertSessionHasNoErrors();
         $this->withSession(['supplier_context' => 'import'])->patch(route('profile.customization.update'), $this->payload([
-            'supplier_context' => 'import', 'dashboard' => ['hidden' => ['supplier.import.metrics'], 'order' => []],
+            'supplier_context' => 'import', 'dashboard' => ['hidden' => ['supplier.import.analytics'], 'order' => []],
         ]))->assertSessionHasNoErrors();
         $saved = $user->fresh()->preference->dashboard_preferences;
         $this->assertSame(['supplier.local.company'], $saved['supplier.local']['hidden']);
-        $this->assertSame(['supplier.import.metrics'], $saved['supplier.import']['hidden']);
+        $this->assertSame(['supplier.import.analytics'], $saved['supplier.import']['hidden']);
         $this->patch(route('profile.customization.update'), $this->payload([
             'supplier_context' => 'local', 'dashboard' => ['hidden' => ['supplier.local.company'], 'order' => []],
         ]))->assertSessionHasErrors('supplier_context');
@@ -133,7 +133,7 @@ class UserDashboardCustomizationTest extends TestCase
         $this->actingAs($user)->withSession(['supplier_context' => null]);
         $this->get(route('profile.customization'))->assertOk()->assertViewHas('dashboardAudience', null)->assertViewHas('dashboardWidgets', []);
         $this->patch(route('profile.customization.update'), $this->payload([
-            'dashboard' => ['hidden' => ['supplier.import.metrics'], 'order' => []],
+            'dashboard' => ['hidden' => ['supplier.import.analytics'], 'order' => []],
         ]))->assertSessionHasErrors();
     }
 
@@ -296,8 +296,8 @@ class UserDashboardCustomizationTest extends TestCase
                     'order' => ['supplier.local.invoices', 'supplier.local.statuses'],
                 ],
                 'supplier.import' => [
-                    'hidden' => ['supplier.import.metrics'],
-                    'order' => ['supplier.import.orders', 'supplier.import.quotations'],
+                    'hidden' => ['supplier.import.analytics'],
+                    'order' => ['supplier.import.metrics', 'supplier.import.analytics'],
                 ],
             ],
             'revision' => 1,
@@ -310,6 +310,6 @@ class UserDashboardCustomizationTest extends TestCase
 
         $saved = $user->fresh()->preference;
         $this->assertSame([], $saved->dashboard_preferences['supplier.local']['hidden']);
-        $this->assertSame(['supplier.import.metrics'], $saved->dashboard_preferences['supplier.import']['hidden']);
+        $this->assertSame(['supplier.import.analytics'], $saved->dashboard_preferences['supplier.import']['hidden']);
     }
 }

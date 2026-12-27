@@ -130,11 +130,11 @@ class UserDashboardLayoutEndpointTest extends TestCase
         ]);
 
         $this->actingAs($user)->withSession(['supplier_context' => 'import'])
-            ->patchJson(route('profile.dashboard-layout.update'), ['dashboard' => ['order' => [], 'hidden' => ['supplier.import.updates']]])
+            ->patchJson(route('profile.dashboard-layout.update'), ['dashboard' => ['order' => [], 'hidden' => ['supplier.import.analytics']]])
             ->assertOk()->assertExactJson(['redirect' => route('supplier.dashboard')]);
 
         $saved = $user->preference()->first()->dashboard_preferences;
-        $this->assertSame(['supplier.import.updates'], $saved['supplier.import']['hidden']);
+        $this->assertSame(['supplier.import.analytics'], $saved['supplier.import']['hidden']);
         $this->assertSame(['supplier.local.company'], $saved['supplier.local']['hidden']);
 
         $this->patchJson(route('profile.dashboard-layout.update'), ['dashboard' => ['order' => [], 'hidden' => ['supplier.local.company']]])

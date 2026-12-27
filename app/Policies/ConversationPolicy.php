@@ -40,12 +40,24 @@ class ConversationPolicy
 
     public function noteInternal(User $user, Conversation $conversation): bool
     {
-        return $this->viewInternal($user, $conversation) && $this->message($user, $conversation);
+        if ($user->role !== 'purchasing' || ! $user->isAuthenticationEligible()) {
+            return false;
+        }
+
+        $participant = $conversation->activeParticipant($user);
+
+        return $participant !== null && $participant->role !== 'AUDITOR';
     }
 
     public function decide(User $user, Conversation $conversation): bool
     {
-        return $this->noteInternal($user, $conversation) && $conversation->activeParticipant($user)->can_decide;
+        if ($user->role !== 'purchasing' || ! $user->isAuthenticationEligible()) {
+            return false;
+        }
+
+        $participant = $conversation->activeParticipant($user);
+
+        return $participant !== null && $participant->role !== 'AUDITOR' && (bool) $participant->can_decide;
     }
 
     public function join(User $user, Conversation $conversation): bool
@@ -55,6 +67,12 @@ class ConversationPolicy
 
     public function manageParticipants(User $user, Conversation $conversation): bool
     {
-        return $this->viewInternal($user, $conversation) && $conversation->activeParticipant($user)->role === 'OWNER';
+        if ($user->role !== 'purchasing' || ! $user->isAuthenticationEligible()) {
+            return false;
+        }
+
+        $participant = $conversation->activeParticipant($user);
+
+        return $participant !== null && $participant->role === 'OWNER';
     }
 }

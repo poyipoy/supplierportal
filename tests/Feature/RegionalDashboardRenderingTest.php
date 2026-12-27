@@ -19,12 +19,12 @@ class RegionalDashboardRenderingTest extends TestCase
     {
         $cases = [
             'Admin' => ['admin', 'admin', 'admin.dashboard', 'notifications', 'rates', ['totalUsersActive' => 1250]],
-            'Purchasing' => ['purchasing', 'purchasing', 'purchasing.dashboard', 'recent_requisitions', 'exceptions', ['prAktif' => 1250]],
-            'Finance' => ['finance', 'finance', 'finance.dashboard', 'batches', 'forecast', ['kpis' => ['waiting_physical' => 1250]]],
+            'Purchasing' => ['purchasing', 'purchasing', 'purchasing.dashboard', 'analytics', 'exceptions', ['prAktif' => 1250]],
+            'Finance' => ['finance', 'finance', 'finance.dashboard', 'ops_charts', 'forecast', ['kpis' => ['waiting_physical' => 1250]]],
             'Accounting' => ['accounting', 'accounting', 'accounting.dashboard', 'lifecycle', 'invoices', ['counts' => ['SUBMITTED' => 1250]]],
             'QC' => ['qc', 'qc', 'qc.dashboard', 'charts', 'waiting', ['totalInspections' => 1250]],
-            'GA' => ['ga', 'ga', 'ga.dashboard', 'claims', 'statuses', ['kpis' => ['submitted' => 1250]]],
-            'Supplier Import' => ['supplier', 'supplier.import', 'supplier.dashboard', 'updates', 'orders', ['periodeAktif' => 1250]],
+            'GA' => ['ga', 'ga', 'ga.dashboard', 'employees', 'statuses', ['kpis' => ['total_employees' => 1250]]],
+            'Supplier Import' => ['supplier', 'supplier.import', 'supplier.dashboard', 'analytics', 'metrics', ['periodeAktif' => 1250]],
             'Supplier Local' => ['supplier', 'supplier.local', 'local-supplier.dashboard', 'company', 'invoices', ['counts' => ['SUBMITTED' => 1250]]],
         ];
         $matrix = [];
@@ -96,11 +96,11 @@ class RegionalDashboardRenderingTest extends TestCase
         View::composer('finance.dashboard', fn ($view) => $view->with(['weeklyForecast' => $weekly, 'selectedMonth' => '2026-09', 'availableMonths' => [['key' => '2026-09', 'label' => 'September 2026', 'is_current' => true]]]));
         $response = $this->actingAs($user)->get(route('finance.dashboard'))->assertOk();
         $response->assertSee(__('finance.review.date_range', ['start' => '28/09/2026', 'end' => '30/09/2026'], 'en'));
-        $response->assertSee("selectedMonth: '2026-09'", false);
+        $response->assertSee('"selectedMonth":"2026-09"', false);
         $response->assertSee('"start":"2026-09-28"', false);
         $response->assertSee('"period_amount":1250000.5', false);
-        $response->assertSee(':key="row.start + \'_\' + mode"', false);
-        $response->assertSee('?month='.'$'.'{month}', false);
+        $response->assertSee(':key="rowKey(row)"', false);
+        $response->assertSee('"forecastUrl":', false);
     }
 
     #[DataProvider('regionalModes')]
@@ -109,7 +109,7 @@ class RegionalDashboardRenderingTest extends TestCase
         $user = $this->regionalUser('admin', 'admin', $mode);
         View::composer('admin.dashboard', fn ($view) => $view->with('latestRates', []));
         $this->actingAs($user)->get(route('admin.dashboard'))->assertOk()
-            ->assertSee('Rate Required')->assertSee('<td>-</td>', false);
+            ->assertSee('Rate Required')->assertSee('<td class="ui-tabular-nums">-</td>', false);
     }
 
     private function regionalUser(string $role, string $audience, string $mode = 'indonesian'): User

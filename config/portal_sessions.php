@@ -253,7 +253,7 @@ return [
         'route' => 'purchasing.supplier-scorecards.index',
         'logical_id' => 'purchasing',
         'params' => [],
-        'query_allowlist' => ['period', 'grade', 'page'],
+        'query_allowlist' => ['period', 'grade', 'page', 'hs_family', 'x_metric'],
         'description' => 'Import Supplier Performance Dashboard',
     ],
     'purscor410m000' => [
@@ -1123,7 +1123,7 @@ return [
         'route' => 'admin.supplier-scorecards.index',
         'logical_id' => 'admin',
         'params' => [],
-        'query_allowlist' => ['period', 'grade', 'page'],
+        'query_allowlist' => ['period', 'grade', 'page', 'hs_family', 'x_metric'],
         'description' => 'Admin Import Supplier Performance Dashboard',
     ],
     'admscor410m000' => [

@@ -206,8 +206,10 @@ class AfterSalesKpiEvaluator
                 return null;
             }
 
-            $days = ScorecardMath::calendarDaysWibNullable($startAt, $endAt);
-            if ($days === null) {
+            $startBiz = BusinessTime::toBusiness($startAt);
+            $endBiz = BusinessTime::toBusiness($endAt);
+            $days = (int) $startBiz->startOfDay()->diffInDays($endBiz->startOfDay(), false);
+            if ($days < 0) {
                 return null;
             }
 
@@ -215,8 +217,8 @@ class AfterSalesKpiEvaluator
             $rows[] = [
                 'quotation_id' => $quotation->id,
                 'pr_number' => $pr?->pr_number,
-                'invited_date' => BusinessTime::toBusiness($startAt)->toDateString(),
-                'submitted_date' => BusinessTime::toBusiness($endAt)->toDateString(),
+                'invited_date' => $startBiz->toDateString(),
+                'submitted_date' => $endBiz->toDateString(),
                 'days' => $days,
             ];
         }
@@ -239,16 +241,19 @@ class AfterSalesKpiEvaluator
      */
     private function evaluateDocumentCompleteness(PurchaseOrder $po): ?array
     {
-        $arrivedNonReplacement = $po->shipmentItems
-            ->map(static fn ($item) => $item->shipment)
-            ->filter(static fn ($s): bool => $s instanceof Shipment && $s->status === Shipment::STATUS_ARRIVED && ! $s->is_replacement)
-            ->unique('id')
-            ->sortBy('id')
-            ->values();
+        $arrivedById = [];
+        foreach ($po->shipmentItems as $item) {
+            $s = $item->shipment;
+            if ($s instanceof Shipment && $s->status === Shipment::STATUS_ARRIVED && ! $s->is_replacement) {
+                $arrivedById[(int) $s->id] = $s;
+            }
+        }
 
-        if ($arrivedNonReplacement->isEmpty()) {
+        if ($arrivedById === []) {
             return null;
         }
+        ksort($arrivedById, SORT_NUMERIC);
+        $arrivedNonReplacement = $arrivedById;
 
         $salesContractValid = in_array((string) $po->sales_contract_status, [
             PoSalesContractStatus::SUPPLIER_UPLOADED->value,

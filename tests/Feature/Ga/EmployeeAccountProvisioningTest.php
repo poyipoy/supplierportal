@@ -292,7 +292,7 @@ class EmployeeAccountProvisioningTest extends TestCase
         $html = $response->getContent();
 
         $this->assertMatchesRegularExpression(
-            '/<dialog[^>]*id="editEmployeeModal-'.$employee->id.'"[^>]*>\s*<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">/s',
+            '/<dialog[^>]*id="editEmployeeModalDynamic"[^>]*>\s*<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">/s',
             $html
         );
         $this->assertMatchesRegularExpression(
@@ -300,7 +300,7 @@ class EmployeeAccountProvisioningTest extends TestCase
             $html
         );
         $this->assertMatchesRegularExpression(
-            '/<h2 id="editEmployeeModalTitle-'.$employee->id.'" class="modal-title\b/',
+            '/<h2 id="editEmployeeModalDynamicTitle" class="modal-title\b/',
             $html
         );
         $this->assertMatchesRegularExpression(
@@ -308,6 +308,39 @@ class EmployeeAccountProvisioningTest extends TestCase
             $html
         );
         $this->assertDoesNotMatchRegularExpression('/<h5[^>]*id="(?:editEmployeeModalTitle|addEmployeeModalTitle)/', $html);
+        $this->assertStringNotContainsString('data-employee-hash=', $html);
+        $this->assertStringContainsString($employee->hash, $html);
+    }
+
+    public function test_failed_dynamic_edit_restores_only_the_target_dialog_even_outside_the_current_grid_window(): void
+    {
+        $department = Department::create(['name' => 'Operations Recovery', 'is_active' => true]);
+        $employee = Employee::create([
+            'name' => 'Filtered Employee',
+            'department_id' => $department->id,
+            'bank_name' => 'BCA',
+            'account_number' => '1234567890',
+            'account_holder_name' => 'Filtered Employee',
+            'is_active' => true,
+        ]);
+        $list = route('ga.employees.index', ['search' => 'Absent from this window']);
+
+        $this->actingAs($this->ga)
+            ->from($list)
+            ->put(route('ga.employees.update', $employee), [
+                'name' => '',
+                'npk' => 'RETRY-123',
+                'is_active' => '1',
+                '_employee_modal' => 'edit_'.$employee->hash,
+            ])
+            ->assertRedirect($list)
+            ->assertSessionHasErrors('name');
+
+        $response = $this->get($list)->assertOk();
+        $response->assertSee('data-reopen-employee-modal="#editEmployeeModal-'.$employee->id.'"', false);
+        $response->assertSee('value="RETRY-123"', false);
+        $this->assertSame(1, substr_count($response->getContent(), 'data-employee-hash='));
+        $this->assertSame('Filtered Employee', $employee->fresh()->name);
     }
 
     public function test_toggle_status_honors_explicit_target_active_and_refuses_stale_mismatch(): void

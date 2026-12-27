@@ -509,6 +509,16 @@ export function buildColumnDefs(columns = [], {
             ? (qbeMinFloor > 0 ? Math.max(explicitWidth, qbeMinFloor) : explicitWidth)
             : undefined;
 
+        const heatClassRules = col.heatScale === true
+            ? {
+                'ui-heat-1': (params) => Number(resolveCellPayload(params, field)?.heat_bucket) === 1,
+                'ui-heat-2': (params) => Number(resolveCellPayload(params, field)?.heat_bucket) === 2,
+                'ui-heat-3': (params) => Number(resolveCellPayload(params, field)?.heat_bucket) === 3,
+                'ui-heat-4': (params) => Number(resolveCellPayload(params, field)?.heat_bucket) === 4,
+                'ui-heat-5': (params) => Number(resolveCellPayload(params, field)?.heat_bucket) === 5,
+            }
+            : null;
+
         return {
             colId,
             field: field || undefined,
@@ -557,6 +567,7 @@ export function buildColumnDefs(columns = [], {
                     return false;
                 },
                 cellClassRules: {
+                    ...(heatClassRules || {}),
                     'ui-ag-cell--editable': (params) => Boolean(!params?.node?.rowPinned && inlineController.isCellEditable(params?.data?.id, colId)),
                     'ui-ag-cell--editable-select': (params) => Boolean(!params?.node?.rowPinned && inlineCfg.editor === 'select' && inlineController.isCellEditable(params?.data?.id, colId)),
                     'ui-ag-cell--dirty': (params) => Boolean(!params?.node?.rowPinned && inlineController.isCellDirty(params?.data?.id, colId)),
@@ -566,9 +577,10 @@ export function buildColumnDefs(columns = [], {
                 },
             } : (inlineController ? {
                 cellClassRules: {
+                    ...(heatClassRules || {}),
                     'ui-ag-cell--inline-readonly': (params) => Boolean(!params?.node?.rowPinned),
                 },
-            } : {})),
+            } : (heatClassRules ? { cellClassRules: heatClassRules } : {}))),
             cellRenderer: createAgCellRendererClass({
                 type: isActions ? 'actions' : type,
                 field,

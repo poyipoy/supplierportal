@@ -111,6 +111,9 @@ export default defineConfig(({ mode }) => ({
                     ) {
                         return 'portal-core';
                     }
+                    if (normalized.includes('/node_modules/chart.js/') || normalized.includes('/node_modules/@kurkle/color/')) {
+                        return 'portal-chartjs';
+                    }
                     if (
                         normalized.endsWith('/resources/js/password-assistance.js')
                         || normalized.endsWith('/resources/js/locale-switcher.js')

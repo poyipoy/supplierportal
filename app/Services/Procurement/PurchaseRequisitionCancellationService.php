@@ -3,11 +3,13 @@
 namespace App\Services\Procurement;
 
 use App\Enums\PurchaseRequisitionStatus;
+use App\Http\Controllers\Purchasing\PurchasingController;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
 use App\Models\User;
 use App\Services\NotificationService;
+use App\Support\Analytics\AnalyticsCacheVersion;
 use App\Support\NotificationCategory;
 use DomainException;
 use Illuminate\Support\Facades\Cache;
@@ -83,7 +85,8 @@ class PurchaseRequisitionCancellationService
             );
 
             DB::afterCommit(function () use ($cancelled, $hasAnyInvitations, $invitedSupplierIds): void {
-                Cache::forget('purchasing_dashboard_widgets');
+                Cache::forget(PurchasingController::DASHBOARD_WIDGETS_CACHE_KEY);
+                AnalyticsCacheVersion::bump('purchasing');
 
                 $recipientQuery = $hasAnyInvitations
                     ? User::query()->whereIn('id', $invitedSupplierIds)

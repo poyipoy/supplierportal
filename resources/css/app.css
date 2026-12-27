@@ -13777,6 +13777,7 @@ dialog.ui-lookup-modal[open] {
 @import "./infor-record-dialogs.css";
 @import "./file-upload.css";
 @import "./chart-dialog.css";
+@import "./chart-analytics.css";
 @import "./ag-grid-personalize.css";
 @import "./mtc-upload.css";
 @import "./pr-items-preview.css";
@@ -13786,6 +13787,7 @@ dialog.ui-lookup-modal[open] {
 @import "./menu-access.css";
 @import "./negotiation-workspace.css";
 @import "./qc-dashboard.css";
+@import "./infor-dashboard.css";
 @import "./qc-inspection.css";
 @import "./invoice-verification.css";
 @import "./arrival-schedule.css";

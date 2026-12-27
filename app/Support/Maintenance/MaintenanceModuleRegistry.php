@@ -181,6 +181,7 @@ final class MaintenanceModuleRegistry
         'local-supplier.vendor-profile.*' => 'local.vendor_profile',
         'supplier-master-documents.*' => 'local.vendor_profile',
         'local-supplier.supplier-audits.*' => 'local.supplier_audit',
+        'local-supplier.analytics.supplier-audits.*' => 'local.supplier_audit',
         'local-supplier.information.*' => 'local.adasi_information',
 
         // Staff side of supplier-facing business areas.
@@ -199,7 +200,13 @@ final class MaintenanceModuleRegistry
         'purchasing.conversations.*' => 'import.chat',
         'purchasing.import-suppliers.*' => 'import.company_profile',
         'purchasing.supplier-scorecards.*' => 'import.company_profile',
+        'purchasing.analytics.scorecards.*' => 'import.company_profile',
+        'purchasing.analytics.comparison.historical*' => 'import.price_history',
+        'purchasing.analytics.comparison.*' => 'import.quotations',
+        'supplier.analytics.scorecard.*' => 'import.company_profile',
+        'supplier.analytics.price-history.*' => 'import.price_history',
         'purchasing.supplier-audits.*' => 'local.supplier_audit',
+        'purchasing.analytics.supplier-audits.*' => 'local.supplier_audit',
         'purchasing.local-vendors.*' => 'local.vendor_profile',
         'finance.vendor-master.*' => 'local.vendor_profile',
         'finance.vendor-change-requests.*' => 'local.vendor_profile',
@@ -216,6 +223,7 @@ final class MaintenanceModuleRegistry
 
         // Internal staff & master data modules.
         'qc.inspections.*' => 'staff.qc_inspections',
+        'qc.analytics.*' => 'staff.qc_inspections',
         'purchasing.drp.*' => 'staff.drp',
         'finance.drp.*' => 'staff.drp',
         'finance.vouchers.*' => 'staff.payment_vouchers',
@@ -226,6 +234,7 @@ final class MaintenanceModuleRegistry
         'ga.payment-vouchers.claims.*' => 'staff.ga_claims',
         'ga.payment-vouchers.*' => 'staff.payment_vouchers',
         'finance.overpayments.*' => 'staff.overpayments_forecast',
+        'finance.analytics.*' => 'staff.overpayments_forecast',
         'finance.approval-settings.*' => 'staff.ga_claims',
         'finance.ga-claims.*' => 'staff.ga_claims',
         'ga.claims.*' => 'staff.ga_claims',

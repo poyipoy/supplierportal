@@ -540,6 +540,7 @@ class HistoricalReferencePriceService
         Collection $quotationItems,
         DateTimeInterface|string|null $historyAsOfAt = null,
         array $excludePoIds = [],
+        bool $useVersionedCache = false,
     ): void {
         if ($prItems->isEmpty() && $quotationItems->isEmpty()) {
             return;
@@ -592,7 +593,7 @@ class HistoricalReferencePriceService
             );
         }
 
-        $this->loadPreloadSpecs($specs, $cutoffStr, $excludePoIds);
+        $this->loadPreloadSpecs($specs, $cutoffStr, $excludePoIds, $useVersionedCache);
     }
 
     /**
@@ -601,26 +602,67 @@ class HistoricalReferencePriceService
      *
      * @param  iterable<array{material_master_id: int, shape: string, rule: ReferencePriceRule}>  $pairs
      */
-    public function preloadForMaterialRules(iterable $pairs): void
+    public function preloadForMaterialRules(iterable $pairs, bool $useVersionedCache = true): void
     {
         $specs = [];
         foreach ($pairs as $pair) {
             $this->addPreloadSpec((int) $pair['material_master_id'], (string) $pair['shape'], $pair['rule'], null, [], $specs);
         }
 
-        $this->loadPreloadSpecs($specs, null, []);
+        $this->loadPreloadSpecs($specs, null, [], $useVersionedCache);
     }
 
     /**
      * @param  array<string, array{mm_id: int, shape: string, dim_field: string, min: int, max: int}>  $specs
      * @param  array<int, int>  $excludePoIds
      */
-    private function loadPreloadSpecs(array $specs, ?string $cutoffStr, array $excludePoIds): void
+    private function loadPreloadSpecs(array $specs, ?string $cutoffStr, array $excludePoIds, bool $useVersionedCache = false): void
     {
         if ($specs === []) {
             return;
         }
 
+        $isLive = $useVersionedCache && $cutoffStr === null && $excludePoIds === [];
+        $liveCacheKeys = [];
+        $missingSpecs = $specs;
+
+        if ($isLive) {
+            $cachePrefix = 'purchasing:hist_ref_lines:v1:'
+                .PurchaseOrder::totalsCacheVersion()
+                .':'.HistoricalBenchmarkLine::cacheVersion()
+                .':';
+            foreach ($specs as $cacheKey => $spec) {
+                $liveCacheKeys[$cacheKey] = $cachePrefix
+                    .$spec['mm_id'].':'
+                    .mb_strtolower($spec['shape']).':'
+                    .$spec['dim_field'].':'
+                    .$spec['min'].':'
+                    .$spec['max'];
+            }
+
+            try {
+                $cachedByFullKey = Cache::many(array_values($liveCacheKeys));
+                $missingSpecs = [];
+                foreach ($specs as $cacheKey => $spec) {
+                    $cached = $cachedByFullKey[$liveCacheKeys[$cacheKey]] ?? null;
+                    if (is_array($cached)) {
+                        $this->preloadedLines[$cacheKey] = collect($cached);
+                    } else {
+                        $missingSpecs[$cacheKey] = $spec;
+                    }
+                }
+            } catch (\Throwable) {
+                $liveCacheKeys = [];
+                $missingSpecs = $specs;
+            }
+
+            if ($missingSpecs === []) {
+                return;
+            }
+        }
+
+        $uniqueMasterIds = array_values(array_unique(array_column($missingSpecs, 'mm_id')));
+        $uniqueShapes = array_values(array_unique(array_column($missingSpecs, 'shape')));
         $rawDimExpr = "CASE WHEN pi.shape = 'Flat' THEN COALESCE(qi.available_thickness, pi.thickness) ELSE COALESCE(qi.available_d_outer, pi.d_outer) END";
 
         $portalQuery = DB::table('po_quotations as pq')
@@ -642,8 +684,10 @@ class HistoricalReferencePriceService
                 ->selectRaw('1')->from('pr_item_awards as po_awards')->whereColumn('po_awards.purchase_order_id', 'po.id')))
             ->whereRaw('('.PurchaseHistoryPriceService::PRICE.') > 0')
             ->whereRaw('('.PurchaseHistoryPriceService::KG.') > 0')
-            ->where(function ($outer) use ($specs): void {
-                foreach ($specs as $spec) {
+            ->whereIntegerInRaw('pi.material_master_id', $uniqueMasterIds)
+            ->whereIn('pi.shape', $uniqueShapes)
+            ->where(function ($outer) use ($missingSpecs): void {
+                foreach ($missingSpecs as $spec) {
                     $specSql = "COALESCE(qi.available_{$spec['dim_field']}, pi.{$spec['dim_field']})";
                     $outer->orWhere(function ($branch) use ($spec, $specSql): void {
                         $branch->where('pi.material_master_id', $spec['mm_id'])
@@ -688,7 +732,7 @@ class HistoricalReferencePriceService
 
         if ($cutoffStr === null && $this->sharedImportedLines !== null) {
             $allMastersCovered = true;
-            foreach ($specs as $spec) {
+            foreach ($missingSpecs as $spec) {
                 if (! isset($this->sharedImportedMasterIds[(int) $spec['mm_id']])) {
                     $allMastersCovered = false;
                     break;
@@ -702,8 +746,10 @@ class HistoricalReferencePriceService
         if (! isset($importedLines)) {
             $importedQuery = DB::table('historical_benchmark_lines as hbl')
                 ->join('material_masters as mm', 'mm.id', '=', 'hbl.material_master_id')
-                ->where(function ($outer) use ($specs): void {
-                    foreach ($specs as $spec) {
+                ->whereIntegerInRaw('hbl.material_master_id', $uniqueMasterIds)
+                ->whereIn('hbl.shape', $uniqueShapes)
+                ->where(function ($outer) use ($missingSpecs): void {
+                    foreach ($missingSpecs as $spec) {
                         $outer->orWhere(function ($branch) use ($spec): void {
                             $branch->where('hbl.material_master_id', $spec['mm_id'])
                                 ->where('hbl.shape', $spec['shape'])
@@ -772,26 +818,59 @@ class HistoricalReferencePriceService
             }
         }
 
-        foreach ($specs as $cacheKey => $spec) {
-            $expectedShape = mb_strtolower($spec['shape']);
-            $matchedPortal = $portalLines->filter(static fn (object $line): bool => (int) $line->material_master_id === $spec['mm_id']
-                && mb_strtolower((string) $line->shape) === $expectedShape
-                && (int) $line->rounded_dimension >= $spec['min']
-                && (int) $line->rounded_dimension <= $spec['max']
-            )->values();
+        $portalByGroup = [];
+        foreach ($portalLines as $line) {
+            $groupKey = ((int) $line->material_master_id).'|'.mb_strtolower((string) $line->shape);
+            $portalByGroup[$groupKey][] = $line;
+        }
 
-            $matchedImported = $importedLines->filter(static fn (object $line): bool => (int) $line->material_master_id === $spec['mm_id']
-                && mb_strtolower((string) $line->shape) === $expectedShape
-                && (int) $line->rounded_dimension >= $spec['min']
-                && (int) $line->rounded_dimension <= $spec['max']
-            )->values();
+        $importedByGroup = [];
+        foreach ($importedLines as $line) {
+            $groupKey = ((int) $line->material_master_id).'|'.mb_strtolower((string) $line->shape);
+            $importedByGroup[$groupKey][] = $line;
+        }
+
+        $toCache = [];
+        foreach ($missingSpecs as $cacheKey => $spec) {
+            $groupKey = $spec['mm_id'].'|'.mb_strtolower($spec['shape']);
+            $matchedPortalList = [];
+            foreach ($portalByGroup[$groupKey] ?? [] as $line) {
+                $dim = (int) $line->rounded_dimension;
+                if ($dim >= $spec['min'] && $dim <= $spec['max']) {
+                    $matchedPortalList[] = $line;
+                }
+            }
+
+            $matchedImportedList = [];
+            foreach ($importedByGroup[$groupKey] ?? [] as $line) {
+                $dim = (int) $line->rounded_dimension;
+                if ($dim >= $spec['min'] && $dim <= $spec['max']) {
+                    $matchedImportedList[] = $line;
+                }
+            }
+
+            $matchedPortal = collect($matchedPortalList);
+            $matchedImported = collect($matchedImportedList);
 
             if ($matchedImported->isEmpty()) {
-                $this->preloadedLines[$cacheKey] = $matchedPortal;
+                $resolved = $matchedPortal;
             } elseif ($matchedPortal->isEmpty()) {
-                $this->preloadedLines[$cacheKey] = $matchedImported;
+                $resolved = $matchedImported;
             } else {
-                $this->preloadedLines[$cacheKey] = $this->mergeSortedHistoricalLines($matchedPortal, $matchedImported);
+                $resolved = $this->mergeSortedHistoricalLines($matchedPortal, $matchedImported);
+            }
+
+            $this->preloadedLines[$cacheKey] = $resolved;
+            if ($isLive && isset($liveCacheKeys[$cacheKey])) {
+                $toCache[$liveCacheKeys[$cacheKey]] = $resolved->all();
+            }
+        }
+
+        if ($toCache !== []) {
+            try {
+                Cache::putMany($toCache, now()->addMinutes(5));
+            } catch (\Throwable) {
+                // Cache write failures must never break reference price calculation.
             }
         }
     }

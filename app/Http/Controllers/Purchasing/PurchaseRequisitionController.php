@@ -49,6 +49,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\File;
@@ -131,13 +132,20 @@ class PurchaseRequisitionController extends Controller
             },
         );
 
-        $filteredBaseQuery = GridQueryApplier::applySearchAndFilters(
+        $filteredBase = GridQueryApplier::applySearchAndFilters(
             $this->buildBaseFilterQuery($filters),
             $gridRequest,
             $columnMap,
-        )['query'];
+        );
 
-        $totals = $this->computeFilteredTotals($filteredBaseQuery, $page->total, $regionalFormatter);
+        $totals = $this->computeFilteredTotals(
+            $filteredBase['query'],
+            $page->total,
+            $filters,
+            $gridRequest->search,
+            $filteredBase['applied_filters'],
+            $regionalFormatter,
+        );
 
         $actorId = (int) auth()->id();
         $rows = $page->rows->map(function (PurchaseRequisition $pr) use ($request, $regionalFormatter, $actorId): array {
@@ -657,40 +665,62 @@ class PurchaseRequisitionController extends Controller
     }
 
     /**
+     * @param  array<string, mixed>  $filters
+     * @param  array<string, GridFilterCriterion>  $appliedFilters
      * @return array<string, array<string, mixed>>
      */
     private function computeFilteredTotals(
         Builder $filteredQuery,
         int $totalRows,
+        array $filters,
+        string $search,
+        array $appliedFilters,
         RegionalDisplayFormatter $regionalFormatter,
     ): array {
         if ($totalRows <= 0) {
             return [];
         }
 
-        $totalItems = 0;
-        $totalKg = Money::zero(4);
+        $isUnfiltered = $filters === [] && $search === '' && $appliedFilters === [];
+        $cacheKey = 'pr:grid_totals:v1:'.PurchaseRequisition::totalsCacheVersion().':'.sha1(json_encode([
+            'filters' => $filters,
+            'search' => $search,
+            'qbe' => $appliedFilters,
+        ], JSON_THROW_ON_ERROR));
 
-        (clone $filteredQuery)
-            ->reorder()
-            ->select(['purchase_requisitions.id'])
-            ->selectSub(
-                PrItem::query()->selectRaw('COUNT(*)')->whereColumn('pr_items.pr_id', 'purchase_requisitions.id'),
-                'items_count',
-            )
-            ->selectSub(
-                PrItem::query()
-                    ->selectRaw('COALESCE(SUM(COALESCE(pr_items.weight_needed, 0) * CASE WHEN pr_items.quantity IS NULL OR pr_items.quantity < 1 THEN 1 ELSE pr_items.quantity END), 0)')
-                    ->whereColumn('pr_items.pr_id', 'purchase_requisitions.id'),
-                'total_kg',
-            )
-            ->toBase()
-            ->chunkById(1000, static function ($rows) use (&$totalItems, &$totalKg): void {
-                foreach ($rows as $row) {
-                    $totalItems += (int) ($row->items_count ?? 0);
-                    $totalKg = Money::add($totalKg, Money::normalize((string) ($row->total_kg ?? '0'), 4), 4);
-                }
-            }, 'purchase_requisitions.id', 'id');
+        $snapshot = Cache::remember($cacheKey, now()->addSeconds(60), static function () use ($filteredQuery, $isUnfiltered): array {
+            $kgSql = 'COALESCE(SUM(COALESCE(pr_items.weight_needed, 0) * CASE WHEN pr_items.quantity IS NULL OR pr_items.quantity < 1 THEN 1 ELSE pr_items.quantity END), 0)';
+
+            if ($isUnfiltered) {
+                $agg = DB::table('pr_items')
+                    ->whereNotExists(static function ($q): void {
+                        $q->selectRaw('1')
+                            ->from('purchase_requisitions as pr')
+                            ->whereColumn('pr.id', 'pr_items.pr_id')
+                            ->whereNotNull('pr.deleted_at');
+                    })
+                    ->selectRaw("COUNT(*) as total_items, {$kgSql} as total_kg")
+                    ->first();
+            } else {
+                $filteredIds = (clone $filteredQuery)
+                    ->reorder()
+                    ->select(['purchase_requisitions.id'])
+                    ->toBase();
+
+                $agg = DB::table('pr_items')
+                    ->whereIn('pr_items.pr_id', $filteredIds)
+                    ->selectRaw("COUNT(*) as total_items, {$kgSql} as total_kg")
+                    ->first();
+            }
+
+            return [
+                'total_items' => (int) ($agg->total_items ?? 0),
+                'total_kg' => Money::normalize((string) ($agg->total_kg ?? '0'), 4),
+            ];
+        });
+
+        $totalItems = $snapshot['total_items'];
+        $totalKg = $snapshot['total_kg'];
 
         return [
             'pr_number' => GridCells::text(__('table.totals.filtered_total')),

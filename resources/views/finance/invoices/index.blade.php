@@ -299,9 +299,7 @@
 @endsection
 
 @push('scripts')
-    @if(\App\Support\Ui\Surface::flush())
-        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js" integrity="sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ" crossorigin="anonymous"></script>
-    @else
+    @if(!\App\Support\Ui\Surface::flush())
         @include('local-invoices._grid_filter_script')
     @endif
 @endpush

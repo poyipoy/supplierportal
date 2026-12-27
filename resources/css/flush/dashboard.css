@@ -42,4 +42,48 @@
         margin: 0;
         padding: .25rem var(--ui-flush-inline, 1rem) 0;
     }
+
+    /* Infor LN 360 role dashboards (Purchasing, Finance, QC, Supplier Import). */
+    html[data-surface="flush"] .ui-infor-dashboard-360 {
+        border-block-start: 0;
+    }
+
+    html[data-surface="flush"] .ui-infor-dashboard-360 .ui-workbench360__overview {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    html[data-surface="flush"] .ui-infor-dashboard-360 .ui-workbench360__top:has([data-dashboard-editing], .ui-chart-aa details[open]) {
+        max-block-size: none;
+    }
+
+    html[data-surface="flush"] .ui-infor-figures > .ui-dashboard-layout--flush:not([data-dashboard-editing]) {
+        gap: 1rem 1.5rem;
+        overflow: visible;
+    }
+
+    html[data-surface="flush"] .ui-infor-figures > .ui-dashboard-layout--flush:not([data-dashboard-editing]) > [data-dashboard-widget]::after {
+        content: none;
+    }
+
+    html[data-surface="flush"] .ui-infor-figures > .ui-dashboard-layout--flush > [data-dashboard-widget] > :where(.ui-infor-group, .ui-infor-process, .ui-infor-analytics-grid, .ui-infor-overview-stack) {
+        padding: 0;
+    }
+
+    html[data-surface="flush"] .ui-infor-figures > .ui-dashboard-layout--flush:not([data-dashboard-editing]) > [data-editor-toolbar] {
+        padding: 0;
+    }
+
+    html[data-surface="flush"] .ui-infor-queues__pane {
+        padding-block: 0;
+    }
+
+    html[data-surface="flush"] .ui-infor-session-bar {
+        border-block-end: 1px solid var(--md-outline-variant);
+    }
+
+    @media (forced-colors: active) {
+        html[data-surface="flush"] .ui-infor-tile--primary {
+            border-color: Highlight;
+        }
+    }
 }

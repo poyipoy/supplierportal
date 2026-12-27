@@ -29,6 +29,12 @@ class ProjectPortalLinks
             return $response;
         }
 
+        $isServerTabsFragment = $response instanceof JsonResponse && ServerTabsResponse::wants($request);
+        $contentType = strtolower((string) $response->headers->get('Content-Type', ''));
+        if (! $isServerTabsFragment && ! str_contains($contentType, 'text/html')) {
+            return $response;
+        }
+
         $user = $request->user();
         if (! $user instanceof User || ! $user->is_active) {
             return $response;
@@ -38,7 +44,7 @@ class ProjectPortalLinks
         $origin = $request->getSchemeAndHttpHost();
         $basePath = PortalPath::baseUrl($request);
 
-        if ($response instanceof JsonResponse && ServerTabsResponse::wants($request)) {
+        if ($isServerTabsFragment) {
             $data = $response->getData(true);
             if (! is_array($data)) {
                 return $response;
@@ -59,11 +65,6 @@ class ProjectPortalLinks
                 $response->setData($data);
             }
 
-            return $response;
-        }
-
-        $contentType = strtolower((string) $response->headers->get('Content-Type', ''));
-        if (! str_contains($contentType, 'text/html')) {
             return $response;
         }
 

@@ -158,11 +158,11 @@ class FrontendAssetLoadingTest extends TestCase
                 $assets[$url] = true;
             }
         }
-        $this->assertCount(3, $assets);
+        $this->assertCount(2, $assets);
         $this->assertSame([], preg_grep('~sweetalert2~', array_keys($assets)), 'SweetAlert2 CDN assets have been replaced by native <dialog> alerts');
         $this->assertSame([], preg_grep('~cdn\.datatables\.net~', array_keys($assets)), 'DataTables CDN assets have been retired in favor of AG Grid Community');
         $this->assertSame([], preg_grep('~/@fontsource/~', array_keys($assets)), 'web fonts are bundled by Vite, not loaded from a CDN');
-        $this->assertArrayHasKey('https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js', $assets);
+        $this->assertSame([], preg_grep('~chart\.js~', array_keys($assets)), 'Chart.js is tree-shaken and bundled lazily by Vite, not loaded from a CDN');
     }
 
     public function test_datatables_assets_are_never_rendered_and_ag_grid_pages_mount_cleanly(): void

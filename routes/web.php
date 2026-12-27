@@ -16,6 +16,12 @@ use App\Http\Controllers\Admin\NegotiationSettingController;
 use App\Http\Controllers\Admin\PurchaseRequisitionController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserTwoFactorController;
+use App\Http\Controllers\Analytics\FinanceAnalyticsController;
+use App\Http\Controllers\Analytics\ImportScorecardAnalyticsController;
+use App\Http\Controllers\Analytics\PriceComparisonAnalyticsController;
+use App\Http\Controllers\Analytics\PurchasingAnalyticsController;
+use App\Http\Controllers\Analytics\QcAnalyticsController;
+use App\Http\Controllers\Analytics\SupplierAuditAnalyticsController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\ConfirmablePasswordController;
@@ -79,6 +85,8 @@ use App\Http\Controllers\LocalInvoicePaymentAdviceController;
 use App\Http\Controllers\LocalInvoiceReceiptController;
 use App\Http\Controllers\LocalSupplier\InformationController;
 use App\Http\Controllers\LocalSupplier\InvoiceController as LocalSupplierInvoiceController;
+use App\Http\Controllers\LocalSupplier\OwnAuditAnalyticsController;
+use App\Http\Controllers\LocalSupplier\OwnInvoiceAnalyticsController;
 use App\Http\Controllers\LocalSupplier\PurchaseOrderController as LocalSupplierPurchaseOrderController;
 use App\Http\Controllers\LocalSupplier\SupplierAuditController as LocalSupplierAuditController;
 use App\Http\Controllers\LocalSupplier\VendorProfileController;
@@ -134,6 +142,8 @@ use App\Http\Controllers\Supplier\ClaimController;
 use App\Http\Controllers\Supplier\ExportController as SupplierExportController;
 use App\Http\Controllers\Supplier\GoodsLocationController;
 use App\Http\Controllers\Supplier\OutstandingMaterialController as SupplierOutstandingMaterialController;
+use App\Http\Controllers\Supplier\OwnPriceFrontierController;
+use App\Http\Controllers\Supplier\OwnScorecardAnalyticsController;
 use App\Http\Controllers\Supplier\PurchasingRequestController;
 use App\Http\Controllers\Supplier\QuotationController;
 use App\Http\Controllers\Supplier\SupplierCompanyProfileController;
@@ -144,6 +154,7 @@ use App\Http\Controllers\Supplier\SupplierShipmentController;
 use App\Http\Controllers\SupplierContextController;
 use App\Http\Controllers\SupplierMasterDocumentController;
 use App\Http\Controllers\SupplierRegistrationReviewController;
+use App\Http\Controllers\Telemetry\FrontendTelemetryController;
 use App\Http\Controllers\Ui\LookupController;
 use App\Http\Controllers\UserNotificationPreferenceController;
 use App\Http\Controllers\UserPreferenceController;
@@ -170,6 +181,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
     });
     Route::middleware(['auth', 'role:supplier', 'supplier.scope:local'])->prefix('local-supplier')->name('local-supplier.')->group(function () {
         Route::get('/dashboard', [LocalSupplierInvoiceController::class, 'dashboard'])->name('dashboard');
+        Route::get('/analytics/own-invoices', [OwnInvoiceAnalyticsController::class, 'show'])
+            ->middleware(['no-store', 'throttle:60,1'])
+            ->name('analytics.own-invoices');
         Route::get('/purchase-orders', [LocalSupplierPurchaseOrderController::class, 'index'])->name('purchase-orders.index');
         Route::get('/purchase-orders/grid-data', [LocalSupplierPurchaseOrderController::class, 'gridData'])
             ->middleware('no-store')
@@ -218,6 +232,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->middleware('no-store')
             ->name('supplier-audits.grid-data');
         Route::get('/supplier-audits/{supplierAudit}', [LocalSupplierAuditController::class, 'show'])->name('supplier-audits.show');
+        Route::get('/analytics/supplier-audits/{supplierAudit}', [OwnAuditAnalyticsController::class, 'show'])
+            ->middleware(['no-store', 'throttle:60,1'])
+            ->name('analytics.supplier-audits.show');
         Route::get('/supplier-audits/{supplierAudit}/edit', [LocalSupplierAuditController::class, 'edit'])->name('supplier-audits.edit');
         Route::put('/supplier-audits/{supplierAudit}', [LocalSupplierAuditController::class, 'update'])->middleware('throttle:30,1')->name('supplier-audits.update');
         Route::patch('/supplier-audits/{supplierAudit}/answers', [LocalSupplierAuditController::class, 'autosave'])->middleware('throttle:120,1')->name('supplier-audits.autosave');
@@ -299,6 +316,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         // Dashboard & Forecast
         Route::get('/dashboard', [FinanceDashboardController::class, 'dashboard'])->name('dashboard');
         Route::get('/forecast', [FinanceDashboardController::class, 'forecast'])->name('forecast');
+        Route::get('/analytics/dashboard-ops', [FinanceAnalyticsController::class, 'dashboardOps'])
+            ->middleware(['no-store', 'throttle:60,1'])
+            ->name('analytics.dashboard-ops');
 
         // Invoice Register & Verification
         Route::get('/invoices', [FinanceInvoiceController::class, 'index'])->name('invoices.index');
@@ -711,6 +731,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->name('profile.theme.update');
         Route::delete('/profile/customization', [UserPreferenceController::class, 'reset'])->name('profile.customization.reset');
         Route::patch('/profile/dashboard-layout', [UserPreferenceController::class, 'updateDashboardLayout'])->name('profile.dashboard-layout.update');
+        Route::post('/telemetry/frontend', [FrontendTelemetryController::class, 'store'])
+            ->middleware(['no-store', 'throttle:30,1'])
+            ->name('telemetry.frontend.store');
         Route::patch('/profile/workspace-shortcuts', [UserPreferenceController::class, 'updateWorkspaceShortcuts'])
             ->middleware('throttle:60,1')
             ->name('profile.workspace-shortcuts.update');
@@ -861,6 +884,15 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->middleware('throttle:20,1')
             ->name('supplier-scorecards.export');
         Route::get('/supplier-scorecards/{vendor}', [ImportSupplierScorecardController::class, 'show'])->name('supplier-scorecards.show');
+        Route::get('/analytics/scorecards/overview', [ImportScorecardAnalyticsController::class, 'overview'])
+            ->middleware(['no-store', 'throttle:60,1'])
+            ->name('analytics.scorecards.overview');
+        Route::get('/analytics/scorecards/head-to-head', [ImportScorecardAnalyticsController::class, 'headToHead'])
+            ->middleware(['no-store', 'throttle:60,1'])
+            ->name('analytics.scorecards.head-to-head');
+        Route::get('/analytics/scorecards/{vendor}', [ImportScorecardAnalyticsController::class, 'supplier'])
+            ->middleware(['no-store', 'throttle:60,1'])
+            ->name('analytics.scorecards.supplier');
         Route::post('/import-suppliers/{vendor}/legal-documents', [ImportSupplierLegalDocumentController::class, 'storeByInternal'])
             ->middleware('throttle:20,1')
             ->name('import-suppliers.legal-documents.store');
@@ -1074,6 +1106,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
 
     Route::middleware(['auth', 'role:purchasing', 'purchasing.navigation'])->prefix('purchasing')->name('purchasing.')->group(function () {
         Route::get('/dashboard', [PurchasingController::class, 'dashboard'])->name('dashboard');
+        Route::get('/analytics/dashboard-ops', [PurchasingAnalyticsController::class, 'dashboardOps'])
+            ->middleware(['no-store', 'throttle:60,1'])
+            ->name('analytics.dashboard-ops');
         Route::get('/outstanding-materials', [PurchasingOutstandingMaterialController::class, 'index'])->name('outstanding-materials.index');
         Route::get('/outstanding-materials/grid-data', [PurchasingOutstandingMaterialController::class, 'gridData'])
             ->middleware('no-store')
@@ -1213,6 +1248,12 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/comparison/vs-best/grid-data', [VsBestPriceComparisonController::class, 'vsBestGridData'])
             ->middleware('no-store')
             ->name('comparison.vs-best.grid-data');
+        Route::get('/analytics/comparison/inter-supplier-scatter', [PriceComparisonAnalyticsController::class, 'interSupplierScatter'])
+            ->middleware(['no-store', 'throttle:60,1'])
+            ->name('analytics.comparison.inter-supplier-scatter');
+        Route::get('/analytics/comparison/historical-frontier', [PriceComparisonAnalyticsController::class, 'historicalFrontier'])
+            ->middleware(['no-store', 'throttle:60,1'])
+            ->name('analytics.comparison.historical-frontier');
         Route::post('/comparison/awards', [PriceComparisonAwardController::class, 'saveItemAwards'])->name('comparison.save-awards');
         Route::get('/comparison/{pr_id}', function ($pr_id) {
             $requisition = PurchaseRequisition::findOrFail($pr_id);
@@ -1239,6 +1280,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/supplier-audits/create', [PurchasingSupplierAuditController::class, 'create'])->name('supplier-audits.create');
         Route::post('/supplier-audits', [PurchasingSupplierAuditController::class, 'store'])->middleware('throttle:30,1')->name('supplier-audits.store');
         Route::get('/supplier-audits/{supplierAudit}', [PurchasingSupplierAuditController::class, 'show'])->name('supplier-audits.show');
+        Route::get('/analytics/supplier-audits/{supplierAudit}', [SupplierAuditAnalyticsController::class, 'show'])
+            ->middleware(['no-store', 'throttle:60,1'])
+            ->name('analytics.supplier-audits.show');
         Route::post('/supplier-audits/{supplierAudit}/deadline', [PurchasingSupplierAuditController::class, 'changeDeadline'])->middleware('throttle:30,1')->name('supplier-audits.deadline');
         Route::post('/supplier-audits/{supplierAudit}/revision', [PurchasingSupplierAuditController::class, 'requestRevision'])->middleware('throttle:30,1')->name('supplier-audits.request-revision');
         Route::post('/supplier-audits/{supplierAudit}/cancel', [PurchasingSupplierAuditController::class, 'cancel'])->middleware('throttle:30,1')->name('supplier-audits.cancel');
@@ -1263,6 +1307,15 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->middleware('throttle:20,1')
             ->name('supplier-scorecards.export');
         Route::get('/supplier-scorecards/{vendor}', [ImportSupplierScorecardController::class, 'show'])->name('supplier-scorecards.show');
+        Route::get('/analytics/scorecards/overview', [ImportScorecardAnalyticsController::class, 'overview'])
+            ->middleware(['no-store', 'throttle:60,1'])
+            ->name('analytics.scorecards.overview');
+        Route::get('/analytics/scorecards/head-to-head', [ImportScorecardAnalyticsController::class, 'headToHead'])
+            ->middleware(['no-store', 'throttle:60,1'])
+            ->name('analytics.scorecards.head-to-head');
+        Route::get('/analytics/scorecards/{vendor}', [ImportScorecardAnalyticsController::class, 'supplier'])
+            ->middleware(['no-store', 'throttle:60,1'])
+            ->name('analytics.scorecards.supplier');
         // Import supplier directory & contact person review
         Route::get('/import-suppliers', [ImportSupplierController::class, 'index'])->name('import-suppliers.index');
         Route::get('/import-suppliers/grid-data', [ImportSupplierController::class, 'gridData'])
@@ -1498,6 +1551,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->name('price-history.grid-data');
         Route::get('/price-history/historical', [SupplierPriceHistoryController::class, 'historical'])->name('price-history.historical');
         Route::get('/price-history/materials', [SupplierPriceHistoryController::class, 'materials'])->name('price-history.materials');
+        Route::get('/analytics/price-history/frontier', [OwnPriceFrontierController::class, 'show'])
+            ->middleware(['no-store', 'throttle:60,1'])
+            ->name('analytics.price-history.frontier');
         Route::match(['get', 'post'], '/price-history/export', [SupplierPriceHistoryController::class, 'export'])->name('price-history.export');
         // Announcements
         Route::get('/announcements', [App\Http\Controllers\Supplier\AnnouncementController::class, 'index'])->name('announcements.index');
@@ -1507,6 +1563,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/announcements/{announcement}', [App\Http\Controllers\Supplier\AnnouncementController::class, 'show'])->name('announcements.show');
         // Company profile & contact person
         Route::get('/scorecard', [ImportSupplierScorecardController::class, 'supplierShow'])->name('scorecard.show');
+        Route::get('/analytics/scorecard', [OwnScorecardAnalyticsController::class, 'show'])
+            ->middleware(['no-store', 'throttle:60,1'])
+            ->name('analytics.scorecard.own');
         Route::get('/company-profile', [SupplierCompanyProfileController::class, 'show'])->name('company-profile.show');
         Route::post('/company-profile/contact-requests', [SupplierCompanyProfileController::class, 'storeContactRequest'])->middleware('throttle:10,1')->name('company-profile.contact-requests.store');
         Route::post('/company-profile/legal-documents', [ImportSupplierLegalDocumentController::class, 'storeBySupplier'])
@@ -1521,6 +1580,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
     */
     Route::middleware(['auth', 'role:qc'])->prefix('qc')->name('qc.')->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'dashboard'])->name('dashboard');
+        Route::get('/analytics/defect-overview', [QcAnalyticsController::class, 'defectOverview'])
+            ->middleware(['no-store', 'throttle:60,1'])
+            ->name('analytics.defect-overview');
         Route::get('/inspections/waiting/grid-data', [QcInspectionController::class, 'gridDataWaiting'])
             ->middleware('no-store')
             ->name('inspections.waiting.grid-data');

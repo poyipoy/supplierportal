@@ -70,10 +70,10 @@ final class PortalContextCodec
     /** @var array<string, list<array{action: string, route: string, logicalId: string, pathTemplate: string, params: list<string>, queryAllowlist: list<string>, hashedKeys: list<string>, description: string}>> */
     private static array $resourceIndexCache = [];
 
-    /** @var array<string, array{static: array<string, array<string, mixed>>, parameterized: array<int, list<array{entry: array<string, mixed>, segments: list<string>, templateLen: int}>>}> */
+    /** @var array<string, array{static: array<string, list<array<string, mixed>>>, parameterized: array<int, list<array{entry: array<string, mixed>, segments: list<string>, templateLen: int}>>}> */
     private static array $compiledIndexCache = [];
 
-    /** @var array<string, array{static: array<string, array<string, mixed>>, parameterized: array<int, list<array{entry: array<string, mixed>, segments: list<string>, templateLen: int}>>}> */
+    /** @var array<string, array{static: array<string, list<array<string, mixed>>>, parameterized: array<int, list<array{entry: array<string, mixed>, segments: list<string>, templateLen: int}>>}> */
     private static array $compiledResourceIndexCache = [];
 
     public static function resetCaches(): void
@@ -209,6 +209,13 @@ final class PortalContextCodec
             return self::$sessionIndexCache[$memoKey];
         }
 
+        if ($user instanceof User) {
+            return self::$sessionIndexCache[$memoKey] = array_values(array_filter(
+                self::sessionIndex(prefixOverride: $prefixOverride),
+                static fn (array $entry): bool => PortalSessionAuthorizer::canAccess($user, $entry['route'], $activeSupplierScope),
+            ));
+        }
+
         $sessions = config('portal_sessions', []);
         if (! is_array($sessions)) {
             return self::$sessionIndexCache[$memoKey] = [];
@@ -225,10 +232,6 @@ final class PortalContextCodec
             $routeName = $spec['route'];
             $route = $routes->getByName($routeName);
             if (! $route instanceof Route) {
-                continue;
-            }
-
-            if ($user instanceof User && ! PortalSessionAuthorizer::canAccess($user, $routeName, $activeSupplierScope)) {
                 continue;
             }
 
@@ -288,6 +291,13 @@ final class PortalContextCodec
             return self::$resourceIndexCache[$memoKey];
         }
 
+        if ($user instanceof User) {
+            return self::$resourceIndexCache[$memoKey] = array_values(array_filter(
+                self::resourceIndex(prefixOverride: $prefixOverride),
+                static fn (array $entry): bool => PortalSessionAuthorizer::canAccessResource($user, $entry['route'], $activeSupplierScope),
+            ));
+        }
+
         $resources = config('portal_resources', []);
         if (! is_array($resources)) {
             return self::$resourceIndexCache[$memoKey] = [];
@@ -302,10 +312,6 @@ final class PortalContextCodec
             $routeName = $spec['route'];
             $route = $routes->getByName($routeName);
             if (! $route instanceof Route || WorkspaceShell::classifyRoute($route) === WorkspaceShell::CLASS_SHELL_PAGE) {
-                continue;
-            }
-
-            if ($user instanceof User && ! PortalSessionAuthorizer::canAccessResource($user, $routeName, $activeSupplierScope)) {
                 continue;
             }
 
@@ -444,13 +450,21 @@ final class PortalContextCodec
             $routes = RouteFacade::getRoutes();
             $activePrefix = trim(PortalPath::prefix(), '/');
             $logicalPrefix = (string) config('portal_urls.context_urls.logical_id_prefix', 'lid://adasi.portal.');
-            $memoKey = self::sessionIndexMemoKey($routes, $activePrefix, $logicalPrefix, $user, $activeScope, $prefix);
+            // The structural index is shared by every actor in this request. For link projection, authorize
+            // only matching route candidates. The public shell maps still use the fully filtered indexes.
+            $memoKey = self::sessionIndexMemoKey($routes, $activePrefix, $logicalPrefix, null, null, $prefix);
             if ($type === self::TYPE_RESOURCE) {
-                $index = self::resourceIndex($user, $activeScope, $prefix);
-                $matched = self::matchPathAgainstCompiledCache($matchPath, $memoKey, $index, self::$compiledResourceIndexCache);
+                $index = self::resourceIndex(prefixOverride: $prefix);
+                $authorize = $user instanceof User
+                    ? static fn (array $entry): bool => PortalSessionAuthorizer::canAccessResource($user, $entry['route'], $activeScope)
+                    : null;
+                $matched = self::matchPathAgainstCompiledCache($matchPath, $memoKey, $index, self::$compiledResourceIndexCache, $authorize);
             } else {
-                $index = self::sessionIndex($user, $activeScope, $prefix);
-                $matched = self::matchPathAgainstCompiledCache($matchPath, $memoKey, $index, self::$compiledIndexCache);
+                $index = self::sessionIndex(prefixOverride: $prefix);
+                $authorize = $user instanceof User
+                    ? static fn (array $entry): bool => PortalSessionAuthorizer::canAccess($user, $entry['route'], $activeScope)
+                    : null;
+                $matched = self::matchPathAgainstCompiledCache($matchPath, $memoKey, $index, self::$compiledIndexCache, $authorize);
             }
         } else {
             $matched = self::matchPathAgainstIndex($matchPath, $customIndex);
@@ -1036,10 +1050,11 @@ final class PortalContextCodec
 
     /**
      * @param  list<array<string, mixed>>  $index
-     * @param  array<string, array{static: array<string, array<string, mixed>>, parameterized: array<int, list<array{entry: array<string, mixed>, segments: list<string>, templateLen: int}>>}>  $cache
+     * @param  array<string, array{static: array<string, list<array<string, mixed>>>, parameterized: array<int, list<array{entry: array<string, mixed>, segments: list<string>, templateLen: int}>>}>  $cache
+     * @param  (callable(array<string, mixed>): bool)|null  $authorize
      * @return null|array{entry: array<string, mixed>, params: array<string, string>}
      */
-    private static function matchPathAgainstCompiledCache(string $path, string $memoKey, array $index, array &$cache): ?array
+    private static function matchPathAgainstCompiledCache(string $path, string $memoKey, array $index, array &$cache, ?callable $authorize = null): ?array
     {
         if (! isset($cache[$memoKey])) {
             $static = [];
@@ -1048,9 +1063,7 @@ final class PortalContextCodec
             foreach ($index as $entry) {
                 $template = (string) ($entry['pathTemplate'] ?? '');
                 if (! str_contains($template, '{')) {
-                    if (! isset($static[$template])) {
-                        $static[$template] = $entry;
-                    }
+                    $static[$template][] = $entry;
 
                     continue;
                 }
@@ -1070,8 +1083,10 @@ final class PortalContextCodec
         }
 
         $compiled = $cache[$memoKey];
-        if (isset($compiled['static'][$path])) {
-            return ['entry' => $compiled['static'][$path], 'params' => []];
+        foreach ($compiled['static'][$path] ?? [] as $entry) {
+            if ($authorize === null || $authorize($entry)) {
+                return ['entry' => $entry, 'params' => []];
+            }
         }
 
         $pathSegments = $path === '/' ? [] : explode('/', trim($path, '/'));
@@ -1109,7 +1124,7 @@ final class PortalContextCodec
             }
 
             $score = ($staticCount * 1000) - (count($matchedParams) * 100) + $candidate['templateLen'];
-            if ($bestScore === null || $score > $bestScore) {
+            if (($bestScore === null || $score > $bestScore) && ($authorize === null || $authorize($candidate['entry']))) {
                 $bestScore = $score;
                 $best = ['entry' => $candidate['entry'], 'params' => $matchedParams];
             }

@@ -92,6 +92,18 @@ return [
             'replace_placeholders' => true,
         ],
 
+        // Self-hosted privacy-safe frontend observability & field Core Web Vitals.
+        'frontend_vitals' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/frontend-vitals.log'),
+            'level' => 'info',
+            'days' => env('FRONTEND_TELEMETRY_LOG_DAYS', 14),
+            'permission' => 0640,
+            'tap' => [RedactSensitiveDataTap::class],
+            'formatter' => JsonFormatter::class,
+            'replace_placeholders' => true,
+        ],
+
         'slack' => [
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),

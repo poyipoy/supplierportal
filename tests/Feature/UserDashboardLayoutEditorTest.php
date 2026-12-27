@@ -53,7 +53,7 @@ class UserDashboardLayoutEditorTest extends TestCase
         $finance = User::factory()->create(['role' => 'finance']);
         $admin->preference()->create([
             ...array_diff_key(config('user_preferences.defaults'), ['sidebar_revision' => true]),
-            'dashboard_preferences' => ['finance' => ['hidden' => ['finance.batches'], 'order' => []]],
+            'dashboard_preferences' => ['finance' => ['hidden' => ['finance.ops_charts'], 'order' => []]],
         ]);
 
         foreach ([[$admin, 'finance.dashboard'], [$admin, 'ga.dashboard'], [$finance, 'accounting.dashboard']] as [$user, $route]) {

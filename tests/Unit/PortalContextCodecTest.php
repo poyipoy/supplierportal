@@ -3,9 +3,12 @@
 namespace Tests\Unit;
 
 use App\Models\User;
+use App\Support\HashidCodec;
 use App\Support\PortalContextCodec;
+use App\Support\WorkspaceShell;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\Support\ReloadsPortalRoutes;
 use Tests\TestCase;
@@ -103,6 +106,44 @@ class PortalContextCodecTest extends TestCase
         $resolved = PortalContextCodec::resolve(Request::create($projected, 'GET'), $purchasing);
         $this->assertSame('purchasing.requisitions.create', $resolved['routeName']);
         $this->assertSame('purreqs100m000', $resolved['action']);
+    }
+
+    public function test_structural_projection_preserves_authorized_route_precedence_for_each_actor(): void
+    {
+        $this->reloadPortalRoutes([
+            'portal_urls.prefix.enabled' => false,
+            'portal_urls.context_urls.enabled' => true,
+        ]);
+        $hash = HashidCodec::encode(42);
+        Route::get('/projection-check/'.$hash, static fn () => 'static')
+            ->middleware(['auth', 'role:admin'])
+            ->name('projection-check.admin');
+        Route::get('/projection-check/{record}', static fn () => 'record')
+            ->middleware(['auth', 'role:purchasing'])
+            ->name('projection-check.purchasing');
+        Route::getRoutes()->refreshNameLookups();
+        config(['portal_sessions' => [
+            'projection.static' => ['route' => 'projection-check.admin', 'params' => []],
+            'projection.record' => ['route' => 'projection-check.purchasing', 'params' => ['record']],
+        ]]);
+        WorkspaceShell::resetCaches();
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $purchasing = User::factory()->create(['role' => 'purchasing']);
+        $qc = User::factory()->create(['role' => 'qc']);
+        $url = route('projection-check.admin');
+
+        foreach ([[$admin, 'projection.static'], [$purchasing, 'projection.record'], [$admin, 'projection.static']] as [$actor, $expected]) {
+            $projected = PortalContextCodec::project($url, $actor);
+            $this->assertNotNull($projected);
+            parse_str((string) parse_url($projected, PHP_URL_QUERY), $query);
+            $this->assertSame($expected, PortalContextCodec::decodeScv2Payload($query['favoriteContext'])['action']);
+        }
+
+        $this->assertNull(PortalContextCodec::project($url, $qc));
+        $this->assertSame(['projection.static'], array_column(PortalContextCodec::sessionIndex($admin), 'action'));
+        $this->assertSame(['projection.record'], array_column(PortalContextCodec::sessionIndex($purchasing), 'action'));
+        $this->assertSame([], PortalContextCodec::sessionIndex($qc));
     }
 
     public function test_invalid_fixture_vectors_and_size_boundaries_are_rejected(): void

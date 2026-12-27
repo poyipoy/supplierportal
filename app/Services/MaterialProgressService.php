@@ -475,7 +475,12 @@ class MaterialProgressService
      */
     public function poSummary(PurchaseOrder $po): array
     {
-        $po->loadMissing(['awards.latestProgressUpdate', 'awards.prItem', 'awards.quotationItem']);
+        $po->loadMissing([
+            'awards.latestProgressUpdate.updatedByUser',
+            'awards.prItem',
+            'awards.quotation',
+            'awards.quotationItem',
+        ]);
         $awards = $po->awards;
 
         if ($awards->isEmpty()) {
@@ -493,6 +498,10 @@ class MaterialProgressService
         $fulfillmentByItem = $po->fulfillmentProjection()['items'];
 
         foreach ($awards as $award) {
+            if (! $award->relationLoaded('purchaseOrder')) {
+                $award->setRelation('purchaseOrder', $po);
+            }
+
             $projection = $this->projectionForAward($award, $fulfillmentByItem[$award->quotation_item_id] ?? null);
             $itemProjections[] = $projection;
 

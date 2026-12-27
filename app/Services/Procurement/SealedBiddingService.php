@@ -3,12 +3,14 @@
 namespace App\Services\Procurement;
 
 use App\Exceptions\BusinessRuleException;
+use App\Http\Controllers\Purchasing\PurchasingController;
 use App\Models\NegotiationThread;
 use App\Models\PrBiddingEvent;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
 use App\Models\User;
+use App\Support\Analytics\AnalyticsCacheVersion;
 use App\Support\BusinessTime;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -53,7 +55,8 @@ class SealedBiddingService
 
             DB::afterCommit(static function (): void {
                 PurchaseOrder::bumpTotalsCacheVersion();
-                Cache::forget('purchasing_dashboard_widgets');
+                Cache::forget(PurchasingController::DASHBOARD_WIDGETS_CACHE_KEY);
+                AnalyticsCacheVersion::bump('purchasing');
             });
         });
     }

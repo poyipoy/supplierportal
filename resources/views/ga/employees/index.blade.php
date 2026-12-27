@@ -22,11 +22,11 @@
     ])->values()->all();
     $reopenEmployeeModalId = null;
     if ($errors->any()) {
-        $oldEmpModal = (string) old('_employee_modal', '');
+        $oldEmpModal = old('_employee_modal');
         if ($oldEmpModal === 'add') {
             $reopenEmployeeModalId = '#addEmployeeModal';
-        } elseif (str_starts_with($oldEmpModal, 'edit_')) {
-            $reopenEmployeeModalId = '#editEmployeeModal-'.substr($oldEmpModal, 5);
+        } elseif ($failedEditEmployee ?? null) {
+            $reopenEmployeeModalId = '#editEmployeeModal-'.$failedEditEmployee->id;
         }
     }
 
@@ -98,14 +98,14 @@
     </form>
 </div>
 
-{{-- Edit Employee Modals (SSR Page 1 rows + accessible validation reopen) --}}
-@foreach($employees as $emp)
+{{-- Render the recovery form only after a failed edit. Normal rows share the dynamic dialog below. --}}
+@if($failedEditEmployee ?? null)
     @php
-        $isEditModalOld = old('_employee_modal') === 'edit_'.$emp->id;
-        $editNameVal = $isEditModalOld ? old('name', $emp->name) : $emp->name;
-        $editNpkVal = $isEditModalOld ? old('npk', $emp->npk) : $emp->npk;
+        $emp = $failedEditEmployee;
+        $editNameVal = old('name', $emp->name);
+        $editNpkVal = old('npk', $emp->npk);
         $currentDeptHash = $emp->departmentRef?->hash ?? '';
-        $editDeptVal = $isEditModalOld ? (string) old('department_id', $currentDeptHash) : $currentDeptHash;
+        $editDeptVal = (string) old('department_id', $currentDeptHash);
         $editDeptOptions = $activeDepartmentOptions;
         if ($emp->departmentRef && ! $emp->departmentRef->is_active) {
             array_unshift($editDeptOptions, [
@@ -115,10 +115,10 @@
                 'badgeTone' => 'neutral',
             ]);
         }
-        $editActiveVal = $isEditModalOld ? (bool) old('is_active', $emp->is_active) : (bool) $emp->is_active;
-        $editAccountMode = $isEditModalOld ? (string) old('account_mode', EmployeeAccountService::MODE_KEEP) : EmployeeAccountService::MODE_KEEP;
-        $editEmailVal = $isEditModalOld ? (string) old('account_email', '') : '';
-        $editLinkedUserVal = $isEditModalOld ? (int) old('linked_user_id', (int) $emp->user_id) : (int) $emp->user_id;
+        $editActiveVal = (bool) old('is_active', $emp->is_active);
+        $editAccountMode = (string) old('account_mode', EmployeeAccountService::MODE_KEEP);
+        $editEmailVal = (string) old('account_email', '');
+        $editLinkedUserVal = (int) old('linked_user_id', (int) $emp->user_id);
         $editActiveBankCount = (int) ($emp->active_bank_accounts_count ?? $emp->bankAccounts->where('is_active', true)->count());
     @endphp
     <dialog class="ui-native-dialog ui-infor-dialog ui-density-modal" id="editEmployeeModal-{{ $emp->id }}" data-employee-hash="{{ $emp->hash }}" aria-labelledby="editEmployeeModalTitle-{{ $emp->id }}" closedby="any" style="--ui-dialog-max-width: 42rem;">
@@ -126,7 +126,7 @@
             <form method="POST" action="{{ route($resolvedPrefix.'.update', $emp) }}" x-data="adasiAccountModeForm" data-alpine-config="{{ json_encode(['accountMode' => $editAccountMode], JSON_UNESCAPED_UNICODE) }}" class="modal-content">
                 @csrf
                 @method('PUT')
-                <input type="hidden" name="_employee_modal" value="edit_{{ $emp->id }}">
+                <input type="hidden" name="_employee_modal" value="edit_{{ $emp->hash }}">
                 <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
                     <h2 id="editEmployeeModalTitle-{{ $emp->id }}" class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('ga.actions.edit_employee') }}</h2>
                     <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
@@ -183,7 +183,7 @@
                             @if(! $canChangeDepartment)
                                 <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('departments.employee_form.department_locked_ga_hint') }}</p>
                             @endif
-                            @if($isEditModalOld && $errors->has('department_id'))
+                            @if($errors->has('department_id'))
                                 <div class="ui-field-error tw:text-ui-xs">{{ $errors->first('department_id') }}</div>
                             @endif
                         </div>
@@ -284,14 +284,15 @@
             </form>
         </div>
     </dialog>
-@endforeach
+@endif
 
-{{-- Reusable Dynamic Edit Employee Modal (hydrates Page 2+ / sorted / QBE rows via pure DOM textContent) --}}
+{{-- Reusable Edit Employee Modal for every grid page, sort and QBE result. --}}
 <dialog class="ui-native-dialog ui-infor-dialog ui-density-modal" id="editEmployeeModalDynamic" aria-labelledby="editEmployeeModalDynamicTitle" closedby="any" style="--ui-dialog-max-width: 42rem;">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form id="editEmployeeDynamicForm" method="POST" action="" class="modal-content">
             @csrf
             @method('PUT')
+            <input type="hidden" name="_employee_modal" id="dyn-emp-modal-key" value="">
             <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
                 <h2 id="editEmployeeModalDynamicTitle" class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('ga.actions.edit_employee') }}</h2>
                 <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
@@ -415,7 +416,7 @@
 
             <div class="ui-infor-dialog__statusbar">
                 <span>{{ __('ga.actions.edit_employee') }}</span>
-                <span>{{ __('ga.account.section_title') }}</span>
+                <span id="dyn-emp-status-name"></span>
             </div>
         </form>
     </div>
@@ -627,12 +628,14 @@
             }
         }
 
-        function hydrateAndOpenDynamicEdit(payload, triggerEl = null) {
+        function hydrateAndOpenDynamicEdit(payload, rowId, triggerEl = null) {
             const dialog = document.getElementById('editEmployeeModalDynamic');
             const form = document.getElementById('editEmployeeDynamicForm');
-            if (!dialog || !form || !payload) return;
+            if (!dialog || !form || !payload || !rowId) return;
 
             form.setAttribute('action', String(payload.update_url || ''));
+            document.getElementById('dyn-emp-modal-key').value = 'edit_' + rowId;
+            document.getElementById('dyn-emp-status-name').textContent = String(payload.name || '');
             const nameInput = document.getElementById('dyn-emp-name');
             const npkInput = document.getElementById('dyn-emp-npk');
             const deptValInput = document.getElementById('dyn-emp-dept_value');
@@ -672,10 +675,12 @@
                 unlinkOpt.hidden = !hasLinked;
                 unlinkOpt.disabled = !hasLinked;
             }
-            if (linkValInput) linkValInput.value = '';
-            if (linkDisplayInput) linkDisplayInput.value = '';
+            if (linkValInput) linkValInput.value = hasLinked ? String(payload.linked_user_id || '') : '';
+            if (linkDisplayInput) linkDisplayInput.value = hasLinked
+                ? String(payload.linked_user_name || '') + ' (' + String(payload.linked_email || '') + ')'
+                : '';
             const linkClear = linkDisplayInput?.closest('[data-ui-browse-field]')?.querySelector('[data-ui-browse-clear]');
-            if (linkClear) linkClear.hidden = true;
+            if (linkClear) linkClear.hidden = !linkValInput?.value;
             if (modeSelect) modeSelect.value = 'keep';
             ['dyn-emp-email', 'dyn-emp-pass', 'dyn-emp-pass-confirm'].forEach(function (id) {
                 const input = document.getElementById(id);
@@ -710,7 +715,7 @@
                     openNativeDialog(ssrDialog, detail.buttonEl || null);
                     return;
                 }
-                hydrateAndOpenDynamicEdit(rowData.meta?.edit_payload || null, detail.buttonEl || null);
+                hydrateAndOpenDynamicEdit(rowData.meta?.edit_payload || null, rowId, detail.buttonEl || null);
                 return;
             }
 

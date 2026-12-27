@@ -957,6 +957,22 @@ export function attachChartA11y(chart) {
 
 export const a11yPlugin = {
     id: 'adasiA11y',
+    beforeInit(chart) {
+        const opts = chart?.config?.options;
+        if (!opts || opts.indexAxis !== 'y') return;
+        // Horizontal charts place categories on Y; default Chart.js index mode searches X unless axis:'y' is set.
+        if (!opts.interaction?.axis) {
+            opts.interaction = {
+                mode: 'index',
+                intersect: false,
+                ...(opts.interaction || {}),
+                axis: 'y',
+            };
+        }
+        if (opts.plugins?.tooltip && opts.plugins.tooltip.mode && !opts.plugins.tooltip.axis) {
+            opts.plugins.tooltip.axis = 'y';
+        }
+    },
     afterInit(chart) {
         attachChartA11y(chart);
     },

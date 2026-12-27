@@ -18,6 +18,7 @@ use App\Services\PurchaseOrderGenerationService;
 use App\Services\ShipmentService;
 use App\Support\StatusHelper;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -1366,5 +1367,36 @@ class PoItemMaterialProgressTest extends TestCase
         $this->assertStringContainsString("/supplier/purchase-orders/{$poA->hash}/items/progress/bulk", $html);
         $this->assertStringContainsString('id="bulkProgressSelectAll"', $html);
         $this->assertStringContainsString('id="btnBulkUpdateProgress"', $html);
+    }
+
+    public function test_po_summary_and_legacy_arrival_check_avoid_per_award_po_n_plus_one(): void
+    {
+        $po = $this->createPoWithItems($this->supplierA, [[10.0, 5], [12.0, 6], [15.0, 7], [20.0, 8]]);
+
+        $loadedPo = PurchaseOrder::with([
+            'awards.latestProgressUpdate.updatedByUser',
+            'awards.prItem',
+            'awards.quotation',
+            'awards.quotationItem',
+            'shipmentItems',
+        ])->findOrFail($po->id);
+
+        DB::enableQueryLog();
+        try {
+            $summary = $this->progressService->poSummary($loadedPo);
+            $isLegacy = $loadedPo->isLegacyArrivalEligible();
+            $queries = array_column(DB::getQueryLog(), 'query');
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+
+        $this->assertCount(4, $summary['items']);
+        $this->assertFalse($isLegacy);
+
+        $poReloads = array_filter($queries, static fn (string $sql): bool => str_contains($sql, 'from `purchase_orders`'));
+        $awardExists = array_filter($queries, static fn (string $sql): bool => str_contains($sql, 'select exists(select * from `pr_item_awards`'));
+        $this->assertSame([], array_values($poReloads), 'poSummary must reuse parent PurchaseOrder relation instead of querying per award.');
+        $this->assertSame([], array_values($awardExists), 'isLegacyArrivalEligible must reuse eager-loaded awards relation.');
     }
 }

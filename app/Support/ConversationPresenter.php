@@ -23,20 +23,43 @@ class ConversationPresenter
             return null;
         }
 
-        $thread = NegotiationThread::where('conversation_id', $conversation->id)->first();
+        $thread = $conversation->relationLoaded('negotiationThread')
+            ? $conversation->negotiationThread
+            : NegotiationThread::where('conversation_id', $conversation->id)->first();
 
-        return Quotation::with([
+        $loadedRequisition = $conversation->relationLoaded('conversable')
+            && $conversation->conversable instanceof PurchaseRequisition
+            ? $conversation->conversable
+            : null;
+
+        $relations = [
             'exchange_rate',
             'items.prItem',
-            'purchaseRequisition.period',
             'purchaseOrders',
-        ])->withDisplayedOfferVersion()
+        ];
+        if ($loadedRequisition === null) {
+            $relations[] = 'purchaseRequisition.period';
+        }
+
+        $quotation = Quotation::with($relations)->withDisplayedOfferVersion()
             ->where('pr_id', $conversation->conversable_id)
             ->where('supplier_id', $conversation->supplier_user_id)
             ->when($thread !== null, fn ($query) => $query->whereKey($thread->quotation_id))
             ->where('status', '!=', Quotation::STATUS_DRAFT)
             ->latest('updated_at')
             ->first();
+
+        if ($quotation !== null) {
+            if ($loadedRequisition !== null) {
+                $loadedRequisition->loadMissing('period');
+                $quotation->setRelation('purchaseRequisition', $loadedRequisition);
+            }
+            if ($thread !== null && (int) $thread->quotation_id === (int) $quotation->id) {
+                $quotation->setRelation('negotiationThread', $thread);
+            }
+        }
+
+        return $quotation;
     }
 
     public static function context(Conversation $conversation, User $viewer, Quotation|false|null $quotation = false): array

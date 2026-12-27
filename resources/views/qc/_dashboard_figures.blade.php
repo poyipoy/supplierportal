@@ -1,4 +1,4 @@
-{{-- Figures above the inspection lists. The owner can reorder or hide the panels; the queue always stays. --}}
+{{-- Figures and AA quality analytics above the inspection lists. The owner can reorder or hide optional panels; the queue always stays. --}}
 @php
     $count = static fn (int $value): string => $regionalFormatter->number((string) $value, 'plain');
     $passRate = $totalInspections > 0
@@ -6,7 +6,7 @@
         : '-';
 @endphp
 
-<div class="ui-qc-figures">
+<div class="ui-qc-figures ui-infor-figures">
     <x-ui.dashboard-layout audience="qc">
         <x-slot:waiting>
             <section class="ui-qc-group" aria-labelledby="qcQueueHeading">
@@ -48,40 +48,79 @@
         </x-slot:metrics>
 
         <x-slot:charts>
-            <section class="ui-qc-group ui-qc-trend" aria-labelledby="qcTrendHeading">
-                <h2 class="ui-qc-group__title" id="qcTrendHeading">{{ __('qc.dashboard.trend') }}</h2>
+            <section class="ui-qc-group ui-qc-trend" aria-labelledby="qcTrendHeading" data-ops-analytics-root>
+                <h2 class="ui-qc-group__title" id="qcTrendHeading">{{ __('dashboard.widgets.quality_charts') }}</h2>
                 @if($totalInspections > 0)
-                    <x-ui.chart
-                        id="trendChart"
-                        :label="__('qc.copy.qc_ok_and_ng_trend_by_period')"
-                        :fallback="__('qc.copy.qc_ok_and_ng_trend_chart_by_period')"
-                        plot-class="tw:h-32"
-                        :summary-sr-only="true"
-                    >
-                        <x-slot:table>
-                            <table class="ui-table tw:align-middle tw:m-0">
-                                <caption class="tw:sr-only">{{ __('qc.copy.qc_ok_and_ng_trend_by_period') }}</caption>
-                                <thead>
-                                    <tr>
-                                        <th scope="col">{{ __('charts.columns.period') }}</th>
-                                        <th scope="col" class="tw:text-end">{{ \App\Support\StatusHelper::qcLabel('ok') }}</th>
-                                        <th scope="col" class="tw:text-end">{{ \App\Support\StatusHelper::qcLabel('ng') }}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach($trendData as $month)
+                    <script type="application/json" data-ops-analytics-i18n>@json(array_merge(__('charts.operations'), __('charts.legend')))</script>
+                    <div class="ui-infor-analytics-grid ui-infor-analytics-grid--two">
+                        <x-ui.chart
+                            id="qcDefectRateChart"
+                            :label="__('charts.operations.qc_defect_title')"
+                            :title="__('charts.operations.qc_defect_title')"
+                            :subtitle="__('charts.operations.qc_defect_subtitle')"
+                            direction="lower"
+                            formula-version="qc-defect-v1.0"
+                            :methodology="__('charts.operations.qc_defect_methodology')"
+                            :analytics-endpoint="route('qc.analytics.defect-overview')"
+                            analytics-kind="operations-qc-defect-rate"
+                            export-filename="qc-monthly-defect-rate"
+                            :deferred="true"
+                            :show-toolbar="true"
+                            :show-csv-export="true"
+                            :empty-message="__('charts.operations.empty_qc_defect')"
+                            plot-class="tw:h-52"
+                        >
+                            <x-slot:scope>6M</x-slot:scope>
+                            <x-slot:table>
+                                <table class="ui-table tw:w-full tw:m-0">
+                                    <thead>
                                         <tr>
-                                            <th scope="row" class="tw:font-normal">{{ $month['label'] }}</th>
-                                            <td class="tw:text-end ui-tabular-nums">{{ $count($month['ok']) }}</td>
-                                            <td class="tw:text-end ui-tabular-nums">{{ $count($month['ng']) }}</td>
+                                            <th scope="col">{{ __('charts.columns.period') }}</th>
+                                            <th scope="col">{{ __('charts.operations.col_good_qty') }}</th>
+                                            <th scope="col">{{ __('charts.operations.col_ng_qty') }}</th>
+                                            <th scope="col">{{ __('charts.operations.col_defect_rate') }}</th>
                                         </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </x-slot:table>
-                    </x-ui.chart>
+                                    </thead>
+                                    <tbody data-adasi-chart-table-body></tbody>
+                                </table>
+                            </x-slot:table>
+                        </x-ui.chart>
+
+                        <x-ui.chart
+                            id="qcTopNgSuppliersChart"
+                            :label="__('charts.operations.qc_top_ng_title')"
+                            :title="__('charts.operations.qc_top_ng_title')"
+                            :subtitle="__('charts.operations.qc_top_ng_subtitle')"
+                            direction="lower"
+                            formula-version="qc-defect-v1.0"
+                            :methodology="__('charts.operations.qc_top_ng_methodology')"
+                            :analytics-endpoint="route('qc.analytics.defect-overview')"
+                            analytics-kind="operations-qc-top-ng"
+                            export-filename="qc-top-ng-suppliers"
+                            :deferred="true"
+                            :show-toolbar="true"
+                            :show-csv-export="true"
+                            :empty-message="__('charts.operations.empty_qc_top_ng')"
+                            plot-class="tw:h-52"
+                        >
+                            <x-slot:scope>Top 10</x-slot:scope>
+                            <x-slot:table>
+                                <table class="ui-table tw:w-full tw:m-0">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">{{ __('charts.scorecard.col_supplier') }}</th>
+                                            <th scope="col">{{ __('charts.operations.col_ng_qty') }}</th>
+                                            <th scope="col">{{ __('charts.operations.col_good_qty') }}</th>
+                                            <th scope="col">{{ __('charts.operations.col_defect_rate') }}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody data-adasi-chart-table-body></tbody>
+                                </table>
+                            </x-slot:table>
+                        </x-ui.chart>
+                    </div>
                 @else
-                    <p class="ui-qc-group__empty">{{ __('qc.copy.no_inspection_records_available') }}</p>
+                    <p class="ui-qc-group__empty">{{ __('dashboard.infor.qc.empty_analytics') }}</p>
                 @endif
             </section>
         </x-slot:charts>

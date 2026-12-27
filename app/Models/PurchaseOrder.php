@@ -720,8 +720,17 @@ class PurchaseOrder extends Model
      */
     public function isLegacyArrivalEligible(): bool
     {
-        return ! $this->awards()->exists()
-            && ! $this->shipmentItems()->exists();
+        $hasAwards = $this->relationLoaded('awards')
+            ? $this->awards->isNotEmpty()
+            : $this->awards()->exists();
+
+        if ($hasAwards) {
+            return false;
+        }
+
+        return $this->relationLoaded('shipmentItems')
+            ? $this->shipmentItems->isEmpty()
+            : ! $this->shipmentItems()->exists();
     }
 
     /**
@@ -730,7 +739,11 @@ class PurchaseOrder extends Model
      */
     public function hasLegacyOnlyArrivalState(): bool
     {
-        if ($this->awards()->exists() || ! $this->actual_arrival) {
+        $hasAwards = $this->relationLoaded('awards')
+            ? $this->awards->isNotEmpty()
+            : $this->awards()->exists();
+
+        if ($hasAwards || ! $this->actual_arrival) {
             return false;
         }
 

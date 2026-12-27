@@ -44,7 +44,7 @@ final class SupplierAuditGridBuilder
         return [
             ['field' => 'supplier_name', 'headerName' => __('supplier_audit.fields.supplier'), 'type' => 'link', 'filter' => 'text', 'sortable' => true, 'pinned' => 'left', 'lockPinned' => true, 'lockVisible' => true, 'width' => 245, 'minWidth' => 195],
             ['field' => 'period_label', 'headerName' => __('supplier_audit.fields.period'), 'type' => 'text', 'filter' => 'text', 'sortable' => true, 'width' => 145, 'minWidth' => 120],
-            ['field' => 'progress', 'headerName' => __('supplier_audit.columns.progress'), 'type' => 'text', 'filter' => false, 'sortable' => false, 'width' => 135, 'minWidth' => 115],
+            ['field' => 'progress', 'headerName' => __('supplier_audit.columns.progress'), 'type' => 'text', 'filter' => false, 'sortable' => false, 'heatScale' => true, 'width' => 135, 'minWidth' => 115],
             ['field' => 'due_date', 'headerName' => __('supplier_audit.fields.due_date'), 'type' => 'date', 'filter' => 'date', 'sortable' => true, 'width' => 210, 'minWidth' => 170],
             ['field' => 'status', 'headerName' => __('supplier_audit.fields.status'), 'type' => 'status', 'filter' => 'select', 'filterOptions' => $statusOptions, 'sortable' => true, 'width' => 160, 'minWidth' => 135],
             ['field' => 'submitted_at', 'headerName' => __('supplier_audit.fields.submitted_at'), 'type' => 'datetime', 'filter' => 'date', 'sortable' => true, 'width' => 185, 'minWidth' => 155],
@@ -196,10 +196,20 @@ final class SupplierAuditGridBuilder
                         subtitle: $audit->supplier?->email ? (string) $audit->supplier->email : null,
                     ),
                     'period_label' => GridCells::text((string) $audit->period_label, (string) $audit->period_label),
-                    'progress' => GridCells::text(
-                        raw: "{$filled}/{$total}",
-                        formatted: "{$filled}/{$total} ({$percent}%)",
-                    ),
+                    'progress' => [
+                        ...GridCells::text(
+                            raw: "{$filled}/{$total}",
+                            formatted: "{$filled}/{$total} ({$percent}%)",
+                        ),
+                        'heat_bucket' => match (true) {
+                            $total === 0 => null,
+                            $percent >= 90 => 5,
+                            $percent >= 75 => 4,
+                            $percent >= 50 => 3,
+                            $percent >= 25 => 2,
+                            default => 1,
+                        },
+                    ],
                     'due_date' => $audit->due_date
                         ? GridCells::date(
                             raw: $audit->due_date,
