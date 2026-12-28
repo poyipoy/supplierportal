@@ -444,4 +444,13 @@ return [
         'invalid_claim' => 'Klaim material yang dipilih tidak valid atau bukan milik akun Anda.',
         'claim_po_mismatch' => 'Klaim material yang dipilih tidak terkait dengan Purchase Order pada pengiriman ini.',
     ],
+    'inline_errors' => [
+        'error_title' => 'Kesalahan',
+        'verification_failed' => 'Verifikasi gagal.',
+        'generic_error' => 'Terjadi kesalahan. Silakan coba lagi.',
+        'update_error_title' => 'Gagal Memperbarui',
+        'status_update_failed' => 'Gagal memperbarui status.',
+        'upload_error_title' => 'Gagal Mengunggah',
+        'upload_failed' => 'Gagal mengunggah dokumen. Silakan coba lagi.',
+    ],
 ];

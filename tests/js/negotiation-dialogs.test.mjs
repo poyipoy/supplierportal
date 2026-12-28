@@ -360,7 +360,9 @@ test('network failure during binding action checks server state before offering 
 
     assert.equal(syncCalls, 1, 'Network failure must check server state before offering retry');
     assert.equal(storageWrites.length, 0, 'Binding actions must never persist to offline storage');
-    assert.match(dialog.querySelector('[data-neg-dialog-feedback]').textContent, /uncertain|belum pasti/i);
+    const feedbackText = dialog.querySelector('[data-neg-dialog-feedback]').textContent;
+    assert.match(feedbackText, /could not confirm delivery|gagal memastikan pengiriman/i);
+    assert.equal(feedbackText.includes(';'), false);
 
     // Retry reuses the exact same Idempotency-Key.
     submitBtn.click();

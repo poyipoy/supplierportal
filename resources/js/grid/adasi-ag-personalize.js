@@ -273,7 +273,7 @@ export function attachGridPersonalization({
     nameInput.required = true;
     nameInput.autocomplete = 'off';
     nameInput.className = 'ui-input ui-input--sm tw:w-full';
-    nameInput.placeholder = viewsT.name_placeholder || 'e.g. Overdue Focus';
+    nameInput.placeholder = viewsT.name_placeholder || 'Example: Overdue Focus';
     nameInput.setAttribute('data-views-name-input', '');
 
     const defaultCheckLabel = doc.createElement('label');

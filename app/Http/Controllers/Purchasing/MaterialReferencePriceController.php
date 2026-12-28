@@ -289,7 +289,7 @@ class MaterialReferencePriceController extends Controller implements HasMiddlewa
             || (int) $import->uploaded_by !== (int) $request->user()->id
             || $import->status !== ReferencePriceImport::STATUS_PREVIEWED
         ) {
-            $msg = 'Import session has expired or was already confirmed.';
+            $msg = __('materials.reference_prices.rules.import_expired');
             if ($request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => $msg], 422);
             }
@@ -299,7 +299,7 @@ class MaterialReferencePriceController extends Controller implements HasMiddlewa
 
         $previewDiff = $import->preview_diff;
         if (empty($previewDiff['valid']) || empty($previewDiff['candidate_rules'])) {
-            $msg = 'Cannot confirm an import with validation conflicts.';
+            $msg = __('materials.reference_prices.rules.import_conflicts');
             if ($request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => $msg], 422);
             }

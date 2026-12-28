@@ -18,7 +18,7 @@
             aria-expanded="false"
         >
             <x-ui.icon name="table" size="xs" class="tw:me-1" />
-            <span id="btnTogglePrTableLabel">Lihat Tabel Penuh</span>
+            <span id="btnTogglePrTableLabel">{{ __('purchasing.mobile_editor.view_full_table') }}</span>
         </x-ui.button>
     </div>
 
@@ -30,9 +30,9 @@
         <div class="tw:w-10 tw:h-10 tw:rounded-full tw:bg-surface-container tw:text-on-surface-variant tw:flex tw:items-center tw:justify-center tw:mx-auto tw:mb-2">
             <x-ui.icon name="package-search" size="md" />
         </div>
-        <div class="tw:text-on-surface tw:text-ui-sm tw:font-bold">Belum Ada Material Ditambahkan</div>
+        <div class="tw:text-on-surface tw:text-ui-sm tw:font-bold">{{ __('purchasing.mobile_editor.empty_title') }}</div>
         <div class="tw:text-on-surface-variant tw:text-ui-xs tw:mt-1 tw:max-w-xs tw:mx-auto">
-            Ketuk tombol tambah di bawah untuk memasukkan spesifikasi material dengan mudah.
+            {{ __('purchasing.mobile_editor.empty_help') }}
         </div>
     </div>
 
@@ -59,10 +59,10 @@
                         <x-ui.icon name="package" size="sm" />
                     </div>
                     <h2 class="modal-title tw:text-ui-base tw:font-bold tw:text-on-surface tw:m-0" id="mobileMaterialModalTitle">
-                        Tambah Material
+                        {{ __('purchasing.mobile_editor.add_title') }}
                     </h2>
                 </div>
-                <button type="button" class="btn-close ui-focus-ring" data-ui-modal-close aria-label="Tutup"></button>
+                <button type="button" class="btn-close ui-focus-ring" data-ui-modal-close aria-label="{{ __('purchasing.mobile_editor.close') }}"></button>
             </div>
 
             {{-- Modal Body --}}
@@ -94,10 +94,10 @@
                                 variant="outline"
                                 size="sm"
                                 icon-only
-                                label="Hapus pilihan"
+                                :label="__('purchasing.mobile_editor.clear_selection')"
                                 id="mmBtnClearMaterial"
                                 class="tw:hidden tw:shrink-0"
-                                title="Hapus pilihan"
+                                :title="__('purchasing.mobile_editor.clear_selection')"
                             >
                                 <x-ui.icon name="x" size="xs" />
                             </x-ui.button>
@@ -118,7 +118,7 @@
                             <div class="tw:text-ui-xs tw:text-on-surface-variant" id="mmSelectedGrade"></div>
                         </div>
                         <span class="tw:inline-flex tw:items-center tw:gap-1 tw:text-ui-xs tw:font-semibold tw:text-success tw:bg-success-container tw:px-2 tw:py-0.5 tw:rounded-ui-xs">
-                            <x-ui.icon name="check-circle" size="xs" /> Terpilih
+                            <x-ui.icon name="check-circle" size="xs" /> {{ __('purchasing.mobile_editor.selected') }}
                         </span>
                     </div>
                 </div>
@@ -190,7 +190,7 @@
                 {{-- Step 3: Dimensions Specification (Dynamic Grid) --}}
                 <div class="tw:p-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low">
                     <div class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-2.5">
-                        Dimensi Material (mm)
+                        {{ __('purchasing.mobile_editor.dimensions_mm') }}
                     </div>
                     <div class="tw:grid tw:grid-cols-2 tw:sm:grid-cols-3 tw:gap-2.5" id="mmDimensionsGrid">
                         @foreach(\App\Models\PrItem::FIXED_DIMENSION_ORDER as $dim)
@@ -221,14 +221,14 @@
                         </label>
                         <input type="number" step="0.0001" id="mmWeightNeeded" class="ui-input ui-input--sm tw:text-end ui-tabular-nums tw:mt-1" value="0.0000">
                         <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1">
-                            Total: <strong id="mmTotalWeightDisplay" class="ui-tabular-nums tw:text-on-surface">0.0000 kg</strong>
+                            {{ __('purchasing.mobile_editor.total') }}: <strong id="mmTotalWeightDisplay" class="ui-tabular-nums tw:text-on-surface">0.0000 kg</strong>
                         </div>
                     </div>
 
                     {{-- HS Code --}}
                     <div>
                         <label for="mmHsCode" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
-                            HS Code
+                            {{ __('common.fields.hs_code') }}
                         </label>
                         <input type="text" id="mmHsCode" class="ui-input ui-input--sm tw:mt-1" placeholder="7228.xx.xx">
                     </div>
@@ -237,9 +237,9 @@
                 {{-- Step 5: Remarks / Notes --}}
                 <div>
                     <label for="mmRemark" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
-                        {{ __('purchasing.copy.remark') }} (Opsional)
+                        {{ __('purchasing.mobile_editor.remark_optional') }}
                     </label>
-                    <textarea id="mmRemark" rows="2" class="ui-textarea tw:mt-1" placeholder="Catatan toleransi, potongan, atau instruksi pengiriman..."></textarea>
+                    <textarea id="mmRemark" rows="2" class="ui-textarea tw:mt-1" placeholder="{{ __('purchasing.mobile_editor.remark_placeholder') }}"></textarea>
                 </div>
             </div>
 
@@ -250,7 +250,7 @@
                 </x-ui.button>
                 <x-ui.button type="button" size="md" id="btnSaveMobileMaterialItem" class="tw:w-full tw:sm:w-auto tw:justify-center tw:min-h-11 tw:font-bold">
                     <x-ui.icon name="check" size="sm" />
-                    <span>Simpan ke Requisition</span>
+                    <span>{{ __('purchasing.mobile_editor.save_to_pr') }}</span>
                 </x-ui.button>
             </div>
         </div>

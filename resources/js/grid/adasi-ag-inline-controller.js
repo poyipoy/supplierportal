@@ -62,9 +62,15 @@ export function createInlineGridController({
     const buildStatusText = (summary = store.getSummary()) => {
         if (!summary.isDirty) return '';
         if (summary.dirtyCellCount === 1) {
-            return formatTemplate(t.dirty_status_one || 'Modify: 1 unsaved cell in :rows row(s)', { rows: summary.dirtyRowCount });
+            const fallbackOne = summary.dirtyRowCount === 1
+                ? 'Modify: 1 unsaved cell in 1 row'
+                : 'Modify: 1 unsaved cell in :rows rows';
+            return formatTemplate(t.dirty_status_one || fallbackOne, { rows: summary.dirtyRowCount });
         }
-        return formatTemplate(t.dirty_status_many || 'Modify: :cells unsaved cells in :rows row(s)', {
+        const fallbackMany = summary.dirtyRowCount === 1
+            ? 'Modify: :cells unsaved cells in 1 row'
+            : 'Modify: :cells unsaved cells in :rows rows';
+        return formatTemplate(t.dirty_status_many || fallbackMany, {
             cells: summary.dirtyCellCount,
             rows: summary.dirtyRowCount,
         });
@@ -395,7 +401,7 @@ export function createInlineGridController({
             }
 
             if (!data || !Array.isArray(data.results)) {
-                networkErrorMessage = t.network_error || 'Network or server error while saving changes. Your edits remain buffered.';
+                networkErrorMessage = t.network_error || 'Connection error while saving changes. Your edits stay in your draft.';
                 announce(networkErrorMessage);
                 win?.AdasiToast?.error?.(networkErrorMessage);
                 return { ok: false, networkError: true };
@@ -431,14 +437,17 @@ export function createInlineGridController({
             }
 
             if (outcome.saved > 0) {
-                const partialMsg = formatTemplate(t.partial_saved || 'Saved :saved row(s); :failed row(s) need attention.', {
+                const failedTotal = outcome.failed + outcome.conflicts;
+                const savedNoun = outcome.saved === 1 ? 'row' : 'rows';
+                const failedNoun = failedTotal === 1 ? 'row needs' : 'rows need';
+                const partialMsg = formatTemplate(t.partial_saved || `Saved :saved ${savedNoun}. :failed ${failedNoun} attention.`, {
                     saved: outcome.saved,
-                    failed: outcome.failed + outcome.conflicts,
+                    failed: failedTotal,
                 });
                 announce(partialMsg);
                 win?.AdasiToast?.warning?.(partialMsg);
             } else {
-                const failMsg = t.save_failed || 'Some changes could not be saved. Review highlighted cells.';
+                const failMsg = t.save_failed || 'Could not save some changes. Review highlighted cells.';
                 announce(failMsg);
                 win?.AdasiToast?.error?.(failMsg);
             }
@@ -447,7 +456,7 @@ export function createInlineGridController({
             }
             return { ok: false, outcome };
         } catch {
-            networkErrorMessage = t.network_error || 'Network or server error while saving changes. Your edits remain buffered.';
+            networkErrorMessage = t.network_error || 'Connection error while saving changes. Your edits stay in your draft.';
             announce(networkErrorMessage);
             win?.AdasiToast?.error?.(networkErrorMessage);
             return { ok: false, networkError: true };

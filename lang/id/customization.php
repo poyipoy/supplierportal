@@ -194,4 +194,11 @@ return [
         'keep_time' => 'Mempertahankan tampilan waktu saat ini.',
         'keep_number' => 'Mempertahankan pemisah angka dan presisi desimal saat ini.',
     ],
+    'shortcuts_errors' => [
+        'invalid_usage_path' => 'Jalur pintasan tidak valid.',
+        'invalid_usage_entry' => 'Data pintasan tidak valid.',
+        'invalid_usage_counters' => 'Hitungan pintasan tidak valid.',
+        'invalid_favorite_path' => 'Jalur menu favorit tidak valid.',
+        'invalid_bookmark_url' => 'Tautan bookmark tidak valid.',
+    ],
 ];

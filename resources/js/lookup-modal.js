@@ -700,7 +700,7 @@ function createLookupModalController(modalEl) {
     });
     helpBtn?.addEventListener('click', () => {
         closeOpenMenus();
-        const text = i18n.help_text || 'Use left triangle or OK to confirm.';
+        const text = i18n.help_text || 'Select a row or choose OK to confirm.';
         if (typeof window.AdasiAlert?.info === 'function') {
             void window.AdasiAlert.info({ title: titleEl?.textContent || 'Browse', text });
         } else {

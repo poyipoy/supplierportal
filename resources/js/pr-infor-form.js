@@ -1115,8 +1115,11 @@ function initPrInforForm(shellEl) {
                 syncSelectionUi();
             };
             if (!window.AdasiAlert?.confirmDanger) { doDelete(); return; }
+            const defaultDeleteTitle = checked.length === 1
+                ? 'Delete 1 selected line?'
+                : 'Delete :count selected lines?';
             window.AdasiAlert.confirmDanger({
-                title: String(i18n.delete_lines_title || 'Delete :count selected line(s)?').replace(':count', String(checked.length)),
+                title: String(i18n.delete_lines_title || defaultDeleteTitle).replace(':count', String(checked.length)),
                 confirmText: i18n.confirm_delete || 'Delete',
                 cancelText: i18n.cancel || 'Cancel',
             }).then((res) => { if (res?.isConfirmed) doDelete(); });

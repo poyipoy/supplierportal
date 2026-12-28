@@ -547,11 +547,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (window.AdasiAlert) {
                 window.AdasiAlert.alert({
                     tone: 'error',
-                    title: 'Upload Error',
-                    text: err.message || 'An error occurred while uploading documents.',
+                    title: @js(__('shipments.inline_errors.upload_error_title')),
+                    text: err.message || @js(__('shipments.inline_errors.upload_failed')),
                 });
             } else {
-                alert('An error occurred while uploading documents.');
+                alert(@js(__('shipments.inline_errors.upload_failed')));
             }
         }
     });

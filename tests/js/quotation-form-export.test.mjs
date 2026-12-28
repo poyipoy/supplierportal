@@ -107,7 +107,7 @@ test('a 422 downloads the blank template fallback, reports a warning, and leaves
     assert.deepEqual(fallbacks, ['/supplier/quotations/x/import-template']);
     assert.deepEqual(result.errors, ['The price must be a number.']);
     assert.equal(notices[0][0], 'warning');
-    assert.match(notices[0][1], /blank template was downloaded without your entered data/i);
+    assert.match(notices[0][1], /you downloaded a blank template without your entered data/i);
     assert.match(notices[0][1], /The price must be a number\./);
     assert.equal(JSON.stringify(form.values), before);
     assert.equal(form.submitted, false);
@@ -133,7 +133,7 @@ test('a network or 500 failure downloads the blank template fallback and reports
     assert.equal(result.fallback, true);
     assert.deepEqual(fallbacks, ['/supplier/quotations/x/import-template']);
     assert.equal(notices[0][0], 'warning');
-    assert.match(notices[0][1], /blank template was downloaded instead/i);
+    assert.match(notices[0][1], /you downloaded a blank template instead/i);
 });
 
 test('a 200 downloads the blob without submitting or resetting the form', async () => {

@@ -150,4 +150,8 @@ return [
         'reminder_bar_text' => 'Your session is paused. Copy your unsaved data or select Reconnect to resume work without reloading the page.',
         'reminder_bar_action' => 'Reconnect',
     ],
+    'recovery_download' => [
+        'header' => 'ADASI Supplier Portal - Two-Factor Recovery Codes',
+        'notice' => 'Keep these single-use codes in a secure place.',
+    ],
 ];

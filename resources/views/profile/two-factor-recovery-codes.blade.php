@@ -52,8 +52,8 @@
 
     document.getElementById('downloadRecoveryCodes')?.addEventListener('click', function () {
         const content = [
-            'ADASI Supplier Portal - Two-Factor Recovery Codes',
-            'Keep these single-use codes in a secure place.',
+            @js(__('security.recovery_download.header')),
+            @js(__('security.recovery_download.notice')),
             '',
             ...codes,
             '',

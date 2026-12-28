@@ -220,6 +220,8 @@ return [
             'status_active' => 'Aktif',
             'status_inactive' => 'Tidak Aktif',
             'import_success' => 'Aturan harga referensi berhasil diimpor.',
+            'import_expired' => 'Sesi impor ini sudah kedaluwarsa atau sudah dikonfirmasi.',
+            'import_conflicts' => 'Perbaiki semua konflik validasi sebelum mengonfirmasi impor.',
             'saved_success' => 'Kategori aturan berhasil disimpan.',
             'duplicate_key' => 'Kunci kategori :key sudah digunakan.',
             'toggle_success' => 'Status kategori berhasil diperbarui.',

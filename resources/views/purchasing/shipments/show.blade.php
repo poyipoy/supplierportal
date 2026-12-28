@@ -372,9 +372,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (! resp.ok) {
                     window.AdasiButton?.stopLoading(verifyAllBtn);
                     verifyAllBtn.disabled = false;
-                    const err = data.message || 'Verification failed.';
+                    const err = data.message || @js(__('shipments.inline_errors.verification_failed'));
                     if (window.AdasiAlert) {
-                        window.AdasiAlert.alert({ tone: 'error', title: 'Error', text: err });
+                        window.AdasiAlert.alert({ tone: 'error', title: @js(__('shipments.inline_errors.error_title')), text: err });
                     } else {
                         alert(err);
                     }
@@ -385,7 +385,7 @@ document.addEventListener('DOMContentLoaded', () => {
             } catch (err) {
                 window.AdasiButton?.stopLoading(verifyAllBtn);
                 verifyAllBtn.disabled = false;
-                alert(err.message || 'An error occurred.');
+                alert(err.message || @js(__('shipments.inline_errors.generic_error')));
             }
         };
 
@@ -477,9 +477,9 @@ document.addEventListener('DOMContentLoaded', () => {
             if (! resp.ok) {
                 window.AdasiButton?.stopLoading(saveAllBtn);
                 saveAllBtn.disabled = false;
-                const err = data.message || 'Failed to update statuses.';
+                const err = data.message || @js(__('shipments.inline_errors.status_update_failed'));
                 if (window.AdasiAlert) {
-                    window.AdasiAlert.alert({ tone: 'error', title: 'Update Error', text: err });
+                    window.AdasiAlert.alert({ tone: 'error', title: @js(__('shipments.inline_errors.update_error_title')), text: err });
                 } else {
                     alert(err);
                 }
@@ -490,7 +490,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (err) {
             window.AdasiButton?.stopLoading(saveAllBtn);
             saveAllBtn.disabled = false;
-            alert(err.message || 'An error occurred.');
+            alert(err.message || @js(__('shipments.inline_errors.generic_error')));
         }
     });
 });

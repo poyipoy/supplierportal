@@ -114,8 +114,11 @@ export function bindDrpTransferExport({
 
         const copy = i18n?.bulk_export || {};
         const confirmTitle = buttonEl.dataset?.confirmTitle || copy.confirm_title || 'Export Transfer';
+        const defaultConfirmMsg = batchIds.length === 1
+            ? 'Export transfer data for 1 selected batch?'
+            : 'Export transfer data for :count selected batches?';
         const confirmMsg = formatTemplate(
-            buttonEl.dataset?.confirmMessage || copy.confirm_message || 'Export transfer data for :count selected batch(es)?',
+            buttonEl.dataset?.confirmMessage || copy.confirm_message || defaultConfirmMsg,
             { count: batchIds.length },
         );
 
@@ -312,7 +315,7 @@ export async function openDynamicMarkPaidModal({
             return false;
         }
         if (!response.ok) {
-            win?.AdasiToast?.error?.(i18n?.states?.error_message || 'Unable to load payment modal.');
+            win?.AdasiToast?.error?.(i18n?.states?.error_message || 'Could not load payment dialog.');
             return false;
         }
 
@@ -331,7 +334,7 @@ export async function openDynamicMarkPaidModal({
         win?.AdasiModal?.getOrCreateInstance?.(imported)?.show?.(triggerEl);
         return true;
     } catch {
-        win?.AdasiToast?.error?.(i18n?.states?.error_message || 'Unable to load payment modal.');
+        win?.AdasiToast?.error?.(i18n?.states?.error_message || 'Could not load payment dialog.');
         return false;
     } finally {
         if (triggerEl && triggerEl.isConnected !== false) {

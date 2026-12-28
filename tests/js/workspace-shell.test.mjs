@@ -3873,9 +3873,15 @@ test('formatDirtyExitConfirm returns null when clean and formats leave vs logout
         ],
         mode: 'logout',
     });
-    assert.match(logoutCopy.text, /5 open session\(s\)/);
+    assert.match(logoutCopy.text, /5 open sessions have unsaved changes/);
     assert.match(logoutCopy.text, /PO 1, PO 2, PO 3 \(\+2\)/);
     assert.equal(logoutCopy.confirmButtonText, 'Sign out anyway');
+
+    const singleLogoutCopy = formatDirtyExitConfirm({
+        dirtyFrames: [{ title: 'PO 1' }],
+        mode: 'logout',
+    });
+    assert.match(singleLogoutCopy.text, /1 open session has unsaved changes/);
 });
 
 test('forwardSignalToFrames forwards negotiation signals to live mounted iframes and skips disconnected or throwing frames', () => {

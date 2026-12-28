@@ -431,7 +431,7 @@ class CalendarController {
             this.closedLine.className = 'ui-calendar-closed';
             this.calendarBody.appendChild(this.closedLine);
         }
-        const list = dates.map((iso) => `${formatDateDisplay(iso)} (${this.closureName(iso)})`).join('; ');
+        const list = dates.map((iso) => `${formatDateDisplay(iso)} (${this.closureName(iso)})`).join(', ');
         this.closedLine.hidden = list === '';
         this.closedLine.textContent = list === '' ? '' : `${this.closedListLabel} ${list}`;
         if (this.isOpen) this.reposition();

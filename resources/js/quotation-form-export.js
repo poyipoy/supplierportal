@@ -87,7 +87,7 @@ export async function runExport({
         });
     } catch {
         const fallback = triggerFallback();
-        notify('warning', messages.failed || 'Could not include your current form entries. A blank template was downloaded instead.');
+        notify('warning', messages.failed || 'Could not include your current form entries. You downloaded a blank template instead.');
 
         return { ok: false, fallback, errors: [] };
     }
@@ -126,8 +126,8 @@ export async function runExport({
 
     const fallback = triggerFallback();
     const errors = response.status === 422 ? errorMessages(payload.errors) : [];
-    const invalidWarning = messages.invalid || 'Some quotation entries are invalid. A blank template was downloaded without your entered data.';
-    const failedWarning = messages.failed || 'Could not include your current form entries. A blank template was downloaded instead.';
+    const invalidWarning = messages.invalid || 'Some quotation entries are invalid. You downloaded a blank template without your entered data.';
+    const failedWarning = messages.failed || 'Could not include your current form entries. You downloaded a blank template instead.';
     const summary = response.status === 422
         ? (errors.length ? `${invalidWarning} ${errors.join(' ')}`.trim() : invalidWarning)
         : (payload.message ? `${failedWarning} ${payload.message}`.trim() : failedWarning);
@@ -191,9 +191,9 @@ export function bootQuotationFormExport(root = document) {
                     fallbackDownload: saveFallbackUrl,
                     messages: {
                         fallbackName: 'template_import_quotation.xlsx',
-                        invalid: translate('supplier.js.export_form_invalid', 'Some quotation entries are invalid. A blank template was downloaded without your entered data.'),
-                        failed: translate('supplier.js.export_form_failed', 'Could not include your current form entries. A blank template was downloaded instead.'),
-                        done: translate('supplier.js.export_form_done', 'Quotation template downloaded with your current entries.'),
+                        invalid: translate('supplier.js.export_form_invalid', 'Some quotation entries are invalid. You downloaded a blank template without your entered data.'),
+                        failed: translate('supplier.js.export_form_failed', 'Could not include your current form entries. You downloaded a blank template instead.'),
+                        done: translate('supplier.js.export_form_done', 'You downloaded the quotation template with your current entries.'),
                     },
                 });
             } finally {

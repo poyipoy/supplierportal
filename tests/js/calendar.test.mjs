@@ -313,6 +313,18 @@ test('the panel lists the closed days of the shown month as plain text', () => {
     assert.equal(closedLine().hidden, true);
     assert.equal(closedLine().textContent, '');
     assert.equal(controller.calendarBody.children.length, 1, 'the line is reused, not appended again');
+
+    controller.closedDates = {
+        '2027-03-10': 'Nyepi',
+        '2027-03-24': 'Idul Fitri',
+    };
+    controller.viewDate = new Date(2027, 2, 1);
+    controller.renderSingleCalendar();
+    assert.equal(
+        closedLine().textContent,
+        `Closed: ${formatDateDisplay('2027-03-10')} (Nyepi), ${formatDateDisplay('2027-03-24')} (Idul Fitri)`,
+    );
+    assert.equal(closedLine().textContent.includes(';'), false);
 });
 
 test('clicking a closed day selects nothing and says why', () => {

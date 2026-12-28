@@ -75,17 +75,17 @@ class UpdateWorkspaceShortcutsRequest extends FormRequest
             if (is_array($usage)) {
                 foreach ($usage as $path => $entry) {
                     if (! is_string($path) || ! UserPreferenceService::isAllowedShortcutPath($path)) {
-                        $validator->errors()->add('usage', 'Invalid shortcut usage path.');
+                        $validator->errors()->add('usage', __('customization.shortcuts_errors.invalid_usage_path'));
                         break;
                     }
                     if (! is_array($entry)) {
-                        $validator->errors()->add('usage', 'Invalid shortcut usage entry.');
+                        $validator->errors()->add('usage', __('customization.shortcuts_errors.invalid_usage_entry'));
                         break;
                     }
                     $count = $entry['count'] ?? null;
                     $lastUsedAt = $entry['lastUsedAt'] ?? 0;
                     if (! is_numeric($count) || (int) $count < 1 || ! is_numeric($lastUsedAt) || (int) $lastUsedAt < 0) {
-                        $validator->errors()->add('usage', 'Invalid shortcut usage counters.');
+                        $validator->errors()->add('usage', __('customization.shortcuts_errors.invalid_usage_counters'));
                         break;
                     }
                 }
@@ -95,7 +95,7 @@ class UpdateWorkspaceShortcutsRequest extends FormRequest
             if (is_array($favorites)) {
                 foreach ($favorites as $path) {
                     if (! is_string($path) || ! UserPreferenceService::isAllowedShortcutPath($path)) {
-                        $validator->errors()->add('favorites', 'Invalid favorite module path.');
+                        $validator->errors()->add('favorites', __('customization.shortcuts_errors.invalid_favorite_path'));
                         break;
                     }
                 }
@@ -106,7 +106,7 @@ class UpdateWorkspaceShortcutsRequest extends FormRequest
                 foreach ($bookmarks as $bookmark) {
                     $url = is_array($bookmark) ? ($bookmark['url'] ?? null) : null;
                     if (! is_string($url) || ! UserPreferenceService::isAllowedBookmarkUrl($url, $this->getHost())) {
-                        $validator->errors()->add('bookmarks', 'Invalid bookmark URL.');
+                        $validator->errors()->add('bookmarks', __('customization.shortcuts_errors.invalid_bookmark_url'));
                         break;
                     }
                 }

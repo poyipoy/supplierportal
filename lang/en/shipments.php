@@ -444,4 +444,13 @@ return [
         'invalid_claim' => 'The selected Material Claim is invalid or does not belong to your account.',
         'claim_po_mismatch' => 'The selected Material Claim does not belong to any Purchase Order in this shipment.',
     ],
+    'inline_errors' => [
+        'error_title' => 'Error',
+        'verification_failed' => 'Verification failed.',
+        'generic_error' => 'An error occurred. Try again.',
+        'update_error_title' => 'Update Error',
+        'status_update_failed' => 'Could not update statuses.',
+        'upload_error_title' => 'Upload Error',
+        'upload_failed' => 'Could not upload documents. Try again.',
+    ],
 ];

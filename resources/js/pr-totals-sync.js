@@ -114,7 +114,7 @@ export function createPrTotalsSyncController({
     let requestSeq = 0;
 
     const url = tfoot?.dataset?.totalsUrl || '';
-    const errorText = tfoot?.dataset?.errorText || 'Could not refresh totals from the server. Totals will be recalculated when you save.';
+    const errorText = tfoot?.dataset?.errorText || 'Could not refresh totals. The system will recalculate totals when you save.';
 
     const markError = () => {
         if (!statusEl) return;

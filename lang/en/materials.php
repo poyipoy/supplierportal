@@ -220,6 +220,8 @@ return [
             'status_active' => 'Active',
             'status_inactive' => 'Inactive',
             'import_success' => 'Reference price rules imported successfully.',
+            'import_expired' => 'This import session expired or you already confirmed it.',
+            'import_conflicts' => 'Resolve all validation conflicts before confirming the import.',
             'saved_success' => 'Category rule saved successfully.',
             'duplicate_key' => 'Category key :key already exists.',
             'toggle_success' => 'Category status updated successfully.',

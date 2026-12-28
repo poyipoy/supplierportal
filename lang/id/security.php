@@ -150,4 +150,8 @@ return [
         'reminder_bar_text' => 'Sesi Anda terjeda. Salin data yang belum disimpan, atau klik Sambungkan Kembali untuk melanjutkan tanpa memuat ulang.',
         'reminder_bar_action' => 'Sambungkan Kembali',
     ],
+    'recovery_download' => [
+        'header' => 'ADASI Portal Supplier - Kode Pemulihan Verifikasi 2 Langkah (2FA)',
+        'notice' => 'Simpan kode sekali pakai ini di tempat yang aman.',
+    ],
 ];

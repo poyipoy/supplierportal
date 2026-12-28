@@ -2858,9 +2858,15 @@ export function formatDirtyExitConfirm({ dirtyFrames = [], mode = 'leave', i18n 
     const sessionList = preview ? `${preview}${overflow}` : String(count);
 
     const isLogout = mode === 'logout';
+    const defaultLogout = count === 1
+        ? '1 open session has unsaved changes (:sessions). Signing out now discards them. Sign out anyway?'
+        : ':count open sessions have unsaved changes (:sessions). Signing out now discards them. Sign out anyway?';
+    const defaultLeave = count === 1
+        ? '1 open session has unsaved changes (:sessions). Leaving now discards them. Continue?'
+        : ':count open sessions have unsaved changes (:sessions). Leaving now discards them. Continue?';
     const template = isLogout
-        ? (i18n.logoutDirtyConfirm || ':count open session(s) have unsaved changes (:sessions). Signing out now will discard them. Sign out anyway?')
-        : (i18n.leaveDirtyConfirm || ':count open session(s) have unsaved changes (:sessions). Leaving this workspace now will discard them. Continue?');
+        ? (i18n.logoutDirtyConfirm || defaultLogout)
+        : (i18n.leaveDirtyConfirm || defaultLeave);
 
     return {
         title: i18n.leaveDirtyTitle || i18n.unsavedBadge || 'Unsaved changes in open sessions',

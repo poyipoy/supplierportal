@@ -19,6 +19,8 @@ const prPurchasingCopy = {
     deleteThisRow: @json(__('purchasing.copy.delete_this_row')),
     confirmDelete: @json(__('purchasing.audit_ui.confirm_delete')),
     cancel: @json(__('purchasing.copy.cancel')),
+    hsCode: @json(__('common.fields.hs_code')),
+    mobileEditor: @json(__('purchasing.mobile_editor')),
 };
 
 function resolvePrElement(input) {
@@ -639,7 +641,7 @@ function renderMobileMaterialCards() {
                         <div class="tw:text-ui-xs tw:text-on-surface-variant tw:flex tw:items-center tw:gap-1.5">
                             ${grade ? `<span>${escapePrHtml(grade)}</span>` : ''}
                             ${shape ? `<span>&bull; ${escapePrHtml(shape)}</span>` : ''}
-                            ${isUnconfigured ? `<span class="tw:text-warning-dark tw:font-semibold">&bull; Belum Lengkap</span>` : ''}
+                            ${isUnconfigured ? `<span class="tw:text-warning-dark tw:font-semibold">&bull; ${escapePrHtml(prPurchasingCopy.mobileEditor.incomplete)}</span>` : ''}
                         </div>
                     </div>
                     <div class="tw:text-right tw:shrink-0">
@@ -651,26 +653,26 @@ function renderMobileMaterialCards() {
 
                 <div class="tw:grid tw:grid-cols-2 tw:gap-2 tw:py-2 tw:my-2 tw:border-y tw:border-outline-variant tw:text-ui-xs">
                     <div>
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs">Dimensi</div>
+                        <div class="tw:text-on-surface-variant tw:text-ui-xs">${escapePrHtml(prPurchasingCopy.mobileEditor.dimensions)}</div>
                         <div class="tw:font-semibold tw:text-on-surface tw:truncate">${escapePrHtml(dimSummary)}</div>
                     </div>
                     <div>
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs">Total Bobot</div>
+                        <div class="tw:text-on-surface-variant tw:text-ui-xs">${escapePrHtml(prPurchasingCopy.mobileEditor.total_weight)}</div>
                         <div class="tw:font-bold tw:text-on-surface ui-tabular-nums">${escapePrHtml(rowTotalKg)}</div>
                     </div>
                     <div>
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs">HS Code</div>
+                        <div class="tw:text-on-surface-variant tw:text-ui-xs">${escapePrHtml(prPurchasingCopy.hsCode)}</div>
                         <div class="tw:font-mono tw:text-on-surface tw:truncate">${escapePrHtml(hsCode || '—')}</div>
                     </div>
                     <div>
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs">Bobot Satuan</div>
+                        <div class="tw:text-on-surface-variant tw:text-ui-xs">${escapePrHtml(prPurchasingCopy.mobileEditor.unit_weight)}</div>
                         <div class="tw:font-semibold tw:text-on-surface ui-tabular-nums">${unitKg.toFixed(4)} kg</div>
                     </div>
                 </div>
 
                 ${remark ? `
                     <div class="tw:text-ui-xs tw:text-on-surface-variant tw:bg-surface-container-low tw:p-2 tw:rounded-ui-xs tw:mb-2.5 tw:flex tw:items-start tw:gap-1.5">
-                        <span class="tw:font-semibold tw:shrink-0">Catatan:</span>
+                        <span class="tw:font-semibold tw:shrink-0">${escapePrHtml(prPurchasingCopy.mobileEditor.note_label)}</span>
                         <span class="tw:truncate">${escapePrHtml(remark)}</span>
                     </div>
                 ` : ''}
@@ -678,11 +680,11 @@ function renderMobileMaterialCards() {
                 <div class="tw:flex tw:items-center tw:justify-end tw:gap-2 tw:pt-1">
                     <button type="button" class="ui-data-action ui-motion ui-focus-ring tw:py-1 tw:px-3 tw:text-ui-xs pr-mobile-edit-btn" data-row-index="${index}">
                         <svg class="tw:inline-block tw:align-middle tw:me-1" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
-                        Edit
+                        ${escapePrHtml(prPurchasingCopy.mobileEditor.edit)}
                     </button>
                     <button type="button" class="ui-data-action ui-data-action--danger ui-motion ui-focus-ring tw:py-1 tw:px-2.5 tw:text-ui-xs pr-mobile-delete-btn" data-row-index="${index}">
                         <svg class="tw:inline-block tw:align-middle tw:me-1" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
-                        Hapus
+                        ${escapePrHtml(prPurchasingCopy.mobileEditor.delete)}
                     </button>
                 </div>
             </div>
@@ -1176,7 +1178,7 @@ document.addEventListener('click', (e) => {
         const weightOverrideEl = document.getElementById('mmWeightManualOverride');
         const remarkEl = document.getElementById('mmRemark');
 
-        if (titleEl) titleEl.textContent = `Edit Material #${idx + 1}`;
+        if (titleEl) titleEl.textContent = String(prPurchasingCopy.mobileEditor.edit_title).replace(':number', String(idx + 1));
         if (editingIdxEl) editingIdxEl.value = String(idx);
 
         const matId = rowEl.querySelector('.material-master-id')?.value || '';
@@ -1260,8 +1262,8 @@ document.addEventListener('click', (e) => {
         const matName = String(matSearchEl?.value || '').trim();
         if (!matName) {
             AdasiAlert.error({
-                title: 'Material Diperlukan',
-                text: 'Silakan pilih atau masukkan nama material sebelum menyimpan.',
+                title: prPurchasingCopy.mobileEditor.material_required_title,
+                text: prPurchasingCopy.mobileEditor.material_required_text,
             });
             matSearchEl?.focus();
             return;
@@ -1270,8 +1272,8 @@ document.addEventListener('click', (e) => {
         const shape = shapeEl?.value || '';
         if (!shape) {
             AdasiAlert.error({
-                title: 'Bentuk Material Diperlukan',
-                text: 'Silakan pilih bentuk material (Shape).',
+                title: prPurchasingCopy.mobileEditor.shape_required_title,
+                text: prPurchasingCopy.mobileEditor.shape_required_text,
             });
             shapeEl?.focus();
             return;
@@ -1280,8 +1282,8 @@ document.addEventListener('click', (e) => {
         const qty = parseInt(qtyEl?.value, 10) || 1;
         if (qty < 1) {
             AdasiAlert.error({
-                title: 'Jumlah Tidak Valid',
-                text: 'Quantity minimal 1.',
+                title: prPurchasingCopy.mobileEditor.quantity_invalid_title,
+                text: prPurchasingCopy.mobileEditor.quantity_invalid_text,
             });
             qtyEl?.focus();
             return;
@@ -1356,11 +1358,11 @@ document.addEventListener('click', (e) => {
         if (isHidden) {
             container.classList.remove('tw:hidden');
             toggleTableBtn.setAttribute('aria-expanded', 'true');
-            if (label) label.textContent = 'Tutup Tabel';
+            if (label) label.textContent = prPurchasingCopy.mobileEditor.close_table;
         } else {
             container.classList.add('tw:hidden');
             toggleTableBtn.setAttribute('aria-expanded', 'false');
-            if (label) label.textContent = 'Lihat Tabel Penuh';
+            if (label) label.textContent = prPurchasingCopy.mobileEditor.view_full_table;
         }
     }
 });

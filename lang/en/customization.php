@@ -194,4 +194,11 @@ return [
         'keep_time' => 'Keeps the current time presentation.',
         'keep_number' => 'Keeps existing separators and decimal precision.',
     ],
+    'shortcuts_errors' => [
+        'invalid_usage_path' => 'Invalid shortcut path.',
+        'invalid_usage_entry' => 'Invalid shortcut entry.',
+        'invalid_usage_counters' => 'Invalid shortcut counters.',
+        'invalid_favorite_path' => 'Invalid favorite menu path.',
+        'invalid_bookmark_url' => 'Invalid bookmark link.',
+    ],
 ];

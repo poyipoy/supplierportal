@@ -801,8 +801,11 @@ function mountMatrixShell(doc, shellEl) {
         const summary = computeMatrixSummary(models);
         if (statusSummaryEl) {
             if (summary.totalSelectedCount > 0) {
+                const defaultSummary = summary.supplierPoCount === 1
+                    ? ':selected/:total selected · :pos supplier PO · Est. Rp :amount'
+                    : ':selected/:total selected · :pos supplier POs · Est. Rp :amount';
                 statusSummaryEl.textContent = formatTemplate(
-                    i18n.statusSummary || ':selected/:total selected · :pos supplier PO(s) · Est. Rp :amount',
+                    i18n.statusSummary || defaultSummary,
                     {
                         selected: summary.totalSelectedCount,
                         total: summary.totalItems,
@@ -1047,7 +1050,10 @@ function mountMatrixShell(doc, shellEl) {
                 const notifyTarget = touchedRadio || getRadios()[0];
                 notifyTarget?.dispatchEvent(new Event('change', { bubbles: true }));
                 syncAll();
-                const msg = formatTemplate(i18n.announcedCleared || 'Cleared selections on :scope item(s).', { scope: affectedCount });
+                const defaultCleared = affectedCount === 1
+                    ? 'Cleared selections on 1 item.'
+                    : 'Cleared selections on :scope items.';
+                const msg = formatTemplate(i18n.announcedCleared || defaultCleared, { scope: affectedCount });
                 announce(msg);
                 return;
             }
@@ -1076,8 +1082,11 @@ function mountMatrixShell(doc, shellEl) {
             const notifyTarget = touchedRadio || getRadios()[0];
             notifyTarget?.dispatchEvent(new Event('change', { bubbles: true }));
             const { summary } = syncAll();
+            const defaultFiltered = affectedCount === 1
+                ? 'Applied to 1 filtered item. Total selected: :selected of :total.'
+                : 'Applied to :scope filtered items. Total selected: :selected of :total.';
             const msg = isFiltered
-                ? formatTemplate(i18n.announcedFilteredUpdated || 'Applied to :scope filtered item(s). Total selected: :selected of :total.', {
+                ? formatTemplate(i18n.announcedFilteredUpdated || defaultFiltered, {
                     scope: affectedCount,
                     selected: summary.totalSelectedCount,
                     total: summary.totalItems,

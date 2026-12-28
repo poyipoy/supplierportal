@@ -328,17 +328,17 @@ class InvoiceVerificationService
         string $max = '99999999999999.99',
     ): string {
         if (! is_scalar($value)) {
-            throw new BusinessRuleArgumentException("Invalid decimal amount for {$field}.");
+            throw new BusinessRuleArgumentException(__('local_invoice.validation.decimal_invalid', ['field' => $field]));
         }
 
         $raw = trim((string) $value);
         if (preg_match($pattern, $raw) !== 1) {
-            throw new BusinessRuleArgumentException("Invalid decimal format for {$field}.");
+            throw new BusinessRuleArgumentException(__('local_invoice.validation.decimal_format', ['field' => $field]));
         }
 
         $normalized = Money::normalize($raw);
         if (bccomp($normalized, $max, 4) > 0) {
-            throw new BusinessRuleArgumentException("Amount for {$field} exceeds the allowed maximum.");
+            throw new BusinessRuleArgumentException(__('local_invoice.validation.decimal_max', ['field' => $field]));
         }
 
         return $normalized;
