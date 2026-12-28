@@ -10,7 +10,7 @@ return [
     ],
 
     'feedback' => [
-        'legacy_disabled' => 'Legacy accounting workflow is disabled. Use Finance V2 verification.',
+        'legacy_disabled' => 'The previous accounting workflow is no longer active. Use Finance verification instead.',
         'export_queued' => 'Local invoice export queued.',
     ],
     'titles' => [

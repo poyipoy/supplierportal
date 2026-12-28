@@ -1,10 +1,10 @@
 <?php
 
 return [
-    'title' => 'Permintaan Pembelian',
+    'title' => 'Purchase Requisition',
     'eyebrow' => 'Peluang supplier',
-    'description' => 'Ringkasan baca-saja permintaan pembelian yang dapat atau sudah Anda tawarkan.',
-    'list_title' => 'Daftar permintaan pembelian',
+    'description' => 'Ringkasan baca-saja PR yang dapat atau sudah Anda tawarkan.',
+    'list_title' => 'Daftar Purchase Requisition',
     'list_description' => 'Cari nomor PR, atau filter berdasarkan periode dan status penawaran Anda.',
     'search' => 'Purchase Requisition',
     'period' => 'Periode',
@@ -25,15 +25,15 @@ return [
         'detail' => 'Lihat Permintaan',
     ],
     'no_action' => 'Tidak ada aksi penawaran untuk permintaan ini.',
-    'empty_title' => 'Tidak ada permintaan pembelian',
-    'empty_description' => 'Tidak ada permintaan pembelian yang sesuai dengan filter ini.',
+    'empty_title' => 'Tidak ada Purchase Requisition',
+    'empty_description' => 'Tidak ada PR yang sesuai dengan filter ini.',
     'detail' => [
-        'title' => 'Permintaan Pembelian :number',
+        'title' => 'Purchase Requisition :number',
         'items' => 'Item yang diminta',
         'items_description' => 'Spesifikasi yang diminta oleh Purchasing ADASI.',
         'my_quotation' => 'Penawaran saya',
         'my_quotation_description' => 'Hanya penawaran milik Anda yang ditampilkan.',
-        'back' => 'Kembali ke Permintaan Pembelian',
+        'back' => 'Kembali ke Purchase Requisition',
         'cancelled_at' => 'Dibatalkan pada',
         'cancelled_summary_title' => 'Purchase Requisition ini telah dibatalkan',
         'cancelled_summary_body' => 'Pengiriman penawaran untuk Purchase Requisition ini telah ditutup dan detail spesifikasi item tidak lagi ditampilkan.',

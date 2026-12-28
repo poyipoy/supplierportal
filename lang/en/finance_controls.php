@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'different_actor' => 'A different reviewer must complete this step. An allowed administrator override requires a reason.',
+    'different_actor' => 'A different reviewer must complete this step. An administrator exception requires a reason.',
     'missing_actor' => 'This record is missing a required reviewer identity. Complete the previous verification again.',
     'amount_limit' => 'The amount must be between :min and :max.',
     'ga_zero_fee' => 'GA reimbursements must have a zero bank fee.',
@@ -18,14 +18,14 @@ return [
     'bank_document_missing_for_approval' => 'The bank change request cannot be approved because there is no valid bank declaration document from the Supplier. Reject this request so the supplier can provide the required document.',
     'bank_document_select_for_approval' => 'Select a Bank Declaration Document to verify the bank change:',
     'bank_document_not_uploaded' => 'Bank Declaration Document has not been uploaded by the Supplier.',
-    'bank_document_must_upload_first' => 'To request a bank account change, please upload a Bank Declaration Document first in the Legal Documents section on the side.',
+    'bank_document_must_upload_first' => 'Upload a Bank Declaration Document in the Legal Documents section before requesting a bank account change.',
     'bank_fields_required_together' => 'For a bank change request, enter the bank name, account number, and account holder name. Include the bank declaration document.',
     'transfer_status' => 'Transfer exports require a validated DRP batch (finalized, partially paid, or paid).',
     'transfer_partial' => 'Transfer exports require active supplier invoices that are ready to pay or paid.',
     'transfer_empty' => 'No active payment groups are available for transfer export.',
     'transfer_locked' => 'This batch has a transfer export and its membership or fees cannot be changed.',
     'voucher_status' => 'Vouchers may only be assigned to an unpaid group in a finalized batch.',
-    'override_label' => 'Administrator override reason',
+    'override_label' => 'Administrator exception reason',
     'override_help' => 'Only needed when this action overrides reviewer separation. The reason is recorded in the audit.',
     'password_required' => 'Your administrator has set your password. Change it before continuing.',
     'password_notice_title' => 'Password set by an administrator',

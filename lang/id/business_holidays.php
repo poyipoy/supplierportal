@@ -7,7 +7,7 @@ return [
         'date' => 'Tanggal',
         'weekday' => 'Hari',
         'name' => 'Nama Hari Libur',
-        'name_placeholder' => 'mis. Ulang tahun perusahaan',
+        'name_placeholder' => 'Contoh: Ulang tahun perusahaan',
         'type' => 'Jenis',
         'office' => 'Kantor',
         'updated_at' => 'Terakhir Diubah',

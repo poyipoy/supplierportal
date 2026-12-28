@@ -5,10 +5,10 @@ return [
     'review' => [
         'generated_files' => 'Berkas yang dibuat tersedia pada Riwayat Ekspor.',
         'reports_title' => 'Laporan Invoice Lokal',
-        'audience' => 'Akuntansi & Keuangan',
+        'audience' => 'Akuntansi & Finance',
     ],
     'feedback' => [
-        'legacy_disabled' => 'Alur kerja Akuntansi lama dinonaktifkan. Gunakan verifikasi Keuangan V2.',
+        'legacy_disabled' => 'Alur kerja Akuntansi lama sudah tidak aktif. Gunakan verifikasi Finance.',
         'export_queued' => 'Ekspor invoice lokal masuk antrean.',
     ],
     'titles' => [
@@ -26,7 +26,7 @@ return [
     'overview' => [
         'title' => 'Dashboard Invoice Lokal',
         'description' => 'Pantau pengajuan invoice, verifikasi dokumen fisik, dan proses pembayaran.',
-        'audience' => 'Akuntansi dan Keuangan',
+        'audience' => 'Akuntansi dan Finance',
         'total' => 'Total Invoice',
         'waiting' => 'Menunggu Dokumen Fisik',
         'overdue' => 'Invoice Terlambat',

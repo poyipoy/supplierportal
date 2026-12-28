@@ -109,7 +109,7 @@ return [
     ],
 
     'flash' => [
-        'assigned' => 'Supplier Audit assigned to :count supplier(s).',
+        'assigned' => 'Assigned Supplier Audit to :count suppliers.',
         'rejected' => 'Not assigned: :list.',
         'draft_saved' => 'Draft saved.',
         'submitted' => 'Supplier Audit submitted. Purchasing has been notified.',
@@ -120,7 +120,7 @@ return [
     ],
 
     'errors' => [
-        'no_active_template' => 'No active audit checklist template is available. Run php artisan migrate to load it.',
+        'no_active_template' => 'No active audit checklist template is available. Contact Admin to activate it.',
         'none_assigned' => 'No audit was assigned: :list.',
         'invalid_supplier' => 'One of the selected suppliers is invalid.',
         'locked' => 'This audit can no longer be edited.',
@@ -186,7 +186,7 @@ return [
         'period_help' => 'Example: 2026 Semester II.',
         'due_date_help' => 'Optional. After the deadline, the supplier cannot submit new invoices until it submits the audit.',
         'template_label' => ':title (version :version)',
-        'no_template' => 'No active checklist template is available. It is loaded automatically by php artisan migrate.',
+        'no_template' => 'No active checklist template is available. Contact Admin to activate the audit checklist template.',
         'search_placeholder' => 'Search supplier name or email',
         'no_suppliers' => 'No active local suppliers found.',
         'no_match' => 'No suppliers match the search.',
@@ -407,7 +407,7 @@ return [
     ],
 
     'autosave' => [
-        'idle' => 'Changes are saved automatically',
+        'idle' => 'Changes save as you edit.',
         'saving' => 'Saving…',
         'saved' => 'Saved :time',
         'failed' => 'Could not save. Retrying…',

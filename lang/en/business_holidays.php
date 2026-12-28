@@ -7,7 +7,7 @@ return [
         'date' => 'Date',
         'weekday' => 'Day',
         'name' => 'Holiday Name',
-        'name_placeholder' => 'e.g. Company anniversary',
+        'name_placeholder' => 'Example: Company anniversary',
         'type' => 'Type',
         'office' => 'Office',
         'updated_at' => 'Last Updated',

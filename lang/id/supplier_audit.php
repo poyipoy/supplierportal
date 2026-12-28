@@ -34,7 +34,7 @@ return [
         'criterion_ref' => 'Bagian :section no. :number',
         'revision_note' => 'Catatan revisi',
         'cancel_reason' => 'Alasan pembatalan',
-        'result_file' => 'File hasil penilaian',
+        'result_file' => 'Berkas hasil penilaian',
         'replace_reason' => 'Alasan penggantian',
         'progress' => 'Progres',
         'no_deadline' => 'Tanpa deadline',
@@ -46,7 +46,7 @@ return [
         'late' => 'Terlambat',
         'progress' => ':filled dari :total terisi',
         'latest_file' => 'Terbaru',
-        'score_hint' => 'Score aktif bila jawaban Ya.',
+        'score_hint' => 'Skor aktif jika jawaban Ya.',
         'score_option' => 'Score :score dari 5',
         'history' => 'Riwayat status',
         'results' => 'Hasil penilaian',
@@ -70,7 +70,7 @@ return [
         'na_count' => 'N/A',
         'scale_summary' => 'Skor :total dari maks. :max · Pencapaian :percent',
         'section_scale' => 'Skor :total · Maks. :max · Pencapaian :percent',
-        'summary_help_scale' => 'Skor diisi supplier. Catatan temuan, kategori temuan, dan referensi foto/dokumen diisi auditor di file export.',
+        'summary_help_scale' => 'Skor diisi supplier. Catatan temuan, kategori temuan, dan referensi foto/dokumen diisi auditor di berkas ekspor.',
     ],
 
     'actions' => [
@@ -81,12 +81,12 @@ return [
         'view' => 'Lihat',
         'save_draft' => 'Simpan Draft',
         'submit' => 'Submit',
-        'export' => 'Export Excel',
+        'export' => 'Ekspor Excel',
         'request_revision' => 'Minta Revisi',
         'cancel' => 'Batalkan Audit',
-        'upload_result' => 'Upload Hasil',
+        'upload_result' => 'Unggah Hasil',
         'replace_result' => 'Ganti Hasil',
-        'download_result' => 'Download Hasil',
+        'download_result' => 'Unduh Hasil',
         'change_deadline' => 'Ubah Deadline',
         'back' => 'Kembali',
         'next' => 'Lanjut',
@@ -120,7 +120,7 @@ return [
     ],
 
     'errors' => [
-        'no_active_template' => 'Belum ada template checklist audit yang aktif. Jalankan php artisan migrate untuk mengisinya.',
+        'no_active_template' => 'Belum ada template checklist audit yang aktif. Hubungi Admin untuk mengaktifkannya.',
         'none_assigned' => 'Tidak ada audit yang ditugaskan: :list.',
         'invalid_supplier' => 'Salah satu supplier yang dipilih tidak valid.',
         'locked' => 'Audit ini tidak bisa diubah lagi.',
@@ -132,8 +132,8 @@ return [
         'score_prohibited' => ':criterion tidak boleh punya Score karena jawabannya Tidak.',
         'invalid_status' => 'Aksi ini tidak tersedia untuk status audit saat ini.',
         'replace_reason_required' => 'Alasan wajib diisi untuk mengganti hasil yang sudah terbit.',
-        'result_file' => 'File hasil harus PDF, XLSX, JPG, atau PNG dengan ukuran maksimal 10 MB.',
-        'result_store' => 'File hasil gagal disimpan. Silakan coba lagi.',
+        'result_file' => 'Berkas hasil harus PDF, XLSX, JPG, atau PNG dengan ukuran maksimal 10 MB.',
+        'result_store' => 'Berkas hasil gagal disimpan. Silakan coba lagi.',
         'rating_required' => ':criterion wajib diberi Skor 0–4 atau N/A.',
         'rating_range' => 'Skor harus 0, 1, 2, 3, 4, atau N/A.',
         'answer_format' => 'Format jawaban tidak sesuai dengan checklist audit ini. Muat ulang halaman lalu coba lagi.',
@@ -173,7 +173,7 @@ return [
         'remove' => 'Hapus deadline',
         'reason' => 'Alasan (opsional)',
         'change_on_revision' => 'Ubah deadline juga',
-        'revision_warning' => 'Deadline saat ini sudah lewat. Bila tidak diubah, supplier langsung terblokir mengajukan invoice baru.',
+        'revision_warning' => 'Batas waktu saat ini sudah lewat. Jika tidak diubah, supplier langsung terblokir mengajukan invoice baru.',
         'flash_changed' => 'Deadline diperbarui.',
         'flash_removed' => 'Deadline dihapus.',
         'save' => 'Simpan deadline',
@@ -186,7 +186,7 @@ return [
         'period_help' => 'Contoh: 2026 Semester II.',
         'due_date_help' => 'Opsional. Setelah deadline lewat, supplier tidak bisa mengajukan invoice baru sampai audit disubmit.',
         'template_label' => ':title (versi :version)',
-        'no_template' => 'Belum ada template checklist yang aktif. Template terisi otomatis saat php artisan migrate dijalankan.',
+        'no_template' => 'Belum ada template checklist yang aktif. Hubungi Admin untuk mengaktifkan template checklist audit.',
         'search_placeholder' => 'Cari nama supplier atau email',
         'no_suppliers' => 'Tidak ada supplier local yang aktif.',
         'no_match' => 'Tidak ada supplier yang cocok dengan pencarian.',
@@ -205,8 +205,8 @@ return [
 
     'upload' => [
         'title' => 'Hasil penilaian',
-        'help' => 'Upload file pertama langsung menerbitkan hasil ke supplier.',
-        'replace_help' => 'Supplier hanya melihat file terbaru. File sebelumnya tetap tersimpan sebagai riwayat.',
+        'help' => 'Mengunggah berkas pertama langsung menerbitkan hasil ke supplier.',
+        'replace_help' => 'Supplier hanya melihat berkas terbaru. Berkas sebelumnya tetap tersimpan sebagai riwayat.',
         'accepted' => 'PDF, XLSX, JPG, atau PNG. Maksimal 10 MB.',
     ],
 
@@ -347,10 +347,10 @@ return [
         'title' => 'Langkah berikutnya',
         'waiting' => 'Menunggu supplier melengkapi form.',
         'waiting_progress' => ':filled dari :total kriteria terisi.',
-        'export' => 'Export jawaban ke Excel',
+        'export' => 'Ekspor jawaban ke Excel',
         'assess' => 'Nilai dan beri bobot secara offline',
-        'upload' => 'Upload hasil penilaian',
-        'published' => 'Hasil sudah terbit. Supplier bisa mengunduh file terbaru.',
+        'upload' => 'Unggah hasil penilaian',
+        'published' => 'Hasil sudah terbit. Supplier dapat mengunduh berkas terbaru.',
         'cancelled' => 'Audit ini dibatalkan.',
         'more' => 'Aksi lain',
     ],
@@ -370,7 +370,7 @@ return [
 
     'score_scale' => [
         'title' => 'Panduan Score',
-        'intro' => 'Pilih Score hanya bila jawabannya Ya.',
+        'intro' => 'Pilih skor hanya jika jawabannya Ya.',
         '1' => 'Belum ada / sangat kurang',
         '2' => 'Kurang',
         '3' => 'Cukup',
@@ -380,7 +380,7 @@ return [
 
     'scale' => [
         'title' => 'Skala Skor',
-        'intro' => 'Pilih satu skor 0–4 untuk setiap kriteria, atau N/A bila kriteria tidak relevan. N/A dikeluarkan dari skor maksimum.',
+        'intro' => 'Pilih satu skor 0–4 untuk setiap kriteria, atau pilih N/A jika kriteria tidak relevan. Sistem mengecualikan N/A dari skor maksimum.',
         '0' => 'Tidak ada / tidak dilakukan',
         '1' => 'Ada, tetapi tidak dijalankan / tidak sesuai',
         '2' => 'Dijalankan sebagian, belum konsisten',
@@ -407,7 +407,7 @@ return [
     ],
 
     'autosave' => [
-        'idle' => 'Perubahan tersimpan otomatis',
+        'idle' => 'Perubahan tersimpan saat Anda mengubah data.',
         'saving' => 'Menyimpan…',
         'saved' => 'Tersimpan :time',
         'failed' => 'Gagal menyimpan. Mencoba lagi…',

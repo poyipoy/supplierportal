@@ -22,7 +22,7 @@ return [
         'bank_account' => 'Rekening Bank Utama',
         'portal_account' => 'Akun Portal',
         'dept_head_approval_mode' => 'Kebijakan Approval Dept Head',
-        'dept_head_approval_mode_help' => 'Menentukan override aturan global Finance untuk klaim dari departemen ini.',
+        'dept_head_approval_mode_help' => 'Atur aturan khusus untuk departemen ini sebagai pengganti aturan global Finance.',
     ],
     'dept_head_modes' => [
         'default' => 'Ikuti Aturan Global',
@@ -54,7 +54,7 @@ return [
         'more' => 'Lainnya',
         'activate' => 'Aktifkan',
         'deactivate' => 'Nonaktifkan',
-        'delete' => 'Hapus Permanen',
+        'delete' => 'Hapus Departemen',
         'back_to_list' => 'Kembali ke Daftar Departemen',
         'add_member' => 'Tambah Anggota',
         'move_member' => 'Pindahkan',
@@ -69,8 +69,8 @@ return [
         'deactivate_text' => 'Departemen nonaktif tidak dapat dipilih untuk karyawan baru maupun pemindahan anggota.',
         'activate_title' => 'Aktifkan Departemen?',
         'activate_text' => 'Departemen ini akan kembali tersedia untuk penempatan karyawan.',
-        'delete_title' => 'Hapus Permanen Departemen?',
-        'delete_text' => 'Departemen ":name" akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.',
+        'delete_title' => 'Hapus Departemen?',
+        'delete_text' => 'Departemen ":name" akan dihapus dan tidak dapat dikembalikan.',
     ],
     'sections' => [
         'summary' => 'Ringkasan Departemen',
@@ -95,7 +95,7 @@ return [
         'updated' => 'Departemen ":name" berhasil diperbarui.',
         'activated' => 'Departemen ":name" berhasil diaktifkan.',
         'deactivated' => 'Departemen ":name" berhasil dinonaktifkan.',
-        'deleted' => 'Departemen berhasil dihapus permanen.',
+        'deleted' => 'Departemen berhasil dihapus.',
         'member_moved' => ':employee berhasil dipindahkan ke :department.',
     ],
     'validation' => [

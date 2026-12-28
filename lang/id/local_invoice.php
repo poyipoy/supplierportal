@@ -35,25 +35,60 @@ return [
     ],
 
     'documents' => [
-        'upload_rules' => 'Berkas disimpan secara privat. Hanya PDF, maksimal 5 MiB per berkas. Invoice, faktur pajak, dan PO: masing-masing satu berkas. GR, surat jalan, dan dokumen pendukung: maksimal lima berkas per kategori.',
+        'upload_rules' => 'Berkas disimpan secara privat. Unggah berkas PDF saja (maksimal 5 MB per berkas). Invoice, faktur pajak, dan PO masing-masing satu berkas. GR, surat jalan, dan dokumen pendukung maksimal lima berkas per kategori.',
         'count' => '{1} :count Berkas|:count Berkas',
         'open' => 'Buka',
         'category_empty' => 'Berkas tidak diunggah untuk kategori ini',
         'invoice_title' => 'Berkas Invoice Fisik / Asli',
         'invoice_description' => 'Invoice tagihan resmi dari supplier',
         'tax_description' => 'e-Faktur PPN / Bukti Potong Pajak Resmi',
-        'purchase_order_description' => 'Wajib: satu PDF untuk PO yang dipilih, maksimal 5 MiB.',
-        'goods_receipt_description' => 'Wajib: 1–5 PDF, maksimal 5 MiB per berkas. Satu PDF boleh memuat beberapa nomor GR yang dipilih.',
-        'delivery_note_optional_help' => 'Opsional untuk supplier non-barang: lampirkan PDF surat jalan bila ada (maksimal 5 PDF, 5 MiB per berkas).',
+        'purchase_order_description' => 'Wajib: satu PDF untuk PO yang dipilih, maksimal 5 MB.',
+        'goods_receipt_description' => 'Wajib: 1–5 PDF, maksimal 5 MB per berkas. Satu PDF boleh memuat beberapa nomor GR yang dipilih.',
+        'delivery_note_optional_help' => 'Opsional untuk supplier non-barang: lampirkan PDF surat jalan jika ada (maksimal 5 PDF, 5 MB per berkas).',
         'delivery_description' => 'Bukti fisik ekspedisi & serah terima barang',
         'supporting_title' => 'Dokumen Pendukung Tambahan',
         'supporting_description' => 'BAP atau lampiran pelengkap lainnya',
     ],
     'refund_contact' => [
         'subject' => '[Konfirmasi Pengembalian Kelebihan Bayar] Invoice :invoice - :company',
-        'body' => "Kepada Tim Keuangan & Akuntansi ADASI,\n\nDengan hormat, kami bermaksud mengonfirmasikan pengembalian kelebihan pembayaran atas invoice kami.\n\nRINCIAN INVOICE & PEMBAYARAN\nSupplier: :company\nInvoice: :invoice\nPengajuan: :submission\nPesanan Pembelian: :po\nNilai Invoice Net: Rp :expected\nTotal Transfer ADASI: Rp :actual\nKelebihan Bayar: Rp :overpayment\n\nDATA PENGEMBALIAN DANA\nRekening Tujuan ADASI: :bank - :account (:holder)\nBank Pengirim:\nNomor Rekening Pengirim:\nAtas Nama Pengirim:\nTanggal Transfer:\nNominal Pengembalian: Rp :overpayment\n\nBukti transfer terlampir untuk verifikasi. Mohon periksa dan konfirmasikan penerimaan dana pengembalian.\n\nTerima kasih atas perhatian dan kerja samanya.\n\nHormat kami,\n:company",
+        'body' => 'Kepada Tim Finance & Akuntansi ADASI,
+
+Dengan hormat, kami mengonfirmasi pengembalian kelebihan pembayaran atas invoice kami.
+
+RINCIAN INVOICE & PEMBAYARAN
+Supplier: :company
+Invoice: :invoice
+Pengajuan: :submission
+Purchase Order: :po
+Nilai Invoice Net: Rp :expected
+Total Transfer ADASI: Rp :actual
+Kelebihan Bayar: Rp :overpayment
+
+DATA PENGEMBALIAN DANA
+Rekening Tujuan ADASI: :bank - :account (:holder)
+Bank Pengirim:
+Nomor Rekening Pengirim:
+Atas Nama Pengirim:
+Tanggal Transfer:
+Nominal Pengembalian: Rp :overpayment
+
+Bukti transfer terlampir untuk verifikasi. Silakan periksa dan konfirmasi penerimaan dana pengembalian.
+
+Terima kasih atas kerja samanya.
+
+Hormat kami,
+:company',
         'draft' => "Subjek: :subject\n\n:body",
-        'whatsapp_body' => "Halo Tim Keuangan ADASI,\n\nKami ingin mengonfirmasikan pengembalian kelebihan bayar invoice:\nSupplier: :company\nInvoice: :invoice\nPO: :po\nKelebihan Bayar: Rp :amount\nRekening Tujuan: :bank (:account, :holder)\n\nBukti transfer terlampir. Mohon diperiksa dan dikonfirmasi. Terima kasih.",
+        'whatsapp_body' => 'Halo Tim Finance ADASI,
+
+Kami mengonfirmasi pengembalian kelebihan bayar invoice:
+Supplier: :company
+Invoice: :invoice
+PO: :po
+Kelebihan Bayar: Rp :amount
+Rekening Tujuan: :bank (:account, :holder)
+
+Bukti transfer terlampir. Silakan periksa dan konfirmasi. Terima kasih.',
         'email_options' => 'Pilihan Kontak Email (:email)',
         'gmail' => 'Buka di Gmail (Web)',
         'outlook' => 'Buka di Outlook (Web)',
@@ -61,14 +96,14 @@ return [
         'copy_draft' => 'Salin Teks Draf Pesan',
         'copy_email' => 'Salin Alamat Email',
         'draft_copied' => 'Draf email konfirmasi refund berhasil disalin.',
-        'email_copied' => 'Alamat email Keuangan (:email) berhasil disalin.',
-        'whatsapp' => 'Hubungi via WhatsApp',
+        'email_copied' => 'Alamat email Finance (:email) berhasil disalin.',
+        'whatsapp' => 'Hubungi melalui WhatsApp',
     ],
     'detail' => [
         'tax_number' => 'Nomor Faktur Pajak (NSFP)',
         'dpp' => 'Nilai DPP',
         'original_amount' => 'Nilai Asli',
-        'po_gr' => 'Pesanan Pembelian (PO) & Penerimaan Barang (GR)',
+        'po_gr' => 'Purchase Order (PO) & Penerimaan Barang (GR)',
         'gr_number' => 'Nomor GR',
         'bank_reference' => 'Nomor Referensi Bank',
         'received_amount' => 'Nominal Masuk',
@@ -94,24 +129,24 @@ return [
         'cancel_yes' => 'Ya, Batalkan',
         'cancel' => 'Batalkan',
         'accounting_notes' => 'Catatan Petugas Akuntansi:',
-        'revision_hint' => 'Harap perbaiki berkas sesuai permintaan tim verifikasi.',
+        'revision_hint' => 'Silakan perbaiki berkas sesuai permintaan tim verifikasi.',
         'correct_now' => 'Perbaiki Sekarang',
         'underpaid_title' => 'Kurang Bayar',
         'remaining_settlement' => 'Sisa Penyelesaian Pembayaran',
-        'underpaid_help' => 'Keuangan mencatat pembayaran yang kurang. Sisa nominal diselesaikan melalui transfer koreksi pada penyelesaian pembayaran yang sama.',
+        'underpaid_help' => 'Finance mencatat pembayaran yang kurang. Sisa nominal diselesaikan melalui transfer koreksi pada penyelesaian pembayaran yang sama.',
         'net_amount' => 'Nilai Tagihan Net:',
         'deduction_reason' => 'Keterangan / Alasan Pemotongan:',
         'overpayment_title' => 'Pemberitahuan Kelebihan Pembayaran',
         'refund_required' => 'Perlu Pengembalian Dana',
-        'overpayment_help' => 'Transfer dari Keuangan ADASI melebihi nilai invoice Anda sebesar Rp :amount.',
+        'overpayment_help' => 'Transfer dari Finance ADASI melebihi nilai invoice Anda sebesar Rp :amount.',
         'invoice_amount' => 'Nilai Tagihan',
         'overpayment_amount' => 'Kelebihan Bayar',
         'copy_account' => 'Salin Nomor Rekening',
-        'finance_contact' => 'Kontak Keuangan',
+        'finance_contact' => 'Kontak Finance',
         'instructions' => 'Petunjuk:',
         'refund_settlement' => 'Penyelesaian Kelebihan Pembayaran',
         'verified_settlement' => 'Selesai / Terverifikasi',
-        'refund_settled_help' => 'Pengembalian kelebihan dana invoice ini telah diselesaikan dan diverifikasi tim Keuangan ADASI.',
+        'refund_settled_help' => 'Pengembalian kelebihan dana invoice ini telah diselesaikan dan diverifikasi tim Finance ADASI.',
         'returned_amount' => 'Nominal Dikembalikan',
 
         'settlement_proof' => 'Bukti Penyelesaian: :filename',
@@ -135,7 +170,7 @@ return [
         'physical_invoice' => 'Berkas Invoice Fisik',
         'tax_invoice' => 'Faktur Pajak',
         'delivery_note' => 'Surat Jalan',
-        'missing_files' => 'Harap unggah seluruh berkas wajib berikut terlebih dahulu: :files.',
+        'missing_files' => 'Silakan unggah seluruh berkas wajib berikut terlebih dahulu: :files.',
         'document_count' => ':count Dokumen',
         'select_po' => 'Pilih PO',
         'input_dpp' => 'Input DPP',
@@ -202,13 +237,13 @@ return [
         'tax_filename' => 'Nomor faktur pajak yang diisi (:number) berbeda dari nomor yang dibaca pada nama berkas lampiran (:filename). Ubah nama berkas atau perbaiki nomor yang diisi agar sesuai.',
         'term_configured' => 'Termin pembayaran lokal wajib ditetapkan oleh Admin.',
         'invoice_duplicate' => 'Nomor invoice ini sudah pernah diajukan.',
-        'authoritative_selection' => 'Pilih Pesanan Pembelian lokal otoritatif beserta GR utuh.',
+        'authoritative_selection' => 'Pilih Purchase Order lokal terdaftar beserta GR utuh.',
         'dpp_positive' => 'Nilai invoice (DPP) harus lebih besar dari nol.',
         'tax_consistency' => 'PPN harus sesuai :scheme dari nilai invoice. Seharusnya :expected.',
         'non_pkp_no_ppn' => 'Supplier non-PKP wajib menggunakan skema PPN 0% dan nominal PPN nol.',
         'net_payable_positive' => 'Nilai net payable harus lebih besar dari nol. Total potongan PPh harus lebih kecil dari DPP ditambah PPN terverifikasi.',
         'resubmit_revision' => 'Hanya invoice yang memerlukan revisi atau pengajuan dibatalkan yang dapat diajukan ulang dengan nomor invoice asli.',
-        'resubmit_selection' => 'Invoice supplier lokal otoritatif wajib diajukan ulang beserta PO dan pilihan GR utuh.',
+        'resubmit_selection' => 'Invoice supplier lokal wajib diajukan ulang beserta PO terdaftar dan pilihan GR utuh.',
         'verify_status' => 'Verifikasi tidak dapat dilakukan: status invoice [:status], wajib UNDER_VERIFICATION.',
         'verify_current_status' => 'Verifikasi tidak dapat dilakukan: status invoice [:status].',
         'verification_locked' => 'Verifikasi telah dikunci dan tidak dapat diubah.',
@@ -225,11 +260,11 @@ return [
         'revision_status' => 'Revisi tidak dapat diminta untuk invoice berstatus [:status].',
         'rejection_reason' => 'Alasan penolakan wajib diisi.',
         'rejection_status' => 'Invoice berstatus [:status] tidak dapat ditolak.',
-        'verification_role' => 'Hanya Keuangan atau Admin yang dapat memverifikasi invoice.',
+        'verification_role' => 'Hanya Finance atau Admin yang dapat memverifikasi invoice.',
         'decimal_invalid' => 'Masukkan angka yang valid untuk :field.',
         'decimal_format' => 'Masukkan format angka desimal yang valid untuk :field.',
         'decimal_max' => 'Nilai :field melebihi batas maksimal yang diizinkan.',
-        'receipt_role' => 'Hanya Keuangan / kasir yang dapat mencatat penerimaan dokumen fisik.',
+        'receipt_role' => 'Hanya Finance / kasir yang dapat mencatat penerimaan dokumen fisik.',
         'receipt_status' => 'Penerimaan fisik tidak dapat dicatat: status invoice [:status], wajib WAITING_PHYSICAL_DOCUMENT.',
         'receipt_qr' => 'QR tanda terima tidak valid atau tidak sesuai dengan invoice dan revisi ini. Scan QR pada tanda terima yang dibawa supplier.',
         'receipt_term' => 'Termin pembayaran Master Data Supplier tidak tersedia atau tidak valid untuk supplier [:supplier]. Tetapkan termin yang valid (1–365 hari) sebelum mencatat penerimaan fisik.',
@@ -300,7 +335,7 @@ return [
         'physical_invoice' => 'Invoice Fisik / Asli',
         'verified_physical' => 'Fisik Terverifikasi',
         'tax_notes' => 'Catatan Pajak',
-        'finance_notes' => 'Catatan Keuangan',
+        'finance_notes' => 'Catatan Finance',
         'review_notes' => 'Catatan Peninjauan',
         'revision_reason' => 'Alasan Revisi',
         'timeline' => 'Jejak Aktivitas',
@@ -324,8 +359,8 @@ return [
         'all_types' => 'Semua Tipe',
         'from_date' => 'Dari tanggal',
         'to_date' => 'Sampai tanggal',
-        'errors' => 'Harap periksa dan perbaiki kesalahan berikut:',
-        'submission_errors' => 'Harap periksa dan perbaiki kesalahan pengajuan berikut:',
+        'errors' => 'Silakan periksa dan perbaiki kesalahan berikut:',
+        'submission_errors' => 'Silakan periksa dan perbaiki kesalahan pengajuan berikut:',
         'optional_notes' => 'Catatan (Opsional)',
         'none' => 'Tidak Ada',
         'locked' => 'Terkunci',
@@ -365,7 +400,7 @@ return [
         'billing_status' => 'Status Penagihan',
         'overpayment' => 'Ada Kelebihan Bayar',
         'payment_history' => 'Riwayat Pembayaran & Mutasi Transfer Bank',
-        'bank_transfers_help' => 'Rincian seluruh transaksi pengiriman dana bank oleh Keuangan ADASI untuk invoice ini.',
+        'bank_transfers_help' => 'Rincian seluruh transaksi pengiriman dana bank oleh Finance ADASI untuk invoice ini.',
         'remaining' => 'Sisa Belum Lunas',
         'remaining_unpaid' => 'Sisa Belum Dibayar',
         'transferred' => 'Sudah Ditransfer',
@@ -380,7 +415,7 @@ return [
         'transfer_proof' => 'Bukti Transfer',
         'overpayment_amount' => 'Total kelebihan bayar',
         'refund_account' => 'Rekening Resmi ADASI untuk Pengembalian Dana',
-        'refund_help' => 'Harap transfer pengembalian dana selisih lebih tersebut ke rekening resmi di atas, kemudian konfirmasikan bukti transfer kepada tim Keuangan ADASI.',
+        'refund_help' => 'Silakan transfer pengembalian kelebihan dana ke rekening resmi di atas, lalu konfirmasi bukti transfer kepada tim Finance ADASI.',
     ],
     'actions' => [
         'submit' => 'Ajukan Invoice',
@@ -429,7 +464,7 @@ return [
         'dpp_summary' => 'DPP Invoice:',
         'total_summary' => 'Total Tagihan:',
         'await_po' => 'Menunggu Pilihan PO',
-        'ceiling_help' => 'Pastikan DPP tidak melebihi sisa Nilai PO dan pilih setidaknya satu GR agar invoice dapat diverifikasi Keuangan.',
+        'ceiling_help' => 'Pastikan DPP tidak melebihi sisa Nilai PO dan pilih minimal satu GR agar invoice dapat diverifikasi Finance.',
         'submit_revision' => 'Kirim Revisi Invoice',
         'back_documents' => 'Kembali ke Berkas',
         'portal' => 'Supplier Portal Lokal',
@@ -521,7 +556,7 @@ return [
         'title' => 'Verifikasi Tanda Terima - ADASI Portal',
         'system_status' => 'Status Sistem',
         'registered' => 'Dokumen Tercatat di Sistem',
-        'statement' => 'Tanda terima ini mengonfirmasi bahwa pengajuan invoice telah dicatat secara digital dalam sistem ADASI. Dokumen ini sah dan ditandatangani secara kriptografis oleh server.',
+        'statement' => 'Tanda terima ini memastikan pengajuan invoice tercatat di sistem ADASI. Dokumen ini sah dan terverifikasi asli oleh sistem ADASI.',
         'required' => 'Wajib membawa kwitansi/tanda terima saat menyerahkan berkas fisik.',
     ],
     'recovery' => [
