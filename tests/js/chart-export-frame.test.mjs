@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCsvContent, escapeCsvCell } from '../../resources/js/charts/export-frame.js';
+import { buildCsvContent, buildExportMetaLine, escapeCsvCell } from '../../resources/js/charts/export-frame.js';
 
 test('escapeCsvCell neutralizes spreadsheet formula injection and escapes quotes', () => {
     assert.equal(escapeCsvCell('=CMD("calc")'), `"'=CMD(""calc"")"`);
@@ -20,4 +20,20 @@ test('buildCsvContent emits UTF-8 BOM and CRLF rows', () => {
         '"PT Alpha","88.5"',
         `"'=Bad","50"`,
     ]);
+});
+
+test('buildExportMetaLine omits internal formulaVersion slugs while keeping subtitle, window, and scope', () => {
+    assert.equal(
+        buildExportMetaLine({
+            subtitle: '2026-01-01 to 2026-06-30',
+            formulaVersion: 'scorecard-v2.0',
+            windowLabel: '6M',
+            scopeText: '12 suppliers',
+        }),
+        '2026-01-01 to 2026-06-30 · 6M · 12 suppliers',
+    );
+    assert.equal(
+        buildExportMetaLine({ formulaVersion: 'finance-ops-v1.0' }),
+        '',
+    );
 });

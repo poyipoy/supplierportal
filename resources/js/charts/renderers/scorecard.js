@@ -260,7 +260,7 @@ async function renderScorecardRanked({ frameEl, canvas, Chart, payload, kit }) {
             if (visibleRows.some((r) => r.is_low_sample || r.is_normalized)) {
                 legendEl.appendChild(createLegendPill(
                     'ui-chart-aa__legend-hatch',
-                    t(dict, 'low_sample_hatched', 'Low sample (n < :min) or normalized', { min: scope.min_pareto_sample ?? 3 }),
+                    t(dict, 'low_sample_hatched', 'Fewer than :min POs or adjusted weight', { min: scope.min_pareto_sample ?? 3 }),
                 ));
             }
         }
@@ -294,7 +294,7 @@ async function renderScorecardRanked({ frameEl, canvas, Chart, payload, kit }) {
             if (visibleRows.some((r) => r.is_low_sample || r.is_normalized)) {
                 legendEl.appendChild(createLegendPill(
                     'ui-chart-aa__legend-hatch',
-                    t(dict, 'low_sample_hatched', 'Low sample (n < :min) or normalized', { min: scope.min_pareto_sample ?? 3 }),
+                    t(dict, 'low_sample_hatched', 'Fewer than :min POs or adjusted weight', { min: scope.min_pareto_sample ?? 3 }),
                 ));
             }
         }
@@ -360,8 +360,8 @@ async function renderScorecardRanked({ frameEl, canvas, Chart, payload, kit }) {
                             const row = visibleRows[idx];
                             if (!row) return '';
                             const flags = [];
-                            if (row.is_low_sample) flags.push(`n=${row.po_count} < ${scope.min_pareto_sample ?? 3}`);
-                            if (row.is_normalized) flags.push('Normalized weights');
+                            if (row.is_low_sample) flags.push(t(dict, 'flag_low_po', 'Under :min POs (:count)', { count: row.po_count, min: scope.min_pareto_sample ?? 3 }));
+                            if (row.is_normalized) flags.push(t(dict, 'flag_adjusted_weights', 'Adjusted weights'));
                             return flags.join(' | ');
                         },
                     },
@@ -399,7 +399,7 @@ async function renderScorecardRanked({ frameEl, canvas, Chart, payload, kit }) {
             legendItems: exportLegend,
         }),
         csvData: () => ({
-            columns: ['Supplier', 'Grade', 'Total Score', 'PO Count', 'Low Sample', ...components.map((c) => `${c.label} (${c.weightLabel})`)],
+            columns: ['Supplier', 'Grade', 'Total Score', 'PO Count', 'Low Volume', ...components.map((c) => `${c.label} (${c.weightLabel})`)],
             rows: allRows.map((row) => [
                 row.supplier_name,
                 row.grade,
@@ -548,10 +548,10 @@ async function renderScorecardPareto({ frameEl, canvas, Chart, payload, kit, rel
     if (legendEl) {
         legendEl.hidden = false;
         const items = [
-            createLegendPill('ui-chart-aa__legend-quadrant', t(dict, 'attractive_quadrant', 'Most attractive quadrant')),
+            createLegendPill('ui-chart-aa__legend-quadrant', t(dict, 'attractive_quadrant', 'Target zone')),
         ];
         if (scatter.pareto_enabled) {
-            items.push(createLegendPill('ui-chart-aa__legend-pareto', t(dict, 'pareto_line', 'Pareto frontier')));
+            items.push(createLegendPill('ui-chart-aa__legend-pareto', t(dict, 'pareto_line', 'Best-value line')));
         }
         items.push(
             createLegendPill('ui-chart-aa__legend-dot', 'Grade A', { backgroundColor: colors.ok }),
@@ -559,22 +559,22 @@ async function renderScorecardPareto({ frameEl, canvas, Chart, payload, kit, rel
             createLegendPill('ui-chart-aa__legend-dot', 'Grade C', { backgroundColor: colors.ng }),
         );
         if (contextPoints.length > 0) {
-            items.push(createLegendPill('ui-chart-aa__legend-dot', t(dict, 'context_pareto', 'Out-of-filter Pareto context'), {
+            items.push(createLegendPill('ui-chart-aa__legend-dot', t(dict, 'context_pareto', 'Top leaders outside filter'), {
                 backgroundColor: colors.onSurfaceVariant,
                 opacity: '0.4',
             }));
         }
         const trajVectors = Array.isArray(scatter.trajectory) ? scatter.trajectory : [];
         if (trajOn && trajVectors.length > 0) {
-            items.push(createLegendPill('ui-chart-aa__legend-pareto', t(dict, 'trajectory_legend', 'Previous snapshot shift (t-1 to current)')));
+            items.push(createLegendPill('ui-chart-aa__legend-pareto', t(dict, 'trajectory_legend', 'Change from previous period to current')));
         }
         legendEl.replaceChildren(...items);
     }
 
     const xTitle = xMetric === 'delivery_median_days'
-        ? t(dict, 'axis_delivery_days', 'Median Delivery Lead Time (days, lower is better)')
+        ? t(dict, 'axis_delivery_days', 'Median Delivery Time (days, lower is better)')
         : t(dict, 'axis_price_score', 'Price Score (0-100, higher is better)');
-    const yTitle = t(dict, 'axis_qd_composite', 'Quality + Delivery Composite (0-100)');
+    const yTitle = t(dict, 'axis_qd_composite', 'Quality + Delivery Score (0-100)');
 
     const chart = new Chart(canvas, {
         type: 'scatter',
@@ -623,8 +623,8 @@ async function renderScorecardPareto({ frameEl, canvas, Chart, payload, kit, rel
                             const raw = item.raw;
                             const xStr = xMetric === 'delivery_median_days' ? `${raw.x} d` : `${raw.x}`;
                             const tags = [];
-                            if (raw.is_pareto) tags.push('Pareto');
-                            if (raw.is_low_sample) tags.push(`n=${raw.po_count}`);
+                            if (raw.is_pareto) tags.push(t(dict, 'tag_best_value', 'Best value'));
+                            if (raw.is_low_sample) tags.push(t(dict, 'tag_low_volume', 'Low volume'));
                             return `X: ${xStr} | Y: ${raw.y} (${raw.po_count} POs${tags.length ? ', ' + tags.join(', ') : ''})`;
                         },
                     },
@@ -664,13 +664,13 @@ async function renderScorecardPareto({ frameEl, canvas, Chart, payload, kit, rel
         formatChartNumber(pt.x),
         formatChartNumber(pt.y),
         pt.po_count,
-        pt.is_pareto ? 'Pareto' : (pt.is_low_sample ? 'Low n' : '-'),
+        pt.is_pareto ? t(dict, 'tag_best_value', 'Best value') : (pt.is_low_sample ? t(dict, 'tag_low_volume', 'Low volume') : '-'),
     ]);
 
     return {
         chart,
         exportMeta: () => ({
-            title: frameEl.dataset.chartTitle || 'Price vs Quality-Delivery Frontier',
+            title: frameEl.dataset.chartTitle || 'Price or Delivery vs Quality and Delivery',
             subtitle: `${scope.hs_family_label || ''} | ${payload?.meta?.window?.start_date || ''} to ${payload?.meta?.window?.end_date || ''}`,
             directionLabel: frameEl.dataset.chartDirectionLabel || '',
             formulaVersion: payload?.meta?.formula_version || '',
@@ -683,7 +683,7 @@ async function renderScorecardPareto({ frameEl, canvas, Chart, payload, kit, rel
             ],
         }),
         csvData: () => ({
-            columns: ['Supplier', 'Grade', xTitle, yTitle, 'PO Count', 'Pareto', 'Low Sample'],
+            columns: ['Supplier', 'Grade', xTitle, yTitle, 'PO Count', 'Best Value', 'Low Volume'],
             rows: points.map((pt) => [
                 pt.supplier_name,
                 pt.grade,
@@ -729,18 +729,18 @@ async function renderScorecardWhisker({ frameEl, canvas, Chart, payload, kit }) 
     if (legendEl) {
         legendEl.hidden = false;
         legendEl.replaceChildren(
-            createLegendPill('ui-chart-aa__legend-dot', t(dict, 'median_p50', 'Median (P50)'), { backgroundColor: colors.onSurface, transform: 'rotate(45deg)', borderRadius: '1px' }),
-            createLegendPill('ui-chart-aa__legend-dot', t(dict, 'iqr_range', 'P25 to P75 IQR'), { backgroundColor: colors.series[0], borderRadius: '2px', width: '14px' }),
-            createLegendPill('ui-chart-aa__legend-dot', t(dict, 'whisker_range', 'P10 to P90 range'), { backgroundColor: colors.onSurfaceVariant, height: '2px', width: '14px', borderRadius: '0' }),
+            createLegendPill('ui-chart-aa__legend-dot', t(dict, 'median_p50', 'Median'), { backgroundColor: colors.onSurface, transform: 'rotate(45deg)', borderRadius: '1px' }),
+            createLegendPill('ui-chart-aa__legend-dot', t(dict, 'iqr_range', 'Typical range (middle 50%)'), { backgroundColor: colors.series[0], borderRadius: '2px', width: '14px' }),
+            createLegendPill('ui-chart-aa__legend-dot', t(dict, 'whisker_range', 'Wide range (80% of results)'), { backgroundColor: colors.onSurfaceVariant, height: '2px', width: '14px', borderRadius: '0' }),
         );
     }
 
     const chart = new Chart(canvas, {
         type: 'bar',
         data: {
-            labels: visible.map((r) => `${truncateLabel(r.supplier_name, 24)} (n=${r.sample_n})`),
+            labels: visible.map((r) => `${truncateLabel(r.supplier_name, 24)} (${r.sample_n})`),
             datasets: [{
-                label: t(dict, 'col_median', 'Median (P50)'),
+                label: t(dict, 'col_median', 'Median'),
                 data: visible.map((r) => Number(r.p50)),
                 backgroundColor: 'rgba(0, 0, 0, 0)',
                 borderColor: 'rgba(0, 0, 0, 0)',
@@ -774,7 +774,7 @@ async function renderScorecardWhisker({ frameEl, canvas, Chart, payload, kit }) 
                     callbacks: {
                         title: (items) => {
                             const row = visible[items?.[0]?.dataIndex ?? -1];
-                            return row ? `${row.supplier_name} (n=${row.sample_n})` : '';
+                            return row ? `${row.supplier_name} (${row.sample_n})` : '';
                         },
                         label: (item) => {
                             const row = visible[item.dataIndex];
@@ -782,7 +782,7 @@ async function renderScorecardWhisker({ frameEl, canvas, Chart, payload, kit }) 
                             if (row.mode === 'dots') {
                                 return `Median: ${row.p50} d | Shipments: ${(row.raw_days || []).join(', ')} d`;
                             }
-                            return `P10: ${row.p10}d | P25: ${row.p25}d | P50: ${row.p50}d | P75: ${row.p75}d | P90: ${row.p90}d`;
+                            return `Median: ${row.p50}d | Typical: ${row.p25}-${row.p75}d | 80% range: ${row.p10}-${row.p90}d`;
                         },
                     },
                 },
@@ -811,19 +811,19 @@ async function renderScorecardWhisker({ frameEl, canvas, Chart, payload, kit }) 
     return {
         chart,
         exportMeta: () => ({
-            title: frameEl.dataset.chartTitle || 'Delivery Lead-Time Reliability',
+            title: frameEl.dataset.chartTitle || 'Delivery Time Reliability',
             subtitle: `${payload?.meta?.window?.start_date || ''} to ${payload?.meta?.window?.end_date || ''}`,
             directionLabel: frameEl.dataset.chartDirectionLabel || '',
             formulaVersion: payload?.meta?.formula_version || '',
             scopeText: scopeEl?.textContent?.trim() || '',
             filename: frameEl.dataset.exportFilename || 'import-scorecard-delivery-whisker',
             legendItems: [
-                { label: t(dict, 'median_p50', 'Median (P50)'), color: colors.onSurface },
-                { label: t(dict, 'iqr_range', 'P25 to P75 IQR'), color: colors.series[0] },
+                { label: t(dict, 'median_p50', 'Median'), color: colors.onSurface },
+                { label: t(dict, 'iqr_range', 'Typical range (middle 50%)'), color: colors.series[0] },
             ],
         }),
         csvData: () => ({
-            columns: ['Supplier', 'Shipments', 'Mode', 'P10', 'P25', 'P50', 'P75', 'P90'],
+            columns: ['Supplier', 'Shipments', 'Display Mode', 'Fastest 10% (d)', 'Typical Low (d)', 'Median (d)', 'Typical High (d)', 'Slowest 10% (d)'],
             rows: rows.map((r) => [r.supplier_name, r.sample_n, r.mode, r.p10 ?? '', r.p25 ?? '', r.p50, r.p75 ?? '', r.p90 ?? '']),
         }),
     };
@@ -866,7 +866,7 @@ async function renderScorecardHeatmap({ frameEl, payload, kit }) {
         wrap.className = 'ui-chart-table-wrap';
         wrap.tabIndex = 0;
         wrap.setAttribute('role', 'region');
-        wrap.setAttribute('aria-label', frameEl.dataset.chartTitle || 'KPI Percentile Matrix');
+        wrap.setAttribute('aria-label', frameEl.dataset.chartTitle || 'KPI Score Matrix');
 
         const table = document.createElement('table');
         const thead = document.createElement('thead');
@@ -979,6 +979,7 @@ async function renderScorecardHeatmap({ frameEl, payload, kit }) {
  * Detail C1-own: Single-Supplier 6-KPI Weighted Contribution Bar (Internal & External own-only).
  */
 async function renderScorecardDetailKpi({ frameEl, canvas, Chart, payload, kit }) {
+    const dict = readI18n(frameEl);
     const kpis = Array.isArray(payload?.data?.kpi_breakdown) ? payload.data.kpi_breakdown : [];
     if (kpis.length === 0) return { empty: true };
 
@@ -1032,7 +1033,7 @@ async function renderScorecardDetailKpi({ frameEl, canvas, Chart, payload, kit }
                     callbacks: {
                         label: (item) => {
                             const k = kpis[item.dataIndex];
-                            if (!k?.is_available) return 'N/A (weight redistributed)';
+                            if (!k?.is_available) return t(dict, 'weight_adjusted', 'N/A (weight adjusted)');
                             return `Weighted: ${k.weighted_score} / ${k.weight} (Raw: ${k.raw_score})`;
                         },
                     },
@@ -1211,9 +1212,9 @@ async function renderScorecardDetailSpread({ frameEl, canvas, Chart, payload, ki
     const chart = new Chart(canvas, {
         type: 'bar',
         data: {
-            labels: rows.map((r) => `${r.label} (n=${r.sample_n})`),
+            labels: rows.map((r) => `${r.label} (${r.sample_n})`),
             datasets: [{
-                label: t(dict, 'col_median', 'Median (P50)'),
+                label: t(dict, 'col_median', 'Median'),
                 data: rows.map((r) => Number(r.p50)),
                 backgroundColor: 'rgba(0, 0, 0, 0)',
                 borderColor: 'rgba(0, 0, 0, 0)',
@@ -1249,9 +1250,9 @@ async function renderScorecardDetailSpread({ frameEl, canvas, Chart, payload, ki
                             const row = rows[item.dataIndex];
                             if (!row) return '';
                             if (row.mode === 'dots') {
-                                return `Median: ${row.p50}d | Samples: ${(row.raw_days || []).join(', ')}d`;
+                                return `Median: ${row.p50}d | Records: ${(row.raw_days || []).join(', ')}d`;
                             }
-                            return `P10: ${row.p10}d | P25: ${row.p25}d | P50: ${row.p50}d | P75: ${row.p75}d | P90: ${row.p90}d`;
+                            return `Median: ${row.p50}d | Typical: ${row.p25}-${row.p75}d | 80% range: ${row.p10}-${row.p90}d`;
                         },
                     },
                 },
@@ -1277,14 +1278,14 @@ async function renderScorecardDetailSpread({ frameEl, canvas, Chart, payload, ki
     return {
         chart,
         exportMeta: () => ({
-            title: frameEl.dataset.chartTitle || 'Lead-Time & Response Spread',
+            title: frameEl.dataset.chartTitle || 'Delivery & Quotation Response Time',
             subtitle: `${payload?.meta?.window?.start_date || ''} to ${payload?.meta?.window?.end_date || ''}`,
             directionLabel: frameEl.dataset.chartDirectionLabel || '',
             formulaVersion: payload?.meta?.formula_version || '',
             filename: frameEl.dataset.exportFilename || 'supplier-lead-time-spread',
         }),
         csvData: () => ({
-            columns: ['Dimension', 'Samples', 'Mode', 'P10', 'P25', 'P50', 'P75', 'P90'],
+            columns: ['Dimension', 'Records', 'Display Mode', 'Fastest 10% (d)', 'Typical Low (d)', 'Median (d)', 'Typical High (d)', 'Slowest 10% (d)'],
             rows: rows.map((r) => [r.label, r.sample_n, r.mode, r.p10 ?? '', r.p25 ?? '', r.p50, r.p75 ?? '', r.p90 ?? '']),
         }),
     };
@@ -1515,7 +1516,7 @@ async function renderScorecardHeadToHead({ frameEl, canvas, Chart, payload, kit 
                             const d = deltas[item.dataIndex];
                             if (!d) return '';
                             const sign = (d.delta ?? 0) > 0 ? '+' : '';
-                            return `${supA.supplier_name}: ${d.supplier_a_score ?? '-'} | ${supB.supplier_name}: ${d.supplier_b_score ?? '-'} (Delta: ${sign}${d.delta ?? '-'})`;
+                            return `${supA.supplier_name}: ${d.supplier_a_score ?? '-'} | ${supB.supplier_name}: ${d.supplier_b_score ?? '-'} (${t(dict, 'diff_label', 'Difference')}: ${sign}${d.delta ?? '-'})`;
                         },
                     },
                 },
@@ -1539,7 +1540,7 @@ async function renderScorecardHeadToHead({ frameEl, canvas, Chart, payload, kit 
             filename: 'import-scorecard-head-to-head',
         }),
         csvData: () => ({
-            columns: ['KPI', supA.supplier_name, supB.supplier_name, 'Delta (A - B)'],
+            columns: ['KPI', supA.supplier_name, supB.supplier_name, 'Difference (A - B)'],
             rows: deltas.map((d) => [d.label, d.supplier_a_score ?? '', d.supplier_b_score ?? '', d.delta ?? '']),
         }),
     };

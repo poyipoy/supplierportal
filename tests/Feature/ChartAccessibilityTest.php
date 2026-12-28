@@ -121,6 +121,163 @@ class ChartAccessibilityTest extends TestCase
         $this->assertStringNotContainsString('#0D9488', $html, 'series colors come from tokens');
     }
 
+    public function test_chart_table_slot_renders_infor_modal_dialog_with_single_toolbar_trigger_and_hides_formula_slug(): void
+    {
+        $html = (string) $this->blade(<<<'BLADE'
+            <x-ui.chart
+                id="sampleAnalyticsChart"
+                label="Sample Analytics"
+                title="Sample Analytics"
+                subtitle="Clean business subtitle"
+                formula-version="sample-v2.0"
+                :show-toolbar="true"
+                :show-csv-export="true"
+            >
+                <x-slot:scope>6M</x-slot:scope>
+                <x-slot:table>
+                    <table class="ui-table tw:w-full tw:m-0">
+                        <thead><tr><th scope="col">Period</th><th scope="col">Value</th></tr></thead>
+                        <tbody data-adasi-chart-table-body></tbody>
+                    </table>
+                </x-slot:table>
+            </x-ui.chart>
+        BLADE);
+
+        $this->assertStringContainsString('data-chart-formula-version="sample-v2.0"', $html);
+        $this->assertMatchesRegularExpression('/<p class="ui-chart-aa__subtitle">\s*Clean business subtitle\s*<\/p>/', $html);
+        $this->assertDoesNotMatchRegularExpression('/<p class="ui-chart-aa__subtitle">[^<]*sample-v2\.0/s', $html);
+
+        $this->assertSame(1, substr_count($html, 'data-chart-action="open-table"'), 'toolbar chart must render exactly one table trigger');
+        $this->assertSame(1, substr_count($html, 'data-ui-modal-open="#sampleAnalyticsChart-table-dialog"'));
+        $this->assertStringContainsString('aria-haspopup="dialog"', $html);
+        $this->assertStringContainsString('aria-controls="sampleAnalyticsChart-table-dialog"', $html);
+        $this->assertStringContainsString('id="sampleAnalyticsChart-table-dialog"', $html);
+        $this->assertStringContainsString('class="ui-native-dialog ui-infor-dialog ui-infor-dialog--xl ui-chart-table-dialog"', $html);
+        $this->assertStringContainsString('closedby="any"', $html);
+        $this->assertStringContainsString('ui-infor-dialog__commands', $html);
+        $this->assertStringContainsString('ui-infor-dialog__statusbar', $html);
+        $this->assertStringContainsString('data-chart-action="copy-table"', $html);
+        $this->assertStringContainsString('data-chart-action="print-table"', $html);
+        $this->assertStringContainsString('data-chart-table-count', $html);
+        $this->assertStringContainsString('data-chart-table-scope', $html);
+        $this->assertStringNotContainsString('data-adasi-chart-table-disclosure', $html);
+        $this->assertStringNotContainsString('<details', $html);
+        $this->assertStringNotContainsString('modal-footer', $html);
+        $this->assertStringNotContainsString('ui-chart__table', $html);
+    }
+
+    public function test_non_toolbar_chart_with_table_slot_renders_bottom_modal_trigger_button(): void
+    {
+        $html = (string) $this->blade(<<<'BLADE'
+            <x-ui.chart
+                id="plainTableChart"
+                label="Monthly Summary"
+            >
+                <x-slot:table>
+                    <table class="ui-table tw:w-full tw:m-0">
+                        <thead><tr><th scope="col">Month</th><th scope="col">Total</th></tr></thead>
+                        <tbody data-adasi-chart-table-body><tr><th scope="row">Oct</th><td>12</td></tr></tbody>
+                    </table>
+                </x-slot:table>
+            </x-ui.chart>
+        BLADE);
+
+        $this->assertStringContainsString('data-adasi-analytics-chart', $html, 'non-analytical chart with table slot still boots toolbar runtime');
+        $this->assertSame(1, substr_count($html, 'data-chart-action="open-table"'));
+        $this->assertStringContainsString('data-ui-modal-open="#plainTableChart-table-dialog"', $html);
+        $this->assertStringContainsString('id="plainTableChart-table-dialog"', $html);
+        $this->assertStringNotContainsString('data-adasi-chart-table-disclosure', $html);
+        $this->assertStringNotContainsString('<details', $html);
+    }
+
+    public function test_finance_dashboard_payment_forecast_uses_infor_table_modal_and_hides_formula_version_chip(): void
+    {
+        $finance = User::factory()->create(['role' => 'finance', 'is_active' => true, 'account_status' => 'ACTIVE']);
+
+        foreach ([true, false] as $flushEnabled) {
+            config(['ui.flush_layout.enabled' => $flushEnabled]);
+            $surface = $flushEnabled ? 'flush' : 'card';
+
+            $html = $this->actingAs($finance)->get(route('finance.dashboard'))->assertOk()->getContent();
+
+            $this->assertStringContainsString('data-surface="'.$surface.'"', $html);
+            $this->assertStringContainsString('data-chart-formula-version="finance-forecast-v1.0"', $html);
+            $this->assertStringNotContainsString('>finance-forecast-v1.0<', $html, "visible formula slug chip must be hidden on {$surface}");
+            $this->assertStringContainsString('>IDR<', $html, "currency chip stays visible on {$surface}");
+            $this->assertStringContainsString('data-ui-modal-open="#paymentForecastChart-table-dialog"', $html);
+            $this->assertStringContainsString('id="paymentForecastChart-table-dialog"', $html);
+            $this->assertStringContainsString('class="ui-native-dialog ui-infor-dialog ui-infor-dialog--xl ui-chart-table-dialog"', $html);
+            $this->assertStringContainsString('x-on:click="exportTableCsv"', $html);
+            $this->assertStringContainsString('x-on:click="copyTable"', $html);
+            $this->assertStringContainsString('x-on:click="printTable"', $html);
+            $this->assertStringNotContainsString('ui-chart-aa__details', $html);
+            $this->assertStringNotContainsString('data-adasi-chart-table-disclosure', $html);
+            $this->assertStringContainsString('id="financeDppPpnChart-table-dialog"', $html);
+            $this->assertStringContainsString('id="financeVerificationLeadtimeChart-table-dialog"', $html);
+            $this->assertDoesNotMatchRegularExpression('/<p class="ui-chart-aa__subtitle">[^<]*finance-ops-v1\.0/s', $html);
+        }
+    }
+
+    public function test_scorecard_and_qc_dashboards_convert_table_charts_while_preserving_heatmap_exclusion(): void
+    {
+        $this->travelTo('2026-10-15 03:00:00');
+        $purchasing = User::factory()->create(['role' => 'purchasing', 'is_active' => true, 'account_status' => 'ACTIVE']);
+        $scorecardHtml = $this->actingAs($purchasing)
+            ->get(route('purchasing.supplier-scorecards.index', ['period' => 12]))
+            ->assertOk()
+            ->getContent();
+
+        foreach ([
+            'scorecardRankedChart',
+            'scorecardParetoChart',
+            'scorecardWhiskerChart',
+            'scorecardHeadToHeadChart',
+        ] as $chartId) {
+            $this->assertStringContainsString('id="'.$chartId.'-table-dialog"', $scorecardHtml);
+            $this->assertSame(1, substr_count($scorecardHtml, 'data-ui-modal-open="#'.$chartId.'-table-dialog"'));
+        }
+        $this->assertStringNotContainsString('scorecardHeatmapMatrix-table-dialog', $scorecardHtml, 'heatmap matrix is excluded from table modal');
+        $this->assertStringContainsString('id="scorecardHeatmapMatrix" data-adasi-chart-custom', $scorecardHtml);
+        $this->assertStringNotContainsString('data-adasi-chart-table-disclosure', $scorecardHtml);
+        $this->assertDoesNotMatchRegularExpression('/<p class="ui-chart-aa__subtitle">[^<]*scorecard-v2\.0/s', $scorecardHtml);
+
+        $qc = User::factory()->create(['role' => 'qc', 'is_active' => true, 'account_status' => 'ACTIVE']);
+        $po = $this->purchaseOrder();
+        QcInspection::create(['po_id' => $po->id, 'inspected_by' => $qc->id, 'status' => 'ok', 'inspected_at' => '2026-10-02 03:00:00']);
+
+        $qcHtml = $this->actingAs($qc)->get(route('qc.dashboard'))->assertOk()->getContent();
+        $this->assertStringContainsString('id="qcDefectRateChart-table-dialog"', $qcHtml);
+        $this->assertStringContainsString('id="qcTopNgSuppliersChart-table-dialog"', $qcHtml);
+        $this->assertStringNotContainsString('data-adasi-chart-table-disclosure', $qcHtml);
+        $this->assertDoesNotMatchRegularExpression('/<p class="ui-chart-aa__subtitle">[^<]*qc-defect-v1\.0/s', $qcHtml);
+    }
+
+    public function test_charts_translations_contain_zero_prose_semicolons_or_statistical_jargon(): void
+    {
+        $bannedPattern = '/Zero dual-axis|P10-P90|P25-P75|\bIQR\b|\(P50\)|Pareto frontier|Pareto optimal|\bquintile\b|\bkuintil\b|\(t-1\)|\bdiverging bar\b|unweighted radar|polygon overlaps|tonal stacked|\bhatched\b|\bberarsir\b|\bcohort\b|\bkohort\b|\bRFQ\b|\bn\s*[<>]=?|\(s\)/iu';
+
+        foreach (['en', 'id'] as $locale) {
+            $data = require base_path("lang/{$locale}/charts.php");
+            $stack = [['', $data]];
+            while ($stack !== []) {
+                [$prefix, $node] = array_pop($stack);
+                foreach ($node as $key => $value) {
+                    $fullKey = $prefix === '' ? (string) $key : "{$prefix}.{$key}";
+                    if (is_array($value)) {
+                        $stack[] = [$fullKey, $value];
+                        continue;
+                    }
+                    $text = (string) $value;
+                    $this->assertStringNotContainsString(';', $text, "Prose semicolon forbidden in lang/{$locale}/charts.php [{$fullKey}]");
+                    $this->assertDoesNotMatchRegularExpression($bannedPattern, $text, "Jargon or non-STE pattern found in lang/{$locale}/charts.php [{$fullKey}]: {$text}");
+                    if ($locale === 'id') {
+                        $this->assertDoesNotMatchRegularExpression('/\bbila\b|\bmenyaring\b|\bKlik\b|\bsupplier impor\b/u', $text, "Canonical ID glossary violation in lang/id/charts.php [{$fullKey}]: {$text}");
+                    }
+                }
+            }
+        }
+    }
+
     private function assertChartFrame(string $html, string $id): void
     {
         $this->assertMatchesRegularExpression(

@@ -408,26 +408,38 @@ export function paymentForecastModule(initialConfig = null) {
     let forecastChart = null;
     let activeForecastController = null;
     let forecastRequestSeq = 0;
+    let tableFeedbackTimer = null;
 
     return {
         mode: 'weekly',
         selectedMonth: '',
+        monthLabels: {},
         forecastUrl: '',
         weeklyData: [],
         monthlyData: [],
         summary: {},
         isLoading: false,
         loadError: false,
+        tableFeedback: '',
         labels: {
             accumulatedUntil: '',
             loadFailed: '',
             weeks: ':count',
             months: ':count',
+            weekly: 'Weekly',
+            monthly: 'Monthly',
             dateRange: ':start - :end',
             accumulation: '',
             periodAmount: '',
             amountTooltip: ':amount',
             cumulativeTooltip: ':amount',
+            colPeriod: 'Period',
+            colDateRange: 'Date Range',
+            colInvoices: 'Invoices',
+            csvExported: '',
+            tableCopied: '',
+            copyFailed: '',
+            copyEmpty: '',
         },
 
         get isWeekly() {
@@ -487,6 +499,107 @@ export function paymentForecastModule(initialConfig = null) {
             return tpl.replaceAll(':count', String(this.currentData.length));
         },
 
+        get hasNoData() {
+            return this.currentData.length === 0;
+        },
+
+        get hasNoDataAttr() {
+            return this.currentData.length === 0 ? 'true' : 'false';
+        },
+
+        get forecastTableScopeText() {
+            if (this.isWeekly) {
+                const monthText = this.monthLabels[this.selectedMonth] || this.selectedMonth;
+                return [this.labels.weekly, monthText, 'IDR'].filter(Boolean).join(' · ');
+            }
+            return [this.labels.monthly, 'IDR'].filter(Boolean).join(' · ');
+        },
+
+        get tableFeedbackText() {
+            return this.tableFeedback;
+        },
+
+        setTableFeedback(message) {
+            if (tableFeedbackTimer) {
+                clearTimeout(tableFeedbackTimer);
+                tableFeedbackTimer = null;
+            }
+            this.tableFeedback = String(message || '');
+            if (this.tableFeedback && typeof setTimeout === 'function') {
+                tableFeedbackTimer = setTimeout(() => {
+                    this.tableFeedback = '';
+                    tableFeedbackTimer = null;
+                }, 3000);
+            }
+        },
+
+        clearTableFeedback() {
+            this.setTableFeedback('');
+        },
+
+        async exportTableCsv() {
+            if (!this.currentData.length) return;
+            const { downloadCsvFile } = await import('../charts/export-frame.js');
+            const columns = [
+                String(this.labels.colPeriod || 'Period'),
+                String(this.labels.colDateRange || 'Date Range'),
+                String(this.labels.colInvoices || 'Invoices'),
+                String(this.labels.periodAmount || 'Period Amount'),
+                String(this.labels.accumulation || 'Accumulation'),
+            ];
+            const rows = this.currentData.map((row) => [
+                this.rowTitle(row),
+                this.rowDateRange(row),
+                Number(row?.count ?? 0),
+                Number(row?.period_amount ?? 0),
+                Number(row?.cumulative_amount ?? 0),
+            ]);
+            const scopeSlug = this.isWeekly ? (this.selectedMonth || 'weekly') : 'monthly';
+            downloadCsvFile(columns, rows, `finance-payment-forecast-${scopeSlug}.csv`);
+            this.setTableFeedback(this.labels.csvExported || '');
+        },
+
+        async copyTable() {
+            if (!this.currentData.length) {
+                this.setTableFeedback(this.labels.copyEmpty || '');
+                return;
+            }
+            const dialog = this.$el?.querySelector?.('#paymentForecastChart-table-dialog')
+                || globalThis.document?.getElementById?.('paymentForecastChart-table-dialog');
+            const tableEl = dialog?.querySelector?.('[data-forecast-table]') || null;
+            const { copyTextToClipboard, serializeTableToTsv } = await import('../charts/toolbar.js');
+            const tsv = tableEl
+                ? serializeTableToTsv(tableEl)
+                : [
+                    [this.labels.colPeriod, this.labels.colDateRange, this.labels.colInvoices, this.labels.periodAmount, this.labels.accumulation].join('\t'),
+                    ...this.currentData.map((row) => [
+                        this.rowTitle(row),
+                        this.rowDateRange(row),
+                        this.rowInvoiceCountText(row),
+                        this.rowPeriodAmountText(row),
+                        this.rowCumulativeAmountText(row),
+                    ].join('\t')),
+                ].join('\n');
+            if (!tsv) {
+                this.setTableFeedback(this.labels.copyEmpty || '');
+                return;
+            }
+            const ok = await copyTextToClipboard(tsv, {
+                environment: globalThis.window || globalThis,
+                anchorEl: dialog,
+            });
+            this.setTableFeedback(ok ? (this.labels.tableCopied || '') : (this.labels.copyFailed || ''));
+        },
+
+        async printTable() {
+            if (!this.currentData.length) return;
+            const dialog = this.$el?.querySelector?.('#paymentForecastChart-table-dialog')
+                || globalThis.document?.getElementById?.('paymentForecastChart-table-dialog');
+            if (!dialog) return;
+            const { printChartTableDialog } = await import('../charts/toolbar.js');
+            printChartTableDialog(dialog, globalThis.window || globalThis);
+        },
+
         rowKey(row) {
             return `${row?.start ?? ''}_${this.mode}`;
         },
@@ -503,7 +616,7 @@ export function paymentForecastModule(initialConfig = null) {
 
         rowCountClass(row) {
             return (row?.count ?? 0) > 0
-                ? 'tw:bg-primary/10 tw:text-primary'
+                ? 'tw:bg-primary-container tw:text-primary-container-foreground'
                 : 'tw:bg-surface-container tw:text-on-surface-variant';
         },
 
@@ -597,6 +710,13 @@ export function paymentForecastModule(initialConfig = null) {
                 const data = await response.json();
                 if (requestSeq !== forecastRequestSeq) return;
                 this.weeklyData = Array.isArray(data?.weekly) ? data.weekly : [];
+                if (Array.isArray(data?.available_months)) {
+                    const nextLabels = { ...this.monthLabels };
+                    for (const m of data.available_months) {
+                        if (m?.key && m?.label) nextLabels[String(m.key)] = String(m.label);
+                    }
+                    this.monthLabels = nextLabels;
+                }
                 if (this.mode === 'weekly') {
                     this.updateChart();
                 }
@@ -617,6 +737,10 @@ export function paymentForecastModule(initialConfig = null) {
             forecastRequestSeq += 1;
             activeForecastController?.abort?.();
             activeForecastController = null;
+            if (tableFeedbackTimer) {
+                clearTimeout(tableFeedbackTimer);
+                tableFeedbackTimer = null;
+            }
             if (this._onThemeChange && globalThis.window?.removeEventListener) {
                 globalThis.window.removeEventListener('adasi:theme-change', this._onThemeChange);
                 globalThis.window.removeEventListener('adasi:accent-change', this._onThemeChange);
@@ -629,6 +753,7 @@ export function paymentForecastModule(initialConfig = null) {
         init() {
             const cfg = initialConfig ?? readAlpineConfig(this.$el, {});
             this.selectedMonth = String(cfg.selectedMonth ?? '');
+            this.monthLabels = cfg.monthLabels && typeof cfg.monthLabels === 'object' ? { ...cfg.monthLabels } : {};
             this.forecastUrl = String(cfg.forecastUrl ?? '');
             this.weeklyData = Array.isArray(cfg.weeklyData) ? cfg.weeklyData : [];
             this.monthlyData = Array.isArray(cfg.monthlyData) ? cfg.monthlyData : [];

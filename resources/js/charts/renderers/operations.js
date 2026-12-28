@@ -167,7 +167,7 @@ async function renderAuditSections({ frameEl, canvas, Chart, payload, kit }) {
             createLegendItem('ui-chart-aa__legend-dot', '< 60%', { backgroundColor: colors.ng }),
         ];
         if (sections.some((s) => s.is_low_coverage)) {
-            items.push(createLegendItem('ui-chart-aa__legend-hatch', t(dict, 'low_coverage_hatched', '> 30% N/A or empty')));
+            items.push(createLegendItem('ui-chart-aa__legend-hatch', t(dict, 'low_coverage_hatched', 'More than 30% N/A or empty')));
         }
         legendEl.replaceChildren(...items);
     }
@@ -453,7 +453,7 @@ async function renderQcTopNg({ frameEl, canvas, Chart, payload, kit }) {
     return {
         chart,
         exportMeta: () => ({
-            title: frameEl.dataset.chartTitle || 'Top NG Drivers by Supplier',
+            title: frameEl.dataset.chartTitle || 'Suppliers with Most NG Units',
             subtitle: `${payload?.meta?.window?.start_date || ''} to ${payload?.meta?.window?.end_date || ''}`,
             directionLabel: frameEl.dataset.chartDirectionLabel || '',
             formulaVersion: payload?.meta?.formula_version || '',
@@ -545,7 +545,7 @@ async function renderFinanceDppPpn({ frameEl, canvas, Chart, payload, kit }) {
                         label: (item) => `${item.dataset.label}: Rp ${formatChartNumber(Math.round(item.parsed.y))}`,
                         footer: (items) => {
                             const m = months[items?.[0]?.dataIndex ?? -1];
-                            return m ? `Total: Rp ${formatChartNumber(Math.round(m.total_amount))} (${m.invoice_count} inv)` : '';
+                            return m ? `Total: Rp ${formatChartNumber(Math.round(m.total_amount))} (${m.invoice_count} ${t(dict, 'col_invoices', 'Invoices')})` : '';
                         },
                     },
                 },
@@ -605,9 +605,9 @@ async function renderFinanceLeadtime({ frameEl, canvas, Chart, payload, kit }) {
     const chart = new Chart(canvas, {
         type: 'bar',
         data: {
-            labels: stages.map((s) => `${s.label} (n=${s.sample_n})`),
+            labels: stages.map((s) => `${s.label} (${s.sample_n})`),
             datasets: [{
-                label: t(dict, 'median_p50', 'Median (P50)'),
+                label: t(dict, 'median_p50', 'Median'),
                 data: stages.map((s) => Number(s.p50)),
                 backgroundColor: 'rgba(0, 0, 0, 0)',
                 borderColor: 'rgba(0, 0, 0, 0)',
@@ -639,9 +639,9 @@ async function renderFinanceLeadtime({ frameEl, canvas, Chart, payload, kit }) {
                             const row = stages[item.dataIndex];
                             if (!row) return '';
                             if (row.mode === 'dots') {
-                                return `Median: ${row.p50}d | Samples: ${(row.raw_days || []).join(', ')}d`;
+                                return `Median: ${row.p50}d | Invoices: ${(row.raw_days || []).join(', ')}d`;
                             }
-                            return `P10: ${row.p10}d | P25: ${row.p25}d | P50: ${row.p50}d | P75: ${row.p75}d | P90: ${row.p90}d`;
+                            return `Median: ${row.p50}d | Typical: ${row.p25}-${row.p75}d | 80% range: ${row.p10}-${row.p90}d`;
                         },
                     },
                 },
@@ -667,14 +667,14 @@ async function renderFinanceLeadtime({ frameEl, canvas, Chart, payload, kit }) {
     return {
         chart,
         exportMeta: () => ({
-            title: frameEl.dataset.chartTitle || 'Invoice Verification Lead Time',
-            subtitle: 'Last 90 WIB days',
+            title: frameEl.dataset.chartTitle || 'Invoice Verification & Payment Time',
+            subtitle: 'Last 90 days (WIB)',
             directionLabel: frameEl.dataset.chartDirectionLabel || '',
             formulaVersion: payload?.meta?.formula_version || '',
             filename: frameEl.dataset.exportFilename || 'finance-verification-lead-time',
         }),
         csvData: () => ({
-            columns: ['Stage', 'Invoices', 'Mode', 'P10', 'P25', 'P50', 'P75', 'P90'],
+            columns: ['Stage', 'Invoices', 'Display Mode', 'Fastest 10% (d)', 'Typical Low (d)', 'Median (d)', 'Typical High (d)', 'Slowest 10% (d)'],
             rows: stages.map((s) => [s.label, s.sample_n, s.mode, s.p10 ?? '', s.p25 ?? '', s.p50, s.p75 ?? '', s.p90 ?? '']),
         }),
     };
@@ -806,7 +806,7 @@ async function renderPurchasingPrInflow({ frameEl, canvas, Chart, payload, kit }
     return {
         chart,
         exportMeta: () => ({
-            title: frameEl.dataset.chartTitle || 'Monthly PR Inflow & PO Conversion',
+            title: frameEl.dataset.chartTitle || 'Monthly PR Volume & PO Conversion',
             subtitle: `${payload?.meta?.window?.start_date || ''} to ${payload?.meta?.window?.end_date || ''}`,
             directionLabel: frameEl.dataset.chartDirectionLabel || '',
             formulaVersion: payload?.meta?.formula_version || '',
@@ -1016,7 +1016,7 @@ async function renderLocalSupplierBilling({ frameEl, canvas, Chart, payload, kit
                         label: (item) => `${item.dataset.label}: Rp ${formatChartNumber(Math.round(item.parsed.y))}`,
                         footer: (items) => {
                             const m = months[items?.[0]?.dataIndex ?? -1];
-                            return m ? `Total: Rp ${formatChartNumber(Math.round(m.total_amount))} (${m.invoice_count} inv)` : '';
+                            return m ? `Total: Rp ${formatChartNumber(Math.round(m.total_amount))} (${m.invoice_count} ${t(dict, 'col_invoices', 'Invoices')})` : '';
                         },
                     },
                 },

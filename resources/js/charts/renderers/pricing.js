@@ -169,7 +169,7 @@ async function renderInterSupplierScatter({ frameEl, canvas, Chart, payload, kit
             pointBorderWidth: 1.75,
         },
         {
-            label: t(dict, 'offer_pareto', 'Pareto optimal'),
+            label: t(dict, 'offer_pareto', 'Best-value offer'),
             data: pareto.map(mapPoint),
             pointStyle: 'circle',
             pointRadius: 6.5,
@@ -194,15 +194,15 @@ async function renderInterSupplierScatter({ frameEl, canvas, Chart, payload, kit
     if (legendEl) {
         legendEl.hidden = false;
         legendEl.replaceChildren(
-            createLegendItem('ui-chart-aa__legend-quadrant', t(dict, 'attractive_quadrant', 'Most attractive quadrant')),
-            createLegendItem('ui-chart-aa__legend-pareto', t(dict, 'pareto_line', 'Pareto frontier')),
+            createLegendItem('ui-chart-aa__legend-quadrant', t(dict, 'attractive_quadrant', 'Target zone')),
+            createLegendItem('ui-chart-aa__legend-pareto', t(dict, 'pareto_line', 'Best-value line')),
             createLegendItem('ui-chart-aa__legend-dot', t(dict, 'offer_awarded', 'Awarded offer'), { backgroundColor: colors.ok, transform: 'rotate(45deg)', borderRadius: '1px' }),
-            createLegendItem('ui-chart-aa__legend-dot', t(dict, 'offer_pareto', 'Pareto optimal'), { backgroundColor: colors.series[0] }),
+            createLegendItem('ui-chart-aa__legend-dot', t(dict, 'offer_pareto', 'Best-value offer'), { backgroundColor: colors.series[0] }),
         );
     }
 
     const xTitle = t(dict, 'axis_price_kg', 'Price / kg (:currency, lower is better)', { currency });
-    const yTitle = t(dict, 'axis_availability_pct', 'Availability Coverage (%, higher is better)');
+    const yTitle = t(dict, 'axis_availability_pct', 'Availability (%, higher is better)');
 
     const chart = new Chart(canvas, {
         type: 'scatter',
@@ -269,13 +269,13 @@ async function renderInterSupplierScatter({ frameEl, canvas, Chart, payload, kit
         `${currency} ${formatChartNumber(p.x)}`,
         `${formatChartNumber(p.y)}%`,
         `${p.available_items}/${p.requested_items}`,
-        p.is_awarded ? 'Awarded' : (p.is_pareto ? 'Pareto' : '-'),
+        p.is_awarded ? t(dict, 'offer_awarded', 'Awarded offer') : (p.is_pareto ? t(dict, 'offer_pareto', 'Best-value offer') : '-'),
     ]);
 
     return {
         chart,
         exportMeta: () => ({
-            title: frameEl.dataset.chartTitle || 'Price vs Availability Frontier',
+            title: frameEl.dataset.chartTitle || 'Price vs Availability Comparison',
             subtitle: `${meta.pr_number || ''} | ${currency}`,
             directionLabel: frameEl.dataset.chartDirectionLabel || '',
             formulaVersion: meta.formula_version || '',
@@ -283,11 +283,11 @@ async function renderInterSupplierScatter({ frameEl, canvas, Chart, payload, kit
             filename: frameEl.dataset.exportFilename || 'comparison-price-availability-pareto',
             legendItems: [
                 { label: t(dict, 'offer_awarded', 'Awarded offer'), color: colors.ok },
-                { label: t(dict, 'offer_pareto', 'Pareto optimal'), color: colors.series[0] },
+                { label: t(dict, 'offer_pareto', 'Best-value offer'), color: colors.series[0] },
             ],
         }),
         csvData: () => ({
-            columns: ['Supplier', `Price/kg (${currency})`, 'Availability (%)', 'Items Covered', 'Pareto', 'Awarded'],
+            columns: ['Supplier', `Price/kg (${currency})`, 'Availability (%)', 'Items Covered', 'Best Value', 'Awarded'],
             rows: points.map((p) => [
                 p.supplier_name,
                 p.x,
@@ -325,7 +325,7 @@ async function renderHistoricalFrontier({ frameEl, canvas, Chart, payload, kit }
     const labels = points.map((p) => `${p.date} (${p.po_number})`);
     const datasets = [
         {
-            label: t(dict, 'series_frontier', 'Best-Price Frontier'),
+            label: t(dict, 'series_frontier', 'Best Price Record'),
             data: points.map((p) => Number(p.frontier_best_price)),
             stepped: 'after',
             borderColor: colors.ok,
@@ -372,7 +372,7 @@ async function renderHistoricalFrontier({ frameEl, canvas, Chart, payload, kit }
     if (legendEl) {
         legendEl.hidden = false;
         const items = [
-            createLegendItem('ui-chart-aa__legend-dot', t(dict, 'series_frontier', 'Best-Price Frontier'), { backgroundColor: colors.ok, borderRadius: '1px' }),
+            createLegendItem('ui-chart-aa__legend-dot', t(dict, 'series_frontier', 'Best Price Record'), { backgroundColor: colors.ok, borderRadius: '1px' }),
             createLegendItem('ui-chart-aa__legend-dot', t(dict, 'series_observed', 'PO Unit Price'), { backgroundColor: colors.series[0] }),
         ];
         if (refPrice !== null) {
@@ -445,19 +445,19 @@ async function renderHistoricalFrontier({ frameEl, canvas, Chart, payload, kit }
     return {
         chart,
         exportMeta: () => ({
-            title: `${frameEl.dataset.chartTitle || 'Historical Best-Price Frontier'} (${meta.material_name || ''})`,
+            title: `${frameEl.dataset.chartTitle || 'Historical Best Price Trend'} (${meta.material_name || ''})`,
             subtitle: `${currency} | ${points.length} POs`,
             directionLabel: frameEl.dataset.chartDirectionLabel || '',
             formulaVersion: meta.formula_version || '',
             scopeText: scopeEl?.textContent?.trim() || '',
             filename: frameEl.dataset.exportFilename || 'historical-best-price-frontier',
             legendItems: [
-                { label: t(dict, 'series_frontier', 'Best-Price Frontier'), color: colors.ok },
+                { label: t(dict, 'series_frontier', 'Best Price Record'), color: colors.ok },
                 { label: t(dict, 'series_observed', 'PO Unit Price'), color: colors.series[0] },
             ],
         }),
         csvData: () => ({
-            columns: ['PO Date', 'PO Number', `Observed (${currency}/kg)`, `Best Frontier (${currency}/kg)`, 'New Record'],
+            columns: ['PO Date', 'PO Number', `PO Price (${currency}/kg)`, `Best Price (${currency}/kg)`, 'New Record'],
             rows: points.map((p) => [p.date, p.po_number, p.observed_price, p.frontier_best_price, p.is_new_best ? 'Yes' : 'No']),
         }),
     };

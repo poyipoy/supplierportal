@@ -43,12 +43,19 @@
         $hint ? $id.'-hint' : null,
     ])));
     $isAnalytical = filled($title) || filled($analyticsKind) || $showToolbar;
+    $hasTable = isset($table);
     $directionText = match ($direction) {
         'higher' => __('charts.direction.higher'),
         'lower' => __('charts.direction.lower'),
         default => is_string($direction) && $direction !== '' ? $direction : null,
     };
     $methodologyId = $id.'-methodology';
+    $tableDialogId = $id.'-table-dialog';
+    $tableDialogTitleId = $tableDialogId.'-title';
+    $resolvedTableLabel = $tableLabel ?? __('charts.view_table');
+    $resolvedChartTitle = filled($title) ? $title : (filled($label) ? $label : __('charts.table_dialog.default_title'));
+    $tableDialogHeading = __('charts.table_dialog.title', ['title' => $resolvedChartTitle]);
+    $initialTableScope = isset($scope) ? $scope : ($scopeLabel ?? $subtitle);
 @endphp
 
 <figure
@@ -58,9 +65,11 @@
         'ui-chart-aa--deferred' => $isAnalytical && $deferred,
     ]) }}
     data-adasi-chart
-    @if($isAnalytical)
+    @if($isAnalytical || $hasTable)
         data-adasi-analytics-chart
-        data-chart-title="{{ $title ?? $label }}"
+        data-chart-title="{{ $resolvedChartTitle }}"
+    @endif
+    @if($isAnalytical)
         @if($subtitle) data-chart-subtitle="{{ $subtitle }}" @endif
         @if($directionText) data-chart-direction-label="{{ $directionText }}" @endif
         @if($formulaVersion) data-chart-formula-version="{{ $formulaVersion }}" @endif
@@ -83,10 +92,8 @@
                         <span class="ui-chart-aa__direction">{{ $directionText }}</span>
                     @endif
                 </div>
-                @if($subtitle || $formulaVersion)
-                    <p class="ui-chart-aa__subtitle">
-                        {{ implode(' · ', array_filter([$subtitle, $formulaVersion])) }}
-                    </p>
+                @if($subtitle)
+                    <p class="ui-chart-aa__subtitle">{{ $subtitle }}</p>
                 @endif
             </div>
 
@@ -94,7 +101,7 @@
                 <div
                     role="toolbar"
                     focusgroup="toolbar wrap"
-                    aria-label="{{ __('charts.toolbar.label', ['title' => $title ?? $label]) }}"
+                    aria-label="{{ __('charts.toolbar.label', ['title' => $resolvedChartTitle]) }}"
                     aria-controls="{{ $id }}"
                     class="ui-chart-aa__toolbar"
                 >
@@ -164,18 +171,20 @@
                             </button>
                         @endif
 
-                        @isset($table)
+                        @if($showToolbar && $hasTable)
                             <button
                                 type="button"
                                 class="ui-chart-aa__tool-btn"
-                                data-chart-action="toggle-table"
-                                aria-pressed="false"
-                                aria-label="{{ $tableLabel ?? __('charts.view_table') }}"
-                                title="{{ $tableLabel ?? __('charts.view_table') }}"
+                                data-chart-action="open-table"
+                                data-ui-modal-open="#{{ $tableDialogId }}"
+                                aria-haspopup="dialog"
+                                aria-controls="{{ $tableDialogId }}"
+                                aria-label="{{ $resolvedTableLabel }}"
+                                title="{{ $resolvedTableLabel }}"
                             >
                                 <x-ui.icon name="table" size="xs" aria-hidden="true" />
                             </button>
-                        @endisset
+                        @endif
                     </div>
                 </div>
 
@@ -241,15 +250,115 @@
             @endif
         </figcaption>
     @endif
-    @isset($table)
-        <details class="tw:mt-2" data-adasi-chart-table-disclosure>
-            <summary class="ui-button ui-motion ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:cursor-pointer tw:list-none tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-transparent tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container tw:active:bg-surface-high">
-                <x-ui.icon name="table" size="xs" aria-hidden="true" />
-                <span>{{ $tableLabel ?? __('charts.view_table') }}</span>
-            </summary>
-            <div class="tw:mt-2 ui-chart-table-wrap" tabindex="0" role="region" aria-label="{{ $tableLabel ?? __('charts.view_table') }}">{{ $table }}</div>
-        </details>
-    @endisset
+
+    @if($hasTable)
+        @if(! $showToolbar)
+            <div class="tw:mt-2">
+                <button
+                    type="button"
+                    class="ui-button ui-motion ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:cursor-pointer tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container tw:active:bg-surface-high"
+                    data-chart-action="open-table"
+                    data-ui-modal-open="#{{ $tableDialogId }}"
+                    aria-haspopup="dialog"
+                    aria-controls="{{ $tableDialogId }}"
+                >
+                    <x-ui.icon name="table" size="xs" aria-hidden="true" />
+                    <span>{{ $resolvedTableLabel }}</span>
+                </button>
+            </div>
+        @endif
+
+        <dialog
+            id="{{ $tableDialogId }}"
+            class="ui-native-dialog ui-infor-dialog ui-infor-dialog--xl ui-chart-table-dialog"
+            aria-labelledby="{{ $tableDialogTitleId }}"
+            closedby="any"
+            data-adasi-chart-table-dialog
+        >
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                        <h2 id="{{ $tableDialogTitleId }}" class="modal-title tw:m-0 tw:min-w-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface">
+                            {{ $tableDialogHeading }}
+                        </h2>
+                        <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('charts.table_dialog.close')" data-ui-modal-close />
+                    </div>
+
+                    <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('charts.table_dialog.commands') }}">
+                        <div class="ui-infor-dialog__commands-group">
+                            <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                                <span class="ui-ag-command__label tw:font-bold">{{ __('charts.table_dialog.close') }}</span>
+                            </button>
+                        </div>
+
+                        <div class="ui-infor-dialog__commands-group">
+                            @if($showCsvExport)
+                                <button
+                                    type="button"
+                                    class="ui-ag-command ui-motion ui-focus-ring"
+                                    data-chart-action="export-csv"
+                                    data-feedback-ok="{{ __('charts.toolbar.csv_exported') }}"
+                                    data-feedback-fail="{{ __('charts.toolbar.export_failed') }}"
+                                    aria-disabled="true"
+                                >
+                                    <x-ui.icon name="download" size="xs" aria-hidden="true" />
+                                    <span class="ui-ag-command__label">{{ __('charts.table_dialog.export_csv') }}</span>
+                                </button>
+                            @endif
+
+                            <button
+                                type="button"
+                                class="ui-ag-command ui-motion ui-focus-ring"
+                                data-chart-action="copy-table"
+                                data-feedback-ok="{{ __('charts.table_dialog.copied') }}"
+                                data-feedback-fail="{{ __('charts.table_dialog.copy_failed') }}"
+                                data-feedback-empty="{{ __('charts.table_dialog.copy_empty') }}"
+                            >
+                                <x-ui.icon name="copy" size="xs" aria-hidden="true" />
+                                <span class="ui-ag-command__label">{{ __('charts.table_dialog.copy') }}</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                class="ui-ag-command ui-motion ui-focus-ring"
+                                data-chart-action="print-table"
+                            >
+                                <x-ui.icon name="printer" size="xs" aria-hidden="true" />
+                                <span class="ui-ag-command__label">{{ __('charts.table_dialog.print') }}</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="modal-body">
+                        <div class="ui-chart-table-wrap ui-chart-table-wrap--dialog" data-chart-table-wrap tabindex="0" role="region" aria-label="{{ $resolvedTableLabel }}">
+                            {{ $table }}
+                        </div>
+                        <p
+                            class="ui-chart-table-dialog__empty"
+                            data-chart-table-empty
+                            data-loading-text="{{ __('charts.table_dialog.loading') }}"
+                            data-empty-text="{{ $emptyMessage ?? __('charts.table_dialog.empty') }}"
+                            hidden
+                        >{{ $emptyMessage ?? __('charts.table_dialog.empty') }}</p>
+                    </div>
+
+                    <div class="ui-infor-dialog__statusbar">
+                        <div class="ui-chart-table-dialog__status-start">
+                            <span
+                                class="ui-tabular-nums"
+                                data-chart-table-count
+                                data-rows-zero="{{ __('charts.table_dialog.rows_zero') }}"
+                                data-rows-one="{{ __('charts.table_dialog.rows_one') }}"
+                                data-rows-other="{{ __('charts.table_dialog.rows_other') }}"
+                            >{{ __('charts.table_dialog.rows_zero') }}</span>
+                            <span class="ui-chart-table-dialog__feedback" role="status" aria-live="polite" data-chart-table-status></span>
+                        </div>
+                        <span class="ui-tabular-nums" data-chart-table-scope>{{ $initialTableScope }}</span>
+                    </div>
+                </div>
+            </div>
+        </dialog>
+    @endif
     @once('adasi-chart-i18n')
         <script type="application/json" data-adasi-chart-i18n>@json(__('charts.js'))</script>
     @endonce

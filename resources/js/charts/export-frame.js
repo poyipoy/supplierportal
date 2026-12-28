@@ -69,6 +69,12 @@ function readToken(name, fallback) {
     return value || fallback;
 }
 
+export function buildExportMetaLine(meta = {}) {
+    return [meta.subtitle, meta.windowLabel, meta.scopeText]
+        .filter(Boolean)
+        .join(' · ');
+}
+
 /**
  * Screenshot-native 2x DPR PNG frame compositor (Artificial Analysis self-contained export).
  * Runs fully client-side under img-src 'self' data: blob: CSP with zero server overhead.
@@ -78,7 +84,8 @@ export async function exportChartFramePng(canvas, meta = {}) {
 
     const dpr = 2;
     const pad = 24;
-    const headerH = meta.subtitle || meta.scopeText ? 76 : 52;
+    const metaLine = buildExportMetaLine(meta);
+    const headerH = metaLine ? 76 : 52;
     const legendItems = Array.isArray(meta.legendItems) ? meta.legendItems : [];
     const legendH = legendItems.length > 0 ? 28 : 0;
     const footerH = 34;
@@ -125,9 +132,6 @@ export async function exportChartFramePng(canvas, meta = {}) {
     }
 
     y += 26;
-    const metaLine = [meta.subtitle, meta.formulaVersion, meta.windowLabel, meta.scopeText]
-        .filter(Boolean)
-        .join(' · ');
     if (metaLine) {
         ctx.font = `400 12px ${font}`;
         ctx.fillStyle = muted;

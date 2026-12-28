@@ -6,7 +6,7 @@ import { adasiWhiskerRange } from './plugins/whisker-range.js';
 import { adasiTrajectoryArrows } from './plugins/trajectory-arrows.js';
 import { buildTonalStackDatasets, renderGrayscaleLegend } from './tonal-stack.js';
 import { downloadCsvFile, exportChartFramePng } from './export-frame.js';
-import { bootChartToolbar } from './toolbar.js';
+import { bootChartToolbar, syncChartTableDialog } from './toolbar.js';
 
 // Chart instances live strictly in WeakMap (never inside Alpine reactive Proxy state).
 const controllers = new WeakMap();
@@ -99,7 +99,7 @@ export function getAnalyticsChartKit() {
     };
 }
 
-function setFrameState(frameEl, state, message = '') {
+function setFrameState(frameEl, state, message = '', { hasCsvData } = {}) {
     frameEl.dataset.chartState = state;
     const progressEl = frameEl.querySelector('[data-adasi-chart-progress]');
     const errorEl = frameEl.querySelector('[data-adasi-chart-error]');
@@ -119,9 +119,19 @@ function setFrameState(frameEl, state, message = '') {
     if (customEl) customEl.hidden = state === 'empty';
     if (canvas) canvas.hidden = state === 'empty';
 
-    frameEl.querySelectorAll('[data-chart-action="export-png"], [data-chart-action="export-csv"]').forEach((btn) => {
+    if (state === 'empty') {
+        const tbody = frameEl.querySelector('[data-adasi-chart-table-body]');
+        if (tbody) tbody.replaceChildren();
+    }
+
+    const csvEnabled = state === 'ready' && hasCsvData !== false;
+    frameEl.querySelectorAll('[data-chart-action="export-png"]').forEach((btn) => {
         btn.setAttribute('aria-disabled', state === 'ready' ? 'false' : 'true');
     });
+    frameEl.querySelectorAll('[data-chart-action="export-csv"]').forEach((btn) => {
+        btn.setAttribute('aria-disabled', csvEnabled ? 'false' : 'true');
+    });
+    syncChartTableDialog(frameEl, { hasCsvData: csvEnabled });
 }
 
 export function destroyAnalyticsChart(frameEl) {
@@ -181,7 +191,14 @@ async function mountAnalyticsFrame(frameEl) {
     };
     controllers.set(frameEl, state);
 
+    const hasCsvRows = () => {
+        const csv = state.csvData();
+        return Array.isArray(csv?.columns) && csv.columns.length > 0
+            && Array.isArray(csv?.rows) && csv.rows.length > 0;
+    };
+
     bootChartToolbar(frameEl, {
+        hasCsvData: hasCsvRows,
         onExportPng: async () => {
             if (!canvas) return false;
             const ok = await exportChartFramePng(canvas, state.exportMeta());
@@ -194,12 +211,14 @@ async function mountAnalyticsFrame(frameEl) {
         },
         onExportCsv: () => {
             const { columns, rows } = state.csvData();
-            if (columns.length > 0) {
+            if (Array.isArray(columns) && columns.length > 0 && Array.isArray(rows) && rows.length > 0) {
                 downloadCsvFile(columns, rows, `${frameEl.dataset.exportFilename || 'adasi-chart'}.csv`);
                 document.dispatchEvent(new CustomEvent('adasi:chart:exported', {
                     detail: { chartId: canvas?.id || '', format: 'csv' },
                 }));
+                return true;
             }
+            return false;
         },
     });
 
@@ -215,7 +234,7 @@ async function mountAnalyticsFrame(frameEl) {
         if (abort.signal.aborted || state.destroyed || !frameEl.isConnected) return;
 
         if (!renderer) {
-            setFrameState(frameEl, 'ready');
+            setFrameState(frameEl, 'ready', '', { hasCsvData: hasCsvRows() });
             return;
         }
 
@@ -239,14 +258,15 @@ async function mountAnalyticsFrame(frameEl) {
         }
 
         if (!result || result.empty) {
-            setFrameState(frameEl, 'empty');
+            state.csvData = () => ({ columns: [], rows: [] });
+            setFrameState(frameEl, 'empty', '', { hasCsvData: false });
             return;
         }
 
         state.chart = result.chart || null;
         if (typeof result.exportMeta === 'function') state.exportMeta = result.exportMeta;
         if (typeof result.csvData === 'function') state.csvData = result.csvData;
-        setFrameState(frameEl, 'ready');
+        setFrameState(frameEl, 'ready', '', { hasCsvData: hasCsvRows() });
         if (emitEvent) {
             document.dispatchEvent(new CustomEvent('adasi:chart:rendered', {
                 detail: { chartId: canvas?.id || '', kind },
@@ -285,7 +305,7 @@ async function mountAnalyticsFrame(frameEl) {
             await renderPayload(payload, abort, { emitEvent: true });
         } catch (err) {
             if (err?.name === 'AbortError' || state.destroyed) return;
-            setFrameState(frameEl, 'error', frameEl.dataset.errorFallback || 'Failed to load chart data.');
+            setFrameState(frameEl, 'error', frameEl.dataset.errorFallback || 'Could not load the latest data.', { hasCsvData: false });
             document.dispatchEvent(new CustomEvent('adasi:chart:failed', {
                 detail: { chartId: canvas?.id || '', kind },
             }));
@@ -308,7 +328,7 @@ async function mountAnalyticsFrame(frameEl) {
             await renderPayload(state.payload, abort, { emitEvent: false });
         } catch (err) {
             if (err?.name === 'AbortError' || state.destroyed) return;
-            setFrameState(frameEl, 'error', frameEl.dataset.errorFallback || 'Failed to load chart data.');
+            setFrameState(frameEl, 'error', frameEl.dataset.errorFallback || 'Could not load the latest data.', { hasCsvData: false });
         }
     };
 
@@ -375,10 +395,12 @@ export function bootAnalyticsCharts(root = document) {
         let booted = false;
         let io = null;
         let idleId = 0;
+        const tableDialog = frameEl.querySelector('dialog[data-adasi-chart-table-dialog]');
         const bootOnce = () => {
             if (booted || !frameEl.isConnected) return;
             booted = true;
             io?.disconnect();
+            tableDialog?.removeEventListener('adasi:modal-show', bootOnce);
             if (idleId) {
                 if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleId);
                 else clearTimeout(idleId);
@@ -387,6 +409,7 @@ export function bootAnalyticsCharts(root = document) {
             mountAnalyticsFrame(frameEl);
         };
 
+        tableDialog?.addEventListener('adasi:modal-show', bootOnce, { once: true });
         if (supportsContentVisibility) {
             frameEl.addEventListener('contentvisibilityautostatechange', (event) => {
                 if (!event.skipped) bootOnce();

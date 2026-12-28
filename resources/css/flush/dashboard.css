@@ -52,7 +52,7 @@
         grid-template-columns: minmax(0, 1fr);
     }
 
-    html[data-surface="flush"] .ui-infor-dashboard-360 .ui-workbench360__top:has([data-dashboard-editing], .ui-chart-aa details[open]) {
+    html[data-surface="flush"] .ui-infor-dashboard-360 .ui-workbench360__top:has([data-dashboard-editing]) {
         max-block-size: none;
     }
 

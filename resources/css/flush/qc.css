@@ -14,8 +14,8 @@
         grid-template-columns: minmax(0, 1fr);
     }
 
-    /* Editing the panels and reading the chart's table need their whole height, not the share of the splitter. */
-    html[data-surface="flush"] .ui-qc-dashboard .ui-workbench360__top:has([data-dashboard-editing], .ui-qc-trend details[open]) {
+    /* Editing the panels needs its whole height, not the share of the splitter. */
+    html[data-surface="flush"] .ui-qc-dashboard .ui-workbench360__top:has([data-dashboard-editing]) {
         max-block-size: none;
     }
 

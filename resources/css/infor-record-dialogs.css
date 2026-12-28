@@ -156,7 +156,8 @@ dialog.ui-native-dialog.ui-infor-dialog > .modal-dialog > form > .modal-content 
     opacity: 0.55;
     cursor: not-allowed;
 }
-.ui-infor-dialog__commands .ui-ag-command[disabled]:hover {
+.ui-infor-dialog__commands .ui-ag-command[disabled]:hover,
+.ui-infor-dialog__commands .ui-ag-command[aria-disabled="true"]:hover {
     background-color: transparent;
 }
 .ui-infor-dialog__help {

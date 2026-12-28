@@ -2,8 +2,10 @@
 @php
     $count = static fn (int $value): string => $regionalFormatter->number((string) $value, 'plain');
     $expiredAndOverdue = (int) (($kpis['expired'] ?? 0) + ($kpis['overdue'] ?? 0));
+    $selectedMonthLabel = collect($availableMonths)->firstWhere('key', $selectedMonth)['label'] ?? $selectedMonth;
     $paymentForecastConfig = [
         'selectedMonth' => $selectedMonth,
+        'monthLabels' => collect($availableMonths)->pluck('label', 'key')->all(),
         'forecastUrl' => route('finance.forecast'),
         'weeklyData' => $weeklyForecast,
         'monthlyData' => $monthlyForecast,
@@ -13,11 +15,20 @@
             'loadFailed' => __('charts.load_failed'),
             'weeks' => __('finance.review.weeks'),
             'months' => __('finance.review.months'),
+            'weekly' => __('finance.review.weekly'),
+            'monthly' => __('finance.labels.monthly'),
             'dateRange' => __('finance.review.date_range'),
             'accumulation' => __('finance.labels.accumulation'),
             'periodAmount' => __('finance.review.period_amount'),
             'amountTooltip' => __('finance.review.amount_tooltip'),
             'cumulativeTooltip' => __('finance.review.cumulative_tooltip'),
+            'colPeriod' => __('finance.review.period'),
+            'colDateRange' => __('charts.table_dialog.date_range'),
+            'colInvoices' => __('finance.labels.invoice_ready'),
+            'csvExported' => __('charts.toolbar.csv_exported'),
+            'tableCopied' => __('charts.table_dialog.copied'),
+            'copyFailed' => __('charts.table_dialog.copy_failed'),
+            'copyEmpty' => __('charts.table_dialog.copy_empty'),
         ],
     ];
     $lastWeeklyRow = is_array($weeklyForecast) && count($weeklyForecast) > 0
@@ -88,13 +99,12 @@
             <div x-data="paymentForecastModule" class="ui-infor-overview-stack tw:grid tw:gap-3" :class="containerLoadingClass">
                 <script type="application/json" data-alpine-config>{!! json_encode($paymentForecastConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
 
-                <section class="ui-chart-aa" aria-labelledby="financeForecastHeading">
+                <section class="ui-chart-aa" aria-labelledby="financeForecastHeading" data-chart-formula-version="finance-forecast-v1.0">
                     <div class="ui-chart-aa__header">
                         <div class="ui-chart-aa__titles">
                             <div class="ui-chart-aa__title-row">
                                 <h2 id="financeForecastHeading" class="ui-chart-aa__title">{{ __('finance.copy_review.forecast') }}</h2>
                                 <span class="ui-chart-aa__meta-chip ui-tabular-nums">IDR</span>
-                                <span class="ui-chart-aa__meta-chip ui-tabular-nums">finance-forecast-v1.0</span>
                             </div>
                             <p class="ui-chart-aa__subtitle">{{ __('dashboard.infor.finance.forecast_subtitle') }}</p>
                         </div>
@@ -138,6 +148,20 @@
                                     @endforeach
                                 </select>
                             </div>
+
+                            <span role="separator" aria-orientation="vertical" class="ui-chart-aa__tool-sep"></span>
+                            <button
+                                type="button"
+                                class="ui-chart-aa__tool-btn"
+                                data-chart-action="open-table"
+                                data-ui-modal-open="#paymentForecastChart-table-dialog"
+                                aria-haspopup="dialog"
+                                aria-controls="paymentForecastChart-table-dialog"
+                                aria-label="{{ __('charts.view_table') }}"
+                                title="{{ __('charts.view_table') }}"
+                            >
+                                <x-ui.icon name="table" size="xs" aria-hidden="true" />
+                            </button>
                         </div>
                     </div>
 
@@ -187,64 +211,154 @@
 
                     <p class="tw:m-0 tw:mt-2 tw:text-ui-xs tw:text-error" role="status" x-text="loadErrorText"></p>
 
-                    {{-- Period Detail Disclosure Table wired to exact existing Alpine currentData & SSR rows --}}
-                    <details class="ui-chart-aa__details tw:mt-3">
-                        <summary class="ui-chart-aa__summary ui-focus-ring">
-                            <span>{{ __('finance.labels.period_detail') }}</span>
-                            <span class="tw:ms-2 tw:text-on-surface-variant ui-tabular-nums" x-text="periodDetailCountText">
-                                {{ __('finance.review.weeks', ['count' => count($weeklyForecast)]) }}
-                            </span>
-                        </summary>
-                        <div class="ui-table-responsive tw:mt-2">
-                            <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-xs tw:w-full" aria-label="{{ __('finance.review.forecast_table') }}">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">{{ __('finance.review.period') }}</th>
-                                        <th scope="col" class="tw:text-center">{{ __('finance.labels.invoice_ready') }}</th>
-                                        <th scope="col" class="tw:text-end">{{ __('finance.review.period_amount') }}</th>
-                                        <th scope="col" class="tw:text-end">{{ __('finance.labels.accumulation') }}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <template x-for="(row, idx) in currentData" :key="rowKey(row)">
-                                        <tr>
-                                            <td>
-                                                <span class="tw:font-semibold tw:text-on-surface" x-text="rowTitle(row)"></span>
-                                                <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums" x-text="rowDateRange(row)"></span>
-                                            </td>
-                                            <td class="tw:text-center">
-                                                <span class="tw:inline-flex tw:items-center tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold ui-tabular-nums"
-                                                      :class="rowCountClass(row)"
-                                                      x-text="rowInvoiceCountText(row)">
-                                                </span>
-                                            </td>
-                                            <td class="tw:text-end ui-tabular-nums tw:font-semibold tw:text-on-surface" x-text="rowPeriodAmountText(row)"></td>
-                                            <td class="tw:text-end ui-tabular-nums tw:font-bold tw:text-primary" x-text="rowCumulativeAmountText(row)"></td>
-                                        </tr>
-                                    </template>
-                                    @foreach($weeklyForecast as $w)
-                                        <tr class="forecast-ssr-row" x-show="ssrRowVisible">
-                                            <td>
-                                                <span class="tw:font-semibold tw:text-on-surface">{{ $w['week'] ?? $w['label'] }}</span>
-                                                <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums">{{ __('finance.review.date_range', ['start' => $regionalFormatter->date($w['start'], 'iso'), 'end' => $regionalFormatter->date($w['end'], 'iso')]) }}</span>
-                                            </td>
-                                            <td class="tw:text-center">
-                                                <span class="tw:inline-flex tw:items-center tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold ui-tabular-nums {{ $w['count'] > 0 ? 'tw:bg-primary/10 tw:text-primary' : 'tw:bg-surface-container tw:text-on-surface-variant' }}">
-                                                    {{ trans_choice('finance.review.invoice_count', $w['count']) }}
-                                                </span>
-                                            </td>
-                                            <td class="tw:text-end ui-tabular-nums tw:font-semibold tw:text-on-surface">
-                                                Rp {{ $regionalFormatter->number(substr($w['period_amount_formatted'] ?? ('Rp '.$regionalFormatter->money($w['period_amount'], 0)), 3), 'indonesian') }}
-                                            </td>
-                                            <td class="tw:text-end ui-tabular-nums tw:font-bold tw:text-primary">
-                                                Rp {{ $regionalFormatter->number(substr($w['cumulative_amount_formatted'] ?? ('Rp '.$regionalFormatter->money($w['cumulative_amount'], 0)), 3), 'indonesian') }}
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
+                    {{-- Infor LN Chart Data Table Modal wired to reactive Alpine currentData & SSR fallback rows --}}
+                    <dialog
+                        id="paymentForecastChart-table-dialog"
+                        class="ui-native-dialog ui-infor-dialog ui-infor-dialog--xl ui-chart-table-dialog"
+                        aria-labelledby="paymentForecastChart-table-dialog-title"
+                        closedby="any"
+                        data-adasi-chart-table-dialog="paymentForecastChart"
+                        x-on:adasi:modal-hidden="clearTableFeedback"
+                    >
+                        <div class="modal-dialog">
+                            <div class="modal-content">
+                                <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                                    <h2
+                                        id="paymentForecastChart-table-dialog-title"
+                                        class="modal-title tw:m-0 tw:min-w-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface"
+                                    >
+                                        {{ __('charts.table_dialog.title', ['title' => __('finance.copy_review.forecast')]) }}
+                                    </h2>
+                                    <x-ui.icon-button
+                                        icon="x"
+                                        variant="ghost"
+                                        size="sm"
+                                        :label="__('charts.table_dialog.close')"
+                                        data-ui-modal-close
+                                    />
+                                </div>
+
+                                <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('charts.table_dialog.commands') }}">
+                                    <div class="ui-infor-dialog__commands-group">
+                                        <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                                            <span class="ui-ag-command__label tw:font-bold">{{ __('charts.table_dialog.close') }}</span>
+                                        </button>
+                                    </div>
+                                    <div class="ui-infor-dialog__commands-group">
+                                        <button
+                                            type="button"
+                                            class="ui-ag-command ui-motion ui-focus-ring"
+                                            data-chart-action="export-csv"
+                                            x-on:click="exportTableCsv"
+                                            :aria-disabled="hasNoDataAttr"
+                                        >
+                                            <x-ui.icon name="download" size="xs" aria-hidden="true" />
+                                            <span class="ui-ag-command__label">{{ __('charts.table_dialog.export_csv') }}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="ui-ag-command ui-motion ui-focus-ring"
+                                            data-chart-action="copy-table"
+                                            x-on:click="copyTable"
+                                            :aria-disabled="hasNoDataAttr"
+                                        >
+                                            <x-ui.icon name="copy" size="xs" aria-hidden="true" />
+                                            <span class="ui-ag-command__label">{{ __('charts.table_dialog.copy') }}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="ui-ag-command ui-motion ui-focus-ring"
+                                            data-chart-action="print-table"
+                                            x-on:click="printTable"
+                                            :aria-disabled="hasNoDataAttr"
+                                        >
+                                            <x-ui.icon name="printer" size="xs" aria-hidden="true" />
+                                            <span class="ui-ag-command__label">{{ __('charts.table_dialog.print') }}</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="modal-body">
+                                    <div
+                                        class="ui-chart-table-wrap ui-chart-table-wrap--dialog"
+                                        data-chart-table-wrap
+                                        tabindex="0"
+                                        role="region"
+                                        aria-label="{{ __('charts.view_table') }}"
+                                    >
+                                        <table
+                                            class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:w-full"
+                                            aria-label="{{ __('finance.review.forecast_table') }}"
+                                            data-forecast-table
+                                        >
+                                            <thead>
+                                                <tr>
+                                                    <th scope="col">{{ __('finance.review.period') }}</th>
+                                                    <th scope="col" class="tw:text-center">{{ __('finance.labels.invoice_ready') }}</th>
+                                                    <th scope="col" class="tw:text-end">{{ __('finance.review.period_amount') }}</th>
+                                                    <th scope="col" class="tw:text-end">{{ __('finance.labels.accumulation') }}</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <template x-for="(row, idx) in currentData" :key="rowKey(row)">
+                                                    <tr>
+                                                        <th scope="row">
+                                                            <span class="tw:font-semibold tw:text-on-surface" x-text="rowTitle(row)"></span>
+                                                            <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums" x-text="rowDateRange(row)"></span>
+                                                        </th>
+                                                        <td class="tw:text-center">
+                                                            <span class="tw:inline-flex tw:items-center tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold ui-tabular-nums"
+                                                                  :class="rowCountClass(row)"
+                                                                  x-text="rowInvoiceCountText(row)">
+                                                            </span>
+                                                        </td>
+                                                        <td class="tw:text-end ui-tabular-nums tw:font-semibold tw:text-on-surface" x-text="rowPeriodAmountText(row)"></td>
+                                                        <td class="tw:text-end ui-tabular-nums tw:font-bold tw:text-primary" x-text="rowCumulativeAmountText(row)"></td>
+                                                    </tr>
+                                                </template>
+                                                @foreach($weeklyForecast as $w)
+                                                    <tr class="forecast-ssr-row" x-show="ssrRowVisible">
+                                                        <th scope="row">
+                                                            <span class="tw:font-semibold tw:text-on-surface">{{ $w['week'] ?? $w['label'] }}</span>
+                                                            <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums">{{ __('finance.review.date_range', ['start' => $regionalFormatter->date($w['start'], 'iso'), 'end' => $regionalFormatter->date($w['end'], 'iso')]) }}</span>
+                                                        </th>
+                                                        <td class="tw:text-center">
+                                                            <span class="tw:inline-flex tw:items-center tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold ui-tabular-nums {{ $w['count'] > 0 ? 'tw:bg-primary-container tw:text-primary-container-foreground' : 'tw:bg-surface-container tw:text-on-surface-variant' }}">
+                                                                {{ trans_choice('finance.review.invoice_count', $w['count']) }}
+                                                            </span>
+                                                        </td>
+                                                        <td class="tw:text-end ui-tabular-nums tw:font-semibold tw:text-on-surface">
+                                                            Rp {{ $regionalFormatter->number(substr($w['period_amount_formatted'] ?? ('Rp '.$regionalFormatter->money($w['period_amount'], 0)), 3), 'indonesian') }}
+                                                        </td>
+                                                        <td class="tw:text-end ui-tabular-nums tw:font-bold tw:text-primary">
+                                                            Rp {{ $regionalFormatter->number(substr($w['cumulative_amount_formatted'] ?? ('Rp '.$regionalFormatter->money($w['cumulative_amount'], 0)), 3), 'indonesian') }}
+                                                        </td>
+                                                    </tr>
+                                                @endforeach
+                                                <tr class="ui-chart-table-dialog__empty-row" data-chart-table-empty-row x-show="hasNoData" @if(count($weeklyForecast) > 0) x-cloak @endif>
+                                                    <td colspan="4" class="ui-chart-table-dialog__empty-cell">
+                                                        {{ __('charts.table_dialog.empty') }}
+                                                    </td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+
+                                <div class="ui-infor-dialog__statusbar">
+                                    <div class="ui-chart-table-dialog__status-start">
+                                        <span class="ui-tabular-nums" data-chart-table-count x-text="periodDetailCountText">
+                                            {{ __('finance.review.weeks', ['count' => count($weeklyForecast)]) }}
+                                        </span>
+                                        <span class="ui-chart-table-dialog__feedback" role="status" aria-live="polite" x-text="tableFeedbackText"></span>
+                                    </div>
+                                    <span class="ui-tabular-nums" data-chart-table-scope x-text="forecastTableScopeText">
+                                        {{ __('finance.review.weekly') }} · {{ $selectedMonthLabel }} · IDR
+                                    </span>
+                                </div>
+                            </div>
                         </div>
-                    </details>
+                    </dialog>
                 </section>
             </div>
         </x-slot:forecast>

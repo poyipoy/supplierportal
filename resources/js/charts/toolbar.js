@@ -102,20 +102,187 @@ function installPopoverHintFallback() {
     }
 }
 
+const DIALOG_STATUS_MS = 4000;
+
+export function getChartTableDataRows(rootEl) {
+    if (!rootEl || typeof rootEl.querySelector !== 'function') return [];
+    const tbody = rootEl.querySelector('[data-adasi-chart-table-body]')
+        || rootEl.querySelector('.ui-chart-table-wrap tbody')
+        || rootEl.querySelector('tbody');
+    if (!tbody || typeof tbody.querySelectorAll !== 'function') return [];
+
+    return [...tbody.querySelectorAll('tr')].filter((tr) => {
+        if (!tr) return false;
+        if (tr.hidden || tr.hasAttribute?.('hidden')) return false;
+        if (tr.hasAttribute?.('data-chart-table-placeholder') || tr.hasAttribute?.('data-chart-table-empty-row')) {
+            return false;
+        }
+        if (tr.style?.display === 'none') return false;
+        const cells = typeof tr.querySelectorAll === 'function' ? [...tr.querySelectorAll('th, td')] : [];
+        if (cells.length === 0) return false;
+        if (cells.length === 1 && Number(cells[0].getAttribute?.('colspan') || 1) > 1) return false;
+        return true;
+    });
+}
+
+function formatTableRowCount(count, countEl) {
+    const zero = countEl?.dataset?.rowsZero || countEl?.dataset?.templateZero || '0 rows';
+    const one = countEl?.dataset?.rowsOne || countEl?.dataset?.templateOne || '1 row';
+    const other = countEl?.dataset?.rowsOther || countEl?.dataset?.templateOther || ':count rows';
+    if (count <= 0) return zero;
+    if (count === 1) return one;
+    return String(other).replace(':count', String(count));
+}
+
+export function serializeTableToTsv(tableEl) {
+    if (!tableEl || typeof tableEl.querySelectorAll !== 'function') return '';
+    const cleanCell = (cell) => String(cell?.textContent ?? '')
+        .replace(/[\r\n\t]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const bodyRows = getChartTableDataRows(tableEl);
+    if (bodyRows.length === 0) return '';
+
+    const headerRows = [...tableEl.querySelectorAll('thead tr')].filter((tr) => (
+        tr && !tr.hidden && !tr.hasAttribute?.('hidden') && tr.style?.display !== 'none'
+    ));
+    const headerLines = headerRows
+        .map((tr) => [...(tr.querySelectorAll?.('th, td') || [])].map(cleanCell).join('\t'))
+        .filter(Boolean);
+    const bodyLines = bodyRows
+        .map((tr) => [...(tr.querySelectorAll?.('th, td') || [])].map(cleanCell).join('\t'))
+        .filter(Boolean);
+
+    return [...headerLines, ...bodyLines].join('\n');
+}
+
+export function printChartTableDialog(dialogEl, win = (typeof window !== 'undefined' ? window : null)) {
+    if (!dialogEl || typeof win?.print !== 'function') return false;
+    const docEl = dialogEl.ownerDocument?.documentElement || win.document?.documentElement;
+    if (!docEl || typeof docEl.setAttribute !== 'function') return false;
+
+    let cleaned = false;
+    let timerId = null;
+    const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        if (timerId !== null && typeof win.clearTimeout === 'function') {
+            win.clearTimeout(timerId);
+            timerId = null;
+        }
+        docEl.removeAttribute?.('data-chart-table-printing');
+        dialogEl.removeAttribute?.('data-chart-table-printing');
+        win.removeEventListener?.('afterprint', cleanup);
+        dialogEl.removeEventListener?.('close', cleanup);
+    };
+
+    docEl.setAttribute('data-chart-table-printing', 'true');
+    dialogEl.setAttribute?.('data-chart-table-printing', 'true');
+    win.addEventListener?.('afterprint', cleanup, { once: true });
+    dialogEl.addEventListener?.('close', cleanup, { once: true });
+
+    try {
+        win.print();
+        return true;
+    } catch {
+        cleanup();
+        return false;
+    } finally {
+        if (!cleaned && typeof win.setTimeout === 'function') {
+            timerId = win.setTimeout(() => {
+                if (!win.matchMedia?.('print')?.matches) {
+                    cleanup();
+                }
+            }, 1500);
+        }
+    }
+}
+
+export function syncChartTableDialog(frameEl, { hasCsvData } = {}) {
+    const dialogEl = frameEl?.querySelector?.('dialog[data-adasi-chart-table-dialog]');
+    if (!dialogEl) return 0;
+
+    const rows = getChartTableDataRows(dialogEl);
+    const count = rows.length;
+
+    const countEl = dialogEl.querySelector?.('[data-chart-table-count]');
+    if (countEl) {
+        countEl.textContent = formatTableRowCount(count, countEl);
+    }
+
+    const scopeEl = dialogEl.querySelector?.('[data-chart-table-scope]');
+    if (scopeEl) {
+        const liveScope = frameEl.querySelector?.('[data-adasi-chart-scope]')?.textContent?.trim() || '';
+        if (liveScope) {
+            scopeEl.textContent = liveScope;
+        } else if (!String(scopeEl.textContent || '').trim() && frameEl.dataset?.chartSubtitle) {
+            scopeEl.textContent = frameEl.dataset.chartSubtitle;
+        }
+    }
+
+    const wrapEl = dialogEl.querySelector?.('[data-chart-table-wrap]') || dialogEl.querySelector?.('.ui-chart-table-wrap');
+    const emptyEl = dialogEl.querySelector?.('[data-chart-table-empty]');
+    const chartState = frameEl.dataset?.chartState || '';
+
+    if (count === 0) {
+        if (wrapEl) wrapEl.hidden = true;
+        if (emptyEl) {
+            emptyEl.textContent = chartState === 'loading'
+                ? (emptyEl.dataset?.loadingText || 'Loading table data...')
+                : (emptyEl.dataset?.emptyText || 'No data rows available.');
+            emptyEl.hidden = false;
+        }
+    } else {
+        if (wrapEl) wrapEl.hidden = false;
+        if (emptyEl) emptyEl.hidden = true;
+    }
+
+    const copyBtn = dialogEl.querySelector?.('[data-chart-action="copy-table"]');
+    if (copyBtn) copyBtn.setAttribute('aria-disabled', count > 0 ? 'false' : 'true');
+    const printBtn = dialogEl.querySelector?.('[data-chart-action="print-table"]');
+    if (printBtn) printBtn.setAttribute('aria-disabled', count > 0 ? 'false' : 'true');
+    const csvBtn = dialogEl.querySelector?.('[data-chart-action="export-csv"]');
+    if (csvBtn && hasCsvData !== undefined) {
+        csvBtn.setAttribute('aria-disabled', hasCsvData ? 'false' : 'true');
+    }
+
+    return count;
+}
+
 export function bootChartToolbar(frameEl, handlers = {}) {
     if (!frameEl || frameEl.dataset.adasiChartToolbarBooted === 'true') return;
     frameEl.dataset.adasiChartToolbarBooted = 'true';
 
     installPopoverHintFallback();
 
-    const toolbar = frameEl.querySelector('[role="toolbar"]');
-    const liveRegion = frameEl.querySelector('[data-adasi-chart-live]');
+    const toolbar = frameEl.querySelector?.('.ui-chart-aa__toolbar[role="toolbar"]') || null;
+    const liveRegion = frameEl.querySelector?.('[data-adasi-chart-live]') || null;
+    const scheduleFrame = (fn) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : fn());
     const announce = (msg) => {
         if (!liveRegion || !msg) return;
         liveRegion.textContent = '';
-        requestAnimationFrame(() => {
+        scheduleFrame(() => {
             liveRegion.textContent = msg;
         });
+    };
+
+    const dialogStatusTimers = new WeakMap();
+    const setDialogStatus = (dialogEl, msg) => {
+        const statusEl = dialogEl?.querySelector?.('[data-chart-table-status]');
+        if (!statusEl) return;
+        clearTimeout(dialogStatusTimers.get(dialogEl));
+        if (!msg) {
+            statusEl.textContent = '';
+            return;
+        }
+        statusEl.textContent = '';
+        scheduleFrame(() => {
+            statusEl.textContent = msg;
+        });
+        dialogStatusTimers.set(dialogEl, setTimeout(() => {
+            statusEl.textContent = '';
+        }, DIALOG_STATUS_MS));
     };
 
     // Roving-tabindex fallback only when native focusgroup is unavailable.
@@ -160,7 +327,7 @@ export function bootChartToolbar(frameEl, handlers = {}) {
     }
 
     // Sync aria-expanded and anchor fallback positioning on methodology toggletips / popovers.
-    frameEl.querySelectorAll('[popover]').forEach((panel) => {
+    (frameEl.querySelectorAll?.('[popover]') || []).forEach((panel) => {
         if (!panel.id) return;
         const triggers = [...frameEl.querySelectorAll(`[popovertarget="${CSS.escape(panel.id)}"]`)];
         panel.addEventListener('toggle', (event) => {
@@ -180,57 +347,86 @@ export function bootChartToolbar(frameEl, handlers = {}) {
         });
     });
 
-    // Keep toolbar toggle-table button aria-pressed synchronized when users click <summary> directly.
-    const tableDisclosure = frameEl.querySelector('details[data-adasi-chart-table-disclosure]');
-    if (tableDisclosure) {
-        tableDisclosure.addEventListener('toggle', () => {
-            const toggleBtn = frameEl.querySelector('[data-chart-action="toggle-table"]');
-            if (toggleBtn) {
-                toggleBtn.setAttribute('aria-pressed', tableDisclosure.open ? 'true' : 'false');
-            }
+    const tableDialog = frameEl.querySelector?.('dialog[data-adasi-chart-table-dialog]') || null;
+    const syncDialog = () => syncChartTableDialog(frameEl, {
+        hasCsvData: typeof handlers.hasCsvData === 'function' ? handlers.hasCsvData() : undefined,
+    });
+    if (tableDialog) {
+        tableDialog.addEventListener?.('adasi:modal-show', syncDialog);
+        tableDialog.addEventListener?.('adasi:modal-hidden', () => {
+            setDialogStatus(tableDialog, '');
         });
+        syncDialog();
     }
 
     const copyTimers = new WeakMap();
 
     frameEl.addEventListener('click', async (event) => {
-        const btn = event.target instanceof Element ? event.target.closest('[data-chart-action]') : null;
-        if (!btn || !frameEl.contains(btn)) return;
-        if (btn.getAttribute('aria-disabled') === 'true') {
-            event.preventDefault();
+        const btn = typeof event.target?.closest === 'function'
+            ? event.target.closest('[data-chart-action]')
+            : null;
+        if (!btn || !frameEl.contains?.(btn)) return;
+        if (btn.disabled || btn.getAttribute?.('aria-disabled') === 'true') {
+            event.preventDefault?.();
             return;
         }
 
-        const action = btn.dataset.chartAction;
+        const win = typeof window !== 'undefined' ? window : globalThis;
+        const action = btn.dataset?.chartAction;
         if (action === 'copy-link') {
-            const url = resolveShareableViewUrl(window);
-            const ok = await copyTextToClipboard(url, { environment: window, anchorEl: btn });
+            const url = resolveShareableViewUrl(win);
+            const ok = await copyTextToClipboard(url, { environment: win, anchorEl: btn });
             const msg = ok
-                ? (btn.dataset.feedbackOk || 'Link copied')
-                : (btn.dataset.feedbackFail || 'Copy failed');
+                ? (btn.dataset.feedbackOk || 'Copied view link.')
+                : (btn.dataset.feedbackFail || 'Could not copy link.');
             announce(msg);
             if (ok) {
-                window.AdasiToast?.success?.(msg);
+                win.AdasiToast?.success?.(msg);
                 clearTimeout(copyTimers.get(btn));
                 btn.dataset.copied = 'true';
                 copyTimers.set(btn, setTimeout(() => {
                     delete btn.dataset.copied;
                 }, COPIED_FEEDBACK_MS));
             } else {
-                window.AdasiToast?.error?.(msg);
+                win.AdasiToast?.error?.(msg);
             }
         } else if (action === 'export-png' && typeof handlers.onExportPng === 'function') {
             const ok = await handlers.onExportPng();
-            announce(ok ? (btn.dataset.feedbackOk || 'PNG exported') : (btn.dataset.feedbackFail || 'Export failed'));
+            announce(ok ? (btn.dataset.feedbackOk || 'Downloaded chart PNG.') : (btn.dataset.feedbackFail || 'Chart export failed.'));
         } else if (action === 'export-csv' && typeof handlers.onExportCsv === 'function') {
-            handlers.onExportCsv();
-            announce(btn.dataset.feedbackOk || 'CSV exported');
-        } else if (action === 'toggle-table') {
-            const details = frameEl.querySelector('details[data-adasi-chart-table-disclosure]');
-            if (details) {
-                details.open = !details.open;
-                btn.setAttribute('aria-pressed', details.open ? 'true' : 'false');
+            const ok = handlers.onExportCsv() !== false;
+            const msg = ok
+                ? (btn.dataset.feedbackOk || 'Downloaded CSV data.')
+                : (btn.dataset.feedbackFail || 'Chart export failed.');
+            announce(msg);
+            if (tableDialog?.contains?.(btn)) {
+                setDialogStatus(tableDialog, msg);
             }
+        } else if (action === 'copy-table') {
+            const dialog = btn.closest?.('dialog[data-adasi-chart-table-dialog]') || tableDialog;
+            const tsv = serializeTableToTsv(dialog?.querySelector?.('table'));
+            if (!tsv) {
+                const emptyMsg = btn.dataset.feedbackEmpty || 'No rows are available to copy.';
+                announce(emptyMsg);
+                setDialogStatus(dialog, emptyMsg);
+                return;
+            }
+            const ok = await copyTextToClipboard(tsv, { environment: win, anchorEl: btn });
+            const msg = ok
+                ? (btn.dataset.feedbackOk || 'Copied table data.')
+                : (btn.dataset.feedbackFail || 'Could not copy table data.');
+            announce(msg);
+            setDialogStatus(dialog, msg);
+            if (ok) {
+                clearTimeout(copyTimers.get(btn));
+                btn.dataset.copied = 'true';
+                copyTimers.set(btn, setTimeout(() => {
+                    delete btn.dataset.copied;
+                }, COPIED_FEEDBACK_MS));
+            }
+        } else if (action === 'print-table') {
+            const dialog = btn.closest?.('dialog[data-adasi-chart-table-dialog]') || tableDialog;
+            printChartTableDialog(dialog, win);
         }
     });
 }
