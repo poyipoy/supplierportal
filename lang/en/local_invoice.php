@@ -230,7 +230,7 @@ return [
         'decimal_format' => 'Enter a valid decimal number for :field.',
         'decimal_max' => 'The amount for :field exceeds the allowed maximum.',
         'receipt_role' => 'Only Finance / Cashier can record physical document receipt.',
-        'receipt_status' => 'Cannot record physical receipt: invoice status is [:status], expected WAITING_PHYSICAL_DOCUMENT.',
+        'receipt_status' => 'Cannot record physical receipt. The invoice status is :status, and it must be Waiting for Physical Document.',
         'receipt_qr' => 'The receipt QR is invalid or does not match this invoice and revision. Scan the QR on the receipt provided by the supplier.',
         'receipt_term' => 'The payment term is missing or invalid for supplier [:supplier]. Set a valid term (1–365 days) in Vendor Master before recording physical receipt.',
         'delivery_past' => 'Physical document delivery schedule cannot be in the past.',

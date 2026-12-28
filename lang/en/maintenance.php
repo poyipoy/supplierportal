@@ -80,7 +80,7 @@ return [
     'modules' => [
         'import' => [
             'quotations' => 'Quotations',
-            'purchase_requests' => 'Purchase Requests',
+            'purchase_requests' => 'Purchase Requisitions',
             'purchase_orders' => 'Purchase Orders',
             'shipments' => 'Shipments and Deliveries',
             'chat' => 'Chat',
@@ -137,12 +137,12 @@ return [
         'section_type' => 'Type',
         'section_type_description' => 'Global Maintenance overrides every module, including modules held by other records.',
         'section_modules' => 'Modules',
-        'section_modules_description' => 'All selected modules share this notice and window. Import and Local Supplier modules block both supplier and staff pages of that area, while Internal Staff & Master modules block staff pages only. Portal dashboards, profile, and notifications are blocked by Global Maintenance only.',
+        'section_modules_description' => 'All selected modules share this notice and time window. Supplier modules block both supplier and staff pages. Staff and Master modules block staff pages only. Global Maintenance blocks dashboards, profile, and notifications.',
         'section_notice' => 'User notice',
         'section_notice_description' => 'Users see exactly this title, description, start and estimated end.',
         'section_window' => 'Window',
         'section_window_description' => 'Enter times in :zone (:timezone).',
-        'start_help' => 'Required for Save & Schedule. Save & Activate uses the current server time instead.',
+        'start_help' => 'Required for Save & Schedule. Save & Activate uses the current system time.',
         'start_locked' => 'Started :time. The start of running maintenance cannot change.',
         'end_help' => 'For information only. Maintenance stays active after this time until an admin deactivates it.',
         'type_locked' => 'The type is fixed once maintenance has started.',
@@ -173,7 +173,7 @@ return [
     ],
     'confirm' => [
         'activate_title' => 'Activate this maintenance now?',
-        'activate_text' => 'Every role except Admin is blocked as soon as you confirm. The start is recorded as the current server time.',
+        'activate_text' => 'Every role except Admin is blocked as soon as you confirm. Maintenance starts at the current system time.',
         'activate_confirm' => 'Activate now',
         'deactivate_title' => 'Deactivate this maintenance?',
         'deactivate_text' => 'Every module in this record is released. Modules held by another active maintenance stay blocked. To block again, create a new record.',

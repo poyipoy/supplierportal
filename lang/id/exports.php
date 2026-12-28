@@ -1,18 +1,18 @@
 <?php
 
 return [
-    'confirmation.rows_help' => 'Jumlah baris file mengikuti struktur export yang dipilih.',
+    'confirmation.rows_help' => 'Jumlah baris berkas mengikuti struktur ekspor yang dipilih.',
     'confirmation' => [
-        'title' => 'Konfirmasi Export',
-        'help' => 'Export akan disiapkan setelah Anda mengonfirmasi. Filter yang Anda pilih akan digunakan.',
-        'submit' => 'Siapkan Export',
-        'history' => 'Riwayat Export',
+        'title' => 'Konfirmasi Ekspor',
+        'help' => 'Ekspor disiapkan setelah Anda mengonfirmasi. Filter yang Anda pilih akan diterapkan.',
+        'submit' => 'Siapkan Ekspor',
+        'history' => 'Riwayat Ekspor',
     ],
     'confirmation' => [
-        'title' => 'Konfirmasi Export',
-        'help' => 'Export akan disiapkan setelah Anda mengonfirmasi. Filter yang Anda pilih akan digunakan.',
-        'submit' => 'Siapkan Export',
-        'history' => 'Riwayat Export',
+        'title' => 'Konfirmasi Ekspor',
+        'help' => 'Ekspor disiapkan setelah Anda mengonfirmasi. Filter yang Anda pilih akan diterapkan.',
+        'submit' => 'Siapkan Ekspor',
+        'history' => 'Riwayat Ekspor',
     ],
     'advanced' => [
         'enabled' => 'Ya', 'disabled' => 'Tidak',
@@ -75,16 +75,16 @@ return [
                 '5y' => '5 Tahun',
             ],
             'placeholders' => [
-                'shipment_search' => 'cth: SHP/2026/001, No. PO, SS400...',
-                'po_search_purchasing' => 'cth: PO/08/2026, supplier, no. PR...',
-                'po_search_supplier' => 'cth: PO/08/2026, no. PR, periode...',
-                'quotation_search_purchasing' => 'cth: REQ/08/2026, material, supplier...',
-                'quotation_search_supplier' => 'cth: REQ/08/2026, material, periode...',
-                'pr_search' => 'cth: REQ/08/2026, material, periode, pembuat...',
-                'local_invoice_search' => 'cth: INV-001, LSI-2026, no. PO...',
-                'payment_voucher_search' => 'cth: no. voucher, penerima, referensi...',
-                'advance_search' => 'cth: CLM-2026, no. voucher, karyawan...',
-                'price_history_doc_search' => 'cth: REQ/11/2026, PO/11/2026',
+                'shipment_search' => 'Contoh: SHP/2026/001, No. PO, SS400...',
+                'po_search_purchasing' => 'Contoh: PO/08/2026, supplier, no. PR...',
+                'po_search_supplier' => 'Contoh: PO/08/2026, no. PR, periode...',
+                'quotation_search_purchasing' => 'Contoh: REQ/08/2026, material, supplier...',
+                'quotation_search_supplier' => 'Contoh: REQ/08/2026, material, periode...',
+                'pr_search' => 'Contoh: REQ/08/2026, material, periode, pembuat...',
+                'local_invoice_search' => 'Contoh: INV-001, LSI-2026, no. PO...',
+                'payment_voucher_search' => 'Contoh: no. voucher, penerima, referensi...',
+                'advance_search' => 'Contoh: CLM-2026, no. voucher, karyawan...',
+                'price_history_doc_search' => 'Contoh: REQ/11/2026, PO/11/2026',
             ],
             'hints' => [
                 'shipment_search' => 'Mencari no. pengiriman, no. PO, nama material, supplier, dan catatan.',
@@ -164,7 +164,7 @@ return [
     'closure.amount_idr' => 'Nilai IDR',
     'closure.mtc_count' => 'Jumlah Lampiran MTC',
     'job_labels' => [
-        'pr_summary' => 'Rekap Permintaan Pembelian',
+        'pr_summary' => 'Rekap Purchase Requisition',
         'po_summary' => 'Rekap PO',
         'shipment_summary' => 'Rekap Pengiriman & Logistik',
         'quotation_summary' => 'Rekap Penawaran',
@@ -190,8 +190,8 @@ return [
         'history' => 'Riwayat Ekspor',
     ],
     'sources' => [
-        'requisition' => 'permintaan pembelian',
-        'requisitions' => 'permintaan pembelian',
+        'requisition' => 'PR',
+        'requisitions' => 'PR',
         'purchase_order' => 'PO',
         'purchase_orders' => 'PO',
         'quotation' => 'penawaran',
@@ -383,7 +383,7 @@ return [
         'invalid_configuration' => 'Konfigurasi ekspor ini tidak lagi valid dan tidak dapat dijalankan.',
     ],
     'progress' => [
-        'queued' => 'Menunggu worker ekspor.',
+        'queued' => 'Menunggu antrean ekspor.',
         'preparing' => 'Menyiapkan data ekspor.',
         'rows' => ':processed dari :total baris diproses.',
         'generating' => 'Membuat workbook Excel.',

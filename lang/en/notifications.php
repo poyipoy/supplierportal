@@ -6,7 +6,7 @@ return [
         'resubmitted' => ['title' => 'Supplier Registration Resubmitted', 'message' => 'Supplier :company has resubmitted their registration with revisions.'],
         'revision_requested' => ['title' => 'Supplier Registration Revision Requested', 'message' => 'Revision requested for supplier :company by :reviewer.'],
         'rejected' => ['title' => 'Supplier Registration Rejected', 'message' => 'Registration for supplier :company was rejected by :reviewer.'],
-        'approved' => ['title' => 'Supplier Registration Approved', 'message' => 'Supplier :company has been approved with portal scope(s): :scopes.'],
+        'approved' => ['title' => 'Supplier Registration Approved', 'message' => 'Supplier :company is approved with portal access: :scopes.'],
         'scopes' => ['import' => 'Material Procurement', 'local' => 'Local Supplier', 'both' => 'Material Procurement, Local Supplier'],
     ],
 
@@ -37,7 +37,7 @@ return [
         'cannot_reject' => 'This quotation cannot be rejected.',
         'no_available_items' => 'Cannot reject a quotation that has no available items.',
     ],
-    'validation' => ['available_boolean' => 'Choose only notifications available for your account and boolean values.', 'unsupported_field' => 'This field is not supported by notification preferences.'],
+    'validation' => ['available_boolean' => 'Choose only notifications available for your account with on or off values.', 'unsupported_field' => 'This field is not supported by notification preferences.'],
     'exports' => [
         'completed' => [
             'title' => 'Export Completed',

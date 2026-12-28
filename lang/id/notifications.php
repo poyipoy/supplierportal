@@ -14,12 +14,14 @@ return [
     'conversation' => [
         'muted' => 'Notifikasi percakapan dibisukan.',
         'unmuted' => 'Notifikasi percakapan diaktifkan kembali.',
-        'revise_unavailable' => 'Mohon revisi penawaran untuk PR :pr_number karena semua item ditandai tidak tersedia.',
-        'revise_expired' => 'Mohon revisi penawaran untuk PR :pr_number karena masa berlaku penawaran telah berakhir.',
+        'revise_unavailable' => 'Silakan revisi penawaran untuk PR :pr_number karena semua item ditandai tidak tersedia.',
+        'revise_expired' => 'Silakan revisi penawaran untuk PR :pr_number karena masa berlaku penawaran telah berakhir.',
         'with_revision_note' => ":message\n\nCatatan revisi: :note",
-        'extend_validity' => 'Mohon perpanjang masa berlaku penawaran untuk PR :pr_number.',
-        'confirm_delivery' => 'Mohon konfirmasi estimasi pengiriman terbaru untuk PR :pr_number.',
-        'revise_price' => "Mohon revisi harga penawaran untuk PR :pr_number.\n\nCatatan revisi: :note",
+        'extend_validity' => 'Silakan perpanjang masa berlaku penawaran untuk PR :pr_number.',
+        'confirm_delivery' => 'Silakan konfirmasi estimasi pengiriman terbaru untuk PR :pr_number.',
+        'revise_price' => 'Silakan revisi harga penawaran untuk PR :pr_number.
+
+Catatan revisi: :note',
         'rejected_with_note' => "Penawaran untuk PR :pr_number ditolak oleh Pengadaan.\n\nCatatan: :note",
         'with_note' => ":message\n\nCatatan: :note",
         'empty_message' => 'Masukkan pesan atau lampirkan setidaknya satu berkas.',
@@ -105,8 +107,8 @@ return [
             'description' => 'Satu pengingat saat Advance Payment belum dipertanggungjawabkan melewati batas.',
         ],
         'pr_submitted' => [
-            'label' => 'Permintaan pembelian diajukan',
-            'description' => 'Permintaan pembelian diajukan untuk diperiksa.',
+            'label' => 'PR diajukan',
+            'description' => 'PR diajukan untuk diperiksa.',
         ],
         'pr_supplier_invited' => [
             'label' => 'Ditambahkan ke requisition',
@@ -177,8 +179,8 @@ return [
             'description' => 'Masa berlaku atau batas waktu respons negosiasi telah berakhir.',
         ],
         'po_issued' => [
-            'label' => 'Pesanan pembelian diterbitkan',
-            'description' => 'Pesanan pembelian diterbitkan untuk item yang diberikan kepada Anda.',
+            'label' => 'Purchase Order diterbitkan',
+            'description' => 'Purchase Order diterbitkan untuk item yang diberikan kepada Anda.',
         ],
         'document_status_updated' => [
             'label' => 'Status dokumen impor diperbarui',
@@ -246,11 +248,11 @@ return [
         ],
         'local_invoice_revision_requested' => [
             'label' => 'Revisi invoice diminta',
-            'description' => 'Keuangan meminta revisi invoice Anda.',
+            'description' => 'Finance meminta revisi invoice Anda.',
         ],
         'local_invoice_rejected' => [
             'label' => 'Invoice ditolak',
-            'description' => 'Keuangan menolak pengajuan invoice Anda.',
+            'description' => 'Finance menolak pengajuan invoice Anda.',
         ],
         'local_invoice_partial_payment' => [
             'label' => 'Koreksi pembayaran diperlukan',
@@ -322,7 +324,7 @@ return [
         ],
         'supplier_audit_result_published' => [
             'label' => 'Hasil Supplier Audit terbit',
-            'description' => 'Purchasing menerbitkan atau mengganti file hasil Supplier Audit Anda.',
+            'description' => 'Purchasing menerbitkan atau mengganti berkas hasil Supplier Audit Anda.',
         ],
         'supplier_audit_cancelled' => [
             'label' => 'Supplier Audit dibatalkan',
@@ -342,10 +344,10 @@ return [
         ],
     ],
     'categories' => [
-        'requisitions' => 'Permintaan pembelian',
+        'requisitions' => 'Purchase Requisition',
         'quotations' => 'Penawaran',
         'conversations' => 'Percakapan',
-        'purchase_orders' => 'Pesanan pembelian',
+        'purchase_orders' => 'Purchase Order',
         'documents' => 'Dokumen',
         'shipments_qc' => 'Pengiriman dan QC',
         'claims' => 'Klaim material',
@@ -380,7 +382,7 @@ return [
             ],
             'revision_requested' => [
                 'title' => 'Revisi invoice diminta',
-                'message' => ':submission - Mohon revisi invoice :invoice. :reason',
+                'message' => ':submission - Silakan revisi invoice :invoice. :reason',
             ],
             'rejected' => [
                 'title' => 'Invoice ditolak',

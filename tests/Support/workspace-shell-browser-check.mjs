@@ -993,7 +993,7 @@ try {
         return document.documentElement.lang === 'id'
             && freqTitle === 'Sering Digunakan'
             && refreshLabel === 'Muat ulang tab'
-            && prLbl === 'Permintaan Pembelian'
+            && prLbl === 'Purchase Requisition'
             && childLbl === 'Buat PR'
             && f?.contentDocument?.documentElement?.lang === 'id';
     })()`, 25000);
@@ -1027,10 +1027,10 @@ try {
     assert.equal(idTranslatedState.freqTitle, 'Sering Digunakan');
     assert.equal(idTranslatedState.allModulesTitle, 'Semua Modul');
     assert.equal(idTranslatedState.refreshLabel, 'Muat ulang tab');
-    assert.ok(idTranslatedState.prParentLabels.every((l) => l === 'Permintaan Pembelian'), `Expected Permintaan Pembelian on PR parent tabs, got ${JSON.stringify(idTranslatedState.prParentLabels)}`);
+    assert.ok(idTranslatedState.prParentLabels.every((l) => l === 'Purchase Requisition'), `Expected Purchase Requisition on PR parent tabs, got ${JSON.stringify(idTranslatedState.prParentLabels)}`);
     assert.equal(idTranslatedState.prChildLabel, 'Buat PR');
     assert.equal(idTranslatedState.supLabel, 'Supplier Impor');
-    assert.equal(idTranslatedState.topbarTitle, 'Permintaan Pembelian');
+    assert.equal(idTranslatedState.topbarTitle, 'Purchase Requisition');
     assert.equal(idTranslatedState.preservedInput, 'INFOR-MULTI-PR-1', 'Locale switch must preserve user-typed inputs inside active iframe');
     if (enSeedCheck.headers.length > 0 && idTranslatedState.frameHeaders.length > 0) {
         assert.notDeepEqual(idTranslatedState.frameHeaders, enSeedCheck.headers, 'AG Grid column headers inside iframe must translate on locale switch');

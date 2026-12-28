@@ -77,7 +77,7 @@ return [
         'delivery_notes' => 'Delivery note remarks',
         'cashier_schedule' => 'Cashier Payment Schedule',
         'supplier_account' => 'Supplier Payment Account',
-        'master_help' => 'Query and report local supplier invoices across periods, settlement statuses, and payment amount summaries.',
+        'master_help' => 'Search and review local supplier invoices across periods, settlement statuses, and payment totals.',
         'vendor_v2' => 'Vendor Master',
         'npwp_number' => 'NPWP Number:',
         'finance_department' => 'FINANCE & ACCOUNTS PAYABLE DEPARTMENT',

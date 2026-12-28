@@ -109,7 +109,7 @@ class AuthRateLimitingTest extends TestCase
         $this->post(route('profile.two-factor.confirm'), ['code' => 'invalid'])
             ->assertTooManyRequests()
             ->assertHeader('Retry-After')
-            ->assertSee('Back to MFA Setup');
+            ->assertSee('Back to 2FA Setup');
     }
 
     public function test_regular_html_throttles_redirect_to_a_safe_previous_page_with_a_warning(): void

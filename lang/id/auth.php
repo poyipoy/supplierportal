@@ -66,14 +66,14 @@ Email Terdaftar: [Email Terdaftar]',
     'password_assistance.subject' => 'Supplier Portal - Permintaan Bantuan Kata Sandi',
     'password_assistance.template' => 'Yth. Tim Dukungan,
 
-Saya memohon bantuan untuk mengatur ulang kata sandi Supplier Portal.
+Saya meminta bantuan untuk mengatur ulang kata sandi Portal Supplier.
 
 Nama Perusahaan: [Nama Perusahaan]
 Nama Supplier: [Nama Supplier]
 Email Terdaftar: [Email Terdaftar]
 Narahubung: [Narahubung]
 
-Mohon bantuan untuk proses pengaturan ulang kata sandi.
+Silakan bantu proses pengaturan ulang kata sandi saya.
 
 Terima kasih.',
     'confirm.title' => 'Konfirmasi Kata Sandi - ADASI Supplier Portal',
@@ -116,7 +116,7 @@ Terima kasih.',
     'feedback.many_attempts' => 'Terlalu Banyak Percobaan.',
     'feedback.back_verification' => 'Kembali ke Verifikasi',
     'feedback.back_security' => 'Kembali ke Keamanan',
-    'feedback.back_setup' => 'Kembali ke Penyiapan MFA',
+    'feedback.back_setup' => 'Kembali ke Pengaturan 2FA',
     'feedback.wait' => 'Terlalu banyak permintaan. Tunggu sebentar sebelum mencoba lagi.',
     'feedback.wait_minutes' => '{1} Terlalu banyak permintaan. Tunggu :count menit sebelum mencoba lagi.|[2,*] Terlalu banyak permintaan. Tunggu :count menit sebelum mencoba lagi.',
     'feedback.wait_seconds' => '{1} Terlalu banyak permintaan. Tunggu :count detik sebelum mencoba lagi.|[2,*] Terlalu banyak permintaan. Tunggu :count detik sebelum mencoba lagi.',
@@ -127,8 +127,8 @@ Terima kasih.',
     'feedback.disabled' => 'Autentikasi dua faktor dinonaktifkan.',
     'feedback.other_sessions_out' => 'Sesi aktif lainnya telah keluar.',
     'feedback.account_update' => 'Pembaruan akun',
-    'feedback.wait_title' => 'Mohon Tunggu - ADASI Supplier Portal',
-    'feedback.wait_before' => 'Mohon tunggu',
+    'feedback.wait_title' => 'Silakan Tunggu - ADASI Supplier Portal',
+    'feedback.wait_before' => 'Silakan tunggu',
     'feedback.wait_after' => 'sebelum mencoba kembali.',
     'feedback.wait_moment' => 'sebentar',
     'feedback.minutes' => '{1} :count menit|[2,*] :count menit',

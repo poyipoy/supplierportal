@@ -76,7 +76,7 @@ return [
         'delivery_notes' => 'Catatan Surat Jalan',
         'cashier_schedule' => 'Jadwal Pembayaran Kasir',
         'supplier_account' => 'Rekening Pembayaran Supplier',
-        'master_help' => 'Pusat query dan pelaporan seluruh invoice supplier lokal lintas periode, status pelunasan, dan rekapitulasi nilai pembayaran.',
+        'master_help' => 'Cari dan tinjau seluruh invoice supplier lokal lintas periode, status pelunasan, dan total pembayaran.',
         'vendor_v2' => 'Master Data Supplier',
         'npwp_number' => 'Nomor NPWP:',
         'finance_department' => 'DEPARTEMEN FINANCE & UTANG USAHA',
