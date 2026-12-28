@@ -638,7 +638,7 @@ class ArrivalScheduleTest extends TestCase
         $idUser = $this->purchasing->fresh();
         $this->page($idUser)
             ->assertSee('Jadwal Kedatangan')
-            ->assertSee('Pesanan Pembelian')
+            ->assertSee('Purchase Order')
             ->assertSee('Pengiriman')
             ->assertSee('Kalender');
         $this->assertSame('Terlambat 8 hari', $this->gridRows($idUser, 'po')[0]['cells']['due_days']['label']);

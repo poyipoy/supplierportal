@@ -30,7 +30,7 @@ return [
     'notification' => 'Notification',
     'security' => 'Security',
     'active_sessions' => 'Active Sessions',
-    'two_factor' => 'Two-Factor Authentication',
+    'two_factor' => 'Two-Factor Authentication (2FA)',
     'quick_access' => 'Quick Access',
     'customization' => 'Customization',
     'currency_usd' => 'US Dollar',

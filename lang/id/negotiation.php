@@ -16,8 +16,8 @@ return [
         'no_active_buyer' => 'Tidak ada penanggung jawab Purchasing aktif untuk quotation ini.',
         'offer_version_conflict' => 'Muat ulang halaman dan tinjau penawaran terbaru sebelum melanjutkan.',
         'invalid_transition' => 'Tindakan ini tidak tersedia untuk status negosiasi saat ini.',
-        'idempotency_key_required' => 'Header Idempotency-Key UUID v4 yang valid wajib disertakan.',
-        'idempotency_key_reused' => 'Idempotency-Key ini sudah pernah dipakai dengan isi permintaan yang berbeda.',
-        'invalid_client_message_id' => 'Penanda pesan klien harus berupa UUID yang valid.',
+        'idempotency_key_required' => 'Penanda permintaan tidak valid. Muat ulang halaman dan coba lagi.',
+        'idempotency_key_reused' => 'Permintaan ini sudah pernah dipakai dengan isi berbeda. Muat ulang halaman dan coba lagi.',
+        'invalid_client_message_id' => 'Penanda pesan tidak valid. Muat ulang halaman dan coba lagi.',
     ],
 ];

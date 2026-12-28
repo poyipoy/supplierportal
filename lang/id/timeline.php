@@ -18,7 +18,7 @@ return [
         'material_progress' => 'Progres material diperbarui',
     ],
     'document' => [
-        'pr' => 'Permintaan pembelian',
+        'pr' => 'Purchase Requisition',
         'quotation' => 'Penawaran',
         'po' => 'Purchase Order',
         'shipment' => 'Shipment',
@@ -51,7 +51,7 @@ return [
     'items' => '{1} 1 item|[2,*] :count item',
     'reason' => [
         'label' => 'Catatan',
-        'automatic' => 'Diperbarui otomatis dari shipment, inspeksi, dan klaim.',
+        'automatic' => 'Diperbarui dari pengiriman, inspeksi, dan klaim.',
     ],
     'notice' => [
         'truncated' => 'Hanya :count catatan terbaru yang ditampilkan. Masih ada catatan yang lebih lama.',

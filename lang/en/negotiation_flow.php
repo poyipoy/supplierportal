@@ -1,8 +1,8 @@
 <?php
 
 return [
-    'counter_sent' => 'Purchasing sent counter-offer v:version. Please reply by :date.',
-    'counter_replaced' => 'Purchasing replaced the counter-offer with v:version. Please reply by :date.',
+    'counter_sent' => 'Purchasing sent counter-offer v:version. Reply by :date.',
+    'counter_replaced' => 'Purchasing replaced the counter-offer with v:version. Reply by :date.',
     'counter_accepted' => 'Supplier accepted counter-offer v:basis as offer v:version.',
     'offer_held' => 'Supplier kept the current offer as v:version.',
     'offer_expired' => 'The offer expired after :date.',
@@ -27,9 +27,9 @@ return [
     'errors' => [
         'counter_unchanged' => 'The counter-offer does not change anything from the current offer.',
         'counter_currency' => 'A counter-offer must use the same currency as the supplier offer.',
-        'counter_item' => 'Only items the supplier offered as available can be countered.',
+        'counter_item' => 'You can counter only items the supplier offered as available.',
         'counter_qty' => 'The counter quantity must be between 1 and the PR quantity.',
-        'counter_legacy_qty' => 'The quantity of an item without an offered weight cannot be countered.',
+        'counter_legacy_qty' => 'You cannot counter quantity for items without an offered weight.',
         'counter_validity' => 'The offer validity must not end before the response deadline.',
         'counter_due_date' => 'The response deadline must be tomorrow or later.',
         'no_open_counter' => 'There is no counter-offer to answer.',
@@ -39,9 +39,9 @@ return [
         'approval_reason_required' => 'Enter a reason.',
         'approval_not_allowed' => 'You cannot decide this approval request.',
         'approval_expired' => 'The offer expired before the approval decision.',
-        'award_counter_open' => 'This quotation has an unanswered counter-offer and cannot be awarded.',
-        'award_pending_approval' => 'This quotation is waiting for approval and cannot be awarded.',
-        'award_needs_approval' => 'This quotation needs approval before it can be awarded.',
+        'award_counter_open' => 'You cannot award this quotation while a counter-offer is still open.',
+        'award_pending_approval' => 'You cannot award this quotation while it waits for approval.',
+        'award_needs_approval' => 'Approve this quotation before awarding it.',
     ],
     'settings' => [
         'title' => 'Negotiation approval',
@@ -51,6 +51,6 @@ return [
         'reason' => 'Reason for change',
         'save' => 'Save settings',
         'saved' => 'Negotiation approval settings saved.',
-        'help' => 'Offers at or above the threshold, or without an exchange rate, need approval from a listed approver other than the requester.',
+        'help' => 'Offers at or above the threshold, or without an exchange rate, need approval. A listed approver other than the requester must approve.',
     ],
 ];

@@ -82,7 +82,7 @@ class PriceComparisonItemAwardTest extends TestCase
             ->get(route('purchasing.comparison.inter-supplier', ['pr_id' => $pr]));
 
         $response->assertOk();
-        $response->assertSee('Purchase Order(s) Already Generated');
+        $response->assertSee('Purchase Orders Already Generated');
         $response->assertSee($po->po_number);
         $response->assertSee(route('purchasing.purchase-orders.show', $po), false);
         $response->assertDontSee('value="generate_pos"', false);
@@ -113,7 +113,7 @@ class PriceComparisonItemAwardTest extends TestCase
             ->get(route('purchasing.comparison.inter-supplier', ['pr_id' => $pr]));
 
         $response->assertOk();
-        $response->assertSee('Existing Purchase Order(s)');
+        $response->assertSee('Existing Purchase Orders');
         $response->assertSee($po->po_number);
         $response->assertSee('value="generate_pos"', false);
         $response->assertSee('name="awards['.$pr->items[1]->id.']"', false);
@@ -253,7 +253,7 @@ class PriceComparisonItemAwardTest extends TestCase
             ->get(route('purchasing.comparison.inter-supplier', ['pr_id' => $pr]));
 
         $comparisonResponse->assertOk();
-        $comparisonResponse->assertSee('Purchase Order(s) Already Generated');
+        $comparisonResponse->assertSee('Purchase Orders Already Generated');
         $comparisonResponse->assertSee($poA->po_number);
         $comparisonResponse->assertSee($poB->po_number);
         $comparisonResponse->assertSee(route('purchasing.purchase-orders.show', $poA), false);

@@ -56,9 +56,9 @@ return [
         'supplier_response_and_resolution' => 'Tanggapan dan Penyelesaian Supplier',
         'supplier_response_deadline' => 'Batas Waktu Tanggapan Supplier',
         'view_full_qc_inspection_report' => 'Lihat Laporan Inspeksi QC Lengkap',
-        'e_g_full_lot_replacement_within_14_days_or_credit_note_on_next_invoice' => 'mis. Penggantian seluruh lot dalam 14 hari atau nota kredit pada invoice berikutnya...',
-        'e_g_root_cause_cutting_line_calibration_drift_corrective_replacement_lot_scheduled_for_dispatch_on_1' => 'mis. Penyebab: kalibrasi jalur pemotongan menyimpang. Perbaikan: lot pengganti dijadwalkan dikirim 15-Sep...',
-        'e_g_thickness_deviation_actual_34_2mm_vs_spec_35_0mm_surface_crack_on_2_pcs' => 'mis. Penyimpangan ketebalan (aktual 34,2mm vs spesifikasi 35,0mm), retak permukaan pada 2 pcs...',
+        'e_g_full_lot_replacement_within_14_days_or_credit_note_on_next_invoice' => 'Contoh: Penggantian seluruh lot dalam 14 hari atau nota kredit pada invoice berikutnya...',
+        'e_g_root_cause_cutting_line_calibration_drift_corrective_replacement_lot_scheduled_for_dispatch_on_1' => 'Contoh: Penyebab: kalibrasi jalur pemotongan menyimpang. Perbaikan: lot pengganti dijadwalkan dikirim 15-Sep...',
+        'e_g_thickness_deviation_actual_34_2mm_vs_spec_35_0mm_surface_crack_on_2_pcs' => 'Contoh: Penyimpangan ketebalan (aktual 34,2mm vs spesifikasi 35,0mm), retak permukaan pada 2 pcs...',
         'official_explanation_and_proposed_action' => 'Penjelasan Resmi dan Tindakan yang Diusulkan',
         'open_negotiation_chat' => 'Buka Percakapan Negosiasi',
         'problem_description_and_discrepancy' => 'Deskripsi Masalah dan Ketidaksesuaian',
@@ -109,8 +109,8 @@ return [
         'give_response' => 'Beri Tanggapan',
     ],
     'notify' => [
-        'created_body' => 'Anda menerima klaim baru untuk PO :po. Harap tanggapi sebelum :deadline.',
-        'resolved_body' => 'Klaim untuk PO :po telah ditandai selesai oleh Pengadaan.',
+        'created_body' => 'Anda menerima klaim baru untuk PO :po. Silakan tanggapi sebelum :deadline.',
+        'resolved_body' => 'Purchasing menandai klaim untuk PO :po selesai.',
         'responded_body' => 'Supplier telah menanggapi klaim untuk PO :po.',
     ],
     'titles' => [

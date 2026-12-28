@@ -99,7 +99,7 @@ return [
     ],
     'export' => [
         'button' => 'Ekspor XLSX',
-        'report_title' => 'Laporan Scorecard Performa Supplier Impor (v2)',
+        'report_title' => 'Laporan Scorecard Performa Import Supplier',
         'period_meta' => 'Periode Rolling: :months Bulan Terakhir (:start – :end WIB)',
         'label_all' => 'Scorecard Supplier Impor (Semua, :months Bln)',
         'label_single' => 'Scorecard Supplier Impor (:supplier, :months Bln)',
@@ -190,7 +190,7 @@ return [
             'review_notes' => 'Alasan Penolakan',
         ],
         'placeholders' => [
-            'document_number' => 'mis. LIC-2026-001',
+            'document_number' => 'Contoh: LIC-2026-001',
             'review_notes' => 'Jelaskan alasan dokumen ini belum dapat disetujui.',
         ],
         'actions' => [

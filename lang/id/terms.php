@@ -1,8 +1,8 @@
 <?php
 
 return [
-    'purchase_requisition' => 'Permintaan Pembelian',
-    'purchase_order' => 'Pesanan Pembelian',
+    'purchase_requisition' => 'Purchase Requisition',
+    'purchase_order' => 'Purchase Order',
     'goods_receipt' => 'Penerimaan Barang',
     'quotation' => 'Penawaran',
     'negotiation' => 'Negosiasi',
@@ -30,7 +30,7 @@ return [
     'notification' => 'Notifikasi',
     'security' => 'Keamanan',
     'active_sessions' => 'Sesi Aktif',
-    'two_factor' => 'Autentikasi Dua Faktor',
+    'two_factor' => 'Verifikasi 2 Langkah (2FA)',
     'quick_access' => 'Akses Cepat',
     'customization' => 'Kustomisasi',
     'currency_usd' => 'Dolar Amerika Serikat',

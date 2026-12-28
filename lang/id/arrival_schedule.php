@@ -4,7 +4,7 @@ return [
     'title' => 'Jadwal Kedatangan',
     'views' => 'Tampilan jadwal kedatangan',
     'tabs' => [
-        'po' => 'Pesanan Pembelian',
+        'po' => 'Purchase Order',
         'shipment' => 'Pengiriman',
         'calendar' => 'Kalender',
     ],
@@ -12,7 +12,7 @@ return [
         'all_open' => 'Semua Terbuka',
         'due_7_days' => 'Tiba 7 Hari ke Depan',
         'all_shipments' => 'Semua Aktif',
-        'filter_label' => 'Saring jadwal berdasarkan status',
+        'filter_label' => 'Filter jadwal berdasarkan status',
     ],
     'columns' => [
         'due_days' => 'Sisa Hari',

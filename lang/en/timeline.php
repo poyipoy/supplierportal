@@ -51,7 +51,7 @@ return [
     'items' => '{1} 1 item|[2,*] :count items',
     'reason' => [
         'label' => 'Note',
-        'automatic' => 'Updated automatically from shipments, inspections and claims.',
+        'automatic' => 'Updated from shipments, inspections, and claims.',
     ],
     'notice' => [
         'truncated' => 'Only the latest :count entries are shown. Older entries exist.',

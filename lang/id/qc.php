@@ -3,7 +3,7 @@
 return [
     'closure.inspect_title' => 'Periksa :number',
     'confirmations' => [
-        'save_body' => 'Hasil inspeksi tidak dapat diubah setelah disimpan. Status PO dan Klaim Mutu akan diperbarui otomatis.',
+        'save_body' => 'Hasil inspeksi tidak dapat diubah setelah disimpan. Sistem memperbarui status PO dan Klaim Mutu secara langsung.',
     ],
     'copy' => [
         'action' => 'Tindakan',
@@ -79,13 +79,13 @@ return [
         'width_mm' => 'Lebar (mm)',
         'no_inspection_records_available' => 'Tidak ada data inspeksi.',
         'no_inspections_recorded_yet' => 'Belum ada inspeksi tercatat',
-        'no_purchase_order' => 'Nomor Pesanan Pembelian',
+        'no_purchase_order' => 'Nomor PO',
         'outcome_ng_defective' => 'HASIL: NG (CACAT)',
         'outcome_ok_passed' => 'HASIL: OK (LULUS)',
         'print_official_qc_inspection_report' => 'Cetak Laporan Inspeksi QC Resmi',
         'print_pdf' => 'Cetak PDF',
         'process_arrived_shipments_waiting_for_quality_evaluation_and_review_completed_inspection_history' => 'Tangani pengiriman tiba yang menunggu evaluasi mutu dan tinjau riwayat inspeksi selesai.',
-        'purchase_order_and_shipment_arrival_context' => 'Konteks Pesanan Pembelian dan Kedatangan Pengiriman',
+        'purchase_order_and_shipment_arrival_context' => 'Konteks PO dan Kedatangan Pengiriman',
         'qc_ok_and_ng_distribution' => 'Distribusi QC OK dan NG',
         'qc_ok_and_ng_distribution_chart' => 'Grafik distribusi QC OK dan NG.',
         'qc_ok_and_ng_trend_by_period' => 'Tren QC OK dan NG per periode',
@@ -111,7 +111,7 @@ return [
         'ng_evidence_photos_must_be_jpg_jpeg_or_png_files' => 'Foto bukti NG harus berupa berkas JPG, JPEG, atau PNG.',
         'ng_evidence_photos_were_not_uploaded_please_upload_the_evidence_photos_again_before_saving_the_inspe' => 'Foto bukti NG belum diunggah. Unggah kembali sebelum menyimpan inspeksi.',
         'ng_material_found' => 'Material NG Ditemukan',
-        'the_export_request_was_accepted_the_file_will_download_automatically_when_ready' => 'Permintaan ekspor diterima. Berkas akan diunduh otomatis saat siap.',
+        'the_export_request_was_accepted_the_file_will_download_automatically_when_ready' => 'Permintaan ekspor diterima. Berkas akan diunduh saat siap.',
         'the_inspected_material_does_not_match_this_po' => 'Material yang diinspeksi tidak sesuai PO ini.',
         'the_inspection_must_contain_every_item_from_the_selected_shipment_for_this_purchase_order_exactly_on' => 'Inspeksi harus mencakup setiap item pengiriman terpilih untuk PO ini tepat sekali.',
         'the_specified_shipment_could_not_be_found' => 'Pengiriman yang diminta tidak ditemukan.',
@@ -145,7 +145,7 @@ return [
     'notify' => [
         'ok_title' => 'Inspeksi QC Selesai',
         'ok_body' => 'Material dari :po telah lulus inspeksi QC.',
-        'ng_body' => 'Material dari :po ditandai NG oleh QC. Harap ajukan klaim ke supplier.',
+        'ng_body' => 'Material dari :po ditandai NG oleh QC. Silakan ajukan klaim ke supplier.',
     ],
     'feedback' => [
         'already_inspected' => 'Pengiriman untuk PO :po sudah diinspeksi.',

@@ -1,8 +1,8 @@
 <?php
 
 return [
-    'counter_sent' => 'Purchasing mengirim counter-offer v:version. Mohon dijawab paling lambat :date.',
-    'counter_replaced' => 'Purchasing mengganti counter-offer dengan v:version. Mohon dijawab paling lambat :date.',
+    'counter_sent' => 'Purchasing mengirim counter-offer v:version. Silakan jawab paling lambat :date.',
+    'counter_replaced' => 'Purchasing mengganti counter-offer dengan v:version. Silakan jawab paling lambat :date.',
     'counter_accepted' => 'Supplier menerima counter-offer v:basis sebagai penawaran v:version.',
     'offer_held' => 'Supplier mempertahankan penawaran saat ini sebagai v:version.',
     'offer_expired' => 'Penawaran kedaluwarsa setelah :date.',
@@ -51,6 +51,6 @@ return [
         'reason' => 'Alasan perubahan',
         'save' => 'Simpan pengaturan',
         'saved' => 'Pengaturan persetujuan negosiasi tersimpan.',
-        'help' => 'Penawaran yang sama dengan atau di atas batas, atau tanpa kurs, memerlukan persetujuan dari approver terdaftar selain pengaju.',
+        'help' => 'Penawaran di atas atau sama dengan batas, atau tanpa kurs, memerlukan persetujuan. Approver terdaftar selain pengaju wajib menyetujuinya.',
     ],
 ];

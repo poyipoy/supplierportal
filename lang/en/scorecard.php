@@ -8,7 +8,7 @@ return [
     'detail_title' => 'Performance Scorecard Detail: :supplier',
     'detail_eyebrow' => 'Scorecard Audit Detail',
     'subtitle' => 'Live rolling evaluation (:months months WIB: :start – :end) based on :count QC-inspected POs.',
-    'no_data_subtitle' => 'At least 1 QC-inspected Purchase Order within the selected rolling period (:start – :end) is required to assign a Grade.',
+    'no_data_subtitle' => 'A Grade needs at least 1 QC-inspected Purchase Order in the selected period (:start – :end).',
     'total_score' => 'Total Score',
     'total_score_out_of' => ':score / 100.00',
     'grade_label' => 'Grade',
@@ -99,7 +99,7 @@ return [
     ],
     'export' => [
         'button' => 'Export XLSX',
-        'report_title' => 'Import Supplier Performance Scorecard Report (v2)',
+        'report_title' => 'Import Supplier Performance Scorecard Report',
         'period_meta' => 'Rolling Period: Last :months Months (:start – :end WIB)',
         'label_all' => 'Import Supplier Scorecard (All, :months M)',
         'label_single' => 'Import Supplier Scorecard (:supplier, :months M)',
@@ -190,8 +190,8 @@ return [
             'review_notes' => 'Rejection Notes',
         ],
         'placeholders' => [
-            'document_number' => 'e.g., LIC-2026-001',
-            'review_notes' => 'State why this document cannot be approved.',
+            'document_number' => 'Example: LIC-2026-001',
+            'review_notes' => 'Explain why you cannot approve this document.',
         ],
         'actions' => [
             'upload' => 'Upload Document',
@@ -211,14 +211,14 @@ return [
         'errors' => [
             'supplier_not_import' => 'Legal documents can only be managed for Import Suppliers.',
             'reviewer_unauthorized' => 'You are not authorized to review legal documents.',
-            'reject_notes_required' => 'Rejection notes are required when rejecting a legal document.',
+            'reject_notes_required' => 'Enter rejection notes before rejecting a legal document.',
             'already_reviewed' => 'This legal document submission has already been reviewed.',
         ],
         'notify' => [
             'submitted_title' => 'New Import Supplier Legal Document Submitted',
             'submitted_body' => ':supplier uploaded :doc_type and is awaiting verification.',
             'approved_title' => 'Legal Document Approved',
-            'approved_body' => 'Your :doc_type submission has been verified and activated.',
+            'approved_body' => 'Purchasing verified and activated your :doc_type document.',
             'rejected_title' => 'Legal Document Rejected',
             'rejected_body' => 'Your :doc_type submission was rejected. Notes: :notes',
         ],
