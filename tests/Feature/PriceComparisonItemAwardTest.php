@@ -53,7 +53,7 @@ class PriceComparisonItemAwardTest extends TestCase
         $response->assertSee('Offer Selection &amp; PO Grouping Preview', false);
         $response->assertSee('award-radio');
         $response->assertSee('Save Selected Offers');
-        $response->assertSee('Confirm Selection &amp; Generate PO(s)', false);
+        $response->assertSee('Confirm Selection &amp; Generate POs', false);
         $response->assertSee('name="action"', false);
         $response->assertSee('value="generate_pos"', false);
     }

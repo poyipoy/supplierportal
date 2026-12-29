@@ -162,7 +162,7 @@ class LocalizationImportRenderingTest extends TestCase
                 'many_items' => '2 item',
                 'one_quotation' => '1 penawaran',
                 'many_quotations' => '2 penawaran',
-                'delete' => 'Hapus permintaan pembelian',
+                'delete' => 'Hapus PR',
                 'more' => '+2 lainnya',
             ],
         ];

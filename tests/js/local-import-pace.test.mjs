@@ -27,6 +27,6 @@ test('remaining time is shown in seconds under a minute and in whole minutes abo
 
 test('a waiting import names its place in the queue before the usual help', () => {
     const { queueHelp } = helpers('en');
-    assert.match(queueHelp({ queue_position: 3 }), /^Position 3 in the queue\. The file has been received/);
+    assert.match(queueHelp({ queue_position: 3 }), /^Position 3 in the queue\. The file is waiting for review\./);
     assert.equal(queueHelp({ queue_position: null }), queueHelp({}));
 });

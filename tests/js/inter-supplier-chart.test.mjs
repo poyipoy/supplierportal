@@ -126,7 +126,7 @@ test('screen reader summary names the lowest supplier per material', () => {
 
     assert.equal(
         summary(chartData, i18n, format),
-        'Lowest: 1.2316 Krakatau Rp 10000; SKD11 Krakatau Rp 20000; SKD11 Posco Rp 12000; Aluminium 7075 Nippon Rp 200000',
+        'Lowest: 1.2316 Krakatau Rp 10000, SKD11 Krakatau Rp 20000, SKD11 Posco Rp 12000, Aluminium 7075 Nippon Rp 200000',
     );
 });
 

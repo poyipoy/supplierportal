@@ -416,7 +416,7 @@ for (const locale of ['en', 'id']) {
         assert.equal(ready.status, locale === 'en' ? 'Ready to save' : 'Siap disimpan');
         assert.equal(ready.file, 'Ready.xlsx');
         assert.equal(queued.meta, locale === 'en' ? 'PO · Uploaded 12 Oct 2026 17:14 · Rows: 1204' : 'PO · Diunggah 12 Oct 2026 17:14 · Baris: 1204');
-        assert.equal(ready.primaryLabel, locale === 'en' ? 'Review file' : 'Tinjau file');
+        assert.equal(ready.primaryLabel, locale === 'en' ? 'Review file' : 'Tinjau berkas');
         assert.equal(queued.primaryLabel, locale === 'en' ? 'View progress' : 'Lihat progres');
         assert.ok(ready.cancel && queued.cancel);
     });
