@@ -257,7 +257,7 @@ class PriceComparisonServerTabsTest extends TestCase
         $this->assertStringContainsString('aria-describedby="historicalKeyHint"', $fragment->json('html'));
         $this->assertStringContainsString('id="historicalKeyHint"', $fragment->json('html'));
 
-        $scripts = file_get_contents(resource_path('views/purchasing/comparison/_scripts.blade.php'));
+        $scripts = file_get_contents(public_path('assets/js/price-comparison.js'));
         $this->assertIsString($scripts);
         $this->assertStringNotContainsString(
             "filterForm.dispatchEvent(new Event('submit'",
@@ -352,7 +352,7 @@ class PriceComparisonServerTabsTest extends TestCase
         $response->assertSee('data-grid-mode="records"', false);
         $response->assertDontSee('cdn.datatables.net/3.1.5', false);
 
-        $scripts = file_get_contents(resource_path('views/purchasing/comparison/_scripts.blade.php'));
+        $scripts = file_get_contents(public_path('assets/js/price-comparison.js'));
         $this->assertIsString($scripts);
         $this->assertStringNotContainsString("topStart: 'pageLength'", $scripts);
         $this->assertStringNotContainsString("topEnd: 'search'", $scripts);

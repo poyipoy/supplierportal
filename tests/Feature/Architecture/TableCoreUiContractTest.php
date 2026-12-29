@@ -90,7 +90,7 @@ class TableCoreUiContractTest extends TestCase
         $this->assertStringContainsString('adasi:ag-grid:action', $grTableJs);
         $this->assertStringNotContainsString('new window.DataTable(', $grTableJs);
 
-        $comparisonScripts = file_get_contents(resource_path('views/purchasing/comparison/_scripts.blade.php'));
+        $comparisonScripts = file_get_contents(public_path('assets/js/price-comparison.js'));
         $this->assertNotFalse($comparisonScripts);
         $this->assertStringContainsString('adasi:ag-grid:loaded', $comparisonScripts);
         $this->assertStringNotContainsString('new DataTable(', $comparisonScripts);

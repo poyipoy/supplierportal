@@ -2,11 +2,14 @@
 
 namespace Tests\Feature\Scorecard;
 
+use App\Data\Scorecard\ScorecardPeriod;
 use App\Exports\ImportSupplierScorecardExport;
 use App\Models\ExportJob;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\Scorecard\ImportSupplierScorecardService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
@@ -144,6 +147,35 @@ class ImportSupplierScorecardAccessAndExportTest extends TestCase
             $this->actingAs($unauthorized)->post(route('purchasing.supplier-scorecards.export'))->assertForbidden();
             $this->actingAs($unauthorized)->get(route('supplier.scorecard.show'))->assertForbidden();
         }
+    }
+
+    public function test_dashboard_scores_are_reused_for_five_minutes_per_supplier_and_never_differ_from_the_live_result(): void
+    {
+        $alpha = $this->createImportSupplier();
+        $beta = $this->createImportSupplier('PT Import Beta');
+        $period = ScorecardPeriod::fromInput(null);
+        $service = app(ImportSupplierScorecardService::class);
+
+        $summary = $service->recentSummary($alpha, $period);
+        $live = $service->evaluate($alpha, $period);
+        $this->assertSame($live->totalScoreDisplay, $summary->totalScoreDisplay);
+        $this->assertSame($live->grade, $summary->grade);
+        foreach ($summary->kpis as $key => $kpi) {
+            $this->assertSame([], $kpi->breakdown);
+            $this->assertEquals($live->kpi($key)->withoutBreakdown(), $kpi);
+        }
+        // Real cache stores serialize; the array store used by the tests does not.
+        $this->assertEquals($summary, unserialize(serialize($summary)));
+
+        DB::enableQueryLog();
+        $service->recentSummary($alpha, $period);
+        $this->assertSame([], DB::getQueryLog());
+
+        $this->assertSame((int) $beta->id, $service->recentSummary($beta, $period)->supplierId);
+        $this->travel(6)->minutes();
+        DB::flushQueryLog();
+        $service->recentSummary($alpha, $period);
+        $this->assertNotSame([], DB::getQueryLog());
     }
 
     public function test_local_supplier_scorecard_is_removed_from_local_views(): void

@@ -65,7 +65,7 @@ class SupplierController extends Controller
         $announcements = Announcement::whereNotNull('published_at')
             ->orderBy('published_at', 'desc')->take(3)->get();
 
-        $scorecard = $scorecardService->evaluate(
+        $scorecard = $scorecardService->recentSummary(
             $request->user(),
             ScorecardPeriod::fromInput($request->query('period')),
         );

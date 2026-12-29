@@ -12,7 +12,7 @@ class RegionalFinalClosureSweepTest extends TestCase
         'resources/views/purchasing/comparison/_historical_content.blade.php',
         'resources/views/purchasing/comparison/_inter_supplier_content.blade.php',
         'resources/views/purchasing/comparison/_vs_best_content.blade.php',
-        'resources/views/purchasing/comparison/_scripts.blade.php',
+        'public/assets/js/price-comparison.js',
         'resources/views/purchasing/po/show.blade.php',
         'resources/views/local-invoices/detail.blade.php',
         'resources/views/local-invoices/table.blade.php',
@@ -33,7 +33,7 @@ class RegionalFinalClosureSweepTest extends TestCase
                     str_contains($content, 'RegionalDisplayFormatter') || str_contains($content, 'regionalFormatter'),
                     "{$file} must reference RegionalDisplayFormatter"
                 );
-            } elseif (str_ends_with($file, '_scripts.blade.php')) {
+            } elseif (str_ends_with($file, '.js')) {
                 // Script file
                 $this->assertStringContainsString('AdasiPreferences', $content, "{$file} must reference AdasiPreferences");
             } else {

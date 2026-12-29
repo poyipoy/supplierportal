@@ -40,6 +40,15 @@ final readonly class ImportSupplierScorecardData
         public CarbonImmutable $evaluatedAt,
     ) {}
 
+    /** Scores only, without the per-PO rows behind them. */
+    public function summary(): self
+    {
+        return new self(...[...get_object_vars($this), 'kpis' => array_map(
+            static fn (KpiScoreResult $kpi): KpiScoreResult => $kpi->withoutBreakdown(),
+            $this->kpis,
+        )]);
+    }
+
     public function kpi(string $key): KpiScoreResult
     {
         if (! isset($this->kpis[$key])) {

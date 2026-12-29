@@ -72,7 +72,7 @@ test('layouts, alerts and charts no longer load or name retired families', () =>
     for (const layout of ['app', 'auth', 'guest', 'public-document']) {
         assert.doesNotMatch(read(`resources/views/layouts/${layout}.blade.php`), /@fontsource\/(inter|figtree)|fonts\.googleapis/, layout + ' layout');
     }
-    for (const file of ['public/assets/css/adasi-alert.css', 'resources/js/chart-theme.js', 'resources/views/purchasing/comparison/_scripts.blade.php', 'resources/views/purchasing/comparison/_historical_pr_scripts.blade.php']) {
+    for (const file of ['public/assets/css/adasi-alert.css', 'resources/js/chart-theme.js', 'public/assets/js/price-comparison.js', 'public/assets/js/price-comparison-pr.js']) {
         assert.doesNotMatch(read(file), /['"]Inter['"]|\bInter,|family:\s*'Inter'/, file);
     }
     assert.match(read('public/assets/css/adasi-alert.css'), /font-family: var\(--ui-font-sans/);

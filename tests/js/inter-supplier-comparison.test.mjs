@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8');
 const module = await read('resources/js/inter-supplier-comparison.js');
 const content = await read('resources/views/purchasing/comparison/_inter_supplier_content.blade.php');
-const scripts = await read('resources/views/purchasing/comparison/_scripts.blade.php');
+const scripts = await read('public/assets/js/price-comparison.js');
 const orderQty = await read('resources/views/procurement/_order_qty_control.blade.php');
 const { orderQtyProblem } = await import('../../resources/js/inter-supplier-comparison.js');
 

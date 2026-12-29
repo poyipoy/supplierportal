@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
 const layout = await readFile(new URL('../../resources/views/layouts/app.blade.php', import.meta.url), 'utf8');
-const scriptsView = await readFile(new URL('../../resources/views/purchasing/comparison/_scripts.blade.php', import.meta.url), 'utf8');
+const scriptsView = await readFile(new URL('../../public/assets/js/price-comparison.js', import.meta.url), 'utf8');
 
 const registry = {
     number_profiles: {

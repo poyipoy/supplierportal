@@ -1,5 +1,4 @@
-{{-- Gate 1 Historical comparison (PR mode): charts with one declared basis (C5, E1) and the read-only drawer (E3). --}}
-<script>
+// Gate 1 Historical comparison (PR mode): charts with one declared basis (C5, E1) and the read-only drawer (E3).
 (function() {
     // <historical-quotation-chart> Pure config builders (tests/js/historical-quotation-chart.test.mjs).
     const toNumber = (value) => (value === null || value === undefined || value === '' ? null : Number(value));
@@ -687,4 +686,3 @@
         render();
     };
 })();
-</script>

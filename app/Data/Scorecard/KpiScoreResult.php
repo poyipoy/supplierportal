@@ -22,6 +22,11 @@ final readonly class KpiScoreResult
         public array $breakdown = [],
     ) {}
 
+    public function withoutBreakdown(): self
+    {
+        return new self(...[...get_object_vars($this), 'breakdown' => []]);
+    }
+
     /**
      * @param  list<array<string, mixed>>  $breakdown
      */

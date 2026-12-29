@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
-const scriptsView = await readFile(new URL('../../resources/views/purchasing/comparison/_scripts.blade.php', import.meta.url), 'utf8');
+const scriptsView = await readFile(new URL('../../public/assets/js/price-comparison.js', import.meta.url), 'utf8');
 
 // Run the real helper definitions (from the shared-keys line to the end of the guard).
 function loadHelpers({ tabs = [], forms = [], links = [], state = null, documentElement = null, resolveUrl = null } = {}) {
@@ -155,48 +155,7 @@ test('Gate 1 C6 (N7): detail links return to the URL shown now', () => {
     assert.equal(embeddedUrl.searchParams.get('return_url'), '/purchasing/comparison/historical?pr_id=A&pr_item=I2');
 });
 
-function stripBladeJsonCalls(source) {
-    let result = '';
-    let index = 0;
-
-    while (index < source.length) {
-        const matchOffset = source.slice(index).search(/@(?:json|js)\s*\(/);
-        if (matchOffset === -1) {
-            result += source.slice(index);
-            break;
-        }
-
-        result += source.slice(index, index + matchOffset);
-        let cursor = source.indexOf('(', index + matchOffset) + 1;
-        let depth = 1;
-        let inSingleQuote = false;
-
-        while (cursor < source.length && depth > 0) {
-            const char = source[cursor];
-            if (inSingleQuote) {
-                if (char === '\\') {
-                    cursor += 2;
-                    continue;
-                }
-                if (char === '\'') {
-                    inSingleQuote = false;
-                }
-            } else if (char === '\'') {
-                inSingleQuote = true;
-            } else if (char === '(') {
-                depth += 1;
-            } else if (char === ')') {
-                depth -= 1;
-            }
-            cursor += 1;
-        }
-
-        result += '"translated"';
-        index = cursor;
-    }
-
-    return result;
-}
+const comparisonCopy = new Proxy({}, { get: () => 'translated' });
 
 function loadHistoricalController({ materialValue = '', materialDisabled = false, rangeValue = 'all' } = {}) {
     const helperStart = scriptsView.indexOf('const comparisonSharedKeys');
@@ -382,12 +341,13 @@ function loadHistoricalController({ materialValue = '', materialDisabled = false
 
     const combinedCode = [
         scriptsView.slice(helperStart, helperEnd),
-        stripBladeJsonCalls(scriptsView.slice(histStart, histEnd)),
+        scriptsView.slice(histStart, histEnd),
     ].join('\n');
 
     vm.runInNewContext(combinedCode, {
         window: windowRef,
         document: documentRef,
+        comparisonCopy,
         URL,
         URLSearchParams,
         AbortController,
@@ -624,12 +584,13 @@ test('initVsBestComparison wires top-toolbar AG Grid search, syncs KPI summary o
     const combinedCode = [
         scriptsView.slice(helperStart, helperEnd),
         scriptsView.slice(abortStart, abortEnd),
-        stripBladeJsonCalls(scriptsView.slice(vsBestStart, vsBestEnd)),
+        scriptsView.slice(vsBestStart, vsBestEnd),
     ].join('\n');
 
     vm.runInNewContext(combinedCode, {
         window: windowRef,
         document: documentRef,
+        comparisonCopy,
         URL,
         AbortController,
         setTimeout: fakeSetTimeout,

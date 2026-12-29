@@ -15,6 +15,7 @@ use App\Services\Scorecard\Evaluators\QuantityKpiEvaluator;
 use App\Support\BusinessTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Live Import Supplier Performance Scorecard v2 orchestrator (Revisi Final v2, 24 Dec 2026).
@@ -41,6 +42,19 @@ class ImportSupplierScorecardService
         $results = $this->evaluateMany(collect([$supplier]), $resolvedPeriod);
 
         return $results[(int) $supplier->id];
+    }
+
+    /**
+     * The supplier's own scores for their dashboard, at most five minutes old. Detail pages and exports
+     * stay live through evaluate().
+     */
+    public function recentSummary(User $supplier, ScorecardPeriod $period): ImportSupplierScorecardData
+    {
+        return Cache::remember(
+            sprintf('supplier_scorecard_summary_%d_%d_%s', $supplier->id, $period->months, $period->evaluationDateString()),
+            now()->addMinutes(5),
+            fn (): ImportSupplierScorecardData => $this->evaluate($supplier, $period)->summary(),
+        );
     }
 
     /**

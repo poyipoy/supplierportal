@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 
-const scriptsPath = path.resolve('resources/views/purchasing/comparison/_scripts.blade.php');
+const scriptsPath = path.resolve('public/assets/js/price-comparison.js');
 const viewPath = path.resolve('resources/views/purchasing/comparison/_historical_content.blade.php');
 const scriptsSource = fs.readFileSync(scriptsPath, 'utf8');
 const viewSource = fs.readFileSync(viewPath, 'utf8');

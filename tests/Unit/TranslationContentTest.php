@@ -363,11 +363,11 @@ class TranslationContentTest extends TestCase
     {
         $sources = [
             'resources/views/finance/dashboard.blade.php' => ['Network error'],
-            'resources/views/purchasing/comparison/_scripts.blade.php' => ['Failed to load material', 'Failed to load historical data'],
+            'public/assets/js/price-comparison.js' => ['Failed to load material', 'Failed to load historical data'],
         ];
 
         foreach ($sources as $path => $literals) {
-            $source = file_get_contents(resource_path(str_replace('resources/', '', $path)));
+            $source = file_get_contents(base_path($path));
             foreach ($literals as $literal) {
                 $this->assertStringNotContainsString($literal, $source, $path);
             }

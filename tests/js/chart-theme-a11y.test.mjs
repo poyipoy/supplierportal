@@ -349,7 +349,8 @@ test('perBarStops emits one keyboard reading stop per visible non-null bar in ca
 });
 
 test('charts rendered by fetch use the same accessible frame as <x-ui.chart>', async () => {
-    const scripts = await readFile(new URL('../../resources/views/purchasing/comparison/_scripts.blade.php', import.meta.url), 'utf8');
+    const scripts = await readFile(new URL('../../public/assets/js/price-comparison.js', import.meta.url), 'utf8');
+    const scriptsView = await readFile(new URL('../../resources/views/purchasing/comparison/_scripts.blade.php', import.meta.url), 'utf8');
     const historicalView = await readFile(new URL('../../resources/views/purchasing/comparison/_historical_content.blade.php', import.meta.url), 'utf8');
     const component = await readFile(new URL('../../resources/views/components/ui/chart.blade.php', import.meta.url), 'utf8');
 
@@ -357,7 +358,7 @@ test('charts rendered by fetch use the same accessible frame as <x-ui.chart>', a
     for (const marker of ['data-adasi-chart', 'tabindex="0"', 'aria-describedby', 'data-adasi-chart-live', 'data-adasi-chart-summary', "__('charts.keyboard_hint')"]) {
         assert.ok(component.includes(marker), '<x-ui.chart> component keeps ' + marker);
     }
-    assert.match(scripts, /@once\('adasi-chart-i18n'\)/, 'chart copy is on the page before the first fetch render');
+    assert.match(scriptsView, /@once\('adasi-chart-i18n'\)/, 'chart copy is on the page before the first fetch render');
     assert.match(component, /@once\('adasi-chart-i18n'\)/, 'the component shares the once-key, so the copy is printed once');
     const histBuilder = scripts.slice(scripts.indexOf('// <historical-standalone-chart>'), scripts.indexOf('// </historical-standalone-chart>'));
     assert.doesNotMatch(histBuilder, /yAxisID|y1:/, 'no dual-axis historical chart');

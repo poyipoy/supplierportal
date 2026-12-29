@@ -106,7 +106,11 @@
     <script type="application/json" data-alpine-config>{!! json_encode([
         'id' => $resolvedId,
         'selectedValues' => $resolvedValues,
-        'options' => $normalizedOptions,
+        // The dataset is already on the native <option>; the script treats a missing field as null.
+        'options' => array_map(static fn (array $option): array => array_filter(
+            \Illuminate\Support\Arr::except($option, 'dataset'),
+            static fn ($field): bool => $field !== null,
+        ), $normalizedOptions),
         'disabled' => (bool) $disabled,
         'hasError' => (bool) $message,
         'placeholder' => $placeholder,
@@ -142,15 +146,7 @@
         style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0;"
     >
         @foreach($normalizedOptions as $opt)
-            <option
-                value="{{ $opt['value'] }}"
-                @foreach($opt['dataset'] ?? [] as $dataKey => $dataVal)
-                    data-{{ \Illuminate\Support\Str::kebab($dataKey) }}="{{ $dataVal }}"
-                @endforeach
-                @selected(in_array((string)$opt['value'], $resolvedValues, true))
-            >
-                {{ $opt['label'] }}
-            </option>
+            <option value="{{ $opt['value'] }}" @foreach($opt['dataset'] ?? [] as $dataKey => $dataVal) data-{{ \Illuminate\Support\Str::kebab($dataKey) }}="{{ $dataVal }}" @endforeach @selected(in_array((string)$opt['value'], $resolvedValues, true))>{{ $opt['label'] }}</option>
         @endforeach
     </select>
 

@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 // Gate 1 C5 / E1 / AC6: the chart builders plot one declared basis, never turn gaps into 0,
 // never average, and mark Indicative points with a non-color cue (hollow marker).
-const view = await readFile(new URL('../../resources/views/purchasing/comparison/_historical_pr_scripts.blade.php', import.meta.url), 'utf8');
+const view = await readFile(new URL('../../public/assets/js/price-comparison-pr.js', import.meta.url), 'utf8');
 const start = view.indexOf('// <historical-quotation-chart>');
 const end = view.indexOf('// </historical-quotation-chart>');
 assert.ok(start > 0 && end > start, 'builder markers present');

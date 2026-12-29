@@ -182,7 +182,7 @@
 ])
 
 @if($qh['chart_item'] !== null)
-    {{-- Enlarged Infor chart (Show Chart); the provider is registered in _historical_pr_scripts.blade.php. --}}
+    {{-- Enlarged Infor chart (Show Chart); the provider is registered in public/assets/js/price-comparison-pr.js. --}}
     <x-ui.chart-dialog id="historicalPrChartDialog" />
 @endif
 @else

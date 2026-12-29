@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
-const view = await readFile(new URL('../../resources/views/purchasing/comparison/_scripts.blade.php', import.meta.url), 'utf8');
+const view = await readFile(new URL('../../public/assets/js/price-comparison.js', import.meta.url), 'utf8');
 const contentView = await readFile(new URL('../../resources/views/purchasing/comparison/_historical_content.blade.php', import.meta.url), 'utf8');
 const start = view.indexOf('// <historical-standalone-chart>');
 const end = view.indexOf('// </historical-standalone-chart>');
