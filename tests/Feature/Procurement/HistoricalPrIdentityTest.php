@@ -139,11 +139,12 @@ class HistoricalPrIdentityTest extends TestCase
         $this->assertStringContainsString(e(__('purchasing.quotation_history.indicative_spec', ['fields' => 'Width, Length'])), $html);
 
         // Quotation history opens as a centered modal dialog, not a side drawer.
-        $this->assertStringContainsString("open-ui-dialog', { detail: 'historical-quotation-dialog'", $html);
+        $script = (string) file_get_contents(public_path('assets/js/price-comparison-pr.js'));
+        $this->assertStringContainsString("open-ui-dialog', { detail: 'historical-quotation-dialog'", $script);
         $this->assertStringContainsString('role="dialog"', $html);
         // The History toolbar action is intercepted client-side (adasi:ag-grid:action) to open that dialog.
         $this->assertStringContainsString('"key":"history"', $html);
-        $this->assertStringContainsString("addEventListener('adasi:ag-grid:action'", $html);
+        $this->assertStringContainsString("addEventListener('adasi:ag-grid:action'", $script);
         $this->assertStringNotContainsString('historical-quotation-drawer', $html);
 
         // Empty chart state is an overlay inside the plot box (the relative frame: tw:h-56 in the Flush
