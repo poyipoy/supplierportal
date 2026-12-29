@@ -8,6 +8,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Storage;
 
+/**
+ * @property string $status enum widened by raw SQL migrations
+ */
 class ExportJob extends Model
 {
     use HasHashids;

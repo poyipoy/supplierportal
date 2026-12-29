@@ -4,7 +4,11 @@ namespace App\Models;
 
 use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property string $document_type enum widened by raw SQL migrations
+ */
 class LocalInvoiceDocument extends Model
 {
     use HasHashids;
@@ -59,12 +63,12 @@ class LocalInvoiceDocument extends Model
         return self::maxFilesFor($type) === 1;
     }
 
-    public function invoice()
+    public function invoice(): BelongsTo
     {
         return $this->belongsTo(LocalInvoice::class, 'local_invoice_id');
     }
 
-    public function revision()
+    public function revision(): BelongsTo
     {
         return $this->belongsTo(LocalInvoiceRevision::class, 'local_invoice_revision_id');
     }

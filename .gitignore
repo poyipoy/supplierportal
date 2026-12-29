@@ -26,6 +26,7 @@ Revise Portal/
 /public/storage
 /storage/*.key
 /storage/fonts/
+/storage/framework/phpstan/
 /storage/pail
 /vendor
 Homestead.json

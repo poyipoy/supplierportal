@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class LocalInvoicePhysicalVerification extends Model
 {
@@ -23,7 +24,7 @@ class LocalInvoicePhysicalVerification extends Model
         return ['verified_at' => 'datetime', 'created_at' => 'datetime'];
     }
 
-    public function actor()
+    public function actor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'verified_by');
     }

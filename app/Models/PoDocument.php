@@ -11,6 +11,9 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
+/**
+ * @property string $status enum widened by raw SQL migrations
+ */
 class PoDocument extends Model
 {
     public const STATUSES = [

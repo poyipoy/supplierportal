@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class LocalInvoicePaymentTransfer extends Model
 {
@@ -33,12 +34,12 @@ class LocalInvoicePaymentTransfer extends Model
         return ['amount' => 'decimal:2', 'transfer_date' => 'date'];
     }
 
-    public function payment()
+    public function payment(): BelongsTo
     {
         return $this->belongsTo(LocalInvoicePayment::class, 'local_invoice_payment_id');
     }
 
-    public function enteredBy()
+    public function enteredBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'entered_by');
     }

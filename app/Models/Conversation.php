@@ -278,7 +278,7 @@ class Conversation extends Model
     /**
      * Pesan terakhir dalam conversation.
      */
-    public function latestMessage()
+    public function latestMessage(): HasOne
     {
         return $this->hasOne(Message::class)->ofMany(['id' => 'max'], function ($query): void {
             if (auth()->user()) {

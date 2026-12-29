@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class SupplierOverpaymentRefund extends Model
 {
@@ -34,22 +36,22 @@ class SupplierOverpaymentRefund extends Model
         return ['overpayment_amount' => 'decimal:2', 'refund_amount' => 'decimal:2', 'refund_date' => 'date', 'settled_at' => 'datetime'];
     }
 
-    public function payment()
+    public function payment(): BelongsTo
     {
         return $this->belongsTo(LocalInvoicePayment::class, 'local_invoice_payment_id');
     }
 
-    public function invoice()
+    public function invoice(): BelongsTo
     {
         return $this->belongsTo(LocalInvoice::class, 'local_invoice_id');
     }
 
-    public function supplier()
+    public function supplier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'supplier_id');
     }
 
-    public function attachments()
+    public function attachments(): MorphMany
     {
         return $this->morphMany(Attachment::class, 'attachable');
     }

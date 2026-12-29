@@ -5,6 +5,9 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property string $answer enum widened by raw SQL migrations
+ */
 class SupplierAuditAnswer extends Model
 {
     // ─── Template Ya/Tidak (v1) ───

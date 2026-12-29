@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class PaymentItem extends Model
@@ -51,12 +52,12 @@ class PaymentItem extends Model
         return $this->belongsTo(User::class, 'removed_by');
     }
 
-    public function localInvoiceVoucher()
+    public function localInvoiceVoucher(): HasOne
     {
         return $this->hasOne(LocalInvoiceVoucher::class);
     }
 
-    public function localInvoicePayment()
+    public function localInvoicePayment(): HasOne
     {
         return $this->hasOne(LocalInvoicePayment::class);
     }

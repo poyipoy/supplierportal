@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
+/**
+ * @property string $currency enum widened by raw SQL migrations
+ */
 class ExchangeRate extends Model
 {
     public const CURRENCY_USD = 'USD';

@@ -22,6 +22,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $submitted_at
  * @property Carbon|null $estimated_delivery
  * @property Carbon|null $validity_period
+ * @property string $currency enum widened by raw SQL migrations
+ * @property string $status enum widened by raw SQL migrations
  */
 class Quotation extends Model
 {

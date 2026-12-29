@@ -24,6 +24,7 @@
     "require-dev": {
         "brianium/paratest": "7.8.5",
         "fakerphp/faker": "^1.23",
+        "larastan/larastan": "^3.16",
         "laravel/breeze": "^2.4",
         "laravel/pail": "^1.2.2",
         "laravel/pint": "^1.24",
@@ -62,6 +63,7 @@
             "@php artisan config:clear --ansi",
             "@php artisan test"
         ],
+        "analyse": "@php vendor/bin/phpstan analyse --memory-limit=2G",
         "test:parallel": [
             "Composer\\Config::disableProcessTimeout",
             "@php artisan config:clear --ansi",
@@ -104,6 +106,9 @@
             "ignore": {
                 "PKSA-fzw3-cjhk-3239": "OpenSpout >= 4.29 requires PHP >= 8.3 and fixed v5.16.1+ requires PHP >= 8.4 (target runtime stays PHP 8.2.30); mitigated via max_xml_attributes=64 guard in NativeArchiveInspector::inspectXml()."
             }
+        },
+        "platform": {
+            "php": "8.2.30"
         }
     },
     "minimum-stability": "stable",

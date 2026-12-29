@@ -1,0 +1,20 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+    - phpstan-baseline.neon
+
+parameters:
+    level: 5
+    treatPhpDocTypesAsCertain: false
+    paths:
+        - app
+        - routes
+    # Relations have no generic types yet, so Larastan sees every related model as a bare Eloquent Model.
+    # Without these two entries each new `$invoice->supplier->name` would fail CI.
+    ignoreErrors:
+        - '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model::#'
+        - '#^Call to an undefined method Illuminate\\Database\\Eloquent\\(Model|Builder|Relations\\\w+)(<[^>]+>)?::#'
+        # `$a?->b ?? $c` is the house style; the redundant `?` is not a bug.
+        - identifier: nullsafe.neverNull
+    tmpDir: storage/framework/phpstan
+    parallel:
+        maximumNumberOfProcesses: 4

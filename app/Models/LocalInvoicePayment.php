@@ -6,6 +6,9 @@ use App\Casts\LocalInvoicePaymentStatusCast;
 use App\Enums\LocalInvoicePaymentStatus;
 use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class LocalInvoicePayment extends Model
 {
@@ -62,27 +65,27 @@ class LocalInvoicePayment extends Model
         return $this->statusEnum() === LocalInvoicePaymentStatus::FINALIZED;
     }
 
-    public function invoice()
+    public function invoice(): BelongsTo
     {
         return $this->belongsTo(LocalInvoice::class, 'local_invoice_id');
     }
 
-    public function voucher()
+    public function voucher(): BelongsTo
     {
         return $this->belongsTo(LocalInvoiceVoucher::class, 'local_invoice_voucher_id');
     }
 
-    public function item()
+    public function item(): BelongsTo
     {
         return $this->belongsTo(PaymentItem::class, 'payment_item_id');
     }
 
-    public function transfers()
+    public function transfers(): HasMany
     {
         return $this->hasMany(LocalInvoicePaymentTransfer::class);
     }
 
-    public function overpayment()
+    public function overpayment(): HasOne
     {
         return $this->hasOne(SupplierOverpaymentRefund::class);
     }

@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * Pertanggungjawaban (LPJ) of a disbursed Advance Payment request. The outcome is
  * derived from the realization amount, never chosen by the user.
+ *
+ * @property string $status enum widened by raw SQL migrations
  */
 class GaAdvanceSettlement extends Model
 {

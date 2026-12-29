@@ -15,7 +15,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Install: `composer install` and `npm.cmd install`. Do not use `composer setup` on an existing DB (it runs `migrate --force`).
 - Run: `composer dev` (serve + `queue:listen --queue=exports,default` + `queue:listen --queue=imports` + pail + vite).
 - Test: `composer test` (Unit+Feature, serial, several minutes), `composer test:parallel` (Parallel suite in 4 processes, then Serial, as CI `deep` does), `php artisan test --filter=Name`, `node --test tests/js/<file>.test.mjs`. CI (`.github/workflows/tests.yml`) runs a regression subset, the core workflow suites, JS tests and the build on PRs and pushes to `master`, and the full suite on MySQL 8.0 and MariaDB 11.4 on `master`, nightly and on demand (AGENTS.md, Workflow Verifikasi).
-- Lint: `vendor/bin/pint --test <files>` (Laravel preset). There is no PHPStan/Larastan.
+- Lint: `vendor/bin/pint --test <files>` (Laravel preset). Static analysis: `composer analyse` (Larastan level 5 with a baseline; AGENTS.md, Workflow Verifikasi).
 - Build: `npm.cmd run build` after Blade class, CSS, or JS changes. Page-specific JS modules are dynamic imports gated by DOM markers in `resources/js/app.js`, not static imports (AGENTS.md, Panduan UI).
 - Seed: `DatabaseSeeder` (calls `LocalInvoiceSampleSeeder`). Accounts and the full check flow are in the `/verify` skill.
 

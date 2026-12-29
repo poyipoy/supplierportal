@@ -29,6 +29,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * @property Carbon|null $estimated_arrival
  * @property Carbon|null $actual_arrival
+ * @property string $currency enum widened by raw SQL migrations
+ * @property string $status enum widened by raw SQL migrations
  */
 class PurchaseOrder extends Model
 {

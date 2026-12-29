@@ -72,6 +72,8 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           git diff --name-only -z --diff-filter=ACMRTUXB "origin/${{ github.base_ref }}...HEAD" -- '*.php' | xargs -0 -r vendor/bin/pint --test
+      - name: Static analysis (Larastan, new errors only)
+        run: vendor/bin/phpstan analyse --memory-limit=2G --no-progress
       - name: Regression subset
         run: >-
           php artisan test

@@ -8,8 +8,14 @@ use App\Support\BusinessTime;
 use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 
+/**
+ * @property string $status enum widened by raw SQL migrations
+ */
 class LocalInvoice extends Model
 {
     use HasHashids;
@@ -149,12 +155,12 @@ class LocalInvoice extends Model
         ];
     }
 
-    public function supplier()
+    public function supplier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'supplier_id');
     }
 
-    public function revisions()
+    public function revisions(): HasMany
     {
         return $this->hasMany(LocalInvoiceRevision::class);
     }
@@ -166,27 +172,27 @@ class LocalInvoice extends Model
         ]);
     }
 
-    public function documents()
+    public function documents(): HasMany
     {
         return $this->hasMany(LocalInvoiceDocument::class);
     }
 
-    public function receipt()
+    public function receipt(): HasOne
     {
         return $this->hasOne(LocalInvoiceReceipt::class);
     }
 
-    public function statusHistories()
+    public function statusHistories(): HasMany
     {
         return $this->hasMany(LocalInvoiceStatusHistory::class);
     }
 
-    public function physicalVerifications()
+    public function physicalVerifications(): HasMany
     {
         return $this->hasMany(LocalInvoicePhysicalVerification::class);
     }
 
-    public function verifications()
+    public function verifications(): HasMany
     {
         return $this->hasMany(LocalInvoiceVerification::class);
     }
@@ -198,37 +204,37 @@ class LocalInvoice extends Model
         ]);
     }
 
-    public function paymentItem()
+    public function paymentItem(): MorphOne
     {
         return $this->morphOne(PaymentItem::class, 'payable');
     }
 
-    public function localPurchaseOrder()
+    public function localPurchaseOrder(): BelongsTo
     {
         return $this->belongsTo(LocalPurchaseOrder::class, 'local_purchase_order_id');
     }
 
-    public function goodsReceiptHistories()
+    public function goodsReceiptHistories(): HasMany
     {
         return $this->hasMany(LocalInvoiceGoodsReceipt::class);
     }
 
-    public function activeGoodsReceiptHistories()
+    public function activeGoodsReceiptHistories(): HasMany
     {
         return $this->hasMany(LocalInvoiceGoodsReceipt::class)->whereIn('state', [LocalInvoiceGoodsReceipt::STATE_RESERVED, LocalInvoiceGoodsReceipt::STATE_CONSUMED]);
     }
 
-    public function voucher()
+    public function voucher(): HasOne
     {
         return $this->hasOne(LocalInvoiceVoucher::class);
     }
 
-    public function payment()
+    public function payment(): HasOne
     {
         return $this->hasOne(LocalInvoicePayment::class);
     }
 
-    public function overpaymentRefund()
+    public function overpaymentRefund(): HasOne
     {
         return $this->hasOne(SupplierOverpaymentRefund::class, 'local_invoice_id');
     }

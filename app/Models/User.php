@@ -17,6 +17,9 @@ use Illuminate\Validation\ValidationException;
 use Laravel\Passport\Contracts\OAuthenticatable;
 use Laravel\Passport\HasApiTokens;
 
+/**
+ * @property string $role enum widened by raw SQL migrations
+ */
 class User extends Authenticatable implements OAuthenticatable
 {
     /** @use HasFactory<UserFactory> */

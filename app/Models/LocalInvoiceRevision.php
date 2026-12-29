@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class LocalInvoiceRevision extends Model
 {
@@ -36,12 +38,12 @@ class LocalInvoiceRevision extends Model
         return ['invoice_date' => 'date', 'invoice_amount' => 'decimal:2', 'tax_amount' => 'decimal:2', 'requested_at' => 'datetime', 'resubmitted_at' => 'datetime'];
     }
 
-    public function invoice()
+    public function invoice(): BelongsTo
     {
         return $this->belongsTo(LocalInvoice::class, 'local_invoice_id');
     }
 
-    public function documents()
+    public function documents(): HasMany
     {
         return $this->hasMany(LocalInvoiceDocument::class);
     }

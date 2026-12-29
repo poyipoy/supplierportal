@@ -19,6 +19,9 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * @property string $status enum widened by raw SQL migrations
+ */
 class PurchaseRequisition extends Model
 {
     use HasFactory, HasHashids, SoftDeletes;

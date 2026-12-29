@@ -13,6 +13,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
+/**
+ * @property string $status enum widened by raw SQL migrations
+ */
 class MaterialClaim extends Model
 {
     use HasFactory, HasHashids, SoftDeletes;

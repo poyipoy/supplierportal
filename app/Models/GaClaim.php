@@ -21,6 +21,10 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
+/**
+ * @property string $claim_type enum widened by raw SQL migrations
+ * @property string $status enum widened by raw SQL migrations
+ */
 class GaClaim extends Model
 {
     use HasHashids;

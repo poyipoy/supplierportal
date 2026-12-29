@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Support\Money;
 use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class LocalInvoiceVoucher extends Model
 {
@@ -72,27 +74,27 @@ class LocalInvoiceVoucher extends Model
         return Money::allocate($group->bank_fee, $weights)[$paymentItemId] ?? Money::ZERO;
     }
 
-    public function invoice()
+    public function invoice(): BelongsTo
     {
         return $this->belongsTo(LocalInvoice::class, 'local_invoice_id');
     }
 
-    public function batch()
+    public function batch(): BelongsTo
     {
         return $this->belongsTo(PaymentBatch::class, 'payment_batch_id');
     }
 
-    public function group()
+    public function group(): BelongsTo
     {
         return $this->belongsTo(PaymentGroup::class, 'payment_group_id');
     }
 
-    public function item()
+    public function item(): BelongsTo
     {
         return $this->belongsTo(PaymentItem::class, 'payment_item_id');
     }
 
-    public function payment()
+    public function payment(): HasOne
     {
         return $this->hasOne(LocalInvoicePayment::class);
     }

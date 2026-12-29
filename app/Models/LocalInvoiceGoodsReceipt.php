@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class LocalInvoiceGoodsReceipt extends Model
 {
@@ -42,17 +43,17 @@ class LocalInvoiceGoodsReceipt extends Model
         ];
     }
 
-    public function invoice()
+    public function invoice(): BelongsTo
     {
         return $this->belongsTo(LocalInvoice::class, 'local_invoice_id');
     }
 
-    public function purchaseOrder()
+    public function purchaseOrder(): BelongsTo
     {
         return $this->belongsTo(LocalPurchaseOrder::class, 'local_purchase_order_id');
     }
 
-    public function goodsReceipt()
+    public function goodsReceipt(): BelongsTo
     {
         return $this->belongsTo(LocalGoodsReceipt::class, 'local_goods_receipt_id');
     }

@@ -6,6 +6,9 @@ use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property string $document_type enum widened by raw SQL migrations
+ */
 class SupplierMasterDocument extends Model
 {
     use HasHashids;
