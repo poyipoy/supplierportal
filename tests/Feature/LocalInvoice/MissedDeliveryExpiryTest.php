@@ -182,6 +182,13 @@ class MissedDeliveryExpiryTest extends TestCase
         $this->assertSame(1000.0, $po['remaining_amount']);
     }
 
+    public function test_reconcile_accepts_an_expired_invoice_without_goods_receipts(): void
+    {
+        $this->expire();
+
+        $this->artisan('local-invoices:reconcile')->expectsOutputToContain('No Local Supplier reconciliation issues found.');
+    }
+
     public function test_command_runs_in_the_evening_and_can_be_switched_off(): void
     {
         $event = collect(app(Schedule::class)->events())->sole(fn ($event) => str_contains((string) $event->command, self::COMMAND));

@@ -85,6 +85,11 @@ class ReconcileLocalSupplierInvoices extends Command
 
                     $active = $invoice->goodsReceiptHistories->whereIn('state', [LocalInvoiceGoodsReceipt::STATE_RESERVED, LocalInvoiceGoodsReceipt::STATE_CONSUMED]);
                     if ($active->isEmpty()) {
+                        // Rejected, cancelled and expired invoices give their GRs back.
+                        if (in_array($invoice->status, LocalInvoice::RELEASED_STATUSES, true)) {
+                            continue;
+                        }
+
                         $issues[] = $this->issue('invoice_gr', $invoice->id, 'Authoritative invoice has no active GR history.');
 
                         continue;
