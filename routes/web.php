@@ -142,7 +142,6 @@ use App\Http\Controllers\Supplier\ClaimController;
 use App\Http\Controllers\Supplier\ExportController as SupplierExportController;
 use App\Http\Controllers\Supplier\GoodsLocationController;
 use App\Http\Controllers\Supplier\OutstandingMaterialController as SupplierOutstandingMaterialController;
-use App\Http\Controllers\Supplier\OwnPriceFrontierController;
 use App\Http\Controllers\Supplier\OwnScorecardAnalyticsController;
 use App\Http\Controllers\Supplier\PurchasingRequestController;
 use App\Http\Controllers\Supplier\QuotationController;
@@ -1248,9 +1247,6 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/comparison/vs-best/grid-data', [VsBestPriceComparisonController::class, 'vsBestGridData'])
             ->middleware('no-store')
             ->name('comparison.vs-best.grid-data');
-        Route::get('/analytics/comparison/inter-supplier-scatter', [PriceComparisonAnalyticsController::class, 'interSupplierScatter'])
-            ->middleware(['no-store', 'throttle:60,1'])
-            ->name('analytics.comparison.inter-supplier-scatter');
         Route::get('/analytics/comparison/historical-frontier', [PriceComparisonAnalyticsController::class, 'historicalFrontier'])
             ->middleware(['no-store', 'throttle:60,1'])
             ->name('analytics.comparison.historical-frontier');
@@ -1551,9 +1547,6 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->name('price-history.grid-data');
         Route::get('/price-history/historical', [SupplierPriceHistoryController::class, 'historical'])->name('price-history.historical');
         Route::get('/price-history/materials', [SupplierPriceHistoryController::class, 'materials'])->name('price-history.materials');
-        Route::get('/analytics/price-history/frontier', [OwnPriceFrontierController::class, 'show'])
-            ->middleware(['no-store', 'throttle:60,1'])
-            ->name('analytics.price-history.frontier');
         Route::match(['get', 'post'], '/price-history/export', [SupplierPriceHistoryController::class, 'export'])->name('price-history.export');
         // Announcements
         Route::get('/announcements', [App\Http\Controllers\Supplier\AnnouncementController::class, 'index'])->name('announcements.index');

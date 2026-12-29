@@ -188,60 +188,6 @@
     {{-- The aria-label carries the lowest-offer summary (set by the chart script); the matrix lists every price. --}}
     <x-ui.chart id="comparisonChart" :label="__('purchasing.copy.supplier_quotation_price_comparison')" :fallback="__('purchasing.copy.supplier_quotation_price_comparison_chart')" :auto-summary="false" :plot-class="$interPlotClass" :scrollable="true" />
     <div id="comparisonChartLegend" class="{{ $interLegendClass }}" @if($isFlushInter) data-legend-variant="compact" @endif role="list" aria-label="{{ __('purchasing.copy.supplier_quotation_price_comparison') }}"></div>
-    @if($selectedPr && ! $selectedPr->hasSealedOffers())
-        @php
-            $interScatterUrl = route('purchasing.analytics.comparison.inter-supplier-scatter', [
-                'pr_id' => $selectedPr->getRouteKey(),
-                'currency' => $currency,
-            ]);
-            $pricingAnalyticsI18n = array_merge(__('charts.pricing'), __('charts.legend'));
-        @endphp
-        <div class="tw:mt-4" data-pricing-analytics-root>
-            <script type="application/json" data-pricing-analytics-i18n>@json($pricingAnalyticsI18n)</script>
-            <x-ui.chart
-                id="comparisonParetoScatterChart"
-                :label="__('charts.pricing.scatter_title')"
-                :title="__('charts.pricing.scatter_title')"
-                :subtitle="__('charts.pricing.scatter_subtitle')"
-                direction="lower"
-                formula-version="pricing-v1.0"
-                :methodology="__('charts.pricing.scatter_methodology')"
-                :analytics-endpoint="$interScatterUrl"
-                analytics-kind="pricing-inter-scatter"
-                export-filename="comparison-price-availability-pareto"
-                :deferred="true"
-                :show-toolbar="true"
-                :show-csv-export="true"
-                :empty-message="__('charts.pricing.empty_scatter')"
-                plot-class="tw:h-72"
-            >
-                <x-slot:toolbar>
-                    <button type="button" class="ui-chart-aa__tool-btn" data-pricing-scale="log" aria-pressed="false" aria-disabled="true">{{ __('charts.scorecard.scale_log') }}</button>
-                </x-slot:toolbar>
-                <x-slot:filters>
-                    <label for="comparisonScatterItemSelect" class="tw:font-semibold tw:text-on-surface-variant">{{ __('charts.pricing.item_filter_label') }}</label>
-                    <select id="comparisonScatterItemSelect" class="ui-select ui-select--sm tw:max-w-[16rem]" data-pricing-item-select>
-                        <option value="">{{ __('charts.pricing.all_pr_items') }}</option>
-                    </select>
-                </x-slot:filters>
-                <x-slot:scope>{{ $selectedPr->pr_number }}</x-slot:scope>
-                <x-slot:table>
-                    <table class="ui-table tw:w-full tw:m-0">
-                        <thead>
-                            <tr>
-                                <th scope="col">{{ __('charts.scorecard.col_supplier') }}</th>
-                                <th scope="col">{{ __('purchasing.copy.price_kg') }}</th>
-                                <th scope="col">{{ __('charts.pricing.col_availability') }}</th>
-                                <th scope="col">{{ __('charts.pricing.col_items') }}</th>
-                                <th scope="col">{{ __('scorecard.export.cols.status') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody data-adasi-chart-table-body></tbody>
-                    </table>
-                </x-slot:table>
-            </x-ui.chart>
-        </div>
-    @endif
     @php $interChartFrame = ob_get_clean(); @endphp
 
 {{-- Card surface: the matrix table form. Flush builds a grid + PO dialog form further below. --}}

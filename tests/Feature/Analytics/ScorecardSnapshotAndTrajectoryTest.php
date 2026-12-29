@@ -161,7 +161,7 @@ class ScorecardSnapshotAndTrajectoryTest extends TestCase
         ]);
     }
 
-    public function test_snapshot_command_is_idempotent_immutable_and_powers_trajectory_vectors(): void
+    public function test_snapshot_command_is_idempotent_and_immutable(): void
     {
         $this->assertTrue(Schema::hasTable('supplier_scorecard_snapshots'));
 
@@ -202,21 +202,6 @@ class ScorecardSnapshotAndTrajectoryTest extends TestCase
         $snap->refresh();
         $this->assertSame($originalScore, $snap->total_score);
         $this->assertSame($originalCapturedAt, $snap->captured_at->toIso8601String());
-
-        // Overview with include_trajectory=1 emits trajectory arrow from past snapshot to current score.
-        $res = $this->actingAs($this->purchasing)
-            ->getJson(route('purchasing.analytics.scorecards.overview', [
-                'period' => 12,
-                'include_trajectory' => 1,
-                'x_metric' => 'delivery_median_days',
-            ]))
-            ->assertOk()
-            ->assertJsonPath('meta.scope.previous_snapshot_date', $pastDate);
-
-        $vectors = $res->json('data.scatter.trajectory');
-        $this->assertNotEmpty($vectors);
-        $this->assertSame($supA->hash, $vectors[0]['supplier_hashid']);
-        $this->assertEquals(30.0, (float) $vectors[0]['from_x']);
     }
 
     public function test_head_to_head_enforces_vendor_bounds_deltas_and_role_isolation(): void

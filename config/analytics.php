@@ -3,10 +3,8 @@
 return [
     'scorecard' => [
         'formula_version' => env('ANALYTICS_SCORECARD_FORMULA_VERSION', 'scorecard-v2.0'),
-        'min_pareto_sample' => max(1, (int) env('ANALYTICS_SCORECARD_MIN_PARETO_SAMPLE', 3)),
-        'min_whisker_sample' => max(2, (int) env('ANALYTICS_SCORECARD_MIN_WHISKER_SAMPLE', 5)),
+        'min_low_sample' => max(1, (int) env('ANALYTICS_SCORECARD_MIN_LOW_SAMPLE', env('ANALYTICS_SCORECARD_MIN_PARETO_SAMPLE', 3))),
         'default_top_n' => max(5, (int) env('ANALYTICS_SCORECARD_DEFAULT_TOP_N', 15)),
-        'log_scale_ratio_threshold' => 5.0,
     ],
 
     'supplier_peer_benchmark' => [

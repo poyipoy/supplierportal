@@ -435,9 +435,9 @@
                                     <tr>
                                         <th scope="col">{{ __('charts.operations.col_stage') }}</th>
                                         <th scope="col">{{ __('charts.operations.col_invoices') }}</th>
-                                        <th scope="col">{{ __('charts.scorecard.col_median') }}</th>
-                                        <th scope="col">{{ __('charts.scorecard.col_iqr') }}</th>
-                                        <th scope="col">{{ __('charts.scorecard.col_range') }}</th>
+                                        <th scope="col">{{ __('charts.operations.col_average_days') }}</th>
+                                        <th scope="col">{{ __('charts.operations.col_fastest_days') }}</th>
+                                        <th scope="col">{{ __('charts.operations.col_slowest_days') }}</th>
                                     </tr>
                                 </thead>
                                 <tbody data-adasi-chart-table-body></tbody>

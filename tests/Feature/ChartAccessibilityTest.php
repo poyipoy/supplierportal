@@ -229,13 +229,14 @@ class ChartAccessibilityTest extends TestCase
 
         foreach ([
             'scorecardRankedChart',
-            'scorecardParetoChart',
-            'scorecardWhiskerChart',
+            'scorecardDeliveryChart',
             'scorecardHeadToHeadChart',
         ] as $chartId) {
             $this->assertStringContainsString('id="'.$chartId.'-table-dialog"', $scorecardHtml);
             $this->assertSame(1, substr_count($scorecardHtml, 'data-ui-modal-open="#'.$chartId.'-table-dialog"'));
         }
+        $this->assertStringNotContainsString('scorecardParetoChart', $scorecardHtml);
+        $this->assertStringNotContainsString('scorecardWhiskerChart', $scorecardHtml);
         $this->assertStringNotContainsString('scorecardHeatmapMatrix-table-dialog', $scorecardHtml, 'heatmap matrix is excluded from table modal');
         $this->assertStringContainsString('id="scorecardHeatmapMatrix" data-adasi-chart-custom', $scorecardHtml);
         $this->assertStringNotContainsString('data-adasi-chart-table-disclosure', $scorecardHtml);
@@ -254,7 +255,7 @@ class ChartAccessibilityTest extends TestCase
 
     public function test_charts_translations_contain_zero_prose_semicolons_or_statistical_jargon(): void
     {
-        $bannedPattern = '/Zero dual-axis|P10-P90|P25-P75|\bIQR\b|\(P50\)|Pareto frontier|Pareto optimal|\bquintile\b|\bkuintil\b|\(t-1\)|\bdiverging bar\b|unweighted radar|polygon overlaps|tonal stacked|\bhatched\b|\bberarsir\b|\bcohort\b|\bkohort\b|\bRFQ\b|\bn\s*[<>]=?|\(s\)/iu';
+        $bannedPattern = '/Zero dual-axis|P10-P90|P25-P75|\bIQR\b|\(P50\)|\bmedian\b|Pareto frontier|Pareto optimal|\bquintile\b|\bkuintil\b|\(t-1\)|\bdiverging bar\b|unweighted radar|polygon overlaps|tonal stacked|\bhatched\b|\bberarsir\b|\bcohort\b|\bkohort\b|\bRFQ\b|\bn\s*[<>]=?|\(s\)/iu';
 
         foreach (['en', 'id'] as $locale) {
             $data = require base_path("lang/{$locale}/charts.php");

@@ -103,8 +103,7 @@ function collectRenderers() {
 const mockKit = {
     plugins: {
         adasiDirectLabels: { id: 'adasiDirectLabels' },
-        adasiParetoQuadrant: { id: 'adasiParetoQuadrant' },
-        adasiTrajectoryArrows: { id: 'adasiTrajectoryArrows' },
+        adasiReferenceLines: { id: 'adasiReferenceLines' },
         adasiCrosshairXY: { id: 'adasiCrosshairXY' },
     },
 };
@@ -161,7 +160,7 @@ test('scorecard ranked bar click uses AdasiDrillNavigate inside embedded workspa
     }
 });
 
-test('scorecard pareto scatter click uses AdasiDrillNavigate inside embedded workspace', async () => {
+test('scorecard delivery bar click uses AdasiDrillNavigate inside embedded workspace', async () => {
     const drillCalls = [];
     const env = installDomEnv({
         embed: true,
@@ -177,38 +176,29 @@ test('scorecard pareto scatter click uses AdasiDrillNavigate inside embedded wor
         }
 
         const renderers = collectRenderers();
-        await renderers.get('scorecard-pareto')({
+        await renderers.get('scorecard-delivery')({
             frameEl: createMockElement(),
             canvas: createMockElement(),
             Chart: MockChart,
             payload: {
                 data: {
-                    scatter: {
-                        x_metric: 'price_score',
-                        x_direction: 'higher_is_better',
-                        pareto_enabled: false,
-                        points: [{
-                            supplier_hashid: 'abc123',
-                            supplier_name: 'PT Steel Beta',
-                            grade: 'A',
-                            x: 88,
-                            y: 90,
-                            po_count: 4,
-                            is_low_sample: false,
-                            is_pareto: false,
-                            is_context_only: false,
-                            detail_url: DETAIL_URL,
-                        }],
-                    },
+                    delivery_averages: [{
+                        supplier_hashid: 'abc123',
+                        supplier_name: 'PT Steel Beta',
+                        sample_n: 4,
+                        avg_days: 32.5,
+                        min_days: 20,
+                        max_days: 45,
+                        detail_url: DETAIL_URL,
+                    }],
                 },
-                meta: { scope: { hs_family: 'all', hs_family_label: 'All' }, hs_families: [] },
+                meta: { window: { start_date: '2026-01-01', end_date: '2026-12-31' } },
             },
             kit: mockKit,
-            reload: () => {},
         });
 
         assert.equal(typeof capturedConfig?.options?.onClick, 'function');
-        capturedConfig.options.onClick({}, [{ datasetIndex: 0, index: 0 }]);
+        capturedConfig.options.onClick({}, [{ index: 0 }]);
 
         assert.equal(env.assigned.length, 0, 'must not call raw window.location.assign without _embed=1');
         assert.deepEqual(drillCalls, [{

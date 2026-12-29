@@ -65,8 +65,11 @@ function readI18n(frameEl) {
     return {};
 }
 
-function t(dict, key, fallback) {
-    return String(dict[key] ?? fallback);
+function t(dict, key, fallback, vars = {}) {
+    const template = dict[key] ?? fallback;
+    return String(template).replace(/:([a-z_]+)/g, (match, name) => (
+        Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match
+    ));
 }
 
 function motion() {
@@ -585,37 +588,36 @@ async function renderFinanceDppPpn({ frameEl, canvas, Chart, payload, kit }) {
 }
 
 /**
- * C10 (Whisker): Cashier->RTP & RTP->Paid Verification Lead-Time Spread.
+ * C10 (Bar): Cashier->RTP & RTP->Paid Average Processing Time (days, last 90 days).
  */
 async function renderFinanceLeadtime({ frameEl, canvas, Chart, payload, kit }) {
     const dict = readI18n(frameEl);
     const stages = (Array.isArray(payload?.data?.verification_lead_time) ? payload.data.verification_lead_time : [])
-        .filter((s) => (s.sample_n || 0) > 0);
+        .filter((s) => (s.sample_n || 0) > 0 && s.avg_days !== null && s.avg_days !== undefined);
 
     if (stages.length === 0) return { empty: true };
 
     const colors = currentChartColors();
+    const barHue = colors.series[0] || colors.primary;
     setPlotHeight(canvas, Math.max(150, stages.length * 48 + 56));
-    const maxVal = Math.max(
-        10,
-        ...stages.flatMap((r) => [
-            Number(r.p90 || 0),
-            Number(r.p50 || 0),
-            ...(Array.isArray(r.raw_days) ? r.raw_days.map(Number) : []),
-        ]),
-    );
+
+    const values = stages.map((s) => Number(s.avg_days));
+    const maxVal = Math.max(5, ...values);
+    const fmtDays = (v) => t(dict, 'days_unit', ':value d', { value: formatChartNumber(Number(v).toFixed(1)) });
 
     const chart = new Chart(canvas, {
         type: 'bar',
         data: {
-            labels: stages.map((s) => `${s.label} (${s.sample_n})`),
+            labels: stages.map((s) => `${s.label} (${formatChartNumber(s.sample_n)})`),
             datasets: [{
-                label: t(dict, 'median_p50', 'Median'),
-                data: stages.map((s) => Number(s.p50)),
-                backgroundColor: 'rgba(0, 0, 0, 0)',
-                borderColor: 'rgba(0, 0, 0, 0)',
+                label: t(dict, 'col_average_days', 'Average (d)'),
+                data: values,
+                backgroundColor: barHue,
+                borderColor: colors.surface,
                 borderWidth: 0,
-                maxBarThickness: 18,
+                borderRadius: { topRight: 3, bottomRight: 3 },
+                borderSkipped: false,
+                maxBarThickness: 24,
             }],
         },
         options: {
@@ -624,61 +626,71 @@ async function renderFinanceLeadtime({ frameEl, canvas, Chart, payload, kit }) {
             maintainAspectRatio: false,
             animation: motion(),
             interaction: { mode: 'index', axis: 'y', intersect: false },
+            layout: { padding: { right: 64 } },
             scales: {
                 x: {
                     min: 0,
                     suggestedMax: Math.ceil(maxVal / 5) * 5,
                     border: { display: false, dash: [2, 4] },
                     grid: { color: colors.gridLine, drawTicks: false },
-                    ticks: { color: colors.onSurfaceVariant, callback: (v) => `${v}d` },
+                    ticks: {
+                        color: colors.onSurfaceVariant,
+                        callback: (v) => t(dict, 'days_unit', ':value d', { value: formatChartNumber(v) }),
+                    },
                 },
                 y: { border: { display: false }, grid: { display: false }, ticks: { color: colors.onSurface, autoSkip: false } },
             },
             plugins: {
                 legend: { display: false },
                 tooltip: {
+                    mode: 'index',
+                    axis: 'y',
+                    intersect: false,
                     callbacks: {
+                        title: (items) => {
+                            const row = stages[items?.[0]?.dataIndex ?? -1];
+                            if (!row) return '';
+                            return `${row.label} (${formatChartNumber(row.sample_n)} ${t(dict, 'tooltip_invoices', 'invoices')})`;
+                        },
                         label: (item) => {
                             const row = stages[item.dataIndex];
                             if (!row) return '';
-                            if (row.mode === 'dots') {
-                                return `Median: ${row.p50}d | Invoices: ${(row.raw_days || []).join(', ')}d`;
-                            }
-                            return `Median: ${row.p50}d | Typical: ${row.p25}-${row.p75}d | 80% range: ${row.p10}-${row.p90}d`;
+                            return `${t(dict, 'tooltip_average', 'Average')}: ${fmtDays(row.avg_days)} | ${t(dict, 'tooltip_fastest', 'Fastest')}: ${fmtDays(row.min_days)} | ${t(dict, 'tooltip_slowest', 'Slowest')}: ${fmtDays(row.max_days)}`;
                         },
                     },
                 },
-                adasiWhiskerRange: {
+                adasiDirectLabels: {
                     enabled: true,
-                    rows: stages,
-                    barColor: colors.series[0],
-                    slaLines: [],
+                    mode: 'bar-values',
+                    totals: values,
+                    format: (v) => fmtDays(v),
                 },
             },
         },
-        plugins: [kit.plugins.adasiWhiskerRange],
+        plugins: [kit.plugins.adasiDirectLabels],
     });
 
     populateTable(frameEl, stages, (s) => [
         s.label,
-        s.sample_n,
-        formatChartNumber(s.p50),
-        s.mode === 'whisker' ? `${s.p25} - ${s.p75}` : '-',
-        s.mode === 'whisker' ? `${s.p10} - ${s.p90}` : (s.raw_days || []).join(', '),
+        formatChartNumber(s.sample_n),
+        formatChartNumber(s.avg_days),
+        formatChartNumber(s.min_days),
+        formatChartNumber(s.max_days),
     ]);
 
     return {
         chart,
         exportMeta: () => ({
-            title: frameEl.dataset.chartTitle || 'Invoice Verification & Payment Time',
+            title: frameEl.dataset.chartTitle || 'Average Invoice Verification & Payment Time',
             subtitle: 'Last 90 days (WIB)',
             directionLabel: frameEl.dataset.chartDirectionLabel || '',
             formulaVersion: payload?.meta?.formula_version || '',
             filename: frameEl.dataset.exportFilename || 'finance-verification-lead-time',
+            legendItems: [{ label: t(dict, 'col_average_days', 'Average (d)'), color: barHue }],
         }),
         csvData: () => ({
-            columns: ['Stage', 'Invoices', 'Display Mode', 'Fastest 10% (d)', 'Typical Low (d)', 'Median (d)', 'Typical High (d)', 'Slowest 10% (d)'],
-            rows: stages.map((s) => [s.label, s.sample_n, s.mode, s.p10 ?? '', s.p25 ?? '', s.p50, s.p75 ?? '', s.p90 ?? '']),
+            columns: ['Stage', 'Invoices', 'Average (d)', 'Fastest (d)', 'Slowest (d)'],
+            rows: stages.map((s) => [s.label, s.sample_n, s.avg_days, s.min_days, s.max_days]),
         }),
     };
 }

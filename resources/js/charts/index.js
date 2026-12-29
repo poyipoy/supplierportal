@@ -1,9 +1,7 @@
 import { ensureChartJs, ensureRadarController } from './chartjs-runtime.js';
-import { adasiParetoQuadrant, computeParetoFrontier } from './plugins/pareto-quadrant.js';
 import { adasiCrosshairXY } from './plugins/crosshair-xy.js';
-import { adasiDirectLabels, placeLabels } from './plugins/direct-labels.js';
-import { adasiWhiskerRange } from './plugins/whisker-range.js';
-import { adasiTrajectoryArrows } from './plugins/trajectory-arrows.js';
+import { adasiDirectLabels } from './plugins/direct-labels.js';
+import { adasiReferenceLines } from './plugins/reference-lines.js';
 import { buildTonalStackDatasets, renderGrayscaleLegend } from './tonal-stack.js';
 import { downloadCsvFile, exportChartFramePng } from './export-frame.js';
 import { bootChartToolbar, syncChartTableDialog } from './toolbar.js';
@@ -83,14 +81,10 @@ export function getAnalyticsChartKit() {
         ensureChartJs,
         ensureRadarController,
         plugins: {
-            adasiParetoQuadrant,
             adasiCrosshairXY,
             adasiDirectLabels,
-            adasiWhiskerRange,
-            adasiTrajectoryArrows,
+            adasiReferenceLines,
         },
-        computeParetoFrontier,
-        placeLabels,
         buildTonalStackDatasets,
         renderGrayscaleLegend,
         exportChartFramePng,

@@ -17,7 +17,7 @@ class FinanceAnalyticsService
 
     /**
      * C10: Finance Dashboard DPP + Verified PPN Tonal Stacked Forecast (6 rolling WIB months)
-     * and Cashier->RTP / RTP->Paid Lead-Time Spread Whisker (last 90 WIB days).
+     * and Cashier->RTP / RTP->Paid Average Lead Time (last 90 WIB days).
      * Strictly Finance & Admin internal audience only.
      *
      * @return array<string,mixed>
@@ -123,42 +123,32 @@ class FinanceAnalyticsService
             ];
         }, $buckets));
 
-        $minWhisker = (int) config('analytics.scorecard.min_whisker_sample', 5);
-        $formatSpread = static function (string $key, string $label, array $values) use ($minWhisker): array {
-            $pct = AnalyticsMath::percentiles($values);
-            if ($pct === null) {
+        $formatLeadTime = static function (string $key, string $label, array $values): array {
+            $summary = AnalyticsMath::summary($values);
+            if ($summary === null) {
                 return [
                     'key' => $key,
                     'label' => $label,
                     'sample_n' => 0,
-                    'mode' => 'empty',
-                    'p10' => null,
-                    'p25' => null,
-                    'p50' => null,
-                    'p75' => null,
-                    'p90' => null,
-                    'raw_days' => null,
+                    'avg_days' => null,
+                    'min_days' => null,
+                    'max_days' => null,
                 ];
             }
-            $mode = $pct['sample_n'] >= $minWhisker ? 'whisker' : 'dots';
 
             return [
                 'key' => $key,
                 'label' => $label,
-                'sample_n' => $pct['sample_n'],
-                'mode' => $mode,
-                'p10' => $mode === 'whisker' ? $pct['p10'] : null,
-                'p25' => $mode === 'whisker' ? $pct['p25'] : null,
-                'p50' => $pct['p50'],
-                'p75' => $mode === 'whisker' ? $pct['p75'] : null,
-                'p90' => $mode === 'whisker' ? $pct['p90'] : null,
-                'raw_days' => $mode === 'dots' ? array_values($values) : null,
+                'sample_n' => $summary['sample_n'],
+                'avg_days' => $summary['avg'],
+                'min_days' => $summary['min'],
+                'max_days' => $summary['max'],
             ];
         };
 
         $leadTimes = [
-            $formatSpread('cashier_to_rtp', __('charts.operations.stage_cashier_rtp'), $cashierToRtpDays),
-            $formatSpread('rtp_to_paid', __('charts.operations.stage_rtp_paid'), $rtpToPaidDays),
+            $formatLeadTime('cashier_to_rtp', __('charts.operations.stage_cashier_rtp'), $cashierToRtpDays),
+            $formatLeadTime('rtp_to_paid', __('charts.operations.stage_rtp_paid'), $rtpToPaidDays),
         ];
 
         return ChartPayload::make(
@@ -177,7 +167,6 @@ class FinanceAnalyticsService
                 ],
                 'scope' => [
                     'invoice_count' => $invoices->count(),
-                    'min_whisker_sample' => $minWhisker,
                 ],
             ],
             data: [

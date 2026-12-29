@@ -272,24 +272,6 @@
     flex-shrink: 0;
 }
 
-.ui-chart-aa__legend-quadrant {
-    display: inline-block;
-    inline-size: 1rem;
-    block-size: 0.75rem;
-    border-radius: var(--md-shape-xs);
-    background-color: var(--md-chart-quadrant-fill);
-    border: 1px dashed var(--md-chart-quadrant-border);
-    flex-shrink: 0;
-}
-
-.ui-chart-aa__legend-pareto {
-    display: inline-block;
-    inline-size: 1.125rem;
-    block-size: 0;
-    border-top: 2px dotted var(--md-chart-pareto-line);
-    flex-shrink: 0;
-}
-
 .ui-chart-aa__legend-hatch {
     display: inline-block;
     inline-size: 0.75rem;

@@ -47,10 +47,8 @@ function createMockElement() {
 const mockKit = {
     plugins: {
         adasiDirectLabels: { id: 'adasiDirectLabels' },
-        adasiWhiskerRange: { id: 'adasiWhiskerRange' },
+        adasiReferenceLines: { id: 'adasiReferenceLines' },
         adasiCrosshairXY: { id: 'adasiCrosshairXY' },
-        adasiParetoQuadrant: { id: 'adasiParetoQuadrant' },
-        adasiTrajectoryArrows: { id: 'adasiTrajectoryArrows' },
     },
     buildTonalStackDatasets: () => [],
     renderGrayscaleLegend: () => {},
@@ -169,16 +167,12 @@ test('all other horizontal bar renderers in scorecard and operations bind intera
     };
 
     const cases = [
-        ['scorecard-whisker', await capture(scorecardMap.get('scorecard-whisker'), {
-            data: { delivery_whiskers: [{ supplier_name: 'A', sample_n: 5, mode: 'whisker', p10: 10, p25: 20, p50: 30, p75: 40, p90: 50 }] },
+        ['scorecard-delivery', await capture(scorecardMap.get('scorecard-delivery'), {
+            data: { delivery_averages: [{ supplier_name: 'A', sample_n: 5, avg_days: 30, min_days: 15, max_days: 45 }] },
             meta: {},
         })],
         ['scorecard-detail-kpi', await capture(scorecardMap.get('scorecard-detail-kpi'), {
             data: { summary: { grade: 'A' }, kpi_breakdown: [{ key: 'price', label: 'Price', weight: 25, raw_score: 90, weighted_score: 22.5, is_available: true }] },
-            meta: {},
-        })],
-        ['scorecard-detail-spread', await capture(scorecardMap.get('scorecard-detail-spread'), {
-            data: { lead_time_spread: { delivery_days: { sample_n: 5, mode: 'whisker', p10: 1, p25: 2, p50: 3, p75: 4, p90: 5 } } },
             meta: {},
         })],
         ['operations-audit-sections', await capture(opsMap.get('operations-audit-sections'), {
@@ -190,7 +184,7 @@ test('all other horizontal bar renderers in scorecard and operations bind intera
             meta: {},
         })],
         ['operations-finance-leadtime', await capture(opsMap.get('operations-finance-leadtime'), {
-            data: { verification_lead_time: [{ label: 'Cashier', sample_n: 5, mode: 'whisker', p10: 1, p25: 2, p50: 3, p75: 4, p90: 5 }] },
+            data: { verification_lead_time: [{ label: 'Cashier', sample_n: 5, avg_days: 3, min_days: 1, max_days: 5 }] },
             meta: {},
         })],
     ];

@@ -22,20 +22,14 @@ class ImportScorecardAnalyticsController extends Controller
         Gate::authorize('viewImportScorecard', Supplier::class);
 
         $period = ScorecardPeriod::fromInput($request->query('period'));
-        $hsFamily = (string) $request->query('hs_family', 'all');
-        $xMetric = (string) $request->query('x_metric', 'price_score');
         $rawGrade = $request->query('grade');
         $gradeFilter = is_string($rawGrade) ? strtoupper(trim($rawGrade)) : null;
         $routePrefix = $request->user()->isAdmin() ? 'admin' : 'purchasing';
-        $includeTrajectory = $request->boolean('include_trajectory');
 
         $payload = $this->analytics->overview(
             period: $period,
-            hsFamily: $hsFamily,
-            xMetric: $xMetric,
             gradeFilter: $gradeFilter,
             routePrefix: $routePrefix,
-            includeTrajectory: $includeTrajectory,
         );
 
         return response()->json($payload);

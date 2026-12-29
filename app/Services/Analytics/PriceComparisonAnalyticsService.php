@@ -4,16 +4,10 @@ namespace App\Services\Analytics;
 
 use App\Models\ExchangeRate;
 use App\Models\MaterialReferencePrice;
-use App\Models\PrItem;
-use App\Models\PurchaseRequisition;
-use App\Models\Quotation;
-use App\Models\QuotationItem;
 use App\Services\Pricing\ExchangeRateResolver;
 use App\Support\Analytics\AnalyticsCacheVersion;
-use App\Support\Analytics\AnalyticsMath;
 use App\Support\Analytics\ChartPayload;
 use App\Support\BusinessTime;
-use App\Support\Procurement\SealedOffers;
 use Illuminate\Support\Facades\DB;
 
 class PriceComparisonAnalyticsService
@@ -23,65 +17,7 @@ class PriceComparisonAnalyticsService
     ) {}
 
     /**
-     * C6: Single-PR Price/kg vs Availability % 2D Trade-Off Scatter + Pareto Frontier.
-     * Enforces SealedOffers::whereUnsealed() and never mixes offers across PRs.
-     *
-     * @return array<string,mixed>
-     */
-    public function interSupplierScatter(
-        PurchaseRequisition $pr,
-        ?int $prItemId = null,
-        string $currency = ExchangeRate::CURRENCY_IDR,
-    ): array {
-        $currency = in_array($currency, ExchangeRate::CURRENCIES, true) ? $currency : ExchangeRate::CURRENCY_IDR;
-
-        if ($pr->hasSealedOffers()) {
-            return ChartPayload::make(
-                chartId: 'comparison-inter-supplier-scatter',
-                title: __('charts.pricing.scatter_title'),
-                meta: [
-                    'formula_version' => 'pricing-v1.0',
-                    'currency' => $currency,
-                    'pr_number' => $pr->pr_number,
-                    'direction' => ['x' => 'lower_is_better', 'y' => 'higher_is_better'],
-                    'sealed' => true,
-                ],
-                data: [
-                    'items' => [],
-                    'points' => [],
-                    'pareto_frontier' => [],
-                    'quadrant_thresholds' => null,
-                    'recommended_x_scale' => 'linear',
-                ],
-                warnings: [[
-                    'code' => 'sealed_offers',
-                    'message' => SealedOffers::statusText($pr),
-                ]],
-            );
-        }
-
-        $pr->loadMissing(['items', 'awards']);
-        if ($prItemId !== null) {
-            abort_unless($pr->items->contains('id', $prItemId), 404);
-        }
-
-        return AnalyticsCacheVersion::remember(
-            'pricing',
-            [
-                'kind' => 'inter_scatter',
-                'pr_id' => (int) $pr->id,
-                'pr_item_id' => $prItemId,
-                'currency' => $currency,
-            ],
-            (int) config('analytics.cache.ttl_internal_seconds', 180),
-            fn (): array => $this->buildInterSupplierScatter($pr, $prItemId, $currency),
-        );
-    }
-
-    /**
-     * C7: Historical Best-Price Step-Line Frontier across awarded POs.
-     * When $isExternal is true, strictly scopes to $supplierId's own POs and never includes
-     * company-wide benchmarks or any competitor data.
+     * C7: Historical Best-Price Step-Line Frontier across awarded POs (internal Purchasing view).
      *
      * @return array<string,mixed>
      */
@@ -114,153 +50,6 @@ class PriceComparisonAnalyticsService
             $ttl,
             fn (): array => $this->buildHistoricalBestFrontier($materialName, $shape, $currency, $supplierId, $isExternal),
             static fn (array $payload): bool => ! empty($payload['data']['points']) || ($payload['data']['reference_price'] ?? null) !== null,
-        );
-    }
-
-    /**
-     * @return array<string,mixed>
-     */
-    private function buildInterSupplierScatter(
-        PurchaseRequisition $pr,
-        ?int $prItemId,
-        string $currency,
-    ): array {
-        $query = Quotation::query()
-            ->with(['supplier.supplier', 'items', 'exchange_rate'])
-            ->where('quotations.pr_id', $pr->id)
-            ->whereIn('quotations.status', ['submitted', 'accepted', 'rejected']);
-        SealedOffers::whereUnsealed($query, 'quotations.pr_id');
-        $quotations = $query->get();
-
-        $targetItems = $prItemId !== null
-            ? $pr->items->where('id', $prItemId)->values()
-            : $pr->items->values();
-        $targetItemIds = $targetItems->pluck('id')->all();
-        $awardsByItem = $pr->awards->keyBy('pr_item_id');
-
-        $targetRate = $this->resolveCurrencyToIdr($currency);
-        $points = [];
-        $prices = [];
-
-        foreach ($quotations as $quotation) {
-            $qRateToIdr = $quotation->exchange_rate !== null
-                ? (float) $quotation->exchange_rate->rate_to_idr
-                : $this->resolveCurrencyToIdr((string) $quotation->currency);
-
-            if ($qRateToIdr === null || $qRateToIdr <= 0 || $targetRate === null || $targetRate <= 0) {
-                continue;
-            }
-
-            $qItems = $quotation->items->whereIn('pr_item_id', $targetItemIds);
-            $availableItems = $qItems->filter(fn (QuotationItem $qi): bool => (bool) $qi->is_available && $qi->price_per_kg !== null && (float) $qi->price_per_kg > 0);
-            if ($availableItems->isEmpty()) {
-                continue;
-            }
-
-            // Compute weighted average unit price/kg converted into target analysis currency.
-            $weightedPriceSum = 0.0;
-            $weightTotal = 0.0;
-            $requestedQtyTotal = 0.0;
-            $availableQtyTotal = 0.0;
-            $isAwarded = false;
-
-            foreach ($targetItems as $prItem) {
-                $reqQty = max(1.0, (float) ($prItem->quantity ?? 1));
-                $requestedQtyTotal += $reqQty;
-                /** @var QuotationItem|null $qi */
-                $qi = $availableItems->firstWhere('pr_item_id', $prItem->id);
-                if ($qi === null) {
-                    continue;
-                }
-                $availQty = min($reqQty, max(0.0, (float) ($qi->available_qty ?? $reqQty)));
-                $availableQtyTotal += $availQty;
-
-                $lineWeight = max(1.0, (float) ($qi->offered_total_weight ?? ($availQty * max(1.0, (float) ($prItem->weight_needed ?? 1)))));
-                $priceInTarget = ((float) $qi->price_per_kg * $qRateToIdr) / $targetRate;
-                $weightedPriceSum += $priceInTarget * $lineWeight;
-                $weightTotal += $lineWeight;
-
-                $award = $awardsByItem->get($prItem->id);
-                if ($award !== null && (int) $award->quotation_item_id === (int) $qi->id) {
-                    $isAwarded = true;
-                }
-            }
-
-            if ($weightTotal <= 0) {
-                continue;
-            }
-
-            $avgPrice = round($weightedPriceSum / $weightTotal, $currency === 'IDR' ? 2 : 4);
-            $availabilityPct = $requestedQtyTotal > 0
-                ? round(min(100.0, ($availableQtyTotal / $requestedQtyTotal) * 100.0), 1)
-                : 0.0;
-
-            $prices[] = $avgPrice;
-            $supplierName = trim((string) ($quotation->supplier?->supplier?->company_name ?: $quotation->supplier?->name ?: 'Supplier'));
-
-            $points[] = [
-                'quotation_hashid' => $quotation->getRouteKey(),
-                'supplier_name' => $supplierName,
-                'x' => $avgPrice,
-                'y' => $availabilityPct,
-                'currency' => $currency,
-                'source_currency' => (string) $quotation->currency,
-                'available_items' => $availableItems->count(),
-                'requested_items' => $targetItems->count(),
-                'estimated_delivery' => $quotation->estimated_delivery?->toDateString(),
-                'is_awarded' => $isAwarded,
-                'is_low_sample' => false,
-            ];
-        }
-
-        $frontier = AnalyticsMath::paretoFrontier($points, 'lower_is_better', 'higher_is_better');
-        $frontierIds = array_flip(array_column($frontier, 'quotation_hashid'));
-        foreach ($points as &$pt) {
-            $pt['is_pareto'] = isset($frontierIds[$pt['quotation_hashid']]);
-        }
-        unset($pt);
-
-        $pct = AnalyticsMath::percentiles($prices);
-        $medianPrice = $pct['p50'] ?? null;
-        $recommendedScale = AnalyticsMath::shouldUseLogScale($prices, (float) config('analytics.scorecard.log_scale_ratio_threshold', 5.0))
-            ? 'log'
-            : 'linear';
-
-        $itemOptions = $pr->items->map(static fn (PrItem $item): array => [
-            'id' => $item->getRouteKey(),
-            'label' => trim($item->material_name.($item->shape ? ' ('.$item->shape.')' : '')),
-        ])->values()->all();
-        $selectedItemHash = $prItemId !== null
-            ? $pr->items->firstWhere('id', $prItemId)?->getRouteKey()
-            : null;
-
-        return ChartPayload::make(
-            chartId: 'comparison-inter-supplier-scatter',
-            title: __('charts.pricing.scatter_title'),
-            meta: [
-                'formula_version' => 'pricing-v1.0',
-                'currency' => $currency,
-                'pr_number' => $pr->pr_number,
-                'pr_item_id' => $selectedItemHash,
-                'direction' => ['x' => 'lower_is_better', 'y' => 'higher_is_better'],
-                'sealed' => false,
-                'scope' => [
-                    'offer_count' => count($points),
-                    'pareto_count' => count($frontier),
-                ],
-            ],
-            data: [
-                'items' => $itemOptions,
-                'points' => $points,
-                'pareto_frontier' => array_map(static fn (array $pt): array => [
-                    'quotation_hashid' => $pt['quotation_hashid'],
-                    'supplier_name' => $pt['supplier_name'],
-                    'x' => $pt['x'],
-                    'y' => $pt['y'],
-                ], $frontier),
-                'quadrant_thresholds' => $medianPrice !== null ? ['x' => $medianPrice, 'y' => 100.0] : null,
-                'recommended_x_scale' => $recommendedScale,
-            ],
         );
     }
 
@@ -303,7 +92,7 @@ class PriceComparisonAnalyticsService
             );
         }
 
-        // Read strictly from awarded Purchase Orders (post-award only; never exposes sealed quotations).
+        // Read strictly from awarded Purchase Orders (post-award only; never reads quotations).
         $query = DB::table('pr_item_awards as a')
             ->join('purchase_orders as po', 'po.id', '=', 'a.purchase_order_id')
             ->join('pr_items as pi', 'pi.id', '=', 'a.pr_item_id')
@@ -321,7 +110,6 @@ class PriceComparisonAnalyticsService
         }
 
         if ($isExternal) {
-            // Mandatory strict own-PO isolation for external suppliers.
             $query->where('po.supplier_id', (int) $supplierId);
         } elseif ($supplierId !== null) {
             $query->where('po.supplier_id', $supplierId);

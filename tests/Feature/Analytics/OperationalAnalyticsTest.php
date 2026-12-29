@@ -302,7 +302,7 @@ class OperationalAnalyticsTest extends TestCase
         $localSupplier = $this->createLocalSupplier('PT Local Vendor Finance');
         $today = BusinessTime::today();
 
-        // Seed 5 paid local invoices -> triggers whisker mode (n >= 5) for both stages!
+        // Seed 5 paid local invoices -> cashier->rtp: 1..5d (avg 3.0), rtp->paid: 2..6d (avg 4.0).
         for ($i = 1; $i <= 5; $i++) {
             $rtpAt = $today->subDays(10 + $i)->setTime(12, 0);
             $cashierAt = $rtpAt->subDays($i);
@@ -347,12 +347,17 @@ class OperationalAnalyticsTest extends TestCase
         $this->assertEquals(5500000.0, $totalPpn);
 
         $stages = collect($res->json('data.verification_lead_time'))->keyBy('key');
-        $this->assertSame('whisker', $stages['cashier_to_rtp']['mode']);
         $this->assertSame(5, $stages['cashier_to_rtp']['sample_n']);
-        $this->assertEquals(3.0, (float) $stages['cashier_to_rtp']['p50']);
+        $this->assertEquals(3.0, (float) $stages['cashier_to_rtp']['avg_days']);
+        $this->assertEquals(1.0, (float) $stages['cashier_to_rtp']['min_days']);
+        $this->assertEquals(5.0, (float) $stages['cashier_to_rtp']['max_days']);
+        $this->assertArrayNotHasKey('p50', $stages['cashier_to_rtp']);
 
-        $this->assertSame('whisker', $stages['rtp_to_paid']['mode']);
-        $this->assertEquals(4.0, (float) $stages['rtp_to_paid']['p50']);
+        $this->assertSame(5, $stages['rtp_to_paid']['sample_n']);
+        $this->assertEquals(4.0, (float) $stages['rtp_to_paid']['avg_days']);
+        $this->assertEquals(2.0, (float) $stages['rtp_to_paid']['min_days']);
+        $this->assertEquals(6.0, (float) $stages['rtp_to_paid']['max_days']);
+        $this->assertArrayNotHasKey('p50', $stages['rtp_to_paid']);
 
         // Switching user locale must isolate cached Finance ops payload and return Indonesian title.
         app(UserPreferenceService::class)->saveLocale($finance, 'id');

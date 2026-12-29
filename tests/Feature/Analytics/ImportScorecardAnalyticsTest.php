@@ -250,7 +250,7 @@ class ImportScorecardAnalyticsTest extends TestCase
         $this->actingAs($dualScope)->getJson(route('finance.analytics.dashboard-ops'))->assertForbidden();
     }
 
-    public function test_hs_family_pareto_gating_low_sample_exclusion_and_query_budget(): void
+    public function test_overview_computes_ranked_bars_delivery_averages_heatmap_and_query_budget(): void
     {
         $alloyMaterial = MaterialMaster::create([
             'material_code' => 'SKD11-TEST',
@@ -264,50 +264,66 @@ class ImportScorecardAnalyticsTest extends TestCase
         $beta = $this->createImportSupplier('PT Alloy Fast');
         $smallN = $this->createImportSupplier('PT Alloy SmallN');
 
-        // Alpha: 3 evaluated POs (eligible for Pareto)
+        // Alpha: 3 evaluated POs (35d each -> avg 35.0)
         for ($i = 1; $i <= 3; $i++) {
             $this->seedEvaluatedPo($alpha, $alloyMaterial, "PO-A-{$i}", 10 * $i, 35, 16000, 0);
         }
-        // Beta: 3 evaluated POs (eligible for Pareto, slightly faster, slightly different price)
-        for ($i = 1; $i <= 3; $i++) {
-            $this->seedEvaluatedPo($beta, $alloyMaterial, "PO-B-{$i}", 12 * $i, 20, 17500, 1);
+        // Beta: 3 evaluated POs (20d, 25d, 30d -> avg 25.0, min 20.0, max 30.0)
+        foreach ([1 => 20, 2 => 25, 3 => 30] as $i => $leadDays) {
+            $this->seedEvaluatedPo($beta, $alloyMaterial, "PO-B-{$i}", 12 * $i, $leadDays, 17500, 1);
         }
-        // SmallN: only 1 evaluated PO -> must be marked low_sample and excluded from Pareto frontier.
+        // SmallN: only 1 evaluated PO (10d -> avg 10.0) -> marked low_sample
         $this->seedEvaluatedPo($smallN, $alloyMaterial, 'PO-S-1', 15, 10, 12000, 0);
 
-        // hs_family=all disables Pareto with explicit warning.
-        $allRes = $this->actingAs($this->purchasing)
-            ->getJson(route('purchasing.analytics.scorecards.overview', ['period' => 12, 'hs_family' => 'all']))
-            ->assertOk()
-            ->assertJsonPath('data.scatter.pareto_enabled', false)
-            ->assertJsonPath('data.scatter.pareto_disabled_reason', 'select_single_category');
+        // Warm one-time middleware queries (menu schema & permissions) on a separate cache key
+        // so the query budget measures the uncached overview analytics evaluation itself.
+        $this->actingAs($this->purchasing)
+            ->getJson(route('purchasing.analytics.scorecards.overview', ['period' => 6]))
+            ->assertOk();
 
-        $warningCodes = array_column($allRes->json('warnings'), 'code');
-        $this->assertContains('select_single_category', $warningCodes);
-        $this->assertContains('low_sample_hatched', $warningCodes);
-
-        // Single HS family enables Pareto and excludes n < 3 supplier from pareto_frontier.
+        DB::flushQueryLog();
         DB::enableQueryLog();
-        $alloyRes = $this->actingAs($this->purchasing)
-            ->getJson(route('purchasing.analytics.scorecards.overview', [
-                'period' => 12,
-                'hs_family' => MaterialMaster::HS_CATEGORY_ALLOY,
-                'x_metric' => 'delivery_median_days',
-            ]))
+        $res = $this->actingAs($this->purchasing)
+            ->getJson(route('purchasing.analytics.scorecards.overview', ['period' => 12]))
             ->assertOk()
-            ->assertJsonPath('data.scatter.pareto_enabled', true);
+            ->assertJsonMissingPath('data.scatter')
+            ->assertJsonMissingPath('data.delivery_whiskers');
         $queries = DB::getQueryLog();
         DB::disableQueryLog();
 
         $this->assertLessThanOrEqual(25, count($queries), 'Overview analytics should stay within bounded query count.');
 
-        $frontierHashes = array_column($alloyRes->json('data.scatter.pareto_frontier'), 'supplier_hashid');
-        $this->assertNotContains($smallN->hash, $frontierHashes, 'n < 3 supplier must be excluded from Pareto frontier.');
+        $warningCodes = array_column($res->json('warnings'), 'code');
+        $this->assertContains('low_sample_hatched', $warningCodes);
+        $this->assertNotContains('select_single_category', $warningCodes);
 
-        $ranked = collect($alloyRes->json('data.ranked_bars'))->keyBy('supplier_hashid');
+        $ranked = collect($res->json('data.ranked_bars'))->keyBy('supplier_hashid');
         $this->assertTrue((bool) $ranked[$smallN->hash]['is_low_sample']);
         $this->assertFalse((bool) $ranked[$alpha->hash]['is_low_sample']);
         $this->assertNotEmpty($ranked[$alpha->hash]['heat_buckets']);
+
+        // delivery_averages sorted fastest average first with avg/min/max and detail_url.
+        $delivery = $res->json('data.delivery_averages');
+        $this->assertCount(3, $delivery);
+        $this->assertSame([$smallN->hash, $beta->hash, $alpha->hash], array_column($delivery, 'supplier_hashid'));
+        $this->assertEquals(25.0, (float) $delivery[1]['avg_days']);
+        $this->assertEquals(20.0, (float) $delivery[1]['min_days']);
+        $this->assertEquals(30.0, (float) $delivery[1]['max_days']);
+        $this->assertSame(3, $delivery[1]['sample_n']);
+        $this->assertNotEmpty($delivery[1]['detail_url']);
+
+        // Supplier detail emits avg_delivery_days and omits lead_time_spread.
+        $detailRes = $this->actingAs($this->purchasing)
+            ->getJson(route('purchasing.analytics.scorecards.supplier', ['vendor' => $beta, 'period' => 12]))
+            ->assertOk()
+            ->assertJsonMissingPath('data.lead_time_spread');
+
+        $nonNullMonths = array_values(array_filter(
+            $detailRes->json('data.monthly_trend'),
+            static fn (array $m): bool => $m['avg_delivery_days'] !== null,
+        ));
+        $this->assertNotEmpty($nonNullMonths);
+        $this->assertArrayNotHasKey('median_delivery_days', $nonNullMonths[0]);
     }
 
     public function test_scorecard_views_mount_analytical_charts_with_correct_endpoints(): void
@@ -321,9 +337,11 @@ class ImportScorecardAnalyticsTest extends TestCase
             ->assertSee('id="scorecardHeatmapMatrix" data-adasi-chart-custom', false)
             ->assertSee('popovertargetaction="toggle"', false)
             ->assertSee('data-analytics-kind="scorecard-ranked"', false)
-            ->assertSee('data-analytics-kind="scorecard-pareto"', false)
-            ->assertSee('data-analytics-kind="scorecard-whisker"', false)
+            ->assertSee('data-analytics-kind="scorecard-delivery"', false)
             ->assertSee('data-analytics-kind="scorecard-heatmap"', false)
+            ->assertSee('data-analytics-kind="scorecard-h2h"', false)
+            ->assertDontSee('data-analytics-kind="scorecard-pareto"', false)
+            ->assertDontSee('data-analytics-kind="scorecard-whisker"', false)
             ->assertSee(route('purchasing.analytics.scorecards.overview', ['period' => 12]), false);
 
         $this->actingAs($importSupplier)
@@ -331,7 +349,9 @@ class ImportScorecardAnalyticsTest extends TestCase
             ->assertOk()
             ->assertSee('data-analytics-kind="scorecard-detail-kpi"', false)
             ->assertSee('data-analytics-kind="scorecard-detail-trend"', false)
-            ->assertSee('data-analytics-kind="scorecard-detail-spread"', false)
+            ->assertSee('data-detail-trend-metric="avg_delivery_days"', false)
+            ->assertDontSee('data-analytics-kind="scorecard-detail-spread"', false)
+            ->assertDontSee('median_delivery_days', false)
             ->assertSee(route('supplier.analytics.scorecard.own', ['period' => 12]), false)
             ->assertDontSee('purchasing/analytics/scorecards', false);
     }

@@ -99,12 +99,6 @@ function gradeColor(grade, colors) {
     return colors.series[0] || colors.primary;
 }
 
-function gradePointStyle(grade) {
-    if (grade === 'A') return 'circle';
-    if (grade === 'C') return 'triangle';
-    return 'rect';
-}
-
 function setPlotHeight(canvas, px) {
     const plot = canvas?.closest?.('[data-adasi-chart-plot]');
     if (plot) {
@@ -260,7 +254,7 @@ async function renderScorecardRanked({ frameEl, canvas, Chart, payload, kit }) {
             if (visibleRows.some((r) => r.is_low_sample || r.is_normalized)) {
                 legendEl.appendChild(createLegendPill(
                     'ui-chart-aa__legend-hatch',
-                    t(dict, 'low_sample_hatched', 'Fewer than :min POs or adjusted weight', { min: scope.min_pareto_sample ?? 3 }),
+                    t(dict, 'low_sample_hatched', 'Fewer than :min POs or adjusted weight', { min: scope.min_low_sample ?? 3 }),
                 ));
             }
         }
@@ -294,7 +288,7 @@ async function renderScorecardRanked({ frameEl, canvas, Chart, payload, kit }) {
             if (visibleRows.some((r) => r.is_low_sample || r.is_normalized)) {
                 legendEl.appendChild(createLegendPill(
                     'ui-chart-aa__legend-hatch',
-                    t(dict, 'low_sample_hatched', 'Fewer than :min POs or adjusted weight', { min: scope.min_pareto_sample ?? 3 }),
+                    t(dict, 'low_sample_hatched', 'Fewer than :min POs or adjusted weight', { min: scope.min_low_sample ?? 3 }),
                 ));
             }
         }
@@ -360,7 +354,7 @@ async function renderScorecardRanked({ frameEl, canvas, Chart, payload, kit }) {
                             const row = visibleRows[idx];
                             if (!row) return '';
                             const flags = [];
-                            if (row.is_low_sample) flags.push(t(dict, 'flag_low_po', 'Under :min POs (:count)', { count: row.po_count, min: scope.min_pareto_sample ?? 3 }));
+                            if (row.is_low_sample) flags.push(t(dict, 'flag_low_po', 'Under :min POs (:count)', { count: row.po_count, min: scope.min_low_sample ?? 3 }));
                             if (row.is_normalized) flags.push(t(dict, 'flag_adjusted_weights', 'Adjusted weights'));
                             return flags.join(' | ');
                         },
@@ -413,325 +407,66 @@ async function renderScorecardRanked({ frameEl, canvas, Chart, payload, kit }) {
 }
 
 /**
- * C2: HS-Family-Scoped 2D Trade-Off Scatter + Quadrant + Pareto Frontier + Crosshair.
+ * C3: Horizontal Average Delivery Time Bar (sorted fastest average first + SLA 60d/90d guides).
  */
-async function renderScorecardPareto({ frameEl, canvas, Chart, payload, kit, reload }) {
+async function renderScorecardDelivery({ frameEl, canvas, Chart, payload, kit }) {
     const dict = readI18n(frameEl);
-    const scatter = payload?.data?.scatter || {};
-    const points = Array.isArray(scatter.points) ? scatter.points : [];
-    const scope = payload?.meta?.scope || {};
-    const hsFamilies = Array.isArray(payload?.meta?.hs_families) ? payload.meta.hs_families : [];
-
-    // Populate HS-family selector without losing active selection.
-    const hsSelect = frameEl.querySelector('[data-scorecard-hs-family]');
-    if (hsSelect && hsFamilies.length > 0 && hsSelect.options.length !== hsFamilies.length) {
-        const frag = document.createDocumentFragment();
-        hsFamilies.forEach((fam) => {
-            const opt = document.createElement('option');
-            opt.value = fam.key;
-            opt.textContent = fam.label;
-            frag.appendChild(opt);
-        });
-        hsSelect.replaceChildren(frag);
-    }
-    if (hsSelect) {
-        hsSelect.value = scope.hs_family || 'all';
+    const allRows = Array.isArray(payload?.data?.delivery_averages) ? payload.data.delivery_averages : [];
+    const scopeEl = frameEl.querySelector('[data-adasi-chart-scope]');
+    if (scopeEl) {
+        scopeEl.textContent = `${allRows.length} ${t(dict, 'col_supplier', 'Supplier')}`;
     }
 
-    const xMetric = scatter.x_metric || 'price_score';
-    frameEl.dataset.scorecardActiveMetric = xMetric;
-    const scaleBtn = frameEl.querySelector('[data-scorecard-scale="log"]');
-    const canLog = xMetric === 'delivery_median_days' && points.some((p) => Number(p.x) > 0);
-    const wantsLog = canLog && (frameEl.dataset.scorecardXScale === 'log'
-        || (!frameEl.dataset.scorecardXScale && scatter.recommended_x_scale === 'log'));
-
-    if (scaleBtn) {
-        scaleBtn.setAttribute('aria-disabled', canLog ? 'false' : 'true');
-        scaleBtn.setAttribute('aria-pressed', wantsLog ? 'true' : 'false');
+    if (allRows.length === 0) {
+        return { empty: true };
     }
 
-    frameEl.querySelectorAll('[data-scorecard-x-metric]').forEach((btn) => {
-        btn.setAttribute('aria-pressed', btn.dataset.scorecardXMetric === xMetric ? 'true' : 'false');
-    });
-
-    const trajBtn = frameEl.querySelector('[data-scorecard-trajectory]');
-    const trajOn = frameEl.dataset.scorecardTrajectory === 'true';
-    if (trajBtn) {
-        trajBtn.setAttribute('aria-pressed', trajOn ? 'true' : 'false');
-    }
-
-    if (frameEl.dataset.scorecardParetoBound !== 'true') {
-        frameEl.dataset.scorecardParetoBound = 'true';
-        const triggerReload = (nextParams) => {
-            const curHs = nextParams.hs_family ?? frameEl.querySelector('[data-scorecard-hs-family]')?.value ?? 'all';
-            const curMetric = nextParams.x_metric ?? frameEl.dataset.scorecardActiveMetric ?? 'price_score';
-            const curTraj = nextParams.include_trajectory ?? (frameEl.dataset.scorecardTrajectory === 'true' ? '1' : null);
-            frameEl.dataset.scorecardActiveMetric = curMetric;
-            reload({ hs_family: curHs, x_metric: curMetric, include_trajectory: curTraj });
-        };
-
-        hsSelect?.addEventListener('change', (event) => {
-            triggerReload({ hs_family: event.target.value });
-        });
-
+    if (frameEl.dataset.scorecardDeliveryBound !== 'true') {
+        frameEl.dataset.scorecardDeliveryBound = 'true';
         frameEl.addEventListener('click', (event) => {
-            const metricBtn = event.target instanceof Element ? event.target.closest('[data-scorecard-x-metric]') : null;
-            if (metricBtn && frameEl.contains(metricBtn)) {
-                frameEl.dataset.scorecardXScale = '';
-                triggerReload({ x_metric: metricBtn.dataset.scorecardXMetric });
-                return;
-            }
-            const tBtn = event.target instanceof Element ? event.target.closest('[data-scorecard-trajectory]') : null;
-            if (tBtn && frameEl.contains(tBtn)) {
-                const nextTraj = frameEl.dataset.scorecardTrajectory !== 'true';
-                frameEl.dataset.scorecardTrajectory = nextTraj ? 'true' : 'false';
-                tBtn.setAttribute('aria-pressed', nextTraj ? 'true' : 'false');
-                triggerReload({ include_trajectory: nextTraj ? '1' : null });
-                return;
-            }
-            const logBtn = event.target instanceof Element ? event.target.closest('[data-scorecard-scale="log"]') : null;
-            if (logBtn && frameEl.contains(logBtn) && logBtn.getAttribute('aria-disabled') !== 'true') {
-                const isCurrentlyLog = logBtn.getAttribute('aria-pressed') === 'true';
-                frameEl.dataset.scorecardXScale = isCurrentlyLog ? 'linear' : 'log';
-                frameEl.dispatchEvent(new CustomEvent('adasi:chart:reload'));
-            }
+            const capBtn = event.target instanceof Element ? event.target.closest('[data-scorecard-delivery-cap]') : null;
+            if (!capBtn || !frameEl.contains(capBtn)) return;
+            const nextAll = frameEl.dataset.scorecardDeliveryShowAll !== 'true';
+            frameEl.dataset.scorecardDeliveryShowAll = nextAll ? 'true' : 'false';
+            capBtn.setAttribute('aria-pressed', nextAll ? 'true' : 'false');
+            frameEl.dispatchEvent(new CustomEvent('adasi:chart:reload'));
         });
     }
 
-    renderWarnings(frameEl, payload?.warnings || []);
-
-    const scopeEl = frameEl.querySelector('[data-adasi-chart-scope]');
-    if (scopeEl) {
-        scopeEl.textContent = `${scope.hs_family_label || ''} (${points.length})`;
-    }
-
-    if (points.length === 0) {
-        return { empty: true };
+    const showAll = frameEl.dataset.scorecardDeliveryShowAll === 'true';
+    const visible = showAll ? allRows : allRows.slice(0, DEFAULT_CAP);
+    const capBtn = frameEl.querySelector('[data-scorecard-delivery-cap]');
+    if (capBtn) {
+        capBtn.hidden = allRows.length <= DEFAULT_CAP;
+        capBtn.textContent = showAll
+            ? t(dict, 'show_top_15', 'Top 15')
+            : t(dict, 'show_all', 'Show all (:count)', { count: allRows.length });
     }
 
     const colors = currentChartColors();
-    const activePoints = points.filter((p) => !p.is_context_only);
-    const contextPoints = points.filter((p) => p.is_context_only);
+    const seriesPrimary = colors.series[0] || colors.primary;
+    setPlotHeight(canvas, Math.max(240, visible.length * 32 + 56));
 
-    // Mark top 2 Y outliers in case Pareto is disabled so labels remain informative.
-    const sortedByY = [...activePoints].sort((a, b) => b.y - a.y);
-    const outlierHashes = new Set(sortedByY.slice(0, 2).map((p) => p.supplier_hashid));
-
-    const grades = ['A', 'B', 'C'];
-    const datasets = grades.map((grade) => {
-        const subset = activePoints.filter((p) => p.grade === grade);
-        const hue = gradeColor(grade, colors);
-        return {
-            label: `Grade ${grade}`,
-            data: subset.map((p) => ({
-                x: Number(p.x),
-                y: Number(p.y),
-                label: p.supplier_name,
-                supplier_hashid: p.supplier_hashid,
-                po_count: p.po_count,
-                grade: p.grade,
-                is_low_sample: p.is_low_sample,
-                is_pareto: p.is_pareto,
-                is_outlier: outlierHashes.has(p.supplier_hashid),
-                detail_url: p.detail_url,
-            })),
-            pointStyle: gradePointStyle(grade),
-            pointRadius: subset.map((p) => (p.is_pareto ? 6.5 : 5)),
-            pointHoverRadius: 8,
-            pointBackgroundColor: subset.map((p) => (p.is_low_sample ? colors.surface : hue)),
-            pointBorderColor: subset.map((p) => (p.is_low_sample ? hue : colors.surface)),
-            pointBorderWidth: subset.map((p) => (p.is_low_sample ? 2 : 1.5)),
-        };
-    }).filter((ds) => ds.data.length > 0);
-
-    const legendEl = frameEl.querySelector('[data-adasi-chart-legend]');
-    if (legendEl) {
-        legendEl.hidden = false;
-        const items = [
-            createLegendPill('ui-chart-aa__legend-quadrant', t(dict, 'attractive_quadrant', 'Target zone')),
-        ];
-        if (scatter.pareto_enabled) {
-            items.push(createLegendPill('ui-chart-aa__legend-pareto', t(dict, 'pareto_line', 'Best-value line')));
-        }
-        items.push(
-            createLegendPill('ui-chart-aa__legend-dot', 'Grade A', { backgroundColor: colors.ok }),
-            createLegendPill('ui-chart-aa__legend-dot', 'Grade B', { backgroundColor: colors.series[0], borderRadius: '2px' }),
-            createLegendPill('ui-chart-aa__legend-dot', 'Grade C', { backgroundColor: colors.ng }),
-        );
-        if (contextPoints.length > 0) {
-            items.push(createLegendPill('ui-chart-aa__legend-dot', t(dict, 'context_pareto', 'Top leaders outside filter'), {
-                backgroundColor: colors.onSurfaceVariant,
-                opacity: '0.4',
-            }));
-        }
-        const trajVectors = Array.isArray(scatter.trajectory) ? scatter.trajectory : [];
-        if (trajOn && trajVectors.length > 0) {
-            items.push(createLegendPill('ui-chart-aa__legend-pareto', t(dict, 'trajectory_legend', 'Change from previous period to current')));
-        }
-        legendEl.replaceChildren(...items);
-    }
-
-    const xTitle = xMetric === 'delivery_median_days'
-        ? t(dict, 'axis_delivery_days', 'Median Delivery Time (days, lower is better)')
-        : t(dict, 'axis_price_score', 'Price Score (0-100, higher is better)');
-    const yTitle = t(dict, 'axis_qd_composite', 'Quality + Delivery Score (0-100)');
-
-    const chart = new Chart(canvas, {
-        type: 'scatter',
-        data: { datasets },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            animation: getMotionConfig(),
-            interaction: { mode: 'nearest', intersect: true },
-            onClick: (_event, elements) => {
-                const hit = elements?.[0];
-                if (!hit) return;
-                const raw = datasets[hit.datasetIndex]?.data?.[hit.index];
-                if (raw && isSafeLocalUrl(raw.detail_url)) {
-                    navigateToSupplierDetail(raw.detail_url, raw.label);
-                }
-            },
-            scales: {
-                x: {
-                    type: wantsLog ? 'logarithmic' : 'linear',
-                    min: xMetric === 'price_score' ? 0 : undefined,
-                    max: xMetric === 'price_score' ? 105 : undefined,
-                    title: { display: true, text: xTitle, color: colors.onSurfaceVariant },
-                    border: { display: false, dash: [2, 4] },
-                    grid: { color: colors.gridLine, drawTicks: false },
-                    ticks: { color: colors.onSurfaceVariant },
-                },
-                y: {
-                    min: 0,
-                    max: 105,
-                    title: { display: true, text: yTitle, color: colors.onSurfaceVariant },
-                    border: { display: false, dash: [2, 4] },
-                    grid: { color: colors.gridLine, drawTicks: false },
-                    ticks: { color: colors.onSurfaceVariant, stepSize: 20 },
-                },
-            },
-            plugins: {
-                legend: { display: false },
-                tooltip: {
-                    callbacks: {
-                        title: (items) => {
-                            const raw = items?.[0]?.raw;
-                            return raw ? `${raw.label} (Grade ${raw.grade})` : '';
-                        },
-                        label: (item) => {
-                            const raw = item.raw;
-                            const xStr = xMetric === 'delivery_median_days' ? `${raw.x} d` : `${raw.x}`;
-                            const tags = [];
-                            if (raw.is_pareto) tags.push(t(dict, 'tag_best_value', 'Best value'));
-                            if (raw.is_low_sample) tags.push(t(dict, 'tag_low_volume', 'Low volume'));
-                            return `X: ${xStr} | Y: ${raw.y} (${raw.po_count} POs${tags.length ? ', ' + tags.join(', ') : ''})`;
-                        },
-                    },
-                },
-                adasiParetoQuadrant: {
-                    enabled: true,
-                    xDir: scatter.x_direction || 'higher_is_better',
-                    yDir: 'higher_is_better',
-                    thresholdX: scatter.quadrant_thresholds?.x,
-                    thresholdY: scatter.quadrant_thresholds?.y,
-                    frontierPoints: scatter.pareto_enabled ? scatter.pareto_frontier : [],
-                    contextPoints,
-                    watermark: 'ADASI Portal Supplier',
-                },
-                adasiTrajectoryArrows: {
-                    enabled: trajOn && Array.isArray(scatter.trajectory) && scatter.trajectory.length > 0,
-                    vectors: Array.isArray(scatter.trajectory) ? scatter.trajectory : [],
-                },
-                adasiCrosshairXY: {
-                    enabled: true,
-                    formatX: (v) => (xMetric === 'delivery_median_days' ? `${Math.round(v)}d` : Number(v).toFixed(0)),
-                    formatY: (v) => Number(v).toFixed(0),
-                },
-                adasiDirectLabels: {
-                    enabled: true,
-                    mode: 'scatter',
-                    maxLabels: 8,
-                },
-            },
-        },
-        plugins: [kit.plugins.adasiParetoQuadrant, kit.plugins.adasiTrajectoryArrows, kit.plugins.adasiCrosshairXY, kit.plugins.adasiDirectLabels],
-    });
-
-    populateTableBody(frameEl, points, (pt) => [
-        { text: pt.supplier_name, href: pt.detail_url },
-        pt.grade,
-        formatChartNumber(pt.x),
-        formatChartNumber(pt.y),
-        pt.po_count,
-        pt.is_pareto ? t(dict, 'tag_best_value', 'Best value') : (pt.is_low_sample ? t(dict, 'tag_low_volume', 'Low volume') : '-'),
-    ]);
-
-    return {
-        chart,
-        exportMeta: () => ({
-            title: frameEl.dataset.chartTitle || 'Price or Delivery vs Quality and Delivery',
-            subtitle: `${scope.hs_family_label || ''} | ${payload?.meta?.window?.start_date || ''} to ${payload?.meta?.window?.end_date || ''}`,
-            directionLabel: frameEl.dataset.chartDirectionLabel || '',
-            formulaVersion: payload?.meta?.formula_version || '',
-            scopeText: scopeEl?.textContent?.trim() || '',
-            filename: frameEl.dataset.exportFilename || 'import-scorecard-pareto',
-            legendItems: [
-                { label: 'Grade A', color: colors.ok },
-                { label: 'Grade B', color: colors.series[0] },
-                { label: 'Grade C', color: colors.ng },
-            ],
-        }),
-        csvData: () => ({
-            columns: ['Supplier', 'Grade', xTitle, yTitle, 'PO Count', 'Best Value', 'Low Volume'],
-            rows: points.map((pt) => [
-                pt.supplier_name,
-                pt.grade,
-                pt.x,
-                pt.y,
-                pt.po_count,
-                pt.is_pareto ? 'Yes' : 'No',
-                pt.is_low_sample ? 'Yes' : 'No',
-            ]),
-        }),
+    const values = visible.map((r) => Number(r.avg_days));
+    const maxVal = Math.max(95, ...values);
+    const fmtDays = (v) => t(dict, 'days_unit', ':value d', { value: formatChartNumber(Number(v).toFixed(1)) });
+    const slaBandColor = (days) => {
+        if (days <= 60) return colors.ok;
+        if (days <= 90) return seriesPrimary;
+        return colors.ng;
     };
-}
 
-/**
- * C3: Horizontal Delivery Lead-Time Whisker (P10-P90, IQR P25-P75, Median P50 + SLA lines).
- */
-async function renderScorecardWhisker({ frameEl, canvas, Chart, payload, kit }) {
-    const dict = readI18n(frameEl);
-    const rows = Array.isArray(payload?.data?.delivery_whiskers) ? payload.data.delivery_whiskers : [];
-    const scopeEl = frameEl.querySelector('[data-adasi-chart-scope]');
-    if (scopeEl) {
-        scopeEl.textContent = `${rows.length} ${t(dict, 'col_supplier', 'Supplier')}`;
-    }
-
-    if (rows.length === 0) {
-        return { empty: true };
-    }
-
-    const visible = rows.slice(0, DEFAULT_CAP);
-    const colors = currentChartColors();
-    setPlotHeight(canvas, Math.max(220, visible.length * 30 + 64));
-
-    const maxVal = Math.max(
-        95,
-        ...visible.flatMap((r) => [
-            Number(r.p90 || 0),
-            Number(r.p50 || 0),
-            ...(Array.isArray(r.raw_days) ? r.raw_days.map(Number) : []),
-        ]),
-    );
+    const bandOnTime = t(dict, 'sla_band_on_time', 'Up to 60 days');
+    const bandWatch = t(dict, 'sla_band_watch', '61 to 90 days');
+    const bandLate = t(dict, 'sla_band_late', 'Over 90 days');
 
     const legendEl = frameEl.querySelector('[data-adasi-chart-legend]');
     if (legendEl) {
         legendEl.hidden = false;
         legendEl.replaceChildren(
-            createLegendPill('ui-chart-aa__legend-dot', t(dict, 'median_p50', 'Median'), { backgroundColor: colors.onSurface, transform: 'rotate(45deg)', borderRadius: '1px' }),
-            createLegendPill('ui-chart-aa__legend-dot', t(dict, 'iqr_range', 'Typical range (middle 50%)'), { backgroundColor: colors.series[0], borderRadius: '2px', width: '14px' }),
-            createLegendPill('ui-chart-aa__legend-dot', t(dict, 'whisker_range', 'Wide range (80% of results)'), { backgroundColor: colors.onSurfaceVariant, height: '2px', width: '14px', borderRadius: '0' }),
+            createLegendPill('ui-chart-aa__legend-dot', bandOnTime, { backgroundColor: colors.ok }),
+            createLegendPill('ui-chart-aa__legend-dot', bandWatch, { backgroundColor: seriesPrimary }),
+            createLegendPill('ui-chart-aa__legend-dot', bandLate, { backgroundColor: colors.ng }),
         );
     }
 
@@ -740,12 +475,14 @@ async function renderScorecardWhisker({ frameEl, canvas, Chart, payload, kit }) 
         data: {
             labels: visible.map((r) => `${truncateLabel(r.supplier_name, 24)} (${r.sample_n})`),
             datasets: [{
-                label: t(dict, 'col_median', 'Median'),
-                data: visible.map((r) => Number(r.p50)),
-                backgroundColor: 'rgba(0, 0, 0, 0)',
-                borderColor: 'rgba(0, 0, 0, 0)',
+                label: t(dict, 'col_average', 'Average (d)'),
+                data: values,
+                backgroundColor: values.map((v) => slaBandColor(v)),
+                borderColor: colors.surface,
                 borderWidth: 0,
-                maxBarThickness: 18,
+                borderRadius: { topRight: 3, bottomRight: 3 },
+                borderSkipped: false,
+                maxBarThickness: 22,
             }],
         },
         options: {
@@ -754,13 +491,25 @@ async function renderScorecardWhisker({ frameEl, canvas, Chart, payload, kit }) 
             maintainAspectRatio: false,
             animation: getMotionConfig(),
             interaction: { mode: 'index', axis: 'y', intersect: false },
+            layout: { padding: { right: 56 } },
+            onClick: (_event, elements) => {
+                const hit = elements?.[0];
+                if (!hit) return;
+                const row = visible[hit.index];
+                if (row && isSafeLocalUrl(row.detail_url)) {
+                    navigateToSupplierDetail(row.detail_url, row.supplier_name);
+                }
+            },
             scales: {
                 x: {
                     min: 0,
                     suggestedMax: Math.ceil(maxVal / 10) * 10,
                     border: { display: false, dash: [2, 4] },
                     grid: { color: colors.gridLine, drawTicks: false },
-                    ticks: { color: colors.onSurfaceVariant },
+                    ticks: {
+                        color: colors.onSurfaceVariant,
+                        callback: (v) => t(dict, 'days_unit', ':value d', { value: formatChartNumber(v) }),
+                    },
                 },
                 y: {
                     border: { display: false },
@@ -771,60 +520,66 @@ async function renderScorecardWhisker({ frameEl, canvas, Chart, payload, kit }) 
             plugins: {
                 legend: { display: false },
                 tooltip: {
+                    mode: 'index',
+                    axis: 'y',
+                    intersect: false,
                     callbacks: {
                         title: (items) => {
                             const row = visible[items?.[0]?.dataIndex ?? -1];
-                            return row ? `${row.supplier_name} (${row.sample_n})` : '';
+                            if (!row) return '';
+                            return `${row.supplier_name} (${formatChartNumber(row.sample_n)} ${t(dict, 'tooltip_shipments', 'shipments')})`;
                         },
                         label: (item) => {
                             const row = visible[item.dataIndex];
                             if (!row) return '';
-                            if (row.mode === 'dots') {
-                                return `Median: ${row.p50} d | Shipments: ${(row.raw_days || []).join(', ')} d`;
-                            }
-                            return `Median: ${row.p50}d | Typical: ${row.p25}-${row.p75}d | 80% range: ${row.p10}-${row.p90}d`;
+                            return `${t(dict, 'tooltip_average', 'Average')}: ${fmtDays(row.avg_days)} | ${t(dict, 'tooltip_fastest', 'Fastest')}: ${fmtDays(row.min_days)} | ${t(dict, 'tooltip_slowest', 'Slowest')}: ${fmtDays(row.max_days)}`;
                         },
                     },
                 },
-                adasiWhiskerRange: {
+                adasiReferenceLines: {
                     enabled: true,
-                    rows: visible,
-                    barColor: colors.series[0],
-                    slaLines: [
+                    lines: [
                         { value: 60, label: t(dict, 'sla_60d', '60d SLA') },
                         { value: 90, label: t(dict, 'sla_90d', '90d SLA') },
                     ],
                 },
+                adasiDirectLabels: {
+                    enabled: true,
+                    mode: 'bar-values',
+                    totals: values,
+                    format: (v) => fmtDays(v),
+                },
             },
         },
-        plugins: [kit.plugins.adasiWhiskerRange],
+        plugins: [kit.plugins.adasiReferenceLines, kit.plugins.adasiDirectLabels],
     });
 
-    populateTableBody(frameEl, rows, (row) => [
-        row.supplier_name,
-        row.sample_n,
-        formatChartNumber(row.p50),
-        row.mode === 'whisker' ? `${row.p25} - ${row.p75}` : '-',
-        row.mode === 'whisker' ? `${row.p10} - ${row.p90}` : (row.raw_days || []).join(', '),
+    populateTableBody(frameEl, allRows, (row) => [
+        { text: row.supplier_name, href: row.detail_url },
+        formatChartNumber(row.sample_n),
+        formatChartNumber(row.avg_days),
+        formatChartNumber(row.min_days),
+        formatChartNumber(row.max_days),
     ]);
 
     return {
         chart,
         exportMeta: () => ({
-            title: frameEl.dataset.chartTitle || 'Delivery Time Reliability',
+            title: frameEl.dataset.chartTitle || 'Average Delivery Time',
             subtitle: `${payload?.meta?.window?.start_date || ''} to ${payload?.meta?.window?.end_date || ''}`,
             directionLabel: frameEl.dataset.chartDirectionLabel || '',
             formulaVersion: payload?.meta?.formula_version || '',
             scopeText: scopeEl?.textContent?.trim() || '',
-            filename: frameEl.dataset.exportFilename || 'import-scorecard-delivery-whisker',
+            filename: frameEl.dataset.exportFilename || 'import-scorecard-delivery-time',
             legendItems: [
-                { label: t(dict, 'median_p50', 'Median'), color: colors.onSurface },
-                { label: t(dict, 'iqr_range', 'Typical range (middle 50%)'), color: colors.series[0] },
+                { label: bandOnTime, color: colors.ok },
+                { label: bandWatch, color: seriesPrimary },
+                { label: bandLate, color: colors.ng },
             ],
         }),
         csvData: () => ({
-            columns: ['Supplier', 'Shipments', 'Display Mode', 'Fastest 10% (d)', 'Typical Low (d)', 'Median (d)', 'Typical High (d)', 'Slowest 10% (d)'],
-            rows: rows.map((r) => [r.supplier_name, r.sample_n, r.mode, r.p10 ?? '', r.p25 ?? '', r.p50, r.p75 ?? '', r.p90 ?? '']),
+            columns: ['Supplier', 'Shipments', 'Average (d)', 'Fastest (d)', 'Slowest (d)'],
+            rows: allRows.map((r) => [r.supplier_name, r.sample_n, r.avg_days, r.min_days, r.max_days]),
         }),
     };
 }
@@ -1077,7 +832,7 @@ async function renderScorecardDetailKpi({ frameEl, canvas, Chart, payload, kit }
 }
 
 /**
- * C4: Single-Supplier Monthly Operational Trend (Single-Axis toggle: Defect Rate % | Delivery Days).
+ * C4: Single-Supplier Monthly Operational Trend (Single-Axis toggle: Defect Rate % | Average Delivery Days).
  */
 async function renderScorecardDetailTrend({ frameEl, canvas, Chart, payload, kit }) {
     const dict = readI18n(frameEl);
@@ -1144,7 +899,7 @@ async function renderScorecardDetailTrend({ frameEl, canvas, Chart, payload, kit
                     grid: { color: colors.gridLine, drawTicks: false },
                     ticks: {
                         color: colors.onSurfaceVariant,
-                        callback: (v) => (isDefect ? `${v}%` : `${v}d`),
+                        callback: (v) => (isDefect ? `${v}%` : t(dict, 'days_unit', ':value d', { value: formatChartNumber(v) })),
                     },
                 },
             },
@@ -1153,7 +908,7 @@ async function renderScorecardDetailTrend({ frameEl, canvas, Chart, payload, kit
                 adasiCrosshairXY: {
                     enabled: true,
                     formatX: (v) => months[Math.round(v)]?.label || '',
-                    formatY: (v) => (isDefect ? `${Number(v).toFixed(1)}%` : `${Math.round(v)}d`),
+                    formatY: (v) => (isDefect ? `${Number(v).toFixed(1)}%` : t(dict, 'days_unit', ':value d', { value: formatChartNumber(Number(v).toFixed(1)) })),
                 },
             },
         },
@@ -1163,7 +918,7 @@ async function renderScorecardDetailTrend({ frameEl, canvas, Chart, payload, kit
     populateTableBody(frameEl, months, (m) => [
         m.label,
         m.defect_rate_pct !== null ? `${formatChartNumber(m.defect_rate_pct)}%` : '-',
-        m.median_delivery_days !== null ? formatChartNumber(m.median_delivery_days) : '-',
+        m.avg_delivery_days !== null ? formatChartNumber(m.avg_delivery_days) : '-',
         m.shipment_count ?? 0,
     ]);
 
@@ -1178,115 +933,8 @@ async function renderScorecardDetailTrend({ frameEl, canvas, Chart, payload, kit
             legendItems: [{ label: seriesLabel, color: stroke }],
         }),
         csvData: () => ({
-            columns: ['Month', 'Defect Rate (%)', 'Median Delivery Days', 'Shipments'],
-            rows: months.map((m) => [m.month, m.defect_rate_pct ?? '', m.median_delivery_days ?? '', m.shipment_count]),
-        }),
-    };
-}
-
-/**
- * Detail C3-own: Own Delivery Lead-Time & Quotation Response Spread Whisker.
- */
-async function renderScorecardDetailSpread({ frameEl, canvas, Chart, payload, kit }) {
-    const dict = readI18n(frameEl);
-    const spread = payload?.data?.lead_time_spread || {};
-    const rows = [
-        { label: t(dict, 'label_delivery_spread', 'Delivery Lead Time'), ...(spread.delivery_days || {}) },
-        { label: t(dict, 'label_response_spread', 'Quotation Response'), ...(spread.quotation_response_days || {}) },
-    ].filter((r) => (r.sample_n || 0) > 0);
-
-    if (rows.length === 0) return { empty: true };
-
-    const colors = currentChartColors();
-    setPlotHeight(canvas, Math.max(150, rows.length * 48 + 56));
-
-    const maxVal = Math.max(
-        30,
-        ...rows.flatMap((r) => [
-            Number(r.p90 || 0),
-            Number(r.p50 || 0),
-            ...(Array.isArray(r.raw_days) ? r.raw_days.map(Number) : []),
-        ]),
-    );
-
-    const chart = new Chart(canvas, {
-        type: 'bar',
-        data: {
-            labels: rows.map((r) => `${r.label} (${r.sample_n})`),
-            datasets: [{
-                label: t(dict, 'col_median', 'Median'),
-                data: rows.map((r) => Number(r.p50)),
-                backgroundColor: 'rgba(0, 0, 0, 0)',
-                borderColor: 'rgba(0, 0, 0, 0)',
-                borderWidth: 0,
-                maxBarThickness: 18,
-            }],
-        },
-        options: {
-            indexAxis: 'y',
-            responsive: true,
-            maintainAspectRatio: false,
-            animation: getMotionConfig(),
-            interaction: { mode: 'index', axis: 'y', intersect: false },
-            scales: {
-                x: {
-                    min: 0,
-                    suggestedMax: Math.ceil(maxVal / 10) * 10,
-                    border: { display: false, dash: [2, 4] },
-                    grid: { color: colors.gridLine, drawTicks: false },
-                    ticks: { color: colors.onSurfaceVariant, callback: (v) => `${v}d` },
-                },
-                y: {
-                    border: { display: false },
-                    grid: { display: false },
-                    ticks: { color: colors.onSurface, autoSkip: false },
-                },
-            },
-            plugins: {
-                legend: { display: false },
-                tooltip: {
-                    callbacks: {
-                        label: (item) => {
-                            const row = rows[item.dataIndex];
-                            if (!row) return '';
-                            if (row.mode === 'dots') {
-                                return `Median: ${row.p50}d | Records: ${(row.raw_days || []).join(', ')}d`;
-                            }
-                            return `Median: ${row.p50}d | Typical: ${row.p25}-${row.p75}d | 80% range: ${row.p10}-${row.p90}d`;
-                        },
-                    },
-                },
-                adasiWhiskerRange: {
-                    enabled: true,
-                    rows,
-                    barColor: colors.series[0],
-                    slaLines: maxVal >= 50 ? [{ value: 60, label: t(dict, 'sla_60d', '60d SLA') }] : [],
-                },
-            },
-        },
-        plugins: [kit.plugins.adasiWhiskerRange],
-    });
-
-    populateTableBody(frameEl, rows, (r) => [
-        r.label,
-        r.sample_n,
-        formatChartNumber(r.p50),
-        r.mode === 'whisker' ? `${r.p25} - ${r.p75}` : '-',
-        r.mode === 'whisker' ? `${r.p10} - ${r.p90}` : (r.raw_days || []).join(', '),
-    ]);
-
-    return {
-        chart,
-        exportMeta: () => ({
-            title: frameEl.dataset.chartTitle || 'Delivery & Quotation Response Time',
-            subtitle: `${payload?.meta?.window?.start_date || ''} to ${payload?.meta?.window?.end_date || ''}`,
-            directionLabel: frameEl.dataset.chartDirectionLabel || '',
-            formulaVersion: payload?.meta?.formula_version || '',
-            filename: frameEl.dataset.exportFilename || 'supplier-lead-time-spread',
-        }),
-        csvData: () => ({
-            columns: ['Dimension', 'Records', 'Display Mode', 'Fastest 10% (d)', 'Typical Low (d)', 'Median (d)', 'Typical High (d)', 'Slowest 10% (d)'],
-            rows: rows.map((r) => [r.label, r.sample_n, r.mode, r.p10 ?? '', r.p25 ?? '', r.p50, r.p75 ?? '', r.p90 ?? '']),
+            columns: ['Month', 'Defect Rate (%)', 'Average Delivery Days', 'Shipments'],
+            rows: months.map((m) => [m.month, m.defect_rate_pct ?? '', m.avg_delivery_days ?? '', m.shipment_count]),
         }),
     };
 }
@@ -1564,11 +1212,9 @@ async function renderScorecardHeadToHead({ frameEl, canvas, Chart, payload, kit 
 
 export function register(registerFn) {
     registerFn('scorecard-ranked', renderScorecardRanked);
-    registerFn('scorecard-pareto', renderScorecardPareto);
-    registerFn('scorecard-whisker', renderScorecardWhisker);
+    registerFn('scorecard-delivery', renderScorecardDelivery);
     registerFn('scorecard-heatmap', renderScorecardHeatmap);
     registerFn('scorecard-h2h', renderScorecardHeadToHead);
     registerFn('scorecard-detail-kpi', renderScorecardDetailKpi);
     registerFn('scorecard-detail-trend', renderScorecardDetailTrend);
-    registerFn('scorecard-detail-spread', renderScorecardDetailSpread);
 }

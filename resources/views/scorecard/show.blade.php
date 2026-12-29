@@ -130,7 +130,7 @@
         :title="__('scorecard.detail.summary_heading')"
     />
 
-    {{-- Own Supplier Performance Visual Deck (C1-own, C4, C3-own) --}}
+    {{-- Own Supplier Performance Visual Deck (C1-own, C4) --}}
     <section aria-label="{{ __('charts.scorecard.section_heading') }}" class="tw:mt-4 tw:grid tw:gap-4" data-scorecard-analytics-root>
         <script type="application/json" data-scorecard-analytics-i18n>@json($detailAnalyticsI18n)</script>
 
@@ -185,7 +185,7 @@
             >
                 <x-slot:toolbar>
                     <button type="button" class="ui-chart-aa__tool-btn" data-detail-trend-metric="defect_rate_pct" aria-pressed="true">{{ __('charts.scorecard.metric_defect_rate') }}</button>
-                    <button type="button" class="ui-chart-aa__tool-btn" data-detail-trend-metric="median_delivery_days" aria-pressed="false">{{ __('charts.scorecard.metric_delivery_days') }}</button>
+                    <button type="button" class="ui-chart-aa__tool-btn" data-detail-trend-metric="avg_delivery_days" aria-pressed="false">{{ __('charts.scorecard.metric_delivery_days') }}</button>
                 </x-slot:toolbar>
                 <x-slot:scope>{{ __('scorecard.period_short', ['months' => $period->months]) }}</x-slot:scope>
                 <x-slot:table>
@@ -203,40 +203,6 @@
                 </x-slot:table>
             </x-ui.chart>
         </div>
-
-        <x-ui.chart
-            id="scorecardDetailSpreadChart"
-            :label="__('charts.scorecard.detail_spread_title')"
-            :title="__('charts.scorecard.detail_spread_title')"
-            :subtitle="__('charts.scorecard.detail_spread_subtitle')"
-            direction="lower"
-            :formula-version="$formulaVersion"
-            :methodology="__('charts.scorecard.whisker_methodology')"
-            :analytics-endpoint="$detailAnalyticsUrl"
-            analytics-kind="scorecard-detail-spread"
-            export-filename="supplier-lead-time-spread"
-            :deferred="true"
-            :show-toolbar="true"
-            :show-csv-export="true"
-            :empty-message="__('charts.scorecard.empty_whisker')"
-            plot-class="tw:h-44"
-        >
-            <x-slot:scope>{{ __('scorecard.period_short', ['months' => $period->months]) }}</x-slot:scope>
-            <x-slot:table>
-                <table class="ui-table tw:w-full tw:m-0">
-                    <thead>
-                        <tr>
-                            <th scope="col">{{ __('charts.scorecard.col_dimension') }}</th>
-                            <th scope="col">{{ __('charts.scorecard.col_shipments') }}</th>
-                            <th scope="col">{{ __('charts.scorecard.col_median') }}</th>
-                            <th scope="col">{{ __('charts.scorecard.col_iqr') }}</th>
-                            <th scope="col">{{ __('charts.scorecard.col_range') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody data-adasi-chart-table-body></tbody>
-                </table>
-            </x-slot:table>
-        </x-ui.chart>
     </section>
 
     <x-slot:bottom>

@@ -129,95 +129,48 @@
         </p>
     </x-ui.card>
 
-    {{-- Performance Analytics Visual Suite (C1, C2, C3, C8a) --}}
+    {{-- Performance Analytics Visual Suite (C1, C3, C8a, C5) --}}
     <section aria-labelledby="scorecardAnalyticsHeading" class="tw:grid tw:gap-4" data-scorecard-analytics-root>
         <h2 class="tw:sr-only" id="scorecardAnalyticsHeading">{{ __('charts.scorecard.section_heading') }}</h2>
         <script type="application/json" data-scorecard-analytics-i18n>@json($scorecardAnalyticsI18n)</script>
 
-        <x-ui.chart
-            id="scorecardRankedChart"
-            :label="__('charts.scorecard.ranked_title')"
-            :title="__('charts.scorecard.ranked_title')"
-            :subtitle="__('charts.scorecard.ranked_subtitle')"
-            direction="higher"
-            :formula-version="$formulaVersion"
-            :methodology="__('charts.scorecard.ranked_methodology')"
-            :analytics-endpoint="$analyticsOverviewUrl"
-            analytics-kind="scorecard-ranked"
-            export-filename="import-scorecard-ranking"
-            :show-toolbar="true"
-            :show-csv-export="true"
-            :empty-message="__('charts.scorecard.empty_scorecard')"
-            plot-class="tw:h-80"
-        >
-            <x-slot:toolbar>
-                <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-mode="ranked" aria-pressed="true">{{ __('charts.scorecard.mode_ranked') }}</button>
-                <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-mode="stacked" aria-pressed="false">{{ __('charts.scorecard.mode_stacked') }}</button>
-                <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-cap aria-pressed="false" hidden>{{ __('charts.scorecard.show_top_15') }}</button>
-            </x-slot:toolbar>
-            <x-slot:scope>{{ __('charts.scorecard.scope_summary', ['visible' => $totalSuppliers, 'total' => $totalSuppliers, 'rated' => $totalSuppliers - ($gradeCounts['N/A'] ?? 0)]) }}</x-slot:scope>
-            <x-slot:table>
-                <table class="ui-table tw:w-full tw:m-0">
-                    <thead>
-                        <tr>
-                            <th scope="col">{{ __('charts.scorecard.col_supplier') }}</th>
-                            <th scope="col">{{ __('charts.scorecard.col_grade') }}</th>
-                            <th scope="col">{{ __('charts.scorecard.col_total') }}</th>
-                            <th scope="col">{{ __('charts.scorecard.col_pos') }}</th>
-                            <th scope="col">{{ __('scorecard.kpis.price') }}</th>
-                            <th scope="col">{{ __('scorecard.kpis.quality') }}</th>
-                            <th scope="col">{{ __('scorecard.kpis.delivery') }}</th>
-                            <th scope="col">{{ __('scorecard.kpis.quantity') }}</th>
-                            <th scope="col">{{ __('scorecard.kpis.after_sales') }}</th>
-                            <th scope="col">{{ __('scorecard.kpis.legality') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody data-adasi-chart-table-body></tbody>
-                </table>
-            </x-slot:table>
-        </x-ui.chart>
-
         <div class="tw:grid tw:gap-4 tw:xl:grid-cols-2">
             <x-ui.chart
-                id="scorecardParetoChart"
-                :label="__('charts.scorecard.pareto_title')"
-                :title="__('charts.scorecard.pareto_title')"
-                :subtitle="__('charts.scorecard.pareto_subtitle')"
+                id="scorecardRankedChart"
+                :label="__('charts.scorecard.ranked_title')"
+                :title="__('charts.scorecard.ranked_title')"
+                :subtitle="__('charts.scorecard.ranked_subtitle')"
                 direction="higher"
                 :formula-version="$formulaVersion"
-                :methodology="__('charts.scorecard.pareto_methodology')"
+                :methodology="__('charts.scorecard.ranked_methodology')"
                 :analytics-endpoint="$analyticsOverviewUrl"
-                analytics-kind="scorecard-pareto"
-                export-filename="import-scorecard-pareto"
-                :deferred="true"
+                analytics-kind="scorecard-ranked"
+                export-filename="import-scorecard-ranking"
                 :show-toolbar="true"
                 :show-csv-export="true"
-                :empty-message="__('charts.scorecard.empty_scatter')"
+                :empty-message="__('charts.scorecard.empty_scorecard')"
                 plot-class="tw:h-80"
             >
                 <x-slot:toolbar>
-                    <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-x-metric="price_score" aria-pressed="true">{{ __('charts.scorecard.x_price_score') }}</button>
-                    <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-x-metric="delivery_median_days" aria-pressed="false">{{ __('charts.scorecard.x_delivery_days') }}</button>
-                    <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-scale="log" aria-pressed="false" aria-disabled="true">{{ __('charts.scorecard.scale_log') }}</button>
-                    <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-trajectory aria-pressed="false">{{ __('charts.scorecard.trajectory_toggle') }}</button>
+                    <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-mode="ranked" aria-pressed="true">{{ __('charts.scorecard.mode_ranked') }}</button>
+                    <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-mode="stacked" aria-pressed="false">{{ __('charts.scorecard.mode_stacked') }}</button>
+                    <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-cap aria-pressed="false" hidden>{{ __('charts.scorecard.show_top_15') }}</button>
                 </x-slot:toolbar>
-                <x-slot:filters>
-                    <label for="scorecardParetoHsFamily" class="tw:font-semibold tw:text-on-surface-variant">{{ __('charts.scorecard.hs_family_label') }}</label>
-                    <select id="scorecardParetoHsFamily" class="ui-select ui-select--sm tw:max-w-[14rem]" data-scorecard-hs-family>
-                        <option value="all">{{ __('charts.scorecard.all_hs_families') }}</option>
-                    </select>
-                </x-slot:filters>
-                <x-slot:scope>{{ __('charts.scorecard.all_hs_families') }}</x-slot:scope>
+                <x-slot:scope>{{ __('charts.scorecard.scope_summary', ['visible' => $totalSuppliers, 'total' => $totalSuppliers, 'rated' => $totalSuppliers - ($gradeCounts['N/A'] ?? 0)]) }}</x-slot:scope>
                 <x-slot:table>
                     <table class="ui-table tw:w-full tw:m-0">
                         <thead>
                             <tr>
                                 <th scope="col">{{ __('charts.scorecard.col_supplier') }}</th>
                                 <th scope="col">{{ __('charts.scorecard.col_grade') }}</th>
-                                <th scope="col">X</th>
-                                <th scope="col">Y</th>
+                                <th scope="col">{{ __('charts.scorecard.col_total') }}</th>
                                 <th scope="col">{{ __('charts.scorecard.col_pos') }}</th>
-                                <th scope="col">{{ __('scorecard.export.cols.status') }}</th>
+                                <th scope="col">{{ __('scorecard.kpis.price') }}</th>
+                                <th scope="col">{{ __('scorecard.kpis.quality') }}</th>
+                                <th scope="col">{{ __('scorecard.kpis.delivery') }}</th>
+                                <th scope="col">{{ __('scorecard.kpis.quantity') }}</th>
+                                <th scope="col">{{ __('scorecard.kpis.after_sales') }}</th>
+                                <th scope="col">{{ __('scorecard.kpis.legality') }}</th>
                             </tr>
                         </thead>
                         <tbody data-adasi-chart-table-body></tbody>
@@ -226,22 +179,25 @@
             </x-ui.chart>
 
             <x-ui.chart
-                id="scorecardWhiskerChart"
-                :label="__('charts.scorecard.whisker_title')"
-                :title="__('charts.scorecard.whisker_title')"
-                :subtitle="__('charts.scorecard.whisker_subtitle')"
+                id="scorecardDeliveryChart"
+                :label="__('charts.scorecard.delivery_title')"
+                :title="__('charts.scorecard.delivery_title')"
+                :subtitle="__('charts.scorecard.delivery_subtitle')"
                 direction="lower"
                 :formula-version="$formulaVersion"
-                :methodology="__('charts.scorecard.whisker_methodology')"
+                :methodology="__('charts.scorecard.delivery_methodology')"
                 :analytics-endpoint="$analyticsOverviewUrl"
-                analytics-kind="scorecard-whisker"
-                export-filename="import-scorecard-delivery-whisker"
+                analytics-kind="scorecard-delivery"
+                export-filename="import-scorecard-delivery-time"
                 :deferred="true"
                 :show-toolbar="true"
                 :show-csv-export="true"
-                :empty-message="__('charts.scorecard.empty_whisker')"
+                :empty-message="__('charts.scorecard.empty_delivery')"
                 plot-class="tw:h-80"
             >
+                <x-slot:toolbar>
+                    <button type="button" class="ui-chart-aa__tool-btn" data-scorecard-delivery-cap aria-pressed="false" hidden>{{ __('charts.scorecard.show_top_15') }}</button>
+                </x-slot:toolbar>
                 <x-slot:scope>{{ __('charts.scorecard.col_shipments') }}</x-slot:scope>
                 <x-slot:table>
                     <table class="ui-table tw:w-full tw:m-0">
@@ -249,9 +205,9 @@
                             <tr>
                                 <th scope="col">{{ __('charts.scorecard.col_supplier') }}</th>
                                 <th scope="col">{{ __('charts.scorecard.col_shipments') }}</th>
-                                <th scope="col">{{ __('charts.scorecard.col_median') }}</th>
-                                <th scope="col">{{ __('charts.scorecard.col_iqr') }}</th>
-                                <th scope="col">{{ __('charts.scorecard.col_range') }}</th>
+                                <th scope="col">{{ __('charts.scorecard.col_average') }}</th>
+                                <th scope="col">{{ __('charts.scorecard.col_fastest') }}</th>
+                                <th scope="col">{{ __('charts.scorecard.col_slowest') }}</th>
                             </tr>
                         </thead>
                         <tbody data-adasi-chart-table-body></tbody>
