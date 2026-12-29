@@ -272,6 +272,18 @@ return [
             'label' => 'Physical delivery reminder',
             'description' => 'Your scheduled invoice physical document delivery is approaching.',
         ],
+        'local_invoice_delivery_missed' => [
+            'label' => 'Physical delivery missed',
+            'description' => 'Invoice documents did not arrive on the scheduled date.',
+        ],
+        'local_invoice_expired' => [
+            'label' => 'Invoice expired',
+            'description' => 'An invoice expired after two missed document deliveries.',
+        ],
+        'local_invoice_rescheduled' => [
+            'label' => 'Physical delivery rescheduled',
+            'description' => 'The delivery date of invoice documents changed.',
+        ],
         'local_invoice_delivery_date_closed' => [
             'label' => 'Office closed on your delivery date',
             'description' => 'The office is closed on a date you scheduled for delivering invoice documents.',
@@ -413,11 +425,15 @@ return [
             ],
             'delivery_missed' => [
                 'title' => 'Physical delivery missed',
-                'message' => ':submission - The physical document delivery date for invoice :invoice was missed.',
+                'message' => ':submission - The documents for invoice :invoice did not arrive on :missed_date. The new date is :next_date. You can choose another Wednesday. If you miss the new date, the invoice expires.',
+                'message_no_next' => ':submission - The documents for invoice :invoice did not arrive on :missed_date. Choose a new Wednesday. If you miss the new date, the invoice expires.',
+                'message_finance' => ':submission - The documents for invoice :invoice did not arrive on :missed_date. The new date is :next_date.',
+                'message_finance_no_next' => ':submission - The documents for invoice :invoice did not arrive on :missed_date. A new date must be chosen.',
             ],
             'expired' => [
                 'title' => 'Invoice expired',
-                'message' => ':submission - Invoice :invoice has expired.',
+                'message' => ':submission - Invoice :invoice expired because its documents did not arrive on two scheduled dates. You can submit it again with the same invoice number.',
+                'message_finance' => ':submission - Invoice :invoice expired because its documents did not arrive on two scheduled dates.',
             ],
             'rescheduled' => [
                 'title' => 'Physical delivery rescheduled',

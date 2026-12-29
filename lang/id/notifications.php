@@ -274,6 +274,18 @@ Catatan revisi: :note',
             'label' => 'Pengingat pengiriman berkas',
             'description' => 'Jadwal penyerahan berkas fisik invoice Anda sudah dekat.',
         ],
+        'local_invoice_delivery_missed' => [
+            'label' => 'Penyerahan berkas terlewat',
+            'description' => 'Berkas invoice tidak diserahkan pada tanggal yang dijadwalkan.',
+        ],
+        'local_invoice_expired' => [
+            'label' => 'Invoice kedaluwarsa',
+            'description' => 'Invoice kedaluwarsa setelah dua kali melewatkan penyerahan berkas.',
+        ],
+        'local_invoice_rescheduled' => [
+            'label' => 'Penyerahan berkas dijadwalkan ulang',
+            'description' => 'Tanggal penyerahan berkas invoice berubah.',
+        ],
         'local_invoice_delivery_date_closed' => [
             'label' => 'Kantor tutup pada tanggal penyerahan',
             'description' => 'Kantor tutup pada tanggal yang Anda jadwalkan untuk menyerahkan dokumen invoice.',
@@ -415,11 +427,15 @@ Catatan revisi: :note',
             ],
             'delivery_missed' => [
                 'title' => 'Penyerahan berkas terlewat',
-                'message' => ':submission - Jadwal penyerahan berkas fisik invoice :invoice terlewat.',
+                'message' => ':submission - Berkas invoice :invoice tidak diserahkan pada :missed_date. Jadwal baru adalah :next_date. Anda dapat memilih hari Rabu lain. Jika jadwal baru terlewat, invoice kedaluwarsa.',
+                'message_no_next' => ':submission - Berkas invoice :invoice tidak diserahkan pada :missed_date. Pilih hari Rabu yang baru. Jika jadwal baru terlewat, invoice kedaluwarsa.',
+                'message_finance' => ':submission - Berkas invoice :invoice tidak diserahkan pada :missed_date. Jadwal baru adalah :next_date.',
+                'message_finance_no_next' => ':submission - Berkas invoice :invoice tidak diserahkan pada :missed_date. Jadwal baru perlu dipilih.',
             ],
             'expired' => [
                 'title' => 'Invoice kedaluwarsa',
-                'message' => ':submission - Invoice :invoice telah kedaluwarsa.',
+                'message' => ':submission - Invoice :invoice kedaluwarsa karena berkasnya tidak diserahkan pada dua jadwal. Anda dapat mengajukannya lagi dengan nomor invoice yang sama.',
+                'message_finance' => ':submission - Invoice :invoice kedaluwarsa karena berkasnya tidak diserahkan pada dua jadwal.',
             ],
             'rescheduled' => [
                 'title' => 'Penyerahan berkas dijadwalkan ulang',

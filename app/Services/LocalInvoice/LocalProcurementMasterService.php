@@ -259,7 +259,7 @@ class LocalProcurementMasterService
                 throw ValidationException::withMessages(['supplier_id' => __('local_procurement.validation.supplier_required')]);
             }
             $activeInvoiced = (string) $po->invoices()
-                ->whereNotIn('status', [LocalInvoice::STATUS_REJECTED, LocalInvoice::STATUS_CANCELLED])
+                ->whereNotIn('status', LocalInvoice::RELEASED_STATUSES)
                 ->sum('invoice_amount');
             if (bccomp($poAmount, $activeInvoiced, 2) < 0) {
                 throw ValidationException::withMessages(['total_amount' => __('local_procurement.validation.ceiling_low')]);

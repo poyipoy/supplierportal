@@ -49,7 +49,9 @@ class LocalInvoiceTransitionMatrixTest extends TestCase
                 LocalInvoiceStatus::PAID,
             ],
             LocalInvoiceStatus::PAID->value => [],
-            LocalInvoiceStatus::EXPIRED->value => [],
+            LocalInvoiceStatus::EXPIRED->value => [
+                LocalInvoiceStatus::WAITING_PHYSICAL_DOCUMENT,
+            ],
             LocalInvoiceStatus::REJECTED->value => [],
         ];
 

@@ -41,6 +41,21 @@ class LocalInvoice extends Model
         self::STATUS_CANCELLED,
     ];
 
+    /** The supplier may submit these again under the same invoice number. */
+    public const RECOVERABLE_STATUSES = [
+        self::STATUS_CANCELLED,
+        self::STATUS_EXPIRED,
+    ];
+
+    /** Their goods receipts are free again, so they no longer use the PO value. */
+    public const RELEASED_STATUSES = [
+        self::STATUS_REJECTED,
+        self::STATUS_CANCELLED,
+        self::STATUS_EXPIRED,
+    ];
+
+    public const MAX_MISSED_DELIVERIES = 2;
+
     public const MATCH_EXACT = 'EXACT_MATCH';
 
     public const MATCH_WITHIN_TOLERANCE = 'WITHIN_TOLERANCE';
@@ -237,6 +252,11 @@ class LocalInvoice extends Model
     public function isExpired(): bool
     {
         return LocalInvoiceStatus::tryFromWithLegacyOrNull((string) $this->status) === LocalInvoiceStatus::EXPIRED;
+    }
+
+    public function isRecoverable(): bool
+    {
+        return in_array($this->status, self::RECOVERABLE_STATUSES, true);
     }
 
     public function isReadyToPay(): bool

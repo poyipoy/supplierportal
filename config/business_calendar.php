@@ -14,6 +14,9 @@ return [
     // Refuse a physical document delivery date on a closed holiday.
     'delivery_enabled' => (bool) env('BUSINESS_CALENDAR_DELIVERY_ENABLED', true),
 
+    // Record missed physical document deliveries; the second one expires the invoice.
+    'missed_delivery_enabled' => (bool) env('BUSINESS_CALENDAR_MISSED_DELIVERY_ENABLED', true),
+
     // Count SLA hours in working days (24 hours each) and send SLA notices only in office hours.
     'sla_enabled' => (bool) env('BUSINESS_CALENDAR_SLA_ENABLED', true),
 

@@ -25,7 +25,7 @@ class UserNotificationPreferencesTest extends TestCase
     public function test_phase_five_registry_and_flat_event_form(): void
     {
         $registry = config('notification_preferences');
-        $this->assertCount(52, $registry);
+        $this->assertCount(64, $registry);
         $expectedKeys = [
             'pr_submitted', 'pr_supplier_invited', 'pr_supplier_removed', 'pr_cancelled', 'quotation_submitted', 'quotation_revised', 'quotation_accepted', 'quotation_rejected',
             'quotation_revision_requested', 'quotation_negotiation_message', 'conversation_message_created',
@@ -39,12 +39,15 @@ class UserNotificationPreferencesTest extends TestCase
             'local_invoice_approved', 'local_invoice_revision_requested', 'local_invoice_rejected',
             'local_invoice_partial_payment', 'local_invoice_paid', 'local_invoice_overpaid',
             'local_invoice_refund_settled', 'local_invoice_physical_delivery_reminder', 'local_invoice_delivery_date_closed',
+            'local_invoice_delivery_missed', 'local_invoice_expired', 'local_invoice_rescheduled',
             'supplier_audit_assigned', 'supplier_audit_revision_requested', 'supplier_audit_result_published',
             'supplier_audit_cancelled', 'supplier_audit_deadline_changed', 'supplier_audit_invoice_blocked',
-            'supplier_audit_submitted',
+            'supplier_audit_submitted', 'pr_deadline_extended', 'pr_deadline_reminder', 'pr_deadline_closed',
+            'negotiation_counter', 'negotiation_response', 'negotiation_approval', 'negotiation_expired',
+            'ga_advance_disbursed', 'ga_advance_settlement_reminder',
         ];
         $this->assertEqualsCanonicalizing($expectedKeys, array_keys($registry));
-        $this->assertCount(52, array_unique(array_column($registry, 'source_event')));
+        $this->assertCount(64, array_unique(array_column($registry, 'source_event')));
         foreach ($registry as $entry) {
             $this->assertSame(SystemNotification::class, $entry['class']);
             $this->assertTrue($entry['default']);
@@ -92,7 +95,7 @@ class UserNotificationPreferencesTest extends TestCase
                 ->assertViewHas('events', function (array $events): bool {
                     $order = [
                         'notifications.categories.requisitions', 'notifications.categories.quotations', 'notifications.categories.conversations', 'notifications.categories.purchase_orders', 'notifications.categories.documents',
-                        'notifications.categories.shipments_qc', 'notifications.categories.claims', 'notifications.categories.local_invoices', 'notifications.categories.registration', 'notifications.categories.supplier_audits', 'notifications.categories.exports', 'notifications.categories.security',
+                        'notifications.categories.shipments_qc', 'notifications.categories.claims', 'notifications.categories.local_invoices', 'notifications.categories.registration', 'notifications.categories.supplier_audits', 'notifications.categories.exports', 'notifications.categories.security', 'notifications.categories.ga_claims',
                     ];
                     $actual = array_values(array_unique(array_column($events, 'category')));
 
@@ -135,9 +138,9 @@ class UserNotificationPreferencesTest extends TestCase
         $this->assertCount(1, $xpath->query('//label[@for="'.$popup->getAttribute('id').'"]'));
         $this->assertCount(1, $xpath->query('//input[@type="hidden" and @name="notification_delivery['.self::KEY.']" and @value="silent"]'));
         $this->assertCount(1, $xpath->query('//form[@action="'.route('profile.notifications.update').'" and input[@name="_method" and @value="PATCH"]]//input[@name="_token"]'));
-        $this->assertCount(1, $xpath->query('//form//input[@name="_method" and @value="PATCH"]'));
-        $this->assertCount(19, $xpath->query('//input[@type="checkbox" and starts-with(@name, "notification_preferences[")]'));
-        $this->assertCount(19, $xpath->query('//input[@type="checkbox" and starts-with(@name, "notification_delivery[")]'));
+        $this->assertCount(1, $xpath->query('//main[@id="main-content"]//form//input[@name="_method" and @value="PATCH"]'));
+        $this->assertCount(23, $xpath->query('//input[@type="checkbox" and starts-with(@name, "notification_preferences[")]'));
+        $this->assertCount(23, $xpath->query('//input[@type="checkbox" and starts-with(@name, "notification_delivery[")]'));
         $this->assertCount(0, $xpath->query('//select[starts-with(@name, "notification_delivery[")]'));
         $this->assertDatabaseMissing('user_preferences', ['user_id' => $user->id]);
     }
@@ -307,7 +310,7 @@ class UserNotificationPreferencesTest extends TestCase
             $this->assertNotContains('local_invoice_paid', $keys);
             $this->assertNotContains('quotation_accepted', $keys);
             if ($role === 'ga') {
-                $this->assertSame(['new_device_login'], $keys);
+                $this->assertSame(['new_device_login', 'ga_advance_disbursed', 'ga_advance_settlement_reminder'], $keys);
             }
             if ($role === 'accounting') {
                 $this->assertNotContains('supplier_registration_submitted', $keys);

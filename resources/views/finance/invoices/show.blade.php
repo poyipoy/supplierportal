@@ -108,6 +108,9 @@
                 >{{ __('smart_panel.trigger') }}</x-ui.grid-command-item>
             </x-slot:references>
             <x-slot:menu>
+                @can('reschedule', $invoice)
+                    <x-ui.grid-command-item icon="calendar" modal="#rescheduleDeliveryModal">{{ __('local_invoice.reschedule.action') }}…</x-ui.grid-command-item>
+                @endcan
                 @if($canDecide)
                     <x-ui.grid-command-item icon="rotate-ccw" modal="#revisionModal">{{ __('finance.invoice_ui.request_revision') }}…</x-ui.grid-command-item>
                 @endif
@@ -287,6 +290,10 @@
 </x-ui.record-workspace>
 
 {{-- Request Revision Modal --}}
+@can('reschedule', $invoice)
+    @include('local-invoices._reschedule_delivery', ['routeName' => 'finance.invoices.reschedule-delivery'])
+@endcan
+
 <dialog class="ui-native-dialog" id="revisionModal" aria-labelledby="revisionModalLabel" closedby="any">
     <div class="modal-dialog">
         <form method="POST" action="{{ route('finance.invoices.request-revision', $invoice) }}">

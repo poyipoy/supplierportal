@@ -23,6 +23,17 @@ class LocalInvoicePolicy
         return $user->isLocalEligible() && (int) $invoice->supplier_id === (int) $user->id;
     }
 
+    /** Finance may change the date at any time; the supplier only after the first missed delivery. */
+    public function reschedule(User $user, LocalInvoice $invoice): bool
+    {
+        if ($invoice->status !== LocalInvoice::STATUS_WAITING_PHYSICAL_DOCUMENT) {
+            return false;
+        }
+
+        return ($user->is_active && ($user->isFinance() || $user->isAdmin()))
+            || ($user->isLocalEligible() && (int) $invoice->supplier_id === (int) $user->id && $invoice->missed_delivery_count > 0);
+    }
+
     public function cancel(User $user, LocalInvoice $invoice): bool
     {
         return $this->create($user) && (int) $invoice->supplier_id === (int) $user->id

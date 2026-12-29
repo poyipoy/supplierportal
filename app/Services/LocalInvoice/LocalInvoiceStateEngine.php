@@ -111,7 +111,7 @@ class LocalInvoiceStateEngine
     private function defaultEventName(LocalInvoiceStatus $from, LocalInvoiceStatus $to): string
     {
         return match ($to) {
-            LocalInvoiceStatus::WAITING_PHYSICAL_DOCUMENT => $from === LocalInvoiceStatus::NEED_REVISION || $from === LocalInvoiceStatus::CANCELLED
+            LocalInvoiceStatus::WAITING_PHYSICAL_DOCUMENT => in_array($from, [LocalInvoiceStatus::NEED_REVISION, LocalInvoiceStatus::CANCELLED, LocalInvoiceStatus::EXPIRED], true)
                 ? 'resubmitted'
                 : 'submitted',
             LocalInvoiceStatus::UNDER_VERIFICATION => 'physical_received',

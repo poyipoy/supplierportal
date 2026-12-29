@@ -222,8 +222,9 @@ sequenceDiagram
 
 #### 4. Wednesday physical delivery & expiry
 - `DeliveryScheduleValidator` requires `scheduled_physical_delivery_date` to be a **Wednesday** and not earlier than today in the business calendar.
-- **First missed delivery:** `missed_delivery_count` becomes 1 and the invoice stays `WAITING_PHYSICAL_DOCUMENT`.
-- **Second missed delivery:** the invoice becomes `EXPIRED` (terminal), `expired_at` is set, and its GR reservations are released.
+- `local-invoices:process-missed-deliveries` judges yesterday's date, hourly from 17:00 to 23:00 business time. A closed office, or a date older than yesterday, only moves the schedule to the next open Wednesday.
+- **First missed delivery:** `missed_delivery_count` becomes 1, the invoice stays `WAITING_PHYSICAL_DOCUMENT` and the schedule moves to the next open Wednesday. The supplier may then choose another Wednesday; Finance and Admin may do so at any time.
+- **Second missed delivery:** the invoice becomes `EXPIRED`, `expired_at` is set, and its GR reservations are released. The supplier may resubmit it with the same invoice number, as for a `CANCELLED` invoice.
 - Rescheduling is refused once `missed_delivery_count >= 2`.
 
 #### 5. Cashier reception & due date

@@ -3,125 +3,177 @@
 namespace App\Services\LocalInvoice;
 
 use App\Enums\LocalInvoiceStatus;
+use App\Exceptions\BusinessRuleArgumentException;
+use App\Exceptions\BusinessRuleException;
 use App\Models\LocalInvoice;
+use App\Models\LocalInvoiceStatusHistory;
 use App\Models\User;
+use App\Support\BusinessCalendar;
+use App\Support\BusinessTime;
 use App\Support\StatusHelper;
-use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
-use InvalidArgumentException;
-use RuntimeException;
 
 class InvoiceExpiryService
 {
+    public const OUTCOME_SKIPPED = 'skipped';
+
+    public const OUTCOME_MOVED = 'moved';
+
+    public const OUTCOME_MISSED = 'missed';
+
+    public const OUTCOME_EXPIRED = 'expired';
+
     public function __construct(
-        private LocalGrReservationService $reservations,
-        private ?DeliveryScheduleValidator $deliveryScheduleValidator = null
-    ) {
-        $this->deliveryScheduleValidator ??= app(DeliveryScheduleValidator::class);
+        private readonly LocalGrReservationService $reservations,
+        private readonly DeliveryScheduleValidator $deliveryScheduleValidator,
+        private readonly InvoiceNotificationService $notifications,
+        private readonly BusinessCalendar $calendar,
+    ) {}
+
+    /**
+     * Judge a delivery date that has passed. Only yesterday's date counts as a miss. An older one means
+     * nobody was judging it that day (before this rule was active, or the scheduler was down), and a closed
+     * office is not the supplier's fault, so both only move to the next open Wednesday.
+     */
+    public function processPastSchedule(LocalInvoice $invoice): string
+    {
+        return DB::transaction(function () use ($invoice): string {
+            $locked = LocalInvoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            $scheduled = $locked->scheduled_physical_delivery_date?->toDateString();
+            $today = BusinessTime::today();
+
+            if ($locked->status !== LocalInvoice::STATUS_WAITING_PHYSICAL_DOCUMENT
+                || $scheduled === null || $scheduled >= $today->toDateString()) {
+                return self::OUTCOME_SKIPPED;
+            }
+
+            if ($scheduled < $today->subDay()->toDateString() || $this->calendar->closureName($scheduled) !== null) {
+                $next = $this->moveToNextDeliveryDate($locked);
+                $this->recordEvent($locked, 'rescheduled', null, $next === null ? null : __('local_invoice.history.rescheduled', ['date' => $next]));
+
+                return self::OUTCOME_MOVED;
+            }
+
+            return $this->recordMissedDelivery($locked)->status === LocalInvoice::STATUS_EXPIRED
+                ? self::OUTCOME_EXPIRED
+                : self::OUTCOME_MISSED;
+        });
     }
 
     /**
-     * Record a missed delivery schedule.
-     * First missed Wednesday allows rescheduling.
-     * Second missed Wednesday transitions the invoice to EXPIRED.
+     * The first missed delivery moves the schedule to the next open Wednesday; the second expires the
+     * invoice and frees its goods receipts. No actor means the portal decided.
      */
     public function recordMissedDelivery(LocalInvoice $invoice, ?User $actor = null): LocalInvoice
     {
         return DB::transaction(function () use ($invoice, $actor) {
-            /** @var LocalInvoice $inv */
-            $inv = LocalInvoice::where('id', $invoice->id)->lockForUpdate()->firstOrFail();
+            $locked = LocalInvoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
 
-            if ($inv->status !== LocalInvoice::STATUS_WAITING_PHYSICAL_DOCUMENT) {
-                throw new RuntimeException(__('local_invoice.validation.missed_status', [
-                    'status' => StatusHelper::localInvoiceLabel($inv->status),
+            if ($locked->status !== LocalInvoice::STATUS_WAITING_PHYSICAL_DOCUMENT) {
+                throw new BusinessRuleException(__('local_invoice.validation.missed_status', [
+                    'status' => StatusHelper::localInvoiceLabel($locked->status),
                 ]));
             }
 
-            $currentMissed = $inv->missed_delivery_count;
+            $missed = $locked->missed_delivery_count + 1;
 
-            if ($currentMissed >= 1) {
-                // Second missed delivery -> EXPIRED (Terminal)
-                $actorUser = $actor ?: User::find($inv->supplier_id);
-
+            if ($missed >= LocalInvoice::MAX_MISSED_DELIVERIES) {
                 return app(LocalInvoiceStateEngine::class)->transition(
-                    model: $inv,
+                    model: $locked,
                     target: LocalInvoiceStatus::EXPIRED,
-                    actor: $actorUser,
+                    actor: $actor,
                     reason: __('local_invoice.history.expired'),
                     metadata: [
                         'event' => 'expired',
-                        'send_notification' => false,
                         'attributes' => [
-                            'missed_delivery_count' => $currentMissed + 1,
+                            'missed_delivery_count' => $missed,
                             'expired_at' => now(),
                         ],
-                        'after_transition' => function (LocalInvoice $lockedInv) use ($actor): void {
-                            $this->reservations->release($lockedInv, $actor);
-                        },
+                        'after_transition' => fn (LocalInvoice $expired) => $this->reservations->release($expired, $actor),
                     ]
                 );
-            } else {
-                // First missed delivery
-                $inv->update([
-                    'missed_delivery_count' => $currentMissed + 1,
-                ]);
-
-                $inv->statusHistories()->create([
-                    'from_status' => LocalInvoice::STATUS_WAITING_PHYSICAL_DOCUMENT,
-                    'to_status' => LocalInvoice::STATUS_WAITING_PHYSICAL_DOCUMENT,
-                    'actor_id' => $actor ? $actor->id : $inv->supplier_id,
-                    'event' => 'delivery_missed',
-                    'notes' => __('local_invoice.history.delivery_missed'),
-                    'created_at' => now(),
-                ]);
             }
 
-            return $inv->fresh();
+            $missedDate = $locked->scheduled_physical_delivery_date?->toDateString();
+            $locked->missed_delivery_count = $missed;
+            $next = $this->moveToNextDeliveryDate($locked);
+            $this->recordEvent($locked, 'delivery_missed', $actor, __('local_invoice.history.delivery_missed'), array_filter([
+                'missed_date' => $missedDate,
+                'next_date' => $next,
+            ]));
+
+            return $locked->fresh();
         });
     }
 
-    /**
-     * Reschedule physical delivery to another Wednesday.
-     */
-    public function rescheduleDelivery(LocalInvoice $invoice, Carbon $newDate, User $actor): LocalInvoice
+    public function rescheduleDelivery(LocalInvoice $invoice, CarbonInterface $newDate, User $actor): LocalInvoice
     {
         try {
             $this->deliveryScheduleValidator->assert($newDate);
         } catch (ValidationException $e) {
-            throw new InvalidArgumentException($e->validator->errors()->first());
+            throw new BusinessRuleArgumentException($e->validator->errors()->first());
         }
 
         return DB::transaction(function () use ($invoice, $newDate, $actor) {
-            /** @var LocalInvoice $inv */
-            $inv = LocalInvoice::where('id', $invoice->id)->lockForUpdate()->firstOrFail();
+            $locked = LocalInvoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
 
-            if ($inv->status !== LocalInvoice::STATUS_WAITING_PHYSICAL_DOCUMENT) {
-                throw new RuntimeException(__('local_invoice.validation.reschedule_status', [
-                    'status' => StatusHelper::localInvoiceLabel($inv->status),
+            if ($locked->status !== LocalInvoice::STATUS_WAITING_PHYSICAL_DOCUMENT) {
+                throw new BusinessRuleException(__('local_invoice.validation.reschedule_status', [
+                    'status' => StatusHelper::localInvoiceLabel($locked->status),
                 ]));
             }
 
-            if ($inv->missed_delivery_count >= 2) {
-                throw new RuntimeException(__('local_invoice.validation.reschedule_limit'));
+            if ($locked->missed_delivery_count >= LocalInvoice::MAX_MISSED_DELIVERIES) {
+                throw new BusinessRuleException(__('local_invoice.validation.reschedule_limit'));
             }
 
-            $inv->update([
-                'scheduled_physical_delivery_date' => $newDate->toDateString(),
+            Gate::forUser($actor)->authorize('reschedule', $locked);
+
+            $date = $newDate->toDateString();
+            if ($locked->scheduled_physical_delivery_date?->toDateString() === $date) {
+                return $locked;
+            }
+
+            $locked->update([
+                'scheduled_physical_delivery_date' => $date,
                 'rescheduled_at' => now(),
                 'rescheduled_by' => $actor->id,
             ]);
+            $this->recordEvent($locked, 'rescheduled', $actor, __('local_invoice.history.rescheduled', ['date' => $date]));
 
-            $inv->statusHistories()->create([
-                'from_status' => LocalInvoice::STATUS_WAITING_PHYSICAL_DOCUMENT,
-                'to_status' => LocalInvoice::STATUS_WAITING_PHYSICAL_DOCUMENT,
-                'actor_id' => $actor->id,
-                'event' => 'rescheduled',
-                'notes' => __('local_invoice.history.rescheduled', ['date' => $newDate->toDateString()]),
-                'created_at' => now(),
-            ]);
-
-            return $inv->fresh();
+            return $locked->fresh();
         });
+    }
+
+    private function moveToNextDeliveryDate(LocalInvoice $locked): ?string
+    {
+        $next = $this->calendar->nextDeliveryDate(BusinessTime::today())?->toDateString();
+        $locked->fill([
+            'scheduled_physical_delivery_date' => $next,
+            'delivery_reminder_sent_at' => null,
+            'rescheduled_at' => now(),
+            'rescheduled_by' => null,
+        ])->save();
+
+        return $next;
+    }
+
+    /** @param  array<string, string>  $dates */
+    private function recordEvent(LocalInvoice $locked, string $event, ?User $actor, ?string $notes, array $dates = []): void
+    {
+        /** @var LocalInvoiceStatusHistory $history */
+        $history = $locked->statusHistories()->create([
+            'from_status' => $locked->status,
+            'to_status' => $locked->status,
+            'actor_id' => $actor?->id,
+            'event' => $event,
+            'notes' => $notes,
+            'created_at' => now(),
+        ]);
+
+        $this->notifications->send($locked, $history, $dates);
     }
 }

@@ -279,7 +279,7 @@ class CashierReceiptAndExpiryTest extends TestCase
         $this->assertSame(__('local_invoice.history.delivery_missed', [], 'id'), $firstMissHistory->notes);
 
         // Can reschedule to a future Wednesday
-        $nextWed = Carbon::now()->next(Carbon::WEDNESDAY);
+        $nextWed = Carbon::now()->next(Carbon::WEDNESDAY)->addWeek();
         $rescheduled = $this->expiryService->rescheduleDelivery($invAfterFirstMiss, $nextWed, $supplier);
         $this->assertSame($nextWed->toDateString(), $rescheduled->scheduled_physical_delivery_date->toDateString());
         $rescheduleHistory = $rescheduled->statusHistories()->where('event', 'rescheduled')->latest('id')->firstOrFail();

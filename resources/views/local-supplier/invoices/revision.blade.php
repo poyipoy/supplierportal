@@ -1,12 +1,12 @@
 @extends('layouts.app')
-@section('title', $invoice->status === 'CANCELLED' ? __('local_invoice.recovery.action') : __('local_invoice.actions.revise'))
-@section('page-title', $invoice->status === 'CANCELLED' ? __('local_invoice.recovery.action') : __('local_invoice.actions.revise'))
+@section('title', $invoice->isRecoverable() ? __('local_invoice.recovery.action') : __('local_invoice.actions.revise'))
+@section('page-title', $invoice->isRecoverable() ? __('local_invoice.recovery.action') : __('local_invoice.actions.revise'))
 
 @section('content')
 <div class="tw:grid tw:gap-6">
     <x-ui.page-header
-        :title="__($invoice->status === 'CANCELLED' ? 'local_invoice.recovery.heading' : 'local_invoice.form.revision_heading', ['number' => $invoice->submission_number])"
-        :description="__($invoice->status === 'CANCELLED' ? 'local_invoice.recovery.description' : 'local_invoice.form.revision_description')"
+        :title="__(match (true) { $invoice->isExpired() => 'local_invoice.recovery.heading_expired', $invoice->isRecoverable() => 'local_invoice.recovery.heading', default => 'local_invoice.form.revision_heading' }, ['number' => $invoice->submission_number])"
+        :description="__(match (true) { $invoice->isExpired() => 'local_invoice.recovery.description_expired', $invoice->isRecoverable() => 'local_invoice.recovery.description', default => 'local_invoice.form.revision_description' })"
         :eyebrow="__('local_invoice.form.portal')"
     >
         <x-slot:actions>

@@ -88,7 +88,7 @@ class ResubmitLocalInvoiceRequest extends StoreLocalInvoiceRequest
         $rules = parent::rules();
         $invoice = $this->route('invoice');
 
-        if ($invoice?->status !== LocalInvoice::STATUS_CANCELLED && $invoice?->po_source === 'MANUAL' && $invoice->local_purchase_order_id === null) {
+        if ($invoice?->isRecoverable() === false && $invoice->po_source === 'MANUAL' && $invoice->local_purchase_order_id === null) {
             $rules['local_purchase_order_id'] = ['nullable', 'integer', 'exists:local_purchase_orders,id'];
             $rules['goods_receipt_ids'] = ['required_with:local_purchase_order_id', 'nullable', 'array', 'min:1'];
         }
@@ -96,7 +96,7 @@ class ResubmitLocalInvoiceRequest extends StoreLocalInvoiceRequest
         // The invoice number is its business identity and remains fixed across revisions.
         $rules['invoice_number'] = ['required', Rule::in([$invoice->invoice_number])];
 
-        if ($invoice->status === LocalInvoice::STATUS_CANCELLED) {
+        if ($invoice->isRecoverable()) {
             $rules['recovery_reason'] = ['required', 'string', 'max:1000'];
             $rules['business_document_valid'] = ['accepted'];
         }

@@ -1,6 +1,6 @@
 @php
     $invoice = $invoice ?? null;
-    $isCancelledRecovery = $invoice?->status === \App\Models\LocalInvoice::STATUS_CANCELLED;
+    $isRecovery = (bool) $invoice?->isRecoverable();
     $supplier = auth()->user()->supplier;
     $companyName = $supplier?->company_name ?: auth()->user()->name;
     $isPkp = (bool) ($supplier?->is_pkp ?? false);
@@ -571,7 +571,7 @@
                             :helper="__('local_invoice.closure.counter_schedule', ['timezone' => \App\Support\BusinessTime::label()])"
                         />
                     </div>
-                    @if($isCancelledRecovery)
+                    @if($isRecovery)
                         <div class="tw:min-w-0 tw:sm:col-span-2 tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface-container tw:p-4 ui-density-list">
                             <div data-async-error-anchor>
                                 <label for="invoiceRecoveryReason" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('local_invoice.recovery.reason') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
@@ -666,7 +666,7 @@
                             id="btnSubmitInvoice"
                         >
                             <x-ui.icon name="send" size="sm" />
-                            <span>{{ $isCancelledRecovery ? __('local_invoice.recovery.submit') : (isset($invoice) ? __('local_invoice.form.submit_revision') : __('local_invoice.actions.submit')) }}</span>
+                            <span>{{ $isRecovery ? __('local_invoice.recovery.submit') : (isset($invoice) ? __('local_invoice.form.submit_revision') : __('local_invoice.actions.submit')) }}</span>
                         </x-ui.button>
 
                         <x-ui.button

@@ -10,6 +10,7 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Services\SupplierAudit\SupplierAuditInvoiceGate;
 use App\Services\VendorMaster\VendorMasterService;
+use App\Support\BusinessCalendar;
 use App\Support\BusinessTime;
 use App\Support\Money;
 use Illuminate\Support\Arr;
@@ -73,13 +74,13 @@ class InvoiceSubmissionService
                 }
                 $duplicate = LocalInvoice::where('supplier_id', $actor->id)->where('invoice_number', $data['invoice_number'])->first();
                 if ($duplicate) {
-                    throw ValidationException::withMessages(['invoice_number' => __($duplicate->status === LocalInvoice::STATUS_CANCELLED
+                    throw ValidationException::withMessages(['invoice_number' => __($duplicate->isRecoverable()
                         ? 'local_invoice.recovery.duplicate_invoice' : 'local_invoice.validation.invoice_duplicate')]);
                 }
                 if (! empty($data['tax_invoice_number'])) {
                     $duplicateTax = LocalInvoice::where('supplier_id', $actor->id)->where('tax_invoice_number', $data['tax_invoice_number'])->first();
                     if ($duplicateTax) {
-                        throw ValidationException::withMessages(['tax_invoice_number' => __($duplicateTax->status === LocalInvoice::STATUS_CANCELLED
+                        throw ValidationException::withMessages(['tax_invoice_number' => __($duplicateTax->isRecoverable()
                             ? 'local_invoice.recovery.duplicate_tax' : 'local_invoice.validation.tax_number_duplicate', ['number' => $data['tax_invoice_number']])]);
                     }
                 }
@@ -227,8 +228,8 @@ class InvoiceSubmissionService
                 $invoice = LocalInvoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
                 Gate::forUser($actor->fresh())->authorize('resubmit', $invoice);
                 $fromStatus = $invoice->status;
-                $recovering = $fromStatus === LocalInvoice::STATUS_CANCELLED;
-                if (! in_array($fromStatus, [LocalInvoice::STATUS_NEED_REVISION, LocalInvoice::STATUS_CANCELLED], true) || $data['invoice_number'] !== $invoice->invoice_number) {
+                $recovering = $invoice->isRecoverable();
+                if ((! $recovering && $fromStatus !== LocalInvoice::STATUS_NEED_REVISION) || $data['invoice_number'] !== $invoice->invoice_number) {
                     throw ValidationException::withMessages(['invoice' => __('local_invoice.validation.resubmit_revision')]);
                 }
 
@@ -360,7 +361,11 @@ class InvoiceSubmissionService
                     'payment_term_days_snapshot' => (int) ($supplier->payment_term_days ?? 30),
                     'scheduled_payment_date' => null,
                     'missed_delivery_count' => 0,
-                    'scheduled_physical_delivery_date' => $recovering ? ($data['scheduled_physical_delivery_date'] ?? null) : ($data['scheduled_physical_delivery_date'] ?? $invoice->scheduled_physical_delivery_date),
+                    'expired_at' => null,
+                    'rescheduled_at' => null,
+                    'rescheduled_by' => null,
+                    'delivery_reminder_sent_at' => null,
+                    'scheduled_physical_delivery_date' => $data['scheduled_physical_delivery_date'] ?? ($recovering ? null : $this->carriedDeliveryDate($invoice)),
                     'po_source' => $poResolved['po_source'],
                     'po_number' => $poResolved['po_number'],
                     'internal_po_reference' => $poResolved['internal_po_reference'],
@@ -419,6 +424,16 @@ class InvoiceSubmissionService
                 ]
             );
         });
+    }
+
+    /** A date that passed while the invoice was being revised was not missed by the supplier. */
+    private function carriedDeliveryDate(LocalInvoice $invoice): ?string
+    {
+        $date = $invoice->scheduled_physical_delivery_date?->toDateString();
+
+        return $date !== null && $date < BusinessTime::today()->toDateString()
+            ? app(BusinessCalendar::class)->nextDeliveryDate(BusinessTime::today())?->toDateString()
+            : $date;
     }
 
     private function values(array $data): array

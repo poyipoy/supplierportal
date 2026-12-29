@@ -209,6 +209,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/invoices/{invoice}/revision', [LocalSupplierInvoiceController::class, 'revision'])->name('invoices.revision');
         Route::post('/invoices/{invoice}/resubmit', [LocalSupplierInvoiceController::class, 'resubmit'])->middleware('throttle:30,1')->name('invoices.resubmit');
         Route::post('/invoices/{invoice}/cancel', [LocalSupplierInvoiceController::class, 'cancel'])->middleware('throttle:30,1')->name('invoices.cancel');
+        Route::post('/invoices/{invoice}/reschedule-delivery', [LocalSupplierInvoiceController::class, 'rescheduleDelivery'])->middleware('throttle:30,1')->name('invoices.reschedule-delivery');
         Route::get('/invoices/{invoice}/receipt', [LocalInvoiceReceiptController::class, 'show'])->name('invoices.receipt');
         // Name ends in ".print" so LimitOperationalRequests applies the pdf budget.
         Route::get('/invoices/{invoice}/receipt/print', [LocalInvoiceReceiptController::class, 'pdf'])->name('invoices.receipt.print');
@@ -342,6 +343,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/invoices/{invoice}/approve-ready-to-pay', [FinanceInvoiceController::class, 'approveReadyToPay'])->name('invoices.approve-ready-to-pay');
         Route::post('/invoices/{invoice}/request-revision', [FinanceInvoiceController::class, 'requestRevision'])->name('invoices.request-revision');
         Route::post('/invoices/{invoice}/reject', [FinanceInvoiceController::class, 'reject'])->name('invoices.reject');
+        Route::post('/invoices/{invoice}/reschedule-delivery', [FinanceInvoiceController::class, 'rescheduleDelivery'])->middleware('throttle:30,1')->name('invoices.reschedule-delivery');
 
         // DRP Supplier
         Route::get('/drp-supplier', [FinanceDrpController::class, 'indexSupplier'])->name('drp.supplier');

@@ -202,19 +202,19 @@ class StoreLocalInvoiceRequest extends FormRequest
 
     public function messages(): array
     {
-        $cancelledInvoice = false;
-        $cancelledTax = false;
+        $recoverableInvoice = false;
+        $recoverableTax = false;
         if ($supplierId = $this->user()?->id) {
-            $cancelled = LocalInvoice::where('supplier_id', $supplierId)->where('status', LocalInvoice::STATUS_CANCELLED);
-            $cancelledInvoice = (clone $cancelled)->where('invoice_number', $this->input('invoice_number'))->exists();
-            $cancelledTax = $this->filled('tax_invoice_number') && (clone $cancelled)->where('tax_invoice_number', $this->input('tax_invoice_number'))->exists();
+            $recoverable = LocalInvoice::where('supplier_id', $supplierId)->whereIn('status', LocalInvoice::RECOVERABLE_STATUSES);
+            $recoverableInvoice = (clone $recoverable)->where('invoice_number', $this->input('invoice_number'))->exists();
+            $recoverableTax = $this->filled('tax_invoice_number') && (clone $recoverable)->where('tax_invoice_number', $this->input('tax_invoice_number'))->exists();
         }
         $messages = [
             'tax_invoice_number.required' => __('local_invoice.validation.tax_number_required'),
             'tax_invoice_number.regex' => __('local_invoice.validation.tax_number_format'),
-            'tax_invoice_number.unique' => __($cancelledTax ? 'local_invoice.recovery.duplicate_tax' : 'local_invoice.validation.tax_number_duplicate', ['number' => $this->input('tax_invoice_number')]),
+            'tax_invoice_number.unique' => __($recoverableTax ? 'local_invoice.recovery.duplicate_tax' : 'local_invoice.validation.tax_number_duplicate', ['number' => $this->input('tax_invoice_number')]),
             'invoice_number.required' => __('local_invoice.validation.invoice_number_required'),
-            'invoice_number.unique' => __($cancelledInvoice ? 'local_invoice.recovery.duplicate_invoice' : 'local_invoice.validation.invoice_duplicate'),
+            'invoice_number.unique' => __($recoverableInvoice ? 'local_invoice.recovery.duplicate_invoice' : 'local_invoice.validation.invoice_duplicate'),
             'invoice_date.required' => __('local_invoice.validation.invoice_date_required'),
             'invoice_amount.required' => __('local_invoice.validation.dpp_required'),
             'invoice_amount.gt' => __('local_invoice.validation.dpp_positive'),

@@ -89,7 +89,7 @@ class LocalPoReferenceService
             if (! isset($results[$po->po_number])) {
                 $poValue = (float) $po->total_amount;
                 $previouslyInvoiced = (float) LocalInvoice::where('local_purchase_order_id', $po->id)
-                    ->whereNotIn('status', [LocalInvoice::STATUS_REJECTED, LocalInvoice::STATUS_CANCELLED])
+                    ->whereNotIn('status', LocalInvoice::RELEASED_STATUSES)
                     ->sum('invoice_amount');
                 $remainingValue = max(0.0, round($poValue - $previouslyInvoiced, 2));
                 $hasGr = $po->goodsReceipts->isNotEmpty();

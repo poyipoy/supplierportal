@@ -17,7 +17,9 @@ class InvoiceNotificationService
             return;
         }
 
-        $internal = in_array($history->event, ['submitted', 'resubmitted'], true);
+        $deliveryEvent = in_array($history->event, ['delivery_missed', 'expired'], true);
+        $internal = in_array($history->event, ['submitted', 'resubmitted'], true)
+            || ($history->event === 'rescheduled' && (int) $history->actor_id === (int) $invoice->supplier_id);
         $recipients = $internal
             ? User::whereIn('role', ['accounting', 'finance'])->where('is_active', true)->get()
             : collect([$invoice->supplier]);
@@ -38,6 +40,14 @@ class InvoiceNotificationService
         if ($history->event === 'refund_settled') {
             unset($replace['reference']);
         }
+        $dates = [];
+        foreach (['missed_date', 'next_date'] as $field) {
+            if (isset($copyData[$field])) {
+                $dates[$field] = '@date:'.$copyData[$field];
+                unset($replace[$field]);
+            }
+        }
+        $noNext = $history->event === 'delivery_missed' && ! isset($dates['next_date']) ? '_no_next' : '';
         $url = route(($internal ? 'finance' : 'local-supplier').'.invoices.show', $invoice, absolute: false);
 
         // 1. In-app system notification
@@ -46,14 +56,30 @@ class InvoiceNotificationService
             'local_invoice.'.$history->event,
             'local-invoice:'.$history->id,
             $title,
-            $message,
+            $message.$noNext,
             $url,
             'receipt',
             ['local_invoice_id' => $invoice->id, 'category' => NotificationCategory::INVOICE, 'domain' => NotificationDomain::LOCAL],
             $replace,
+            $dates,
         );
 
-        if ($internal && $invoice->supplier) {
+        if ($deliveryEvent) {
+            app(NotificationService::class)->send(
+                User::where('role', 'finance')->where('is_active', true)->get(),
+                'local_invoice.'.$history->event,
+                'local-invoice:'.$history->id,
+                $title,
+                'notifications.invoice.events.'.$history->event.'.message_finance'.$noNext,
+                route('finance.invoices.show', $invoice, absolute: false),
+                'receipt',
+                ['local_invoice_id' => $invoice->id, 'category' => NotificationCategory::INVOICE, 'domain' => NotificationDomain::LOCAL],
+                $replace,
+                $dates,
+            );
+        }
+
+        if ($internal && $history->event !== 'rescheduled' && $invoice->supplier) {
             app(NotificationService::class)->send(
                 $invoice->supplier,
                 'local_invoice.'.$history->event,
@@ -98,6 +124,7 @@ class InvoiceNotificationService
     private function resolveTitle(string $event): string
     {
         $key = 'notifications.invoice.events.'.$event.'.title';
+
         return app('translator')->has($key, 'en') ? $key : 'notifications.invoice.updated.title';
     }
 }

@@ -47,6 +47,13 @@ Schedule::command('local-invoices:send-delivery-reminders')
     ->timezone(config('app.business_timezone', 'Asia/Jakarta'))
     ->withoutOverlapping();
 
+// From 17:00 the day after, so documents handed over late on Wednesday can still be entered.
+Schedule::command('local-invoices:process-missed-deliveries')
+    ->cron('0 17-23 * * *')
+    ->timezone(config('app.business_timezone', 'Asia/Jakarta'))
+    ->when(fn () => (bool) config('business_calendar.missed_delivery_enabled', true))
+    ->withoutOverlapping();
+
 // Every day in December until next year's office holidays are listed; each user is told once.
 Schedule::command('business-holidays:remind-missing-year')
     ->cron('0 8 * 12 *')

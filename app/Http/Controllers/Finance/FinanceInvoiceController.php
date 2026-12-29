@@ -8,12 +8,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Export\AdvancedExportRequest;
 use App\Http\Requests\Export\Filters\LocalInvoiceExportFilters;
 use App\Http\Requests\LocalInvoice\InvoiceFilterRequest;
+use App\Http\Requests\LocalInvoice\RescheduleDeliveryRequest;
 use App\Models\LocalInvoice;
 use App\Models\User;
+use App\Services\LocalInvoice\InvoiceExpiryService;
 use App\Services\LocalInvoice\InvoicePhysicalReceiptService;
 use App\Services\LocalInvoice\InvoiceQuery;
 use App\Services\LocalInvoice\InvoiceVerificationService;
 use App\Services\LocalInvoice\InvoiceWorkbenchSummaryService;
+use App\Support\BusinessTime;
 use App\Support\ExportConfirmation;
 use App\Support\ExportDispatcher;
 use App\Support\Grid\GridResponse;
@@ -213,6 +216,13 @@ class FinanceInvoiceController extends Controller
         $service->reject($invoice, $data['notes'], $request->user());
 
         return back()->with('success', __('local_invoice.feedback.rejected'));
+    }
+
+    public function rescheduleDelivery(RescheduleDeliveryRequest $request, LocalInvoice $invoice, InvoiceExpiryService $service)
+    {
+        $service->rescheduleDelivery($invoice, BusinessTime::parseDate($request->validated('scheduled_physical_delivery_date')), $request->user());
+
+        return back()->with('success', __('local_invoice.feedback.rescheduled'));
     }
 
     public function masterInvoice(InvoiceFilterRequest $request, InvoiceQuery $query, LocalInvoiceGridBuilder $gridBuilder)

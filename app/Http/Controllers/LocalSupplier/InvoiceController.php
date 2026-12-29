@@ -4,11 +4,13 @@ namespace App\Http\Controllers\LocalSupplier;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\LocalInvoice\InvoiceFilterRequest;
+use App\Http\Requests\LocalInvoice\RescheduleDeliveryRequest;
 use App\Http\Requests\LocalInvoice\ResubmitLocalInvoiceRequest;
 use App\Http\Requests\LocalInvoice\StoreLocalInvoiceRequest;
 use App\Models\LocalGoodsReceipt;
 use App\Models\LocalInvoice;
 use App\Models\LocalPurchaseOrder;
+use App\Services\LocalInvoice\InvoiceExpiryService;
 use App\Services\LocalInvoice\InvoiceQuery;
 use App\Services\LocalInvoice\InvoiceSubmissionService;
 use App\Services\LocalInvoice\LocalPoReferenceService;
@@ -204,7 +206,7 @@ class InvoiceController extends Controller
     public function revision(LocalInvoice $invoice)
     {
         Gate::authorize('resubmit', $invoice);
-        abort_unless(in_array($invoice->status, ['NEED_REVISION', 'CANCELLED'], true), 409);
+        abort_unless(in_array($invoice->status, [LocalInvoice::STATUS_NEED_REVISION, ...LocalInvoice::RECOVERABLE_STATUSES], true), 409);
         $invoice->load(['statusHistories', 'goodsReceiptHistories.goodsReceipt']);
 
         return view('local-supplier.invoices.revision', ['invoice' => $invoice, 'purchaseOrders' => $this->eligiblePurchaseOrders($invoice)]);
@@ -238,6 +240,13 @@ class InvoiceController extends Controller
         $service->cancel($request->user(), $invoice);
 
         return redirect()->route('local-supplier.invoices.index')->with('success', __('local_invoice.feedback.cancelled'));
+    }
+
+    public function rescheduleDelivery(RescheduleDeliveryRequest $request, LocalInvoice $invoice, InvoiceExpiryService $service)
+    {
+        $service->rescheduleDelivery($invoice, BusinessTime::parseDate($request->validated('scheduled_physical_delivery_date')), $request->user());
+
+        return back()->with('success', __('local_invoice.feedback.rescheduled'));
     }
 
     private function eligiblePurchaseOrders(?LocalInvoice $invoice = null)

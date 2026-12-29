@@ -19,6 +19,7 @@
         : null;
     $currentDocuments = $currentRevision ? $currentRevision->documents : collect();
     $isLocalOperatorUser = auth()->user()->isLocalOperator();
+    $canReschedule = $portal === 'local-supplier' && auth()->user()->can('reschedule', $invoice);
 
     // Top pane: the invoice's own record (header tabs). The workflow box is only offered to local operators.
     $topTabs = [['id' => 'invoice-info', 'label' => __('local_invoice.record.tab_invoice')]];
@@ -106,12 +107,18 @@
                 </form>
             @endcan
 
+            @if($canReschedule)
+                <x-ui.button type="button" variant="primary" size="sm" data-ui-modal-open="#rescheduleDeliveryModal">
+                    <x-ui.icon name="calendar" size="sm" /> {{ __('local_invoice.reschedule.action') }}
+                </x-ui.button>
+            @endif
+
             {{-- Quick action for Supplier on Revision --}}
-            @if(in_array($invoice->status, ['NEED_REVISION', 'CANCELLED'], true) && auth()->user()->isSupplier())
+            @if(($invoice->isRecoverable() || $invoice->status === 'NEED_REVISION') && auth()->user()->isSupplier())
                 @can('resubmit', $invoice)
                     <x-ui.button :href="route('local-supplier.invoices.revision', $invoice)" variant="primary" size="sm">
                         <x-ui.icon name="file-edit" size="sm" />
-                        <span>{{ $invoice->status === 'CANCELLED' ? __('local_invoice.recovery.action') : __('local_invoice.detail.resubmit') }}</span>
+                        <span>{{ $invoice->isRecoverable() ? __('local_invoice.recovery.action') : __('local_invoice.detail.resubmit') }}</span>
                     </x-ui.button>
                 @endcan
             @endif
@@ -491,6 +498,14 @@
                 @if($invoice->tax_invoice_number)
                     <x-ui.record-field :label="__('local_invoice.detail.tax_number')" :value="$invoice->tax_invoice_number" :numeric="true" />
                 @endif
+                @if($invoice->scheduled_physical_delivery_date && $invoice->status === \App\Models\LocalInvoice::STATUS_WAITING_PHYSICAL_DOCUMENT)
+                    <x-ui.record-field :label="__('local_invoice.labels.delivery_date')" :numeric="true">
+                        {{ $regionalFormatter->date($invoice->scheduled_physical_delivery_date, 'human') }}
+                        @if($invoice->missed_delivery_count > 0)
+                            <span class="tw:text-error">{{ __('finance.invoice_ui.missed', ['count' => $invoice->missed_delivery_count]) }}</span>
+                        @endif
+                    </x-ui.record-field>
+                @endif
                 <x-ui.record-field :label="__('local_invoice.record.physical_documents')">
                     @if($invoice->physical_verified_at)
                         <x-ui.status-chip tone="success" size="sm">
@@ -784,4 +799,5 @@
     </x-slot:bottom>
 </x-ui.record-workspace>
 
+@includeWhen($canReschedule, 'local-invoices._reschedule_delivery', ['routeName' => 'local-supplier.invoices.reschedule-delivery'])
 @include('local-invoices.scripts')

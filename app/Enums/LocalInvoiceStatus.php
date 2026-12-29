@@ -96,14 +96,14 @@ enum LocalInvoiceStatus: string
                 self::CANCELLED,
                 self::EXPIRED,
             ],
-            self::CANCELLED => [
+            self::CANCELLED,
+            self::EXPIRED => [
                 self::WAITING_PHYSICAL_DOCUMENT,
             ],
             self::READY_TO_PAY => [
                 self::PAID,
             ],
             self::PAID,
-            self::EXPIRED,
             self::REJECTED => [],
         };
     }
