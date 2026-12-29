@@ -163,24 +163,42 @@ export function printChartTableDialog(dialogEl, win = (typeof window !== 'undefi
     if (!docEl || typeof docEl.setAttribute !== 'function') return false;
 
     let cleaned = false;
-    let timerId = null;
+    const printMedia = typeof win.matchMedia === 'function' ? win.matchMedia('print') : null;
+    const onMediaChange = (event) => {
+        if (!event?.matches) cleanup();
+    };
+    const onWindowFocus = () => {
+        if (!printMedia?.matches) cleanup();
+    };
     const cleanup = () => {
         if (cleaned) return;
         cleaned = true;
-        if (timerId !== null && typeof win.clearTimeout === 'function') {
-            win.clearTimeout(timerId);
-            timerId = null;
-        }
         docEl.removeAttribute?.('data-chart-table-printing');
         dialogEl.removeAttribute?.('data-chart-table-printing');
         win.removeEventListener?.('afterprint', cleanup);
+        win.removeEventListener?.('focus', onWindowFocus);
         dialogEl.removeEventListener?.('close', cleanup);
+        if (printMedia) {
+            if (typeof printMedia.removeEventListener === 'function') {
+                printMedia.removeEventListener('change', onMediaChange);
+            } else if (typeof printMedia.removeListener === 'function') {
+                printMedia.removeListener(onMediaChange);
+            }
+        }
     };
 
     docEl.setAttribute('data-chart-table-printing', 'true');
     dialogEl.setAttribute?.('data-chart-table-printing', 'true');
     win.addEventListener?.('afterprint', cleanup, { once: true });
+    win.addEventListener?.('focus', onWindowFocus, { once: true });
     dialogEl.addEventListener?.('close', cleanup, { once: true });
+    if (printMedia) {
+        if (typeof printMedia.addEventListener === 'function') {
+            printMedia.addEventListener('change', onMediaChange);
+        } else if (typeof printMedia.addListener === 'function') {
+            printMedia.addListener(onMediaChange);
+        }
+    }
 
     try {
         win.print();
@@ -188,14 +206,6 @@ export function printChartTableDialog(dialogEl, win = (typeof window !== 'undefi
     } catch {
         cleanup();
         return false;
-    } finally {
-        if (!cleaned && typeof win.setTimeout === 'function') {
-            timerId = win.setTimeout(() => {
-                if (!win.matchMedia?.('print')?.matches) {
-                    cleanup();
-                }
-            }, 1500);
-        }
     }
 }
 
@@ -228,9 +238,15 @@ export function syncChartTableDialog(frameEl, { hasCsvData } = {}) {
     if (count === 0) {
         if (wrapEl) wrapEl.hidden = true;
         if (emptyEl) {
-            emptyEl.textContent = chartState === 'loading'
-                ? (emptyEl.dataset?.loadingText || 'Loading table data...')
-                : (emptyEl.dataset?.emptyText || 'No data rows available.');
+            if (chartState === 'loading') {
+                emptyEl.textContent = emptyEl.dataset?.loadingText || 'Loading table data...';
+            } else if (chartState === 'error') {
+                emptyEl.textContent = frameEl.dataset?.errorFallback
+                    || emptyEl.dataset?.errorText
+                    || 'Could not load the latest data.';
+            } else {
+                emptyEl.textContent = emptyEl.dataset?.emptyText || 'No data rows available.';
+            }
             emptyEl.hidden = false;
         }
     } else {

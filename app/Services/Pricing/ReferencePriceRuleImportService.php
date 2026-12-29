@@ -27,7 +27,7 @@ class ReferencePriceRuleImportService
     public function parseWorkbook(string $filePath, string $sheetName = 'Kategori'): array
     {
         if (! file_exists($filePath)) {
-            throw new InvalidArgumentException('Uploaded Excel workbook could not be found.');
+            throw new InvalidArgumentException(__('materials.reference_prices.rules.workbook_not_found'));
         }
 
         $reader = IOFactory::createReaderForFile($filePath);
@@ -47,14 +47,14 @@ class ReferencePriceRuleImportService
         $worksheetNames = $reader->listWorksheetNames($filePath);
 
         if (! in_array($sheetName, $worksheetNames, true)) {
-            throw new InvalidArgumentException("Worksheet [{$sheetName}] not found in workbook.");
+            throw new InvalidArgumentException(__('materials.reference_prices.rules.worksheet_not_found', ['sheet' => $sheetName]));
         }
 
         $spreadsheet = $reader->load($filePath);
         $sheet = $spreadsheet->getSheetByName($sheetName);
 
         if ($sheet === null) {
-            throw new InvalidArgumentException("Unable to open worksheet [{$sheetName}].");
+            throw new InvalidArgumentException(__('materials.reference_prices.rules.worksheet_unreadable', ['sheet' => $sheetName]));
         }
 
         $highestRow = min($sheet->getHighestRow(), self::MAX_IMPORT_ROWS);
@@ -84,7 +84,7 @@ class ReferencePriceRuleImportService
         }
 
         if ($headerRow === null || $dimCol === null || $catCol === null) {
-            throw new InvalidArgumentException('Required column headers (Thick/Dia and Kategori) not found.');
+            throw new InvalidArgumentException(__('materials.reference_prices.rules.headers_not_found'));
         }
 
         // 2. Iterate data rows and group dimensions under categories
@@ -138,7 +138,7 @@ class ReferencePriceRuleImportService
         }
 
         if (empty($groups)) {
-            throw new InvalidArgumentException("No valid dimension rows found in worksheet [{$sheetName}].");
+            throw new InvalidArgumentException(__('materials.reference_prices.rules.no_valid_rows', ['sheet' => $sheetName]));
         }
 
         // 3. Normalize into min/max ranges
@@ -176,10 +176,20 @@ class ReferencePriceRuleImportService
                 $prevMax = $rules[$i - 1]['dimension_max'];
                 $currMin = $rules[$i]['dimension_min'];
                 if ($currMin <= $prevMax) {
-                    throw new InvalidArgumentException("Overlapping range detected between [{$rules[$i - 1]['category_key']}] (max {$prevMax}) and [{$rules[$i]['category_key']}] (min {$currMin}).");
+                    throw new InvalidArgumentException(__('materials.reference_prices.rules.overlapping_range', [
+                        'prev' => $rules[$i - 1]['category_key'],
+                        'prev_max' => $prevMax,
+                        'curr' => $rules[$i]['category_key'],
+                        'curr_min' => $currMin,
+                    ]));
                 }
                 if ($currMin > $prevMax + 1) {
-                    throw new InvalidArgumentException("Gap detected between [{$rules[$i - 1]['category_key']}] (max {$prevMax}) and [{$rules[$i]['category_key']}] (min {$currMin}).");
+                    throw new InvalidArgumentException(__('materials.reference_prices.rules.gap_detected', [
+                        'prev' => $rules[$i - 1]['category_key'],
+                        'prev_max' => $prevMax,
+                        'curr' => $rules[$i]['category_key'],
+                        'curr_min' => $currMin,
+                    ]));
                 }
             }
         }
@@ -206,10 +216,14 @@ class ReferencePriceRuleImportService
             $keyA = $items[$i]['category_key'] ?? "Rule #{$i}";
 
             if ($minA <= 0) {
-                $errors[] = "Category [{$keyA}] dimension_min must be positive.";
+                $errors[] = __('materials.reference_prices.rules.min_positive', ['key' => $keyA]);
             }
             if ($maxA < $minA) {
-                $errors[] = "Category [{$keyA}] dimension_max ({$maxA}) cannot be less than dimension_min ({$minA}).";
+                $errors[] = __('materials.reference_prices.rules.max_below_min', [
+                    'key' => $keyA,
+                    'max' => $maxA,
+                    'min' => $minA,
+                ]);
             }
 
             for ($j = $i + 1; $j < $count; $j++) {
@@ -219,7 +233,14 @@ class ReferencePriceRuleImportService
 
                 // Overlap condition: max(minA, minB) <= min(maxA, maxB)
                 if (max($minA, $minB) <= min($maxA, $maxB)) {
-                    $errors[] = "Category [{$keyA}] ({$minA}-{$maxA}) overlaps with category [{$keyB}] ({$minB}-{$maxB}).";
+                    $errors[] = __('materials.reference_prices.rules.interval_overlap', [
+                        'key_a' => $keyA,
+                        'min_a' => $minA,
+                        'max_a' => $maxA,
+                        'key_b' => $keyB,
+                        'min_b' => $minB,
+                        'max_b' => $maxB,
+                    ]);
                 }
             }
         }
@@ -351,7 +372,7 @@ class ReferencePriceRuleImportService
 
             $candidateRules = array_values($merged);
         } else {
-            throw new InvalidArgumentException("Unsupported import mode [{$importMode}].");
+            throw new InvalidArgumentException(__('materials.reference_prices.rules.unsupported_mode', ['mode' => $importMode]));
         }
 
         // Validate candidate rules for overlaps
@@ -398,20 +419,20 @@ class ReferencePriceRuleImportService
                 || (int) $lockedImport->uploaded_by !== (int) $actor->id
                 || $lockedImport->status !== ReferencePriceImport::STATUS_PREVIEWED
             ) {
-                throw new InvalidArgumentException('Import session has expired or was already confirmed.');
+                throw new InvalidArgumentException(__('materials.reference_prices.rules.import_expired'));
             }
 
             // Validate no overlaps
             $overlapErrors = $this->validateRuleIntervals($candidateRules);
             if (! empty($overlapErrors)) {
-                throw new RuntimeException('Cannot commit rules with overlapping ranges: '.implode(', ', $overlapErrors));
+                throw new RuntimeException(__('materials.reference_prices.rules.overlap_commit_blocked', ['errors' => implode(', ', $overlapErrors)]));
             }
 
             $candidateKeys = collect($candidateRules)->pluck('category_key')->filter()->values()->all();
 
             if ($lockedImport->import_mode === ReferencePriceImport::MODE_REPLACE) {
                 if ($candidateKeys === []) {
-                    throw new InvalidArgumentException('Cannot replace reference price rules with an empty import set.');
+                    throw new InvalidArgumentException(__('materials.reference_prices.rules.empty_replace_blocked'));
                 }
                 ReferencePriceRule::whereNotIn('category_key', $candidateKeys)->delete();
             }

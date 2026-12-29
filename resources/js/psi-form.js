@@ -699,12 +699,12 @@ export function createPsiFormState(config = {}) {
 
         resolveHttpErrorMessage(err) {
             if (err?.status === 419) {
-                return messages.sessionExpired || 'Your session expired. Please reload the page and try again.';
+                return messages.sessionExpired || 'Your session expired. Reload the page and try again.';
             }
             if (err?.status === 429) {
-                return messages.rateLimited || 'Too many requests. Please wait a moment and try again.';
+                return messages.rateLimited || 'Too many requests. Wait a moment and try again.';
             }
-            return err?.payload?.message || messages.locationsSaveFailed || 'Could not save location changes. Please review and try again.';
+            return err?.payload?.message || messages.locationsSaveFailed || 'Could not save location changes. Review your entries and try again.';
         },
 
         async submitLocationForm(selectEl = null, defaultTag = 'Default') {

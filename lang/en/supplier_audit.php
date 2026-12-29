@@ -127,7 +127,7 @@ return [
         'invalid_criterion' => 'The submitted answers do not belong to this audit.',
         'score_range' => 'Score must be a whole number from 1 to 5.',
         'answer_limit' => 'Submit at most :count audit answers in one request.',
-        'answer_required' => ':criterion must be answered Yes or No.',
+        'answer_required' => 'Answer Yes or No for :criterion.',
         'score_required' => ':criterion needs a score from 1 to 5 because the answer is Yes.',
         'score_prohibited' => ':criterion cannot have a score because the answer is No.',
         'invalid_status' => 'This action is not available for the current audit status.',

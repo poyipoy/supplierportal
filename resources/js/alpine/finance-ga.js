@@ -409,6 +409,38 @@ export function paymentForecastModule(initialConfig = null) {
     let activeForecastController = null;
     let forecastRequestSeq = 0;
     let tableFeedbackTimer = null;
+    let copyButtonResetTimer = null;
+    let toolbarMod = null;
+    let toolbarModPromise = null;
+
+    const resetCopiedButton = (rootEl) => {
+        if (copyButtonResetTimer) {
+            clearTimeout(copyButtonResetTimer);
+            copyButtonResetTimer = null;
+        }
+        const dialog = rootEl?.querySelector?.('#paymentForecastChart-table-dialog')
+            || globalThis.document?.getElementById?.('paymentForecastChart-table-dialog');
+        const copyBtn = dialog?.querySelector?.('[data-chart-action="copy-table"]');
+        if (copyBtn?.dataset) {
+            delete copyBtn.dataset.copied;
+        }
+    };
+
+    const loadToolbarModule = () => {
+        if (toolbarMod) return Promise.resolve(toolbarMod);
+        if (!toolbarModPromise) {
+            toolbarModPromise = import('../charts/toolbar.js')
+                .then((mod) => {
+                    toolbarMod = mod;
+                    return mod;
+                })
+                .catch((err) => {
+                    toolbarModPromise = null;
+                    throw err;
+                });
+        }
+        return toolbarModPromise;
+    };
 
     return {
         mode: 'weekly',
@@ -425,7 +457,10 @@ export function paymentForecastModule(initialConfig = null) {
             accumulatedUntil: '',
             loadFailed: '',
             weeks: ':count',
+            weeksOne: '',
             months: ':count',
+            monthsOne: '',
+            rowsZero: '0 rows',
             weekly: 'Weekly',
             monthly: 'Monthly',
             dateRange: ':start - :end',
@@ -495,8 +530,16 @@ export function paymentForecastModule(initialConfig = null) {
         },
 
         get periodDetailCountText() {
+            const count = this.currentData.length;
+            if (count === 0) {
+                return String(this.labels.rowsZero || '0 rows');
+            }
+            if (count === 1) {
+                const singular = this.isWeekly ? this.labels.weeksOne : this.labels.monthsOne;
+                if (singular) return String(singular);
+            }
             const tpl = String(this.isWeekly ? (this.labels.weeks || '') : (this.labels.months || ''));
-            return tpl.replaceAll(':count', String(this.currentData.length));
+            return tpl.replaceAll(':count', String(count));
         },
 
         get hasNoData() {
@@ -529,12 +572,17 @@ export function paymentForecastModule(initialConfig = null) {
                 tableFeedbackTimer = setTimeout(() => {
                     this.tableFeedback = '';
                     tableFeedbackTimer = null;
-                }, 3000);
+                }, 4000);
             }
         },
 
         clearTableFeedback() {
+            resetCopiedButton(this.$el);
             this.setTableFeedback('');
+        },
+
+        preloadTableTools() {
+            void loadToolbarModule().catch(() => {});
         },
 
         async exportTableCsv() {
@@ -567,7 +615,9 @@ export function paymentForecastModule(initialConfig = null) {
             const dialog = this.$el?.querySelector?.('#paymentForecastChart-table-dialog')
                 || globalThis.document?.getElementById?.('paymentForecastChart-table-dialog');
             const tableEl = dialog?.querySelector?.('[data-forecast-table]') || null;
-            const { copyTextToClipboard, serializeTableToTsv } = await import('../charts/toolbar.js');
+            const copyBtn = dialog?.querySelector?.('[data-chart-action="copy-table"]') || null;
+            const mod = toolbarMod || await loadToolbarModule();
+            const { copyTextToClipboard, serializeTableToTsv } = mod;
             const tsv = tableEl
                 ? serializeTableToTsv(tableEl)
                 : [
@@ -588,6 +638,16 @@ export function paymentForecastModule(initialConfig = null) {
                 environment: globalThis.window || globalThis,
                 anchorEl: dialog,
             });
+            if (ok && copyBtn?.dataset) {
+                copyBtn.dataset.copied = 'true';
+                if (copyButtonResetTimer) clearTimeout(copyButtonResetTimer);
+                if (typeof setTimeout === 'function') {
+                    copyButtonResetTimer = setTimeout(() => {
+                        delete copyBtn.dataset.copied;
+                        copyButtonResetTimer = null;
+                    }, 2000);
+                }
+            }
             this.setTableFeedback(ok ? (this.labels.tableCopied || '') : (this.labels.copyFailed || ''));
         },
 
@@ -596,8 +656,8 @@ export function paymentForecastModule(initialConfig = null) {
             const dialog = this.$el?.querySelector?.('#paymentForecastChart-table-dialog')
                 || globalThis.document?.getElementById?.('paymentForecastChart-table-dialog');
             if (!dialog) return;
-            const { printChartTableDialog } = await import('../charts/toolbar.js');
-            printChartTableDialog(dialog, globalThis.window || globalThis);
+            const mod = toolbarMod || await loadToolbarModule();
+            mod.printChartTableDialog(dialog, globalThis.window || globalThis);
         },
 
         rowKey(row) {
@@ -737,6 +797,7 @@ export function paymentForecastModule(initialConfig = null) {
             forecastRequestSeq += 1;
             activeForecastController?.abort?.();
             activeForecastController = null;
+            resetCopiedButton(this.$el);
             if (tableFeedbackTimer) {
                 clearTimeout(tableFeedbackTimer);
                 tableFeedbackTimer = null;

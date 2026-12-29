@@ -353,11 +353,12 @@ export function buildZoomQbeControl({
         };
     }
 
+    const filterAriaTpl = String(i18n?.filter_column_aria || ':column filter');
     if (col?.filter_type === 'select' && Array.isArray(col.filter_options)) {
         const op = buildOpPill('=', doc);
         const select = doc.createElement('select');
         select.className = 'ui-lookup-modal__qbe-input ui-lookup-modal__qbe-select ui-focus-ring';
-        select.setAttribute('aria-label', `${colLabel} filter`);
+        select.setAttribute('aria-label', filterAriaTpl.replace(':column', colLabel));
         select.setAttribute('data-zoom-qbe-col', col.key);
 
         const blankOpt = doc.createElement('option');
@@ -391,7 +392,7 @@ export function buildZoomQbeControl({
     const input = doc.createElement('input');
     input.type = 'text';
     input.className = 'ui-lookup-modal__qbe-input ui-focus-ring';
-    input.setAttribute('aria-label', `${colLabel} filter`);
+    input.setAttribute('aria-label', filterAriaTpl.replace(':column', colLabel));
     input.setAttribute('data-zoom-qbe-col', col.key);
     input.maxLength = 120;
     input.autocomplete = 'off';

@@ -86,7 +86,7 @@ return [
         'file_read' => 'Berkas yang diunggah tidak dapat dibaca.',
         'file_store' => 'Dokumen GA tidak dapat disimpan.',
         'resubmit_role' => 'Anda tidak berwenang mengajukan ulang klaim ini.',
-        'resubmit_status' => 'Klaim tidak dapat diajukan ulang: status [:status], wajib NEED_REVISION.',
+        'resubmit_status' => 'Klaim tidak dapat diajukan ulang. Status saat ini :status, seharusnya Perlu Revisi.',
         'basic_role' => 'Hanya GA atau Admin yang dapat menjalankan verifikasi dasar.',
         'basic_status' => 'Verifikasi dasar tidak dapat dilakukan: status klaim [:status].',
         'finance_role' => 'Hanya Finance atau Admin yang dapat memverifikasi klaim GA untuk pembayaran.',
@@ -548,7 +548,7 @@ return [
         'help' => 'Berisi klaim Entertainment Sales (Siap Dibayar atau Lunas) dan pertanggungjawaban advance Entertainment (menunggu pembayaran atau selesai), berdasarkan tanggal pemberian. Satu baris per relasi usaha, dan nilai tampil sekali per kegiatan.',
         'submit' => 'Ekspor XLSX',
         'queued' => 'Ekspor daftar nominatif sedang disiapkan. Pantau di Riwayat Ekspor.',
-        'job_label' => 'Daftar nominatif :from s.d. :to',
+        'job_label' => 'Daftar nominatif :from sampai :to',
         'columns' => [
             'no' => 'No.', 'given_on' => 'Tanggal pemberian', 'venue' => 'Tempat', 'address' => 'Alamat', 'type' => 'Jenis', 'value' => 'Nilai (Rp)',
             'total_person' => 'Total person',

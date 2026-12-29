@@ -99,7 +99,7 @@ return [
         'supplier' => 'Select Supplier',
         'supplier_placeholder' => 'Search registered Supplier...',
         'supplier_empty' => 'No active Suppliers found.',
-        'supplier_helper' => 'For Bank Transfer, selected Supplier must hold a VERIFIED bank account in Vendor Master.',
+        'supplier_helper' => 'For Bank Transfer, the selected Supplier must have a Verified bank account in Vendor Master.',
         'employee' => 'Select Employee',
         'employee_placeholder' => 'Search active Employee...',
         'employee_empty' => 'No active Employees found.',
@@ -177,7 +177,7 @@ return [
     'validation' => [
         'role' => 'Only Finance, Purchasing, or Admin users can manage standalone payment vouchers.',
         'bank_only' => 'Payment method must be Bank Transfer.',
-        'employee_uses_ga_claim' => 'Active employee disbursements must be submitted through the Employee Claim workflow.',
+        'employee_uses_ga_claim' => 'Submit active employee payments through the Employee Claim workflow.',
         'supplier_invalid' => 'Selected Supplier is invalid or inactive.',
         'supplier_bank_required' => 'Selected Supplier does not have a verified bank account. Verify the bank account in Vendor Master or use Manual Payee.',
         'employee_invalid' => 'Select a valid active Employee from Master Data Employee.',

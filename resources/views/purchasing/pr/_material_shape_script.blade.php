@@ -624,7 +624,7 @@ function renderMobileMaterialCards() {
         const dimSummary = formatMobileDimensions(shape, rowEl);
 
         const isUnconfigured = !matName && !rowEl.querySelector('.material-master-id')?.value;
-        const displayName = isUnconfigured ? '— (Belum diisi)' : matName;
+        const displayName = isUnconfigured ? prPurchasingCopy.mobileEditor.unfilled : matName;
 
         const card = `
             <div class="tw:p-3.5 tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface" data-mobile-row-card="${index}">

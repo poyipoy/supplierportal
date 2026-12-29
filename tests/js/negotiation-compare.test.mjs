@@ -207,7 +207,7 @@ test('createOfferCardElement renders offer card metadata, baseline label, and co
     };
 
     const baselineCard = createOfferCardElement(doc, { version: v1 });
-    assert.match(baselineCard.textContent, /Initial snapshot when negotiations were enabled/i);
+    assert.match(baselineCard.textContent, /Starting offer when negotiation began/i);
 
     const counterCard = createOfferCardElement(doc, {
         version: v2,

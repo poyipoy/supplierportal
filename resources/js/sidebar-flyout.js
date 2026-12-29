@@ -286,7 +286,7 @@ export const bindSidebarRailFlyout = ({
         const panelEl = doc.createElement('div');
         panelEl.className = 'sidebar-flyout-panel';
         panelEl.setAttribute('role', 'menu');
-        panelEl.setAttribute('aria-label', label || hostEl.dataset?.submenuLabel || 'Module submenu');
+        panelEl.setAttribute('aria-label', label || hostEl.dataset?.submenuLabel || 'Submenu');
         panelEl.dataset.flyoutDepth = String(depth);
         panelEl.dataset.flyoutGroup = groupId;
 

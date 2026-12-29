@@ -15,7 +15,7 @@ return [
         'active_has_shipment' => 'Active - Sudah Shipment',
         'active_no_shipment' => 'Active - Belum Shipment',
         'outstanding_status_breakdown' => 'Status Sisa Outstanding',
-        'outstanding_active_pcs' => 'Active: :qty pcs',
+        'outstanding_active_pcs' => 'Aktif: :qty pcs',
         'outstanding_waiting_qc_pcs' => 'Menunggu QC: :qty pcs',
         'outstanding_breakdown_tooltip' => 'Aktif mencakup pcs belum dikirim dan dalam pengiriman. Menunggu QC mencakup pcs sudah tiba yang menunggu inspeksi QC.',
         'active_negotiation_channels' => 'Percakapan Negosiasi Aktif',

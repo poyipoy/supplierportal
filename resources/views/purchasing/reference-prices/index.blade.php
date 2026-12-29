@@ -251,10 +251,10 @@
                 @endif
                 <div class="ui-infor-dialog__fields">
                     <label for="addCatKey" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __($rp.'.rules.category_key') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
-                    <div class="ui-infor-dialog__control"><input type="text" name="category_key" id="addCatKey" class="ui-input ui-input--sm" value="{{ old('form_mode') === 'create' ? old('category_key') : '' }}" placeholder="e.g. 701-800" required></div>
+                    <div class="ui-infor-dialog__control"><input type="text" name="category_key" id="addCatKey" class="ui-input ui-input--sm" value="{{ old('form_mode') === 'create' ? old('category_key') : '' }}" placeholder="{{ __($rp.'.rules.category_example_placeholder') }}" required></div>
 
                     <label for="addCatName" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __($rp.'.rules.category_name') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
-                    <div class="ui-infor-dialog__control"><input type="text" name="category_name" id="addCatName" class="ui-input ui-input--sm" value="{{ old('form_mode') === 'create' ? old('category_name') : '' }}" placeholder="e.g. 701-800" required></div>
+                    <div class="ui-infor-dialog__control"><input type="text" name="category_name" id="addCatName" class="ui-input ui-input--sm" value="{{ old('form_mode') === 'create' ? old('category_name') : '' }}" placeholder="{{ __($rp.'.rules.category_example_placeholder') }}" required></div>
 
                     <label for="addCatMin" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __($rp.'.rules.dimension_min') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
                     <div class="ui-infor-dialog__control"><input type="number" name="dimension_min" id="addCatMin" class="ui-input ui-input--sm ui-tabular-nums" value="{{ old('form_mode') === 'create' ? old('dimension_min') : '' }}" min="1" required></div>

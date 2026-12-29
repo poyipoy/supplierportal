@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'configuration' => 'Pemrosesan PO async belum tersedia sebelum kapasitas hosting diverifikasi.',
+    'configuration' => 'Pemrosesan dokumen PO di latar belakang belum siap. Minta administrator memeriksa kapasitas sistem.',
     'capacity' => 'Kapasitas pemrosesan dokumen PO belum tersedia. Coba lagi nanti.',
     'storage_limit' => 'ZIP dan hasil ekstraksinya membutuhkan ruang penyimpanan melebihi batas atau kapasitas yang tersedia. Kurangi ukuran atau jumlah PDF, lalu unggah kembali. Jika masih gagal, hubungi administrator. Tidak ada dokumen PO baru yang diterbitkan.',
     'changed' => 'PO atau dokumen sumber berubah. Unggah kembali dokumen yang sesuai.',

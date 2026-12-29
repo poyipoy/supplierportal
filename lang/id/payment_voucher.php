@@ -99,7 +99,7 @@ return [
         'supplier' => 'Pilih Supplier',
         'supplier_placeholder' => 'Cari Supplier terdaftar...',
         'supplier_empty' => 'Tidak ada Supplier aktif ditemukan.',
-        'supplier_helper' => 'Untuk Transfer Bank, Supplier terpilih wajib memiliki rekening berstatus VERIFIED pada Vendor Master.',
+        'supplier_helper' => 'Untuk Transfer Bank, Supplier terpilih wajib memiliki rekening Terverifikasi pada Vendor Master.',
         'employee' => 'Pilih Karyawan',
         'employee_placeholder' => 'Cari Karyawan aktif...',
         'employee_empty' => 'Tidak ada Karyawan aktif ditemukan.',

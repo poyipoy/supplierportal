@@ -13,8 +13,24 @@ import {
 const DEFAULT_DIALOG_LABELS = Object.freeze({
     locale: 'en',
     cancel: 'Cancel',
+    close: 'Close dialog',
     retry: 'Retry',
     submitting: 'Submitting...',
+    actionRejected: 'Could not complete the action. Try again.',
+    summaryVersion: 'Version',
+    summaryTotal: 'Total',
+    summaryIdrTotal: 'Total (IDR)',
+    summaryPaymentTerms: 'Payment Terms',
+    summaryEstimatedDelivery: 'Estimated Delivery',
+    summaryValidUntil: 'Valid Until',
+    counterColMaterial: 'Material',
+    counterColSupplierQty: 'Supplier Qty',
+    counterColCounterQty: 'Counter Qty',
+    counterColSupplierPrice: 'Supplier Price/kg',
+    counterColCounterPrice: 'Counter Price/kg',
+    counterColEstimatedAmount: 'Estimated Amount',
+    counterQtyAria: 'Counter quantity for :material',
+    counterPriceAria: 'Counter price for :material',
     estimatedTotal: 'Estimated total (the system calculates the final amount)',
     legacyQtyLocked: 'You cannot counter quantity for older items without unit weight.',
     notAvailable: 'Not available',
@@ -139,7 +155,7 @@ export function computeEstimatedLineAmount(line, qtyValue, priceValue) {
     return Number.isFinite(fallbackWeight) && fallbackWeight > 0 ? fallbackWeight * price : Number(line.amount ?? 0);
 }
 
-function createFallbackDialog(doc, key, title, { autofocusCancel = true } = {}) {
+function createFallbackDialog(doc, key, title, { autofocusCancel = true, closeLabel = 'Close dialog' } = {}) {
     const dialog = el(doc, 'dialog', 'ui-native-dialog ui-density-modal');
     dialog.setAttribute('data-neg-dialog', key);
     dialog.setAttribute('aria-labelledby', `neg-dialog-${key}-title`);
@@ -154,7 +170,7 @@ function createFallbackDialog(doc, key, title, { autofocusCancel = true } = {}) 
     const closeX = el(doc, 'button', 'ui-focus-ring tw:min-h-10 tw:min-w-10', '×');
     closeX.setAttribute('type', 'button');
     closeX.setAttribute('data-ui-modal-close', '');
-    closeX.setAttribute('aria-label', 'Close');
+    closeX.setAttribute('aria-label', closeLabel);
     header.append(h2, closeX);
 
     const body = el(doc, 'div', 'modal-body tw:flex tw:flex-col tw:gap-3');
@@ -238,7 +254,7 @@ export function mountNegotiationDialogs(rootEl, {
         if (dialogs.has(key)) return dialogs.get(key);
         let dialog = rootEl.querySelector(`[data-neg-dialog="${key}"]`) || doc.querySelector?.(`[data-neg-dialog="${key}"]`);
         if (!dialog) {
-            dialog = createFallbackDialog(doc, key, defaultTitle, opts);
+            dialog = createFallbackDialog(doc, key, defaultTitle, { ...opts, closeLabel: l.close });
             rootEl.append(dialog);
         }
         dialogs.set(key, dialog);
@@ -396,7 +412,7 @@ export function mountNegotiationDialogs(rootEl, {
             }
 
             if (!response.ok) {
-                setDialogFeedback(dialog, extractErrorMessage(body, 'The server rejected the action.'), 'error');
+                setDialogFeedback(dialog, extractErrorMessage(body, l.actionRejected), 'error');
                 return;
             }
 
@@ -469,12 +485,12 @@ export function mountNegotiationDialogs(rootEl, {
             summary.replaceChildren();
             const list = el(doc, 'dl', 'neg-dialog__kv');
             for (const [k, v] of [
-                ['Version', `v${state.offerVersion}`],
-                ['Total', formattedTotal],
-                ['IDR Snapshot', idrStr === l.notSet ? l.notSet : `IDR ${idrStr}`],
-                ['Payment Terms', cur.payment_terms || l.notSet],
-                ['Estimated Delivery', cur.estimated_delivery_display || cur.estimated_delivery || l.notSet],
-                ['Valid Until', cur.validity_period_display || cur.validity_period || l.notSet],
+                [l.summaryVersion, `v${state.offerVersion}`],
+                [l.summaryTotal, formattedTotal],
+                [l.summaryIdrTotal, idrStr === l.notSet ? l.notSet : `IDR ${idrStr}`],
+                [l.summaryPaymentTerms, cur.payment_terms || l.notSet],
+                [l.summaryEstimatedDelivery, cur.estimated_delivery_display || cur.estimated_delivery || l.notSet],
+                [l.summaryValidUntil, cur.validity_period_display || cur.validity_period || l.notSet],
             ]) {
                 list.append(el(doc, 'dt', 'neg-dialog__kv-label', k), el(doc, 'dd', 'neg-dialog__kv-value ui-tabular-nums', v));
             }
@@ -528,7 +544,14 @@ export function mountNegotiationDialogs(rootEl, {
         const table = el(doc, 'table', 'ui-table neg-compare-table');
         const thead = el(doc, 'thead');
         const htr = el(doc, 'tr');
-        for (const text of ['Material', 'Supplier Qty', 'Counter Qty', 'Supplier Price/kg', 'Counter Price/kg', 'Estimated Amount']) {
+        for (const text of [
+            l.counterColMaterial,
+            l.counterColSupplierQty,
+            l.counterColCounterQty,
+            l.counterColSupplierPrice,
+            l.counterColCounterPrice,
+            l.counterColEstimatedAmount,
+        ]) {
             htr.append(el(doc, 'th', '', text));
         }
         thead.append(htr);
@@ -556,7 +579,7 @@ export function mountNegotiationDialogs(rootEl, {
             if (line.requested_qty) qtyInput.setAttribute('max', String(line.requested_qty));
             qtyInput.setAttribute('step', '1');
             qtyInput.setAttribute('data-counter-qty', '');
-            qtyInput.setAttribute('aria-label', `Counter qty ${line.material_name}`);
+            qtyInput.setAttribute('aria-label', interpolate(l.counterQtyAria, { material: line.material_name || `#${line.pr_item_id}` }));
             qtyInput.value = line.qty !== null && line.qty !== undefined ? String(line.qty) : '';
             if (line.weight_per_unit === null || line.weight_per_unit === undefined) {
                 qtyInput.disabled = true;
@@ -574,7 +597,7 @@ export function mountNegotiationDialogs(rootEl, {
             priceInput.setAttribute('min', '0.0001');
             priceInput.setAttribute('step', '0.0001');
             priceInput.setAttribute('data-counter-price', '');
-            priceInput.setAttribute('aria-label', `Counter price ${line.material_name}`);
+            priceInput.setAttribute('aria-label', interpolate(l.counterPriceAria, { material: line.material_name || `#${line.pr_item_id}` }));
             priceInput.value = line.price_per_kg !== null && line.price_per_kg !== undefined ? String(line.price_per_kg) : '';
             priceInput.addEventListener('input', recalcEstimate);
             priceTd.append(priceInput);

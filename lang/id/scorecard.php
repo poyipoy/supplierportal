@@ -48,8 +48,8 @@ return [
     'kpi_descriptions' => [
         'quality' => 'Rasio NG per PO = (Total NG aktual pcs / Total dipesan pcs) × 100%. Skala: <=5% = 100, (5–10%] = 80, (10–15%] = 60, >15% = 40.',
         'quantity' => 'Rasio fisik tiba per PO selesai/terinspeksi = (Good + NG pcs di luar replacement / Dipesan pcs) × 100%. Skala: >=100% = 100, [97.5–100%) = 80, [95–97.5%) = 60, <95% = 40.',
-        'price' => 'Selisih harga per item vs PO valid sebelumnya untuk material & bentuk sama, dibobotkan menurut kg dipesan. Skala: <=0% (atau pembelian pertama) = 100, (0–2.5%] = 80, (2.5–5%] = 60, >5% = 40.',
-        'delivery' => 'Rata-rata hari kalender WIB dari submit shipment hingga inspeksi QC pertama pada shipment non-replacement per PO. Skala: <=100h = 100, (100–130h] = 80, (130–160h] = 60, >160h = 40.',
+        'price' => 'Selisih harga per item dibanding PO valid sebelumnya untuk material dan bentuk sama, dibobotkan menurut kg dipesan. Skor: 0% atau lebih rendah (atau pembelian pertama) = 100, 0,1%–2,5% = 80, 2,6%–5% = 60, di atas 5% = 40.',
+        'delivery' => 'Rata-rata hari kalender WIB dari pengiriman hingga inspeksi QC pertama pada pengiriman reguler per PO. Skor: maksimal 100 hari = 100, 101–130 hari = 80, 131–160 hari = 60, di atas 160 hari = 40.',
         'after_sales' => 'Penjumlahan Ketersediaan (maks 70), Kecepatan Respon Quotation (maks 20), dan Kelengkapan 5 Dokumen (maks 10) per PO terinspeksi QC.',
         'legality' => 'Dokumen legalitas terverifikasi dan masih berlaku pada tanggal evaluasi: Business License (70), Export License (20), Sertifikat ISO (10).',
     ],
@@ -83,12 +83,12 @@ return [
         'sub_response' => 'Respon Quotation (20)',
         'sub_documents' => 'Dokumen (10)',
         'exclusion_reasons' => [
-            'legacy_null_qc' => 'QC legacy (Qty Good/NG kosong)',
+            'legacy_null_qc' => 'Data QC lama (Qty Good/NG kosong)',
             'pending_shipments' => 'Menunggu sisa pengiriman / QC',
             'zero_ordered_qty' => 'Qty pesanan nol',
             'no_comparable_price_lines' => 'Tidak ada baris harga / kurs yang dapat dibandingkan',
-            'missing_shipment_or_qc_timestamp' => 'Timestamp submit shipment tidak tersedia',
-            'invalid_timestamp_order' => 'Urutan timestamp tidak valid (akhir sebelum awal)',
+            'missing_shipment_or_qc_timestamp' => 'Waktu pengiriman tidak tersedia',
+            'invalid_timestamp_order' => 'Urutan waktu tidak valid (akhir sebelum awal)',
             'missing_sub_variables' => 'Sub-variabel tidak lengkap (:parts)',
         ],
         'sub_variable_names' => [

@@ -282,7 +282,7 @@ export function createPersonalizeDialog({
                 : pinLabel;
             const pinIcon = cloneGridIcon(container, isPinned ? 'pin-off' : 'pin', doc);
             if (pinIcon) pinBtn.appendChild(pinIcon);
-            else pinBtn.textContent = isPinned ? 'Unpin' : 'Pin';
+            else pinBtn.textContent = pinLabel;
 
             const prevMeta = index > 0 ? draft.metaMap.get(order[index - 1]) : null;
             const nextMeta = index < order.length - 1 ? draft.metaMap.get(order[index + 1]) : null;

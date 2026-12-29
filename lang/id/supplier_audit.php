@@ -397,7 +397,7 @@ return [
         'incomplete' => '{1} Masih ada :count kriteria yang belum lengkap.|[2,*] Masih ada :count kriteria yang belum lengkap.',
         'submit_summary' => 'Ya :yes · Tidak :no. Setelah disubmit, form terkunci sampai Purchasing meminta revisi.',
         'shortcuts_title' => 'Pintasan keyboard',
-        'shortcuts' => 'Y = Ya · T atau N = Tidak · 1–5 = Score · Enter atau ↓ = berikutnya yang belum diisi',
+        'shortcuts' => '1–5 = Skor',
         'section_done' => 'lengkap',
         'section_partial' => 'sebagian',
         'section_empty' => 'belum diisi',

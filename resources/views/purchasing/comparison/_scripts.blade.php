@@ -2408,7 +2408,10 @@
             const directionLabel = poDateDirectionLabel();
             const message = sortLib
                 ? sortLib.formatAnnouncement(supportingLabels.sortAnnouncementTemplate, { column, directionLabel, count: rowCount })
-                : `Sorted by ${column}, ${directionLabel}, ${rowCount} rows.`;
+                : String(supportingLabels.sortAnnouncementTemplate || ':column (:direction, :count)')
+                    .replace(':column', column)
+                    .replace(':direction', directionLabel)
+                    .replace(':count', String(rowCount));
             announceHistoricalStatus(message);
         }
 

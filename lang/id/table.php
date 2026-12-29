@@ -68,6 +68,8 @@ return [
         'session_help_fallback' => 'Gunakan tombol toolbar, baris filter kolom, atau pintasan keyboard (?) untuk menavigasi dan mengelola data.',
         'keyboard_shortcuts' => 'Pintasan Keyboard',
         'about_session' => 'Tentang Sesi Ini',
+        'about_summary' => ':title | Data: :total | Filter aktif: :filters',
+        'filter_column_aria' => 'Filter :column',
         'autofit_done' => 'Lebar kolom disesuaikan otomatis.',
         'layout_reset' => 'Tata letak tabel dikembalikan ke bawaan.',
         'csv_exported' => 'Baris terlihat berhasil diekspor ke CSV.',

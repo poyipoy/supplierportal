@@ -2,7 +2,7 @@
 
 return [
     'registration' => [
-        'submitted' => ['title' => 'New Supplier Registration', 'message' => 'Supplier :company telah mengajukan pendaftaran :reference.'],
+        'submitted' => ['title' => 'Pendaftaran Supplier Baru', 'message' => 'Supplier :company telah mengajukan pendaftaran :reference.'],
         'resubmitted' => ['title' => 'Supplier Registration Diajukan Ulang', 'message' => 'Supplier :company telah mengajukan ulang pendaftaran dengan revisi.'],
         'revision_requested' => ['title' => 'Revisi Supplier Registration Diminta', 'message' => 'Revisi pendaftaran supplier :company diminta oleh :reviewer.'],
         'rejected' => ['title' => 'Supplier Registration Ditolak', 'message' => 'Pendaftaran supplier :company ditolak oleh :reviewer.'],

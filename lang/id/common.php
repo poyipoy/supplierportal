@@ -109,7 +109,7 @@ return [
         'original_invoice' => 'Berkas Invoice Fisik / Asli',
         'supporting_docs' => 'Dokumen Pendukung Tambahan',
         'document_completeness' => 'Kelengkapan Dokumen',
-        'choose_open_po' => 'Pilih PO berstatus OPEN...',
+        'choose_open_po' => 'Pilih PO berstatus Terbuka...',
         'search_po_status' => 'Cari nomor PO atau status...',
         'choose_gr' => 'Pilih GR yang sesuai...',
         'search_gr' => 'Cari nomor atau deskripsi GR...',

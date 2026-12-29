@@ -43,7 +43,7 @@ return [
         'arrival_status' => 'Kedatangan hanya dapat dikonfirmasi untuk pengiriman yang sudah diajukan (status saat ini: :status).',
         'material_not_ready_to_ship' => 'Item \':material\' belum dapat dikirim: Supplier Progress harus berstatus "Siap Dikirim" terlebih dahulu.',
     ],
-    'validation.legacy_only_arrival' => 'Purchase Order ini telah diterima melalui alur penerimaan legacy dan tidak dapat diubah menjadi penerimaan berbasis pengiriman.',
+    'validation.legacy_only_arrival' => 'Purchase Order ini telah diterima melalui alur penerimaan lama dan tidak dapat diubah menjadi penerimaan berbasis pengiriman.',
     'confirmations' => [
         'submit' => [
             'title' => 'Ajukan Pengiriman Barang?',

@@ -402,9 +402,17 @@ export function createGridToolbar({
         listen(btn, 'click', () => {
             const total = Number(state.total) || Number(getGridApi?.()?.getDisplayedRowCount?.()) || 0;
             const filterCount = Object.keys(state.filters || {}).length;
-            const infoText = `${container.id || 'grid'} | Mode: ${mode} | Records: ${total} | Active filters: ${filterCount}`;
+            const gridTitle = container.dataset?.adasiGridTitle
+                || container.getAttribute?.('aria-label')
+                || t.about_session
+                || 'About This Session';
+            const tpl = t.about_summary || ':title | Records: :total | Active filters: :filters';
+            const infoText = String(tpl)
+                .replace(':title', gridTitle)
+                .replace(':total', String(total))
+                .replace(':filters', String(filterCount));
             if (typeof win?.AdasiAlert?.info === 'function') {
-                void win.AdasiAlert.info({ title: t.about_session || 'About Session', text: infoText });
+                void win.AdasiAlert.info({ title: t.about_session || 'About This Session', text: infoText });
             } else {
                 announce(infoText);
             }

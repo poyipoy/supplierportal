@@ -103,7 +103,7 @@
                             :empty-message="__('charts.operations.empty_qc_top_ng')"
                             plot-class="tw:h-52"
                         >
-                            <x-slot:scope>Top 10</x-slot:scope>
+                            <x-slot:scope>{{ __('charts.operations.top_count', ['count' => 10]) }}</x-slot:scope>
                             <x-slot:table>
                                 <table class="ui-table tw:w-full tw:m-0">
                                     <thead>

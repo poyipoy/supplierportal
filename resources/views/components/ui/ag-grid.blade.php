@@ -228,6 +228,7 @@
     @if($isCommandBar) data-grid-command-bar @endif
     @if($isInforUnified) data-grid-infor-unified="true" @endif
     @if($isMainInforToolbar) data-grid-infor-main="true" @endif
+    data-adasi-grid-title="{{ $title ?? $ariaLabel ?? __('table.a11y.grid_region') }}"
     aria-busy="false"
     @if($titleId) aria-labelledby="{{ $titleId }}" @else aria-label="{{ $ariaLabel ?? __('table.a11y.grid_region') }}" @endif
     {{ $attributes->except('id')->class([$gridSurfaceClass]) }}

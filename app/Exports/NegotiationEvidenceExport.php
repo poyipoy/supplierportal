@@ -57,24 +57,32 @@ class NegotiationEvidenceExport implements GeneratesWorkbook, HasLocalePreferenc
             $thread = $this->authorize();
             $verdict = app(NegotiationAuditVerifier::class)->verifyThread($thread);
             $book = new Spreadsheet;
-            $summary = $book->getActiveSheet()->setTitle('Ringkasan');
+            $t = static fn (string $key, array $replace = []): string => __('negotiation_workspace.evidence.'.$key, $replace);
+            $summary = $book->getActiveSheet()->setTitle($t('sheet_summary'));
             $integrity = match ($verdict['status']) {
-                'valid' => 'Rantai audit utuh',
-                'unaudited' => 'Belum diaudit',
-                default => 'Rantai audit tidak utuh mulai seq '.($verdict['first_broken_seq'] ?? '-'),
+                'valid' => $t('audit_valid'),
+                'unaudited' => $t('audit_unaudited'),
+                default => $t('audit_broken', ['seq' => $verdict['first_broken_seq'] ?? '-']),
             };
-            $this->row($summary, 1, ['Nomor PR', $thread->purchaseRequisition?->pr_number]);
-            $this->row($summary, 2, ['Verifikasi', $integrity]);
-            $this->row($summary, 3, ['Hash kepala', $thread->audit_head_hash]);
-            $this->row($summary, 4, ['Dibuat', BusinessTime::format(now())]);
-            $this->row($summary, 5, ['Status', $thread->effectiveStatus()->value]);
-            $this->row($summary, 6, ['Versi disepakati', $thread->agreed_offer_version]);
-            $this->row($summary, 7, ['Supplier', $thread->supplier?->name]);
-            $this->row($summary, 8, ['Pemeriksaan versi', $verdict['broken_offer_version'] ?? null, $verdict['reason'] ?? null]);
-            $versions = $book->createSheet()->setTitle('Versi');
-            $lines = $book->createSheet()->setTitle('Baris Versi');
-            $this->row($versions, 1, ['Versi', 'Pihak', 'Jenis', 'Versi dasar', 'Mata uang', 'Nilai', 'Nilai IDR', 'Termin', 'Pengiriman', 'Berlaku sampai', 'Catatan', 'Hash', 'Waktu']);
-            $this->row($lines, 1, ['Versi', 'Material', 'Bentuk', 'Qty', 'Harga/kg', 'Berat/pcs', 'Jumlah', 'Dimensi', 'Catatan']);
+            $this->row($summary, 1, [$t('pr_number'), $thread->purchaseRequisition?->pr_number]);
+            $this->row($summary, 2, [$t('verification'), $integrity]);
+            $this->row($summary, 3, [$t('record_code'), $thread->audit_head_hash]);
+            $this->row($summary, 4, [$t('created_at'), BusinessTime::format(now())]);
+            $this->row($summary, 5, [$t('status'), $thread->effectiveStatus()->value]);
+            $this->row($summary, 6, [$t('agreed_version'), $thread->agreed_offer_version]);
+            $this->row($summary, 7, [$t('supplier'), $thread->supplier?->name]);
+            $this->row($summary, 8, [$t('version_check'), $verdict['broken_offer_version'] ?? null, $verdict['reason'] ?? null]);
+            $versions = $book->createSheet()->setTitle($t('sheet_versions'));
+            $lines = $book->createSheet()->setTitle($t('sheet_lines'));
+            $this->row($versions, 1, [
+                $t('col_version'), $t('col_party'), $t('col_kind'), $t('col_basis_version'),
+                $t('col_currency'), $t('col_amount'), $t('col_amount_idr'), $t('col_terms'),
+                $t('col_delivery'), $t('col_valid_until'), $t('col_note'), $t('col_record_code'), $t('col_time'),
+            ]);
+            $this->row($lines, 1, [
+                $t('col_version'), $t('col_material'), $t('col_shape'), $t('col_qty'),
+                $t('col_price_kg'), $t('col_weight_unit'), $t('col_line_total'), $t('col_dimensions'), $t('col_note'),
+            ]);
             $v = $l = 1;
             foreach ($thread->versions()->with('lines')->orderBy('offer_version')->lazy(25) as $version) {
                 $this->row($versions, ++$v, [$version->offer_version, $version->party, $version->kind, $version->basis_offer_version,
@@ -87,22 +95,22 @@ class NegotiationEvidenceExport implements GeneratesWorkbook, HasLocalePreferenc
                 }
             }
 
-            $chat = $book->createSheet()->setTitle('Percakapan');
-            $this->row($chat, 1, ['Waktu', 'Pengirim', 'Kanal', 'Pesan', 'Lampiran dan SHA-256']);
+            $chat = $book->createSheet()->setTitle($t('sheet_messages'));
+            $this->row($chat, 1, [$t('col_time'), $t('col_sender'), $t('col_channel'), $t('col_message'), $t('col_attachments')]);
             $i = 1;
             $messages = Message::where('conversation_id', $thread->conversation_id)->with(['sender', 'attachments.fileInspection'])
                 ->when(! $this->includeInternal, fn ($query) => $query->where('visibility', 'external'));
             foreach ($messages->lazyById(200) as $message) {
                 $attachments = $message->attachments->map(fn ($attachment) => $attachment->file_name.' '.$this->attachmentHash($attachment))->implode("\n");
-                $this->row($chat, ++$i, [BusinessTime::format($message->created_at), $message->type === 'system' ? 'Sistem' : $message->sender?->name, $message->visibility, $message->body, $attachments]);
+                $this->row($chat, ++$i, [BusinessTime::format($message->created_at), $message->type === 'system' ? $t('system_sender') : $message->sender?->name, $message->visibility, $message->body, $attachments]);
             }
 
-            $audit = $book->createSheet()->setTitle('Jejak Audit');
+            $audit = $book->createSheet()->setTitle($t('sheet_audit'));
             $admin = $this->role === 'admin';
-            $this->row($audit, 1, ['Seq', 'Waktu', 'Kejadian', 'Versi', 'Pihak', 'Hash', 'Hash sebelumnya', 'ID kunci',
-                ...($this->role !== 'supplier' ? ['Pelaku', 'Peran'] : []),
-                ...($this->includeInternal ? ['Payload'] : []),
-                ...($admin ? ['IP', 'User agent', 'Referensi sesi', 'Perangkat'] : [])]);
+            $this->row($audit, 1, [$t('col_seq'), $t('col_time'), $t('col_event'), $t('col_version'), $t('col_party'), $t('col_record_code'), $t('col_prev_code'), $t('col_key_id'),
+                ...($this->role !== 'supplier' ? [$t('col_actor'), $t('col_role')] : []),
+                ...($this->includeInternal ? [$t('col_details')] : []),
+                ...($admin ? [$t('col_ip'), $t('col_browser'), $t('col_session_ref'), $t('col_device')] : [])]);
             $events = $thread->auditEvents()->orderBy('seq');
             if (! $this->includeInternal) {
                 $events->whereIn('event', ['baseline_created', 'offer_submitted', 'revision_requested', 'counter_sent', 'counter_replaced', 'offer_held', 'counter_accepted', 'deal_agreed', 'deal_rejected', 'offer_expired']);

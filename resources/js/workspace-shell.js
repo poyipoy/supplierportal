@@ -1994,10 +1994,10 @@ export function bootWorkspaceShell() {
 
     const reportNavigationFailure = (entry, reason = 'timeout') => {
         const message = reason === 'network'
-            ? (i18n.loadingNetworkError || i18n.loadingModuleError || 'Unable to reach the server. Check your connection and try again.')
+            ? (i18n.loadingNetworkError || i18n.loadingModuleError || 'Could not connect. Check your internet connection and try again.')
             : (reason === 'timeout' || reason === 'queue-timeout')
-                ? (i18n.loadingTimeoutError || i18n.loadingModuleError || 'The page took too long to respond. Please try again.')
-                : (i18n.loadingModuleError || i18n.loadingFailed || 'Unable to load the selected page. Please try again.');
+                ? (i18n.loadingTimeoutError || i18n.loadingModuleError || 'The page took too long to respond. Try again.')
+                : (i18n.loadingModuleError || i18n.loadingFailed || 'Unable to load the selected page. Try again.');
         const nowMs = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
         const elapsedMs = Number.isFinite(entry?.startedAt) ? Math.round(nowMs - entry.startedAt) : null;
         try {

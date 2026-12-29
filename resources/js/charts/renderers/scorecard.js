@@ -1389,12 +1389,25 @@ async function renderScorecardHeadToHead({ frameEl, canvas, Chart, payload, kit 
 
     const legendEl = frameEl.querySelector('[data-adasi-chart-legend]');
 
+    const setTableHeaders = (labels) => {
+        const theadRow = frameEl.querySelector('dialog[data-adasi-chart-table-dialog] thead tr')
+            || frameEl.querySelector('table thead tr');
+        if (!theadRow || typeof document === 'undefined') return;
+        theadRow.replaceChildren(...labels.map((label) => {
+            const th = document.createElement('th');
+            th.scope = 'col';
+            th.textContent = String(label ?? '');
+            return th;
+        }));
+    };
+
     if (mode === 'radar') {
         await kit.ensureRadarController();
         setPlotHeight(canvas, 310);
 
+        const radarSuppliers = suppliers.slice(0, 3);
         const palette = [colors.series[0], colors.ok, colors.warning];
-        const datasets = suppliers.slice(0, 3).map((sup, idx) => ({
+        const datasets = radarSuppliers.map((sup, idx) => ({
             label: sup.supplier_name,
             data: KPI_COMPONENTS.map((c) => Number(sup.raw_kpis?.[c.key] ?? 0)),
             borderColor: palette[idx % palette.length],
@@ -1435,24 +1448,26 @@ async function renderScorecardHeadToHead({ frameEl, canvas, Chart, payload, kit 
             },
         });
 
+        setTableHeaders(['KPI', ...radarSuppliers.map((s) => s.supplier_name)]);
         populateTableBody(frameEl, deltas, (d) => [
             d.label,
-            d.supplier_a_score !== null ? formatChartNumber(d.supplier_a_score) : '-',
-            d.supplier_b_score !== null ? formatChartNumber(d.supplier_b_score) : '-',
-            d.delta !== null ? `${d.delta > 0 ? '+' : ''}${formatChartNumber(d.delta)}` : '-',
+            ...radarSuppliers.map((sup) => {
+                const val = sup.raw_kpis?.[d.key];
+                return val !== null && val !== undefined ? formatChartNumber(val) : '-';
+            }),
         ]);
 
         return {
             chart,
             exportMeta: () => ({
                 title: frameEl.dataset.chartTitle || 'Head-to-Head Comparison',
-                subtitle: suppliers.map((s) => s.supplier_name).join(' vs '),
+                subtitle: radarSuppliers.map((s) => s.supplier_name).join(' vs '),
                 formulaVersion: h2hData?.meta?.formula_version || '',
                 filename: 'import-scorecard-head-to-head-radar',
             }),
             csvData: () => ({
-                columns: ['KPI', ...suppliers.map((s) => s.supplier_name)],
-                rows: deltas.map((d) => [d.label, ...suppliers.map((s) => s.raw_kpis?.[d.key] ?? '')]),
+                columns: ['KPI', ...radarSuppliers.map((s) => s.supplier_name)],
+                rows: deltas.map((d) => [d.label, ...radarSuppliers.map((s) => s.raw_kpis?.[d.key] ?? '')]),
             }),
         };
     }
@@ -1524,6 +1539,7 @@ async function renderScorecardHeadToHead({ frameEl, canvas, Chart, payload, kit 
         },
     });
 
+    setTableHeaders(['KPI', supA.supplier_name, supB.supplier_name, t(dict, 'col_difference_ab', 'Difference (A - B)')]);
     populateTableBody(frameEl, deltas, (d) => [
         d.label,
         d.supplier_a_score !== null ? formatChartNumber(d.supplier_a_score) : '-',
@@ -1540,7 +1556,7 @@ async function renderScorecardHeadToHead({ frameEl, canvas, Chart, payload, kit 
             filename: 'import-scorecard-head-to-head',
         }),
         csvData: () => ({
-            columns: ['KPI', supA.supplier_name, supB.supplier_name, 'Difference (A - B)'],
+            columns: ['KPI', supA.supplier_name, supB.supplier_name, t(dict, 'col_difference_ab', 'Difference (A - B)')],
             rows: deltas.map((d) => [d.label, d.supplier_a_score ?? '', d.supplier_b_score ?? '', d.delta ?? '']),
         }),
     };

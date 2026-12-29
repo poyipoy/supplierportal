@@ -338,6 +338,7 @@
                             data-chart-table-empty
                             data-loading-text="{{ __('charts.table_dialog.loading') }}"
                             data-empty-text="{{ $emptyMessage ?? __('charts.table_dialog.empty') }}"
+                            data-error-text="{{ __('charts.load_failed') }}"
                             hidden
                         >{{ $emptyMessage ?? __('charts.table_dialog.empty') }}</p>
                     </div>

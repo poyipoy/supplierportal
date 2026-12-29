@@ -66,6 +66,6 @@ class NegotiationEvidenceExportTest extends TestCase
         Queue::fake();
         $this->actingAs($this->supplier)->postJson(route('negotiations.evidence.store', $thread))->assertOk();
         $book = (new NegotiationEvidenceExport(...ExportJob::sole()->export_args))->render();
-        $this->assertSame('Rantai audit tidak utuh mulai seq 1', $book->getSheet(0)->getCell('B2')->getValue());
+        $this->assertSame(__('negotiation_workspace.evidence.audit_broken', ['seq' => 1]), $book->getSheet(0)->getCell('B2')->getValue());
     }
 }

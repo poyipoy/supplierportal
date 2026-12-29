@@ -28,7 +28,7 @@ return [
         'relative' => 'Use a relative date range', 'days' => 'Number of days',
         'relative_hint' => 'Counts the last N days ending today, replacing Start Date and End Date.',
         'relative_preset_days' => ':days days',
-        'csv_hint' => 'For more than 20,000 rows, CSV is recommended. In Excel, use Data → From Text/CSV if columns do not separate.',
+        'csv_hint' => 'Use CSV for more than 20,000 rows. In Excel, use Data → From Text/CSV if columns do not separate.',
         'csv_delimiter_title' => 'CSV Delimiter',
         'csv_delimiter_comma' => 'Comma (,)',
         'csv_delimiter_semicolon' => 'Semicolon (;) (Excel Indonesia)',

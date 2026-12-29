@@ -172,7 +172,7 @@ return [
         'order_cancelled' => 'The purchase order has been cancelled.',
         'arrival_claim_needed' => 'Material requires claim resolution.',
         'deadline_missing' => 'Deadline Missing',
-        'claim_deadline_missing' => 'Deadline response claim is not available yet.',
+        'claim_deadline_missing' => 'No claim response deadline is set yet.',
         'processed' => 'Processed',
         'claim_processed' => 'The claim is no longer waiting for a supplier response.',
         'past_deadline' => 'Past Deadline',

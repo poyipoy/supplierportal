@@ -68,6 +68,8 @@ return [
         'session_help_fallback' => 'Use the toolbar commands, inline filter row, or keyboard shortcuts (?) to navigate and manage records.',
         'keyboard_shortcuts' => 'Keyboard Shortcuts',
         'about_session' => 'About This Session',
+        'about_summary' => ':title | Records: :total | Active filters: :filters',
+        'filter_column_aria' => ':column filter',
         'autofit_done' => 'Columns auto-fitted.',
         'layout_reset' => 'Table layout reset to default.',
         'csv_exported' => 'Visible rows exported to CSV.',
@@ -755,7 +757,7 @@ return [
     ],
     'inline' => [
         'mode_modify' => 'Modify',
-        'dirty_status_one' => 'Modify: 1 unsaved cell in :rows rows',
+        'dirty_status_one' => 'Modify: 1 unsaved cell in :rows row',
         'dirty_status_many' => 'Modify: :cells unsaved cells in :rows rows',
         'saving' => 'Saving changes...',
         'saved_one' => 'Saved 1 row.',

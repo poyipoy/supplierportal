@@ -10,7 +10,7 @@ const DEFAULT_COMPARE_LABELS = Object.freeze({
     down: 'Down',
     notSet: 'Not set',
     notAvailable: 'Not available',
-    baselineNote: 'Initial snapshot when negotiations were enabled',
+    baselineNote: 'Starting offer when negotiation began',
     fromVersion: 'From version',
     toVersion: 'To version',
     onlyChanged: 'Only changed',

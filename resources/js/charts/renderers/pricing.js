@@ -313,8 +313,10 @@ async function renderHistoricalFrontier({ frameEl, canvas, Chart, payload, kit }
 
     const scopeEl = frameEl.querySelector('[data-adasi-chart-scope]');
     if (scopeEl) {
-        const bestText = meta.scope?.best_price ? ` | Best: ${currency} ${formatChartNumber(meta.scope.best_price)}` : '';
-        scopeEl.textContent = `${points.length} POs${bestText}`;
+        const bestText = meta.scope?.best_price
+            ? ` | ${t(dict, 'scope_best', 'Best: :value', { value: `${currency} ${formatChartNumber(meta.scope.best_price)}` })}`
+            : '';
+        scopeEl.textContent = `${t(dict, 'scope_po_count', ':count POs', { count: points.length })}${bestText}`;
     }
 
     if (points.length === 0) {
@@ -446,7 +448,7 @@ async function renderHistoricalFrontier({ frameEl, canvas, Chart, payload, kit }
         chart,
         exportMeta: () => ({
             title: `${frameEl.dataset.chartTitle || 'Historical Best Price Trend'} (${meta.material_name || ''})`,
-            subtitle: `${currency} | ${points.length} POs`,
+            subtitle: `${currency} | ${t(dict, 'scope_po_count', ':count POs', { count: points.length })}`,
             directionLabel: frameEl.dataset.chartDirectionLabel || '',
             formulaVersion: meta.formula_version || '',
             scopeText: scopeEl?.textContent?.trim() || '',

@@ -232,7 +232,7 @@
                                 <th scope="col">{{ __('charts.scorecard.col_supplier') }}</th>
                                 <th scope="col">{{ __('purchasing.copy.price_kg') }}</th>
                                 <th scope="col">{{ __('charts.pricing.col_availability') }}</th>
-                                <th scope="col">Items</th>
+                                <th scope="col">{{ __('charts.pricing.col_items') }}</th>
                                 <th scope="col">{{ __('scorecard.export.cols.status') }}</th>
                             </tr>
                         </thead>

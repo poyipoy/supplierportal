@@ -134,7 +134,7 @@ return [
         'unsaved_confirm' => 'Discard & Switch',
         'unsaved_cancel' => 'Stay Here',
         'reset_title' => 'Reset overrides to role default?',
-        'reset_text' => 'All custom Allow/Deny overrides for :name will be removed and replaced by their role baseline.',
+        'reset_text' => 'This removes all custom Allow/Deny rules for :name and restores role defaults.',
         'reset_confirm' => 'Reset Overrides',
         'save_title' => 'Save menu access changes?',
         'save_role_text' => 'Apply :count changes to the :target role defaults. Affected users see updated menus immediately.',

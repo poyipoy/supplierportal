@@ -363,6 +363,80 @@ test('Blade and CSS contracts enforce Infor LN chart table modal, remove inline 
     assert.doesNotMatch(flushDashboardCss, /details\[open\]/, 'flush/dashboard.css must drop obsolete details[open]');
     assert.doesNotMatch(flushQcCss, /details\[open\]/, 'flush/qc.css must drop obsolete details[open]');
     assert.equal(buildExportMetaLine({ subtitle: 'Sub', formulaVersion: 'v1.0', scopeText: 'Scope' }), 'Sub · Scope');
+    assert.match(chartCss, /\.ui-chart-table-wrap--dialog tbody td\.ui-chart-table-dialog__empty-cell/, 'empty cell must beat tbody td specificity');
+    assert.match(chartCss, /\.ui-chart-aa__heading-group,\s*\.ui-chart-aa__titles\s*\{\s*flex:\s*0 0 auto;/, 'narrow container must reset flex-basis on .ui-chart-aa__titles');
+    assert.match(chartBlade, /data-error-text=/, 'chart.blade.php must expose data-error-text for AJAX error state');
+    assert.match(financeOverview, /focusgroup="toolbar wrap"/, 'paymentForecastChart toolbar must support focusgroup');
+    assert.match(financeOverview, /x-on:adasi:modal-show="preloadTableTools"/, 'paymentForecastChart modal must preload toolbar helpers on show');
+
+    const scorecardIdx = fs.readFileSync('resources/views/scorecard/index.blade.php', 'utf8');
+    const interSupplier = fs.readFileSync('resources/views/purchasing/comparison/_inter_supplier_content.blade.php', 'utf8');
+    const qcFigures = fs.readFileSync('resources/views/qc/_dashboard_figures.blade.php', 'utf8');
+    assert.doesNotMatch(scorecardIdx, />Delta \(A - B\)</, 'scorecard H2H table must localize Difference header');
+    assert.doesNotMatch(interSupplier, /<th scope="col">Items<\/th>/, 'comparison scatter table must localize Items header');
+    assert.doesNotMatch(qcFigures, /<x-slot:scope>Top 10<\/x-slot:scope>/, 'QC Top 10 scope must be localized');
+});
+
+test('syncChartTableDialog displays error state text when chart fetch fails and paymentForecastModule handles 0/1/N rows cleanly', () => {
+    const emptyEl = {
+        hidden: true,
+        textContent: '',
+        dataset: {
+            loadingText: 'Loading table data...',
+            emptyText: 'No data rows available.',
+            errorText: 'Could not load the latest data.',
+        },
+    };
+    const wrapEl = { hidden: false };
+    const countEl = {
+        textContent: '',
+        dataset: { rowsZero: '0 rows', rowsOne: '1 row', rowsOther: ':count rows' },
+    };
+    const dialogEl = {
+        querySelector(sel) {
+            if (sel === '[data-adasi-chart-table-body]') return { querySelectorAll: () => [] };
+            if (sel === '[data-chart-table-count]') return countEl;
+            if (sel === '[data-chart-table-wrap]') return wrapEl;
+            if (sel === '[data-chart-table-empty]') return emptyEl;
+            return null;
+        },
+    };
+    const frameEl = {
+        dataset: { chartState: 'error', errorFallback: 'Could not load the latest data.' },
+        querySelector(sel) {
+            if (sel === 'dialog[data-adasi-chart-table-dialog]') return dialogEl;
+            return null;
+        },
+    };
+    assert.equal(syncChartTableDialog(frameEl), 0);
+    assert.equal(wrapEl.hidden, true);
+    assert.equal(emptyEl.hidden, false);
+    assert.equal(emptyEl.textContent, 'Could not load the latest data.');
+
+    const mod = paymentForecastModule({
+        selectedMonth: '2026-10',
+        monthLabels: { '2026-10': 'October 2026' },
+        forecastUrl: '/finance/forecast',
+        weeklyData: [],
+        monthlyData: [{ start: '2026-10-01', end: '2026-10-31', month: 'Oct 2026', count: 1, period_amount: 1000, cumulative_amount: 1000 }],
+        labels: {
+            weekly: 'Weekly',
+            monthly: 'Monthly',
+            rowsZero: '0 rows',
+            weeks: 'Showing :count weeks (Week 1 to Week :count)',
+            weeksOne: 'Showing 1 week (Week 1)',
+            months: 'Showing :count months',
+            monthsOne: 'Showing 1 month',
+        },
+    });
+    mod.$el = { dataset: {}, children: [] };
+    mod.init();
+    assert.equal(mod.periodDetailCountText, '0 rows');
+    mod.weeklyData = [{ start: '2026-10-01', end: '2026-10-07', week: 'Week 1', count: 1, period_amount: 1000, cumulative_amount: 1000 }];
+    assert.equal(mod.periodDetailCountText, 'Showing 1 week (Week 1)');
+    mod.setMode('monthly');
+    assert.equal(mod.periodDetailCountText, 'Showing 1 month');
+    mod.destroy();
 });
 
 test('resources/js/charts files contain zero innerHTML, zero prose semicolons in strings, and zero statistical jargon', () => {

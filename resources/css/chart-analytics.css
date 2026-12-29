@@ -548,8 +548,9 @@ dialog.ui-native-dialog.ui-infor-dialog.ui-chart-table-dialog .ui-infor-dialog__
     border-bottom: 0;
 }
 
-.ui-chart-table-dialog__empty-cell {
+.ui-chart-table-wrap--dialog tbody td.ui-chart-table-dialog__empty-cell {
     padding: 2rem 1rem;
+    block-size: auto;
     text-align: center;
     color: var(--md-on-surface-variant);
     font-size: var(--ui-font-size-sm);
@@ -610,7 +611,8 @@ dialog.ui-native-dialog.ui-infor-dialog.ui-chart-table-dialog .ui-infor-dialog__
         align-items: stretch;
     }
 
-    .ui-chart-aa__heading-group {
+    .ui-chart-aa__heading-group,
+    .ui-chart-aa__titles {
         flex: 0 0 auto;
     }
 

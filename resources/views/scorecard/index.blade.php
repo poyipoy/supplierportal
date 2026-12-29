@@ -312,7 +312,7 @@
                     <option value="">{{ __('charts.scorecard.h2h_none_option') }}</option>
                 </select>
             </x-slot:filters>
-            <x-slot:scope>A vs B</x-slot:scope>
+            <x-slot:scope>{{ __('charts.scorecard.h2h_scope_default') }}</x-slot:scope>
             <x-slot:table>
                 <table class="ui-table tw:w-full tw:m-0">
                     <thead>
@@ -320,7 +320,7 @@
                             <th scope="col">KPI</th>
                             <th scope="col">{{ __('charts.scorecard.h2h_supplier_a') }}</th>
                             <th scope="col">{{ __('charts.scorecard.h2h_supplier_b') }}</th>
-                            <th scope="col">Delta (A - B)</th>
+                            <th scope="col">{{ __('charts.scorecard.col_difference_ab') }}</th>
                         </tr>
                     </thead>
                     <tbody data-adasi-chart-table-body></tbody>

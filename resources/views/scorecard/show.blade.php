@@ -151,6 +151,7 @@
                 :empty-message="__('charts.scorecard.empty_scorecard')"
                 plot-class="tw:h-64"
             >
+                <x-slot:scope>{{ __('scorecard.period_short', ['months' => $period->months]) }}</x-slot:scope>
                 <x-slot:table>
                     <table class="ui-table tw:w-full tw:m-0">
                         <thead>
@@ -186,6 +187,7 @@
                     <button type="button" class="ui-chart-aa__tool-btn" data-detail-trend-metric="defect_rate_pct" aria-pressed="true">{{ __('charts.scorecard.metric_defect_rate') }}</button>
                     <button type="button" class="ui-chart-aa__tool-btn" data-detail-trend-metric="median_delivery_days" aria-pressed="false">{{ __('charts.scorecard.metric_delivery_days') }}</button>
                 </x-slot:toolbar>
+                <x-slot:scope>{{ __('scorecard.period_short', ['months' => $period->months]) }}</x-slot:scope>
                 <x-slot:table>
                     <table class="ui-table tw:w-full tw:m-0">
                         <thead>
@@ -219,6 +221,7 @@
             :empty-message="__('charts.scorecard.empty_whisker')"
             plot-class="tw:h-44"
         >
+            <x-slot:scope>{{ __('scorecard.period_short', ['months' => $period->months]) }}</x-slot:scope>
             <x-slot:table>
                 <table class="ui-table tw:w-full tw:m-0">
                     <thead>

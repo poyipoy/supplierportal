@@ -552,7 +552,7 @@
                         setLoading(false);
                         const errMessage = (error && typeof error.message === 'string' && error.message.trim() !== '')
                             ? error.message
-                            : t('js.actions.failed', undefined, 'Request failed.');
+                            : t('js.toast.failed', undefined, 'Request failed.');
                         showValidationMessage(errMessage);
                         confirmBtn.focus?.();
                     }

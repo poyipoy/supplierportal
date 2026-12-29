@@ -14,7 +14,10 @@
             'accumulatedUntil' => __('finance.review.accumulated_until'),
             'loadFailed' => __('charts.load_failed'),
             'weeks' => __('finance.review.weeks'),
+            'weeksOne' => __('charts.table_dialog.weeks_one'),
             'months' => __('finance.review.months'),
+            'monthsOne' => __('charts.table_dialog.months_one'),
+            'rowsZero' => __('charts.table_dialog.rows_zero'),
             'weekly' => __('finance.review.weekly'),
             'monthly' => __('finance.labels.monthly'),
             'dateRange' => __('finance.review.date_range'),
@@ -109,7 +112,7 @@
                             <p class="ui-chart-aa__subtitle">{{ __('dashboard.infor.finance.forecast_subtitle') }}</p>
                         </div>
 
-                        <div class="ui-chart-aa__toolbar" role="toolbar" aria-label="{{ __('finance.review.forecast_period') }}">
+                        <div class="ui-chart-aa__toolbar" role="toolbar" focusgroup="toolbar wrap" aria-label="{{ __('finance.review.forecast_period') }}">
                             <div class="ui-chart-aa__segmented" role="group" aria-label="{{ __('finance.review.forecast_period') }}">
                                 <button
                                     type="button"
@@ -218,6 +221,7 @@
                         aria-labelledby="paymentForecastChart-table-dialog-title"
                         closedby="any"
                         data-adasi-chart-table-dialog="paymentForecastChart"
+                        x-on:adasi:modal-show="preloadTableTools"
                         x-on:adasi:modal-hidden="clearTableFeedback"
                     >
                         <div class="modal-dialog">
@@ -348,7 +352,13 @@
                                 <div class="ui-infor-dialog__statusbar">
                                     <div class="ui-chart-table-dialog__status-start">
                                         <span class="ui-tabular-nums" data-chart-table-count x-text="periodDetailCountText">
-                                            {{ __('finance.review.weeks', ['count' => count($weeklyForecast)]) }}
+                                            @if(count($weeklyForecast) === 0)
+                                                {{ __('charts.table_dialog.rows_zero') }}
+                                            @elseif(count($weeklyForecast) === 1)
+                                                {{ __('charts.table_dialog.weeks_one') }}
+                                            @else
+                                                {{ __('finance.review.weeks', ['count' => count($weeklyForecast)]) }}
+                                            @endif
                                         </span>
                                         <span class="ui-chart-table-dialog__feedback" role="status" aria-live="polite" x-text="tableFeedbackText"></span>
                                     </div>

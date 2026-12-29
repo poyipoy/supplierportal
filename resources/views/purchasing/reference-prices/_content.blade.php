@@ -7,13 +7,18 @@
     {{-- TAB 1: RULES & CATEGORIES --}}
     @if($activeTab === 'rules')
         @if($preview)
+            @php
+                $rulesModeLabel = ($preview['mode'] ?? '') === \App\Models\ReferencePriceImport::MODE_REPLACE
+                    ? __($rp.'.rules.mode_replace_short')
+                    : __($rp.'.rules.mode_merge_short');
+            @endphp
             {{-- Import Preview Card --}}
             <x-ui.card class="{{ $preview['valid'] ? 'tw:border-primary' : 'tw:border-error' }} tw:mb-4">
                 <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:mb-3">
                     <div>
                         <h2 class="tw:text-ui-base tw:font-semibold tw:m-0">{{ __($rp.'.rules.preview_title') }}</h2>
                         <p class="tw:text-ui-xs tw:text-on-surface-variant tw:m-0">
-                            {{ $importFilename }} (Mode: {{ strtoupper($preview['mode']) }}) &bull;
+                            {{ $importFilename }} ({{ __($rp.'.rules.mode_label', ['mode' => $rulesModeLabel]) }}) &bull;
                             {{ __($rp.'.rules.preview_summary', [
                                 'new' => count($preview['new']),
                                 'updated' => count($preview['updated']),
@@ -175,12 +180,17 @@
         @endphp
 
         @if(!empty($benchmarkPreviewData))
+            @php
+                $benchmarkModeLabel = ((string) ($benchmarkPreviewData['mode'] ?? 'merge')) === \App\Models\ReferencePriceImport::MODE_REPLACE
+                    ? __($rp.'.rules.mode_replace_short')
+                    : __($rp.'.rules.mode_merge_short');
+            @endphp
             <x-ui.card class="{{ !empty($benchmarkPreviewData['valid']) ? 'tw:border-primary' : 'tw:border-error' }} tw:mb-4">
                 <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:mb-3">
                     <div>
                         <h2 class="tw:text-ui-base tw:font-semibold tw:m-0">{{ __($rp.'.historical_import.preview_title') }}</h2>
                         <p class="tw:text-ui-xs tw:text-on-surface-variant tw:m-0 ui-tabular-nums">
-                            {{ $benchmarkImportFilename }} (Mode: {{ strtoupper((string) ($benchmarkPreviewData['mode'] ?? 'merge')) }}) &bull;
+                            {{ $benchmarkImportFilename }} ({{ __($rp.'.rules.mode_label', ['mode' => $benchmarkModeLabel]) }}) &bull;
                             {{ __($rp.'.historical_import.preview_summary', [
                                 'new' => (int) ($benchmarkPreviewCounts['new'] ?? 0),
                                 'updated' => (int) ($benchmarkPreviewCounts['updated'] ?? 0),

@@ -119,7 +119,7 @@ export function createInlineGridController({
         api?.refreshCells?.({ force: true });
         onRowsUpdated?.([updatedRow]);
         syncUi();
-        const msg = t.row_reloaded || 'Row reloaded with latest server data.';
+        const msg = t.row_reloaded || 'Row reloaded with latest data.';
         announce(msg);
         win?.AdasiToast?.info?.(msg);
     };

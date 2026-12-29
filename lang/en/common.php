@@ -109,7 +109,7 @@ return [
         'original_invoice' => 'Original / Physical Invoice Files',
         'supporting_docs' => 'Additional Supporting Documents',
         'document_completeness' => 'Document Completeness',
-        'choose_open_po' => 'Choose a PO with OPEN status...',
+        'choose_open_po' => 'Choose an Open PO...',
         'search_po_status' => 'Search PO number or status...',
         'choose_gr' => 'Choose the relevant GR...',
         'search_gr' => 'Search GR number or description...',

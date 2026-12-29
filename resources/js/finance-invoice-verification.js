@@ -457,7 +457,8 @@ function initWorkspaceContainer(container) {
                     chip.type = 'button';
                     chip.className = 'ui-invoice-verify__doc-subfile ui-focus-ring';
                     chip.setAttribute('aria-pressed', idx === activeFileIndex ? 'true' : 'false');
-                    chip.textContent = file.name || `File ${idx + 1}`;
+                    const fallbackDocPrefix = doc.documentElement?.lang === 'id' ? 'Berkas' : 'File';
+                    chip.textContent = file.name || `${fallbackDocPrefix} ${idx + 1}`;
                     chip.title = file.name || '';
                     chip.addEventListener('click', () => {
                         activeFileIndex = idx;

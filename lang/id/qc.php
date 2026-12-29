@@ -215,7 +215,7 @@ return [
         'incomplete' => 'Baris yang belum lengkap: :count. Baris pertama sudah dipilih.',
         'photo_needed' => 'Baris :line berstatus NG. Tambahkan minimal 1 foto di bawahnya.',
         'too_many_photos' => 'Satu kali simpan memuat maksimal :limit foto, sedangkan :count foto dipilih. Hapus sebagian, lalu tambahkan setelah disimpan lewat tab Bukti NG.',
-        'too_many_ng' => 'Setiap baris NG memerlukan foto sendiri, sedangkan satu kali simpan memuat maksimal :limit foto dan ada :count baris NG. Minta administrator menaikkan batas unggah (max_file_uploads).',
+        'too_many_ng' => 'Setiap baris NG memerlukan satu foto, sedangkan satu kali simpan memuat maksimal :limit foto untuk :count baris NG. Minta administrator menaikkan batas unggah.',
         'confirm_lines' => 'Material: :total (:ok OK, :ng NG).',
         'confirm_over' => 'Baris dengan selisih lebih dari :percent% dari pesanan: :count.',
         'good_qty' => 'Qty Good',

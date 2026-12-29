@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'configuration' => 'Asynchronous PO processing is unavailable until hosting capacity is verified.',
+    'configuration' => 'Background PO document processing is not ready yet. Ask an administrator to check system capacity.',
     'capacity' => 'PO document processing capacity is unavailable. Try again later.',
     'storage_limit' => 'The ZIP and its extracted contents require more storage than the configured limit or available capacity. Reduce the size or number of PDFs and upload again. If the problem persists, contact an administrator. No new PO documents were published.',
     'changed' => 'The PO or source document changed. Upload the correct documents again.',

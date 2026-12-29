@@ -48,8 +48,8 @@ return [
     'kpi_descriptions' => [
         'quality' => 'NG Ratio per PO = (Total actual NG pcs / Total ordered pcs) × 100%. Thresholds: <=5% = 100, (5–10%] = 80, (10–15%] = 60, >15% = 40.',
         'quantity' => 'Physical Arrived Ratio per completed/fully-inspected PO = (Good + NG pcs excluding replacements / Ordered pcs) × 100%. Thresholds: >=100% = 100, [97.5–100%) = 80, [95–97.5%) = 60, <95% = 40.',
-        'price' => 'Price delta per item vs previous valid PO of the same material & shape, weighted by ordered kg. Thresholds: <=0% (or first buy) = 100, (0–2.5%] = 80, (2.5–5%] = 60, >5% = 40.',
-        'delivery' => 'Average WIB calendar days from shipment submission to first QC inspection across non-replacement shipments per PO. Thresholds: <=100d = 100, (100–130d] = 80, (130–160d] = 60, >160d = 40.',
+        'price' => 'Price difference per item vs previous valid PO of the same material and shape, weighted by ordered kg. Scores: 0% or lower (or first buy) = 100, 0.1%–2.5% = 80, 2.6%–5% = 60, over 5% = 40.',
+        'delivery' => 'Average WIB calendar days from shipment submission to first QC inspection across regular shipments per PO. Scores: up to 100 days = 100, 101–130 days = 80, 131–160 days = 60, over 160 days = 40.',
         'after_sales' => 'Sum of Availability (max 70), Quotation Response Speed (max 20), and 5-Document Completeness (max 10) per QC-inspected PO.',
         'legality' => 'Active verified non-expired legal documents on evaluation date: Business License (70), Export License (20), ISO Certificate (10).',
     ],
@@ -83,7 +83,7 @@ return [
         'sub_response' => 'Quote Speed (20)',
         'sub_documents' => 'Documents (10)',
         'exclusion_reasons' => [
-            'legacy_null_qc' => 'Legacy QC (missing Good/NG qty)',
+            'legacy_null_qc' => 'Older QC record (missing Good/NG qty)',
             'pending_shipments' => 'Awaiting remaining shipment / QC',
             'zero_ordered_qty' => 'Zero ordered quantity',
             'no_comparable_price_lines' => 'No comparable price line / rate',

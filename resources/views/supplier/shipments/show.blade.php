@@ -523,11 +523,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (! resp.ok) {
                 window.AdasiButton?.stopLoading(uploadAllBtn);
                 uploadAllBtn.disabled = false;
-                const errMessage = data.message || Object.values(data.errors || {})[0]?.[0] || 'Upload failed.';
+                const errMessage = data.message || Object.values(data.errors || {})[0]?.[0] || @js(__('shipments.inline_errors.upload_failed'));
                 if (window.AdasiAlert) {
                     window.AdasiAlert.alert({
                         tone: 'error',
-                        title: 'Upload Error',
+                        title: @js(__('shipments.inline_errors.upload_error_title')),
                         text: errMessage,
                     });
                 } else {

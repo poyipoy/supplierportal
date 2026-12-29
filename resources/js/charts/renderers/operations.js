@@ -288,7 +288,10 @@ async function renderQcDefectRate({ frameEl, canvas, Chart, payload, kit }) {
     const scope = payload?.meta?.scope || {};
     const scopeEl = frameEl.querySelector('[data-adasi-chart-scope]');
     if (scopeEl && scope.overall_defect_rate_pct !== null && scope.overall_defect_rate_pct !== undefined) {
-        scopeEl.textContent = `6M: ${formatChartNumber(scope.overall_defect_rate_pct)}% (${formatChartNumber(scope.total_ng_qty)} NG)`;
+        scopeEl.textContent = t(dict, 'scope_6m_defect', '6M: :rate% (:ng NG)', {
+            rate: formatChartNumber(scope.overall_defect_rate_pct),
+            ng: formatChartNumber(scope.total_ng_qty),
+        });
     }
 
     if (months.length === 0 || !months.some((m) => m.inspected_qty > 0)) {
@@ -383,7 +386,7 @@ async function renderQcTopNg({ frameEl, canvas, Chart, payload, kit }) {
     const rows = Array.isArray(payload?.data?.top_ng_suppliers) ? payload.data.top_ng_suppliers : [];
     const scopeEl = frameEl.querySelector('[data-adasi-chart-scope]');
     if (scopeEl) {
-        scopeEl.textContent = `Top ${rows.length}`;
+        scopeEl.textContent = t(dict, 'top_count', 'Top :count', { count: rows.length });
     }
 
     if (rows.length === 0) return { empty: true };
@@ -914,7 +917,7 @@ async function renderPurchasingPoWorkload({ frameEl, canvas, Chart, payload, kit
         chart,
         exportMeta: () => ({
             title: frameEl.dataset.chartTitle || 'PO Workload by Status',
-            subtitle: `${formatChartNumber(scope.po_total ?? 0)} total POs`,
+            subtitle: t(dict, 'total_pos', ':count total POs', { count: formatChartNumber(scope.po_total ?? 0) }),
             formulaVersion: payload?.meta?.formula_version || '',
             scopeText: scopeEl?.textContent?.trim() || '',
             filename: frameEl.dataset.exportFilename || 'purchasing-po-workload',

@@ -358,7 +358,8 @@ export function buildLookupQbeCell(col, value, i18n, { pendingOp = null, hostDia
         op.textContent = '=';
         const select = doc.createElement('select');
         select.className = 'ui-lookup-modal__qbe-input ui-lookup-modal__qbe-select ui-focus-ring';
-        select.setAttribute('aria-label', `${colLabel} filter`);
+        const filterAriaTpl = String(i18n.filter_column_aria || ':column filter');
+        select.setAttribute('aria-label', filterAriaTpl.replace(':column', colLabel));
         select.setAttribute('data-zoom-qbe-col', String(col.key || ''));
 
         const blankOpt = doc.createElement('option');
@@ -393,7 +394,8 @@ export function buildLookupQbeCell(col, value, i18n, { pendingOp = null, hostDia
     const input = doc.createElement('input');
     input.type = 'text';
     input.className = 'ui-lookup-modal__qbe-input ui-focus-ring';
-    input.setAttribute('aria-label', `${colLabel} filter`);
+    const filterAriaTpl = String(i18n.filter_column_aria || ':column filter');
+    input.setAttribute('aria-label', filterAriaTpl.replace(':column', colLabel));
     input.setAttribute('data-zoom-qbe-col', String(col.key || ''));
     input.maxLength = 120;
     input.autocomplete = 'off';

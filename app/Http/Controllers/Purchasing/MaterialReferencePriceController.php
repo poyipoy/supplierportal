@@ -197,7 +197,7 @@ class MaterialReferencePriceController extends Controller implements HasMiddlewa
         }
 
         if ($sourcePath === '' || ! is_file($sourcePath) || ! is_readable($sourcePath)) {
-            $msg = 'Uploaded file could not be read from temporary directory.';
+            $msg = __('materials.reference_prices.rules.file_unreadable');
 
             return $request->wantsJson()
                 ? response()->json(['success' => false, 'message' => $msg], 422)
@@ -211,7 +211,7 @@ class MaterialReferencePriceController extends Controller implements HasMiddlewa
         $fullPath = Storage::path($path);
 
         if (! copy($sourcePath, $fullPath)) {
-            $msg = 'Failed to store uploaded file.';
+            $msg = __('materials.reference_prices.rules.file_store_failed');
 
             return $request->wantsJson()
                 ? response()->json(['success' => false, 'message' => $msg], 500)
