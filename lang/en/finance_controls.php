@@ -1,7 +1,6 @@
 <?php
 
 return [
-    'different_actor' => 'A different reviewer must complete this step. An administrator exception requires a reason.',
     'missing_actor' => 'This record is missing a required reviewer identity. Complete the previous verification again.',
     'amount_limit' => 'The amount must be between :min and :max.',
     'ga_zero_fee' => 'GA reimbursements must have a zero bank fee.',
@@ -25,8 +24,6 @@ return [
     'transfer_empty' => 'No active payment groups are available for transfer export.',
     'transfer_locked' => 'This batch has a transfer export and its membership or fees cannot be changed.',
     'voucher_status' => 'Vouchers may only be assigned to an unpaid group in a finalized batch.',
-    'override_label' => 'Administrator exception reason',
-    'override_help' => 'Only needed when this action overrides reviewer separation. The reason is recorded in the audit.',
     'password_required' => 'Your administrator has set your password. Change it before continuing.',
     'password_notice_title' => 'Password set by an administrator',
     'password_notice_body' => 'An administrator set your account password. Sign in and change it before using the portal. Contact your administrator if you did not expect this.',

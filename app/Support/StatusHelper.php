@@ -861,22 +861,6 @@ class StatusHelper
 
     // ─── Shipment Document ───
 
-    private static array $shipmentDocBadges = [
-        'pending' => 'bg-warning text-dark',
-        'received' => 'bg-info',
-        'processing' => 'bg-warning text-dark',
-        'issued' => 'bg-primary',
-        'verified' => 'bg-success',
-        'done' => 'bg-success',
-    ];
-
-    public static function shipmentDocBadge(string|CustomsDocumentStatus $status): string
-    {
-        $val = $status instanceof CustomsDocumentStatus ? $status->value : $status;
-
-        return self::$shipmentDocBadges[$val] ?? 'bg-secondary';
-    }
-
     public static function shipmentDocLabel(string|CustomsDocumentStatus $status): string
     {
         if ($status instanceof CustomsDocumentStatus) {

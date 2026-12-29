@@ -3,7 +3,7 @@
     request), the analysis currency and the benchmark/annual rate status. A missing
     rate keeps explicit `data-rate-unavailable` markers, never 1/0.
 
-    @param array       $evaluation  PriceComparisonController::evaluationMeta()
+    @param array       $evaluation  PriceComparisonSharedTrait::evaluationMeta()
     @param string      $route       Route name of the current tab
     @param array|null  $prContext   Optional PR summary ['number' => string, 'terms' => string] rendered inline in the Flush strip
 --}}

@@ -183,7 +183,6 @@ return [
     ],
 
     'actions' => [
-        'excel' => 'Export Excel',
         'recap' => 'Export Recap',
         'transfer' => 'Export Transfer',
     ],
@@ -201,8 +200,6 @@ return [
         'shipments' => 'shipments',
         'inspection' => 'inspection',
         'inspections' => 'inspections',
-        'price_history_entry' => 'price history entry',
-        'price_history_entries' => 'price history entries',
         'batch' => 'batch',
         'batches' => 'batches',
     ],

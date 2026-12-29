@@ -164,7 +164,6 @@ return [
         'action_user_overrides_updated' => 'Account Overrides Updated',
         'action_user_overrides_reset' => 'Account Overrides Reset',
         'columns' => [
-            'when' => 'Timestamp',
             'actor' => 'Changed By',
             'target' => 'Target',
             'action' => 'Action',

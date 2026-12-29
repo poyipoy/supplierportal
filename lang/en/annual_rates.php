@@ -32,7 +32,6 @@ return [
     'manage' => 'Manage annual rates',
     'edit_year' => 'Manage rates for :year',
     'revision' => 'Revision :revision',
-    'form_title' => 'Annual rates for :year',
     'save' => 'Save annual rates',
     'history' => 'Corrections create a new revision. Previous values are retained.',
     'saved' => 'Annual exchange rates for :year saved.',
@@ -44,6 +43,5 @@ return [
     'basis' => 'Annual rates by transaction year (Asia/Jakarta)',
     'conversion' => ':currency :year: rate :rate, revision :revision',
     'original' => 'Original: :price',
-    'analysis' => 'Analysis: :price',
     'required' => 'Enter annual rates for the transaction years to calculate converted prices. Missing values are excluded from aggregates.',
 ];

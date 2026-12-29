@@ -5,7 +5,6 @@ namespace App\Models;
 use App\Casts\GaClaimStatusCast;
 use App\Enums\GaAdvanceSettlementStatus;
 use App\Enums\GaClaimStatus;
-use App\Services\Ga\DeptHeadApprovalPolicyService;
 use App\Support\BusinessTime;
 use App\Support\Pdf\FormDocument;
 use App\Traits\HasHashids;
@@ -491,15 +490,6 @@ class GaClaim extends Model
     public function isAdvanceShortfall(): bool
     {
         return $this->claim_type === self::TYPE_ADVANCE_PAYMENT && $this->advance_claim_id !== null;
-    }
-
-    public static function requiresDeptHeadApproval(string $claimType, ?int $advanceClaimId = null, ?Department $department = null): bool
-    {
-        return app(DeptHeadApprovalPolicyService::class)->requiresFor(
-            claimType: $claimType,
-            department: $department,
-            advanceClaimId: $advanceClaimId,
-        );
     }
 
     public function isPendingDeptHead(): bool

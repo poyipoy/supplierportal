@@ -164,7 +164,6 @@ return [
         'action_user_overrides_updated' => 'Override Akun Diperbarui',
         'action_user_overrides_reset' => 'Override Akun Direset',
         'columns' => [
-            'when' => 'Waktu',
             'actor' => 'Diubah Oleh',
             'target' => 'Target',
             'action' => 'Aksi',

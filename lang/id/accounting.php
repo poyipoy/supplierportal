@@ -8,7 +8,6 @@ return [
         'audience' => 'Akuntansi & Finance',
     ],
     'feedback' => [
-        'legacy_disabled' => 'Alur kerja Akuntansi lama sudah tidak aktif. Gunakan verifikasi Finance.',
         'export_queued' => 'Ekspor invoice lokal masuk antrean.',
     ],
     'titles' => [

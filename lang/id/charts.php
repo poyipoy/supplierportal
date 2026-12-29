@@ -16,11 +16,9 @@ return [
     'series.highest_price' => 'Harga tertinggi',
     'qc.ok_rate' => 'Tingkat Lolos',
     'qc.ok_rate_detail' => ':ok dari :total inspeksi lolos QC.',
-    'qc.proportion' => 'OK :ok_percent, NG :ng_percent',
     'dialog' => [
         'heading' => 'Grafik',
         'open' => 'Tampilkan Grafik',
-        'open_label' => 'Tampilkan grafik: :title',
         'commands' => 'Perintah grafik',
         'close' => 'Tutup',
         'modify' => 'Ubah Grafik',

@@ -514,21 +514,6 @@ class HistoricalReferencePriceService
     }
 
     /**
-     * Batch-preload eligible historical lines (portal PO + imported benchmarks) for a set of PR items
-     * in at most 2–3 SQL queries, eliminating per-item N+1 queries and MySQL REGEXP_REPLACE correlated scans.
-     *
-     * @param  Collection<int, PrItem>  $prItems
-     * @param  list<int>  $excludePoIds
-     */
-    public function preloadForPrItems(
-        Collection $prItems,
-        DateTimeInterface|string|null $historyAsOfAt = null,
-        array $excludePoIds = [],
-    ): void {
-        $this->preloadForBenchmarkPairs($prItems, collect(), $historyAsOfAt, $excludePoIds);
-    }
-
-    /**
      * Preload eligible historical PO lines in batch for both PR main items and supplier offered alternatives.
      *
      * @param  Collection<int, PrItem>  $prItems
@@ -1193,45 +1178,6 @@ class HistoricalReferencePriceService
         }
 
         return $rows;
-    }
-
-    /**
-     * Paginated combined benchmark table rows (Portal POs + Imported Historical Benchmark lines)
-     * for Master Data -> Reference Prices -> Tab 2 (Historical Benchmark).
-     *
-     * @param  array{search?: ?string, shape?: ?string, po_status?: ?string, source?: ?string}  $filters
-     * @return array{rows: list<array<string, mixed>>, total: int}
-     */
-    public function paginatedBenchmarkLines(
-        array $filters,
-        string $targetCurrency = 'IDR',
-        int $page = 1,
-        int $perPage = 25
-    ): array {
-        $unionQuery = $this->buildBenchmarkUnionQuery($filters);
-        if ($unionQuery === null) {
-            return ['rows' => [], 'total' => 0];
-        }
-
-        $total = (clone $unionQuery)->count();
-        if ($total === 0) {
-            return ['rows' => [], 'total' => 0];
-        }
-
-        $offset = (max(1, $page) - 1) * $perPage;
-        $rawRows = $unionQuery
-            ->orderByDesc('po_created_at')
-            ->orderByDesc('source_rank')
-            ->orderByDesc('po_id_sort')
-            ->orderByDesc('line_id_sort')
-            ->offset($offset)
-            ->limit($perPage)
-            ->get();
-
-        return [
-            'rows' => $this->enrichBenchmarkRows($rawRows, $targetCurrency),
-            'total' => $total,
-        ];
     }
 
     private function buildPortalBenchmarkBranchQuery(string $poStatusFilter, ?string $shapeFilter, string $search): Builder

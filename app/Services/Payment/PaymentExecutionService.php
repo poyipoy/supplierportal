@@ -20,7 +20,6 @@ use App\Models\User;
 use App\Services\Ga\GaAdvanceSettlementService;
 use App\Services\Ga\GaClaimService;
 use App\Services\Ga\GaClaimStateEngine;
-use App\Services\LocalInvoice\InvoiceNotificationService;
 use App\Services\LocalInvoice\LocalInvoiceStateEngine;
 use App\Services\LocalInvoice\MakerCheckerService;
 use Illuminate\Support\Facades\DB;
@@ -28,16 +27,11 @@ use Illuminate\Validation\ValidationException;
 
 class PaymentExecutionService
 {
-    private ?LocalInvoiceVoucherService $voucherService;
-
     private ?LocalInvoicePaymentService $paymentService;
 
     public function __construct(
-        private InvoiceNotificationService $notifications,
-        ?LocalInvoiceVoucherService $voucherService = null,
         ?LocalInvoicePaymentService $paymentService = null
     ) {
-        $this->voucherService = $voucherService ?? app(LocalInvoiceVoucherService::class);
         $this->paymentService = $paymentService ?? app(LocalInvoicePaymentService::class);
     }
 

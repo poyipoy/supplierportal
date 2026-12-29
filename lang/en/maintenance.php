@@ -33,7 +33,6 @@ return [
         'search' => 'Title',
         'search_placeholder' => 'Search maintenance title',
         'type' => 'Type',
-        'all_types' => 'All types',
         'status' => 'Status',
         'all_statuses' => 'All statuses (without deleted)',
         'module' => 'Module',
@@ -56,8 +55,6 @@ return [
         'created_by' => 'Created by :name',
         'empty_title' => 'No maintenance records yet',
         'empty_description' => 'Create a record when a module needs downtime.',
-        'no_match_title' => 'No maintenance matches these filters',
-        'no_match_description' => 'Change or reset the filters to see other records.',
     ],
     'types' => [
         'global' => 'Global Maintenance',

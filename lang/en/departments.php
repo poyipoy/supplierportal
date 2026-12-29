@@ -2,9 +2,7 @@
 
 return [
     'title' => 'Departments',
-    'singular' => 'Department',
     'subtitle' => 'Manage master departments, department heads, and employee membership.',
-    'head_label' => 'Department Head',
     'fields' => [
         'name' => 'Department Name',
         'name_placeholder' => 'Example: Production',
@@ -13,12 +11,10 @@ return [
         'status' => 'Status',
         'active_members' => 'Active Members',
         'inactive_members' => 'Inactive Members',
-        'total_members' => 'Total Members',
         'employee' => 'Employee',
         'employee_placeholder' => 'Search and select an employee',
         'target_department' => 'Target Department',
         'target_department_placeholder' => 'Select an active department',
-        'current_department' => 'Current Department',
         'bank_account' => 'Primary Bank Account',
         'portal_account' => 'Portal Account',
         'dept_head_approval_mode' => 'Dept Head Approval Policy',
@@ -40,12 +36,9 @@ return [
     'filters' => [
         'search_label' => 'Search',
         'search_placeholder' => 'Search department or head name...',
-        'member_search_placeholder' => 'Search member name or account...',
         'status_label' => 'Status',
         'department_label' => 'Department',
-        'all_departments' => 'All Departments',
         'payee_department_label' => 'Payee Department',
-        'all_payee_departments' => 'All Payee Departments',
     ],
     'actions' => [
         'add' => 'Add Department',
@@ -78,17 +71,12 @@ return [
         'members_subtitle' => 'Assign employees to this department or move existing members to another active department.',
         'add_member_inactive_note' => 'Activate this department before adding members to it.',
         'no_other_employees' => 'All employees are already assigned to this department.',
-        'no_other_active_departments' => 'No other active department is available for transfer.',
     ],
     'empty' => [
         'no_departments_title' => 'No departments yet',
         'no_departments_body' => 'Create your first department to organize employees and department heads.',
-        'no_match_title' => 'No matching departments',
-        'no_match_body' => 'Adjust your search keyword or status filter to see departments.',
         'no_members_title' => 'No members in this department',
         'no_members_body' => 'Add an employee above to assign them to this department.',
-        'no_members_match_title' => 'No matching members',
-        'no_members_match_body' => 'Try a different member name or bank account search.',
     ],
     'feedback' => [
         'created' => 'Department ":name" has been created.',
@@ -104,7 +92,6 @@ return [
         'head_invalid' => 'Selected department head is invalid.',
         'head_ineligible' => 'Department head must be an active employee with an active portal user account.',
         'employee_invalid' => 'Selected employee is invalid.',
-        'department_required' => 'Select a department.',
         'department_invalid' => 'Selected department is invalid or inactive.',
         'ga_cannot_change_department' => 'GA users cannot change an employee department after creation.',
     ],

@@ -182,7 +182,6 @@ return [
         'drp_transfer' => 'Transfer DRP: :numbers',
     ],
     'actions' => [
-        'excel' => 'Ekspor Excel',
         'recap' => 'Ekspor Rekap',
         'transfer' => 'Ekspor Transfer',
     ],
@@ -200,8 +199,6 @@ return [
         'shipments' => 'pengiriman',
         'inspection' => 'inspeksi',
         'inspections' => 'inspeksi',
-        'price_history_entry' => 'entri riwayat harga',
-        'price_history_entries' => 'entri riwayat harga',
         'batch' => 'batch',
         'batches' => 'batch',
     ],

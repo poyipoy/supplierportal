@@ -116,42 +116,6 @@ final readonly class GridFilterCriterion
         $this->values = $normalizedValues;
     }
 
-    public function withVal(?string $val): self
-    {
-        return new self(
-            col: $this->col,
-            op: $this->op,
-            val: $val,
-            valTo: $this->valTo,
-            values: $this->values,
-        );
-    }
-
-    public function withBounds(?string $val, ?string $valTo): self
-    {
-        return new self(
-            col: $this->col,
-            op: $this->op,
-            val: $val,
-            valTo: $valTo,
-            values: $this->values,
-        );
-    }
-
-    /**
-     * @param  list<string>  $values
-     */
-    public function withValues(array $values): self
-    {
-        return new self(
-            col: $this->col,
-            op: $this->op,
-            val: $this->val,
-            valTo: $this->valTo,
-            values: $values,
-        );
-    }
-
     /**
      * @return array<string, mixed>
      */

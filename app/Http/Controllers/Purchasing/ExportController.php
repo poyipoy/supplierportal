@@ -23,7 +23,6 @@ use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
 use App\Models\SupplierAudit;
-use App\Models\User;
 use App\Support\ExportConfirmation;
 use App\Support\ExportDispatcher;
 use App\Support\PortalPath;
@@ -216,20 +215,6 @@ class ExportController extends Controller
         );
 
         return $this->dispatchResponse($request, $exportJob);
-    }
-
-    private function resolveSupplierFilter(mixed $value): ?User
-    {
-        if ($value === null || $value === '') {
-            return null;
-        }
-
-        abort_unless(is_string($value) && ! ctype_digit($value), 404);
-
-        $supplier = (new User)->resolveRouteBinding($value);
-        abort_unless($supplier instanceof User && $supplier->role === 'supplier', 404);
-
-        return $supplier;
     }
 
     private function dispatchResponse(Request $request, ExportJob $exportJob)

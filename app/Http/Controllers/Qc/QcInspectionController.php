@@ -13,7 +13,6 @@ use App\Models\QuotationItem;
 use App\Models\Shipment;
 use App\Models\ShipmentItem;
 use App\Services\FileSecurity\FileInspectionService;
-use App\Services\NotificationService;
 use App\Services\Qc\QcInspectionSubmissionService;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
@@ -38,8 +37,6 @@ use Illuminate\Validation\ValidationException;
 
 class QcInspectionController extends Controller
 {
-    public function __construct(private readonly NotificationService $notifications) {}
-
     /**
      * Display inspection lists for waiting and history tabs.
      */
@@ -625,14 +622,6 @@ class QcInspectionController extends Controller
             'recordNav' => $recordNav,
             'photoLimit' => FileInspectionService::maxFilesPerRequest(),
         ]);
-    }
-
-    /**
-     * Check if the PO is fully fulfilled and all deliveries have passed QC inspection.
-     */
-    protected function isPoFullyFulfilledAndInspected(PurchaseOrder $po, ?Shipment $currentShipment = null): bool
-    {
-        return $po->isFullyFulfilledAndInspected($currentShipment);
     }
 
     /**

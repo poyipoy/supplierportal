@@ -8,7 +8,7 @@ class RegionalFinalClosureSweepTest extends TestCase
 {
     private const APPROVED_PRODUCTION_FILES = [
         'app/Providers/AppServiceProvider.php',
-        'app/Http/Controllers/Purchasing/PriceComparisonController.php',
+        'app/Http/Controllers/Purchasing/HistoricalPriceComparisonController.php',
         'resources/views/purchasing/comparison/_historical_content.blade.php',
         'resources/views/purchasing/comparison/_inter_supplier_content.blade.php',
         'resources/views/purchasing/comparison/_vs_best_content.blade.php',

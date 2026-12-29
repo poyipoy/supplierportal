@@ -16,8 +16,6 @@ use App\Models\Period;
 use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
 use App\Models\QuotationItem;
-use App\Services\Materials\MaterialWeightCalculator;
-use App\Services\NotificationService;
 use App\Services\Procurement\QuotationSubmissionService;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
@@ -54,8 +52,6 @@ use Throwable;
 class QuotationController extends Controller
 {
     public function __construct(
-        private readonly NotificationService $notifications,
-        private readonly MaterialWeightCalculator $weightCalculator,
         private readonly QuotationSubmissionService $submissionService,
     ) {}
 

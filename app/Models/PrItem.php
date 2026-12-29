@@ -185,35 +185,6 @@ class PrItem extends Model
         return self::PRESENTATION_DIMENSIONS[$shape] ?? [];
     }
 
-    public static function sanitizeMaterialData(array $item): array
-    {
-        $shape = $item['shape'] ?? null;
-        $shape = is_string($shape) && $shape !== '' ? $shape : null;
-        $relevantFields = self::relevantDimensionFields($shape);
-
-        $data = [
-            'hs_code' => self::nullableString($item['hs_code'] ?? null),
-            'material_name' => $item['material_name'] ?? null,
-            'quantity' => self::positiveInteger($item['quantity'] ?? null),
-            'shape' => $shape,
-            'thickness' => self::nullableValue($item['thickness'] ?? null),
-            'd_inner' => self::nullableValue($item['d_inner'] ?? null),
-            'd_outer' => self::nullableValue($item['d_outer'] ?? null),
-            'width' => self::nullableValue($item['width'] ?? null),
-            'length' => self::nullableValue($item['length'] ?? null),
-            'weight_needed' => $item['weight_needed'] ?? null,
-            'remark' => self::nullableString($item['remark'] ?? null),
-        ];
-
-        foreach (self::DIMENSION_FIELDS as $field) {
-            if (! in_array($field, $relevantFields, true)) {
-                $data[$field] = null;
-            }
-        }
-
-        return $data;
-    }
-
     public function getQuantityValueAttribute(): int
     {
         return max(1, (int) ($this->attributes['quantity'] ?? 1));
@@ -267,35 +238,6 @@ class PrItem extends Model
                 .' × '.self::formatDimensionValue($dimensions['length'] ?? null),
             default => '-',
         };
-    }
-
-    private static function nullableString(mixed $value): ?string
-    {
-        if ($value === null) {
-            return null;
-        }
-
-        $value = trim((string) $value);
-
-        return $value === '' ? null : $value;
-    }
-
-    private static function nullableValue(mixed $value): mixed
-    {
-        return $value === '' ? null : $value;
-    }
-
-    private static function positiveInteger(mixed $value): ?int
-    {
-        if ($value === null) {
-            return 1;
-        }
-
-        if ($value === '') {
-            return null;
-        }
-
-        return (int) $value;
     }
 
     public static function formatDimensionValue(mixed $value): string

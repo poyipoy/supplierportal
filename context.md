@@ -205,7 +205,7 @@ sequenceDiagram
 ### Detailed lifecycle stages & rules
 
 #### 1. PO reference & Goods Receipt (GR)
-- Suppliers search POs through `LocalPoReferenceService`, backed by `DatabaseLocalPoProvider` (`LocalPoProviderInterface`). `FakeLocalPoProvider` is for tests only.
+- Suppliers search POs through `LocalPoReferenceService`, backed by `DatabaseLocalPoProvider` (`LocalPoProviderInterface`).
 - A new invoice references **exactly one** Local PO and **one or more complete** GR records that belong to that supplier and PO. There is no partial GR allocation.
 - The service generates no synthetic GR identifiers. The legacy `manual_gr_reference` value remains only for legacy data.
 

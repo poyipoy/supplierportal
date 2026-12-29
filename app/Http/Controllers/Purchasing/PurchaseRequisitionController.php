@@ -16,8 +16,6 @@ use App\Models\PrItem;
 use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
 use App\Models\User;
-use App\Services\Materials\PurchaseRequisitionItemSynchronizer;
-use App\Services\NotificationService;
 use App\Services\Procurement\PurchaseRequisitionCancellationService;
 use App\Services\Procurement\PurchaseRequisitionSubmissionService;
 use App\Services\Procurement\QuotationDeadlineService;
@@ -62,8 +60,6 @@ use Throwable;
 class PurchaseRequisitionController extends Controller
 {
     public function __construct(
-        private readonly NotificationService $notifications,
-        private readonly PurchaseRequisitionItemSynchronizer $itemSynchronizer,
         private readonly PurchaseRequisitionSubmissionService $submissionService,
     ) {}
 

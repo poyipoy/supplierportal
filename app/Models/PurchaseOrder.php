@@ -850,65 +850,6 @@ class PurchaseOrder extends Model
     }
 
     /**
-     * @deprecated Obsolete ten-thousandth scaling helper retained for backward compatibility.
-     * Discrete integer quantities are native; 1 piece equals 1 unit. Do not use in new code.
-     */
-    public static function quantityToUnits(mixed $value): int
-    {
-        if (is_int($value)) {
-            $normalized = (string) $value;
-        } elseif (is_float($value)) {
-            $normalized = number_format($value, 4, '.', '');
-        } elseif (is_string($value)) {
-            $normalized = trim($value);
-        } else {
-            throw new \InvalidArgumentException(__('purchasing.copy.quantity_must_be_an_integer_float_or_numeric_string'));
-        }
-
-        if ($normalized === '') {
-            throw new \InvalidArgumentException(__('purchasing.copy.quantity_cannot_be_empty'));
-        }
-
-        if (! is_numeric($normalized)) {
-            throw new \InvalidArgumentException(__('purchasing.copy.quantity_must_be_numeric'));
-        }
-
-        if (str_contains($normalized, '-') || (float) $normalized < 0) {
-            throw new \InvalidArgumentException(__('purchasing.copy.quantity_must_be_a_positive_plain_decimal_number'));
-        }
-
-        if (stripos($normalized, 'e') !== false) {
-            throw new \InvalidArgumentException(__('purchasing.copy.quantity_must_be_a_plain_decimal_number'));
-        }
-
-        if (! preg_match('/^\d+(?:\.(\d+))?$/D', $normalized, $matches)) {
-            throw new \InvalidArgumentException(__('purchasing.copy.quantity_must_be_a_non_negative_plain_decimal_number'));
-        }
-
-        $fraction = $matches[1] ?? '';
-        if (strlen($fraction) > 4) {
-            throw new \InvalidArgumentException(__('purchasing.copy.quantity_may_have_a_maximum_of_4_decimal_places'));
-        }
-
-        [$whole] = explode('.', $normalized, 2);
-        if (strlen(ltrim($whole, '0')) > 8) {
-            throw new \InvalidArgumentException(__('purchasing.copy.quantity_exceeds_the_decimal_12_4_storage_limit'));
-        }
-        $fraction = str_pad($fraction, 4, '0');
-
-        return ((int) $whole * 10000) + (int) $fraction;
-    }
-
-    /**
-     * @deprecated Obsolete ten-thousandth scaling helper retained for backward compatibility.
-     * Discrete integer quantities are native; 1 piece equals 1 unit. Do not use in new code.
-     */
-    public static function quantityUnitsToDecimal(int $units): string
-    {
-        return number_format($units / 10000, 4, '.', '');
-    }
-
-    /**
      * Authoritative per-line commercial fulfillment projection.
      *
      * @return array<string, int|float|bool>

@@ -19,11 +19,9 @@ return [
         'table_title' => 'Issued Payment Vouchers',
         'summary' => 'Displaying :count payment vouchers.',
         'empty' => 'No payment vouchers match the current filters.',
-        'empty_action' => 'Create First Voucher',
     ],
     'actions' => [
         'new' => 'Create Payment Voucher',
-        'new_employee_claim' => 'Create Employee Claim',
         'back_list' => 'Back to Register',
         'submit' => 'Submit & Issue Voucher',
         'submit_employee_claim' => 'Submit Employee Claim',
@@ -34,8 +32,6 @@ return [
         'duplicate' => 'Duplicate as New',
         'void' => 'Cancel Voucher',
         'confirm_void' => 'Confirm Cancellation',
-        'download_document' => 'Download',
-        'reset_filters' => 'Reset',
         'apply_filters' => 'Apply',
         'toggle_breakdown_show' => '+ PPN / PPh / Bank Fee',
         'toggle_breakdown_hide' => '- Hide PPN / PPh / Fee',
@@ -148,7 +144,6 @@ return [
         'kas_no_bank_notice' => 'Cash payment selected. The system clears bank destination fields.',
         'server_authority_note' => 'The system calculates the final net total and Indonesian Terbilang when you submit.',
         'amount_words' => 'Amount in Words',
-        'issuer_info' => 'Issued Info',
         'issued_by' => 'Issued by :name on :date',
         'voided_by' => 'Voided by :name on :date',
         'voided_banner' => 'This voucher is cancelled. It is no longer valid as a payment instruction.',
@@ -162,8 +157,6 @@ return [
         'no_documents' => 'No supporting documents uploaded.',
         'audit_card' => 'Voucher Audit & Actions',
         'void_help' => 'Voiding marks this numbered voucher as Cancelled with an immutable reason and audit log.',
-        'void_confirm_title' => 'Cancel Payment Voucher?',
-        'void_confirm_text' => 'This cancels voucher :number and you cannot undo it. Use Duplicate if you need a corrected voucher.',
         'bank_preview_missing' => 'Selected Supplier does not have a verified bank account. Verify the bank account in Vendor Master or use Manual Payee.',
     ],
     'feedback' => [
@@ -184,7 +177,6 @@ return [
         'amount_positive' => 'Base amount must be greater than zero.',
         'net_positive' => 'Net voucher amount (Base + PPN - PPh - Bank Fee) must be greater than zero.',
         'bank_required' => 'Enter the bank name, account number, and account holder for Bank Transfer.',
-        'void_role' => 'You do not have permission to cancel this voucher.',
         'void_status' => 'Only FINAL payment vouchers can be voided.',
         'void_reason' => 'Enter a cancellation reason.',
         'invalid_branch' => 'Selected company branch letterhead is not valid.',
@@ -192,7 +184,6 @@ return [
     ],
     'table' => [
         'reference_prefix' => 'Ref:',
-        'scroll_label' => 'Payment voucher register table',
     ],
     'record' => [
         'group_amounts' => 'Amounts',

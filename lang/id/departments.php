@@ -2,9 +2,7 @@
 
 return [
     'title' => 'Departemen',
-    'singular' => 'Departemen',
     'subtitle' => 'Kelola master departemen, Department Head, dan keanggotaan karyawan.',
-    'head_label' => 'Department Head',
     'fields' => [
         'name' => 'Nama Departemen',
         'name_placeholder' => 'Contoh: Production',
@@ -13,12 +11,10 @@ return [
         'status' => 'Status',
         'active_members' => 'Anggota Aktif',
         'inactive_members' => 'Anggota Nonaktif',
-        'total_members' => 'Total Anggota',
         'employee' => 'Karyawan',
         'employee_placeholder' => 'Cari dan pilih karyawan',
         'target_department' => 'Departemen Tujuan',
         'target_department_placeholder' => 'Pilih departemen aktif',
-        'current_department' => 'Departemen Saat Ini',
         'bank_account' => 'Rekening Bank Utama',
         'portal_account' => 'Akun Portal',
         'dept_head_approval_mode' => 'Kebijakan Approval Dept Head',
@@ -40,12 +36,9 @@ return [
     'filters' => [
         'search_label' => 'Cari',
         'search_placeholder' => 'Cari nama departemen atau head...',
-        'member_search_placeholder' => 'Cari nama anggota atau rekening...',
         'status_label' => 'Status',
         'department_label' => 'Departemen',
-        'all_departments' => 'Semua Departemen',
         'payee_department_label' => 'Departemen Penerima',
-        'all_payee_departments' => 'Semua Departemen Penerima',
     ],
     'actions' => [
         'add' => 'Tambah Departemen',
@@ -78,17 +71,12 @@ return [
         'members_subtitle' => 'Tambahkan karyawan ke departemen ini atau pindahkan anggota ke departemen aktif lain.',
         'add_member_inactive_note' => 'Aktifkan departemen ini terlebih dahulu sebelum menambahkan anggota.',
         'no_other_employees' => 'Seluruh karyawan sudah berada di departemen ini.',
-        'no_other_active_departments' => 'Tidak ada departemen aktif lain untuk tujuan pemindahan.',
     ],
     'empty' => [
         'no_departments_title' => 'Belum ada departemen',
         'no_departments_body' => 'Buat departemen pertama untuk mengatur penempatan karyawan dan Department Head.',
-        'no_match_title' => 'Departemen tidak ditemukan',
-        'no_match_body' => 'Ubah kata kunci pencarian atau filter status untuk menampilkan departemen.',
         'no_members_title' => 'Belum ada anggota di departemen ini',
         'no_members_body' => 'Tambahkan karyawan di atas untuk menempatkannya ke departemen ini.',
-        'no_members_match_title' => 'Anggota tidak ditemukan',
-        'no_members_match_body' => 'Coba kata kunci nama anggota atau nomor rekening lain.',
     ],
     'feedback' => [
         'created' => 'Departemen ":name" berhasil dibuat.',
@@ -104,7 +92,6 @@ return [
         'head_invalid' => 'Department Head yang dipilih tidak valid.',
         'head_ineligible' => 'Department Head harus karyawan aktif dengan akun portal yang aktif.',
         'employee_invalid' => 'Karyawan yang dipilih tidak valid.',
-        'department_required' => 'Departemen wajib dipilih.',
         'department_invalid' => 'Departemen yang dipilih tidak valid atau tidak aktif.',
         'ga_cannot_change_department' => 'Pengguna GA tidak dapat mengubah departemen karyawan setelah pembuatan.',
     ],

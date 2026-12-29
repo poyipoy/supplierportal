@@ -16,11 +16,9 @@ return [
     'series.highest_price' => 'Highest price',
     'qc.ok_rate' => 'Pass Rate',
     'qc.ok_rate_detail' => ':ok of :total inspections passed QC.',
-    'qc.proportion' => 'OK :ok_percent, NG :ng_percent',
     'dialog' => [
         'heading' => 'Chart',
         'open' => 'Show Chart',
-        'open_label' => 'Show chart: :title',
         'commands' => 'Chart commands',
         'close' => 'Close',
         'modify' => 'Modify Chart',

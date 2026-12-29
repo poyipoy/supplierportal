@@ -8,7 +8,6 @@ use App\Models\PrItem;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
 use App\Support\BusinessTime;
-use App\Support\Grid\GridQueryApplier;
 use App\Support\Pricing\EvaluationContext;
 use App\Support\Procurement\SealedOffers;
 use Carbon\Carbon;
@@ -434,64 +433,6 @@ class VsBestPriceQueryService
         );
 
         return collect($cached);
-    }
-
-    public function applyVsBestKeywordFilter($query, string $keyword)
-    {
-        if ($keyword === '') {
-            return $query;
-        }
-
-        $like = '%'.GridQueryApplier::escapeLike($keyword, '!').'%';
-
-        return $query->where(function ($q) use ($keyword, $like) {
-            GridQueryApplier::applyLike($q, 'current_pr_items.material_name', $keyword);
-            GridQueryApplier::applyLike($q, 'current_pr_items.shape', $keyword, boolean: 'or');
-            $q->whereRaw("CAST(current_pr_items.thickness AS CHAR) LIKE ? ESCAPE '!'", [$like], 'or')
-                ->whereRaw("CAST(current_pr_items.width AS CHAR) LIKE ? ESCAPE '!'", [$like], 'or')
-                ->whereRaw("CAST(current_pr_items.length AS CHAR) LIKE ? ESCAPE '!'", [$like], 'or')
-                ->whereRaw("CAST(current_pr_items.d_outer AS CHAR) LIKE ? ESCAPE '!'", [$like], 'or')
-                ->whereRaw("CAST(current_pr_items.d_inner AS CHAR) LIKE ? ESCAPE '!'", [$like], 'or');
-            GridQueryApplier::applyLike($q, 'current_pr.pr_number', $keyword, boolean: 'or');
-            $q->whereRaw(self::supplierNameSql('current_supplier', 'current_supplier_profile')." LIKE ? ESCAPE '!'", [$like], 'or');
-            GridQueryApplier::applyLike($q, 'best_choice.best_supplier', $keyword, boolean: 'or');
-            GridQueryApplier::applyLike($q, 'best_choice.best_pr_number', $keyword, boolean: 'or');
-            GridQueryApplier::applyLike($q, 'best_choice.best_po_number', $keyword, boolean: 'or');
-        });
-    }
-
-    public function extractDimensionFilters(Request $request): array
-    {
-        $filters = [];
-
-        foreach (array_merge(['shape'], PrItem::DIMENSION_FIELDS, ['weight_needed']) as $field) {
-            $value = $request->input($field);
-            if ($value !== null && trim((string) $value) !== '') {
-                $filters[$field] = trim((string) $value);
-            }
-        }
-
-        return $filters;
-    }
-
-    public function matchesDimensionFilters(PrItem $item, array $filters): bool
-    {
-        foreach ($filters as $field => $value) {
-            if ($field === 'shape') {
-                if ((string) $item->shape !== $value) {
-                    return false;
-                }
-
-                continue;
-            }
-
-            $actual = $item->{$field};
-            if ($actual === null || (float) $actual !== (float) $value) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     public function vsBestDateRange(Request $request): array

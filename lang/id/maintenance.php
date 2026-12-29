@@ -33,7 +33,6 @@ return [
         'search' => 'Judul',
         'search_placeholder' => 'Cari judul pemeliharaan',
         'type' => 'Jenis',
-        'all_types' => 'Semua jenis',
         'status' => 'Status',
         'all_statuses' => 'Semua status (tanpa yang dihapus)',
         'module' => 'Modul',
@@ -56,8 +55,6 @@ return [
         'created_by' => 'Dibuat oleh :name',
         'empty_title' => 'Belum ada data pemeliharaan',
         'empty_description' => 'Buat data saat sebuah modul perlu dihentikan sementara.',
-        'no_match_title' => 'Tidak ada pemeliharaan yang cocok dengan filter ini',
-        'no_match_description' => 'Ubah atau atur ulang filter untuk melihat data lain.',
     ],
     'types' => [
         'global' => 'Pemeliharaan Global',

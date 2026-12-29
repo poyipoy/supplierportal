@@ -233,14 +233,6 @@ class User extends Authenticatable implements OAuthenticatable
         return $this->isActiveDepartmentHead() || $this->isFinance() || $this->isAdmin();
     }
 
-    public function forgetDepartmentHeadMemos(): static
-    {
-        $this->headedActiveDepartmentIds = null;
-        $this->headedDepartmentsGeneration = -1;
-
-        return $this;
-    }
-
     public function refresh()
     {
         $this->supplierScopeValues = null;

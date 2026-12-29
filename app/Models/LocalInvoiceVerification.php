@@ -136,14 +136,4 @@ class LocalInvoiceVerification extends Model
     {
         return (float) $this->netPayableExact($dpp);
     }
-
-    public function isSectionAComplete(): bool
-    {
-        return (bool) $this->is_section_a_passed;
-    }
-
-    public function isSectionBComplete(): bool
-    {
-        return (bool) $this->is_section_b_passed;
-    }
 }

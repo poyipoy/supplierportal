@@ -19,11 +19,9 @@ return [
         'table_title' => 'Voucher Bayar Terbit',
         'summary' => 'Menampilkan :count voucher bayar.',
         'empty' => 'Tidak ada voucher bayar yang sesuai filter saat ini.',
-        'empty_action' => 'Buat Voucher Pertama',
     ],
     'actions' => [
         'new' => 'Buat Voucher Bayar',
-        'new_employee_claim' => 'Ajukan Klaim Karyawan',
         'back_list' => 'Kembali ke Daftar',
         'submit' => 'Submit & Terbitkan Voucher',
         'submit_employee_claim' => 'Kirim Klaim Karyawan',
@@ -34,8 +32,6 @@ return [
         'duplicate' => 'Buat Ulang (Duplicate)',
         'void' => 'Batalkan Voucher',
         'confirm_void' => 'Konfirmasi Pembatalan',
-        'download_document' => 'Unduh',
-        'reset_filters' => 'Atur Ulang',
         'apply_filters' => 'Terapkan',
         'toggle_breakdown_show' => '+ PPN / PPh / Biaya Bank',
         'toggle_breakdown_hide' => '- Sembunyikan PPN / PPh / Biaya',
@@ -148,7 +144,6 @@ return [
         'kas_no_bank_notice' => 'Metode Tunai (Kas) dipilih: kolom rekening tujuan bank dikosongkan otomatis.',
         'server_authority_note' => 'Sistem menghitung ulang nilai total akhir dan Terbilang saat Anda mengirim.',
         'amount_words' => 'Terbilang',
-        'issuer_info' => 'Informasi Penerbitan',
         'issued_by' => 'Diterbitkan oleh :name pada :date',
         'voided_by' => 'Dibatalkan oleh :name pada :date',
         'voided_banner' => 'Voucher bayar ini telah dibatalkan dan tidak berlaku sebagai instruksi pembayaran aktif.',
@@ -162,8 +157,6 @@ return [
         'no_documents' => 'Tidak ada dokumen pendukung diunggah.',
         'audit_card' => 'Kontrol & Riwayat Voucher',
         'void_help' => 'Pembatalan mengubah status voucher menjadi Dibatalkan dengan alasan wajib dan jejak audit permanen.',
-        'void_confirm_title' => 'Batalkan Voucher Bayar?',
-        'void_confirm_text' => 'Voucher :number akan dibatalkan dan tidak dapat dikembalikan. Gunakan Buat Ulang jika perlu revisi baru.',
         'bank_preview_missing' => 'Supplier terpilih belum memiliki rekening terverifikasi. Verifikasi rekening di Vendor Master atau gunakan Input Manual.',
     ],
     'feedback' => [
@@ -184,7 +177,6 @@ return [
         'amount_positive' => 'Nominal pokok harus lebih besar dari nol.',
         'net_positive' => 'Total voucher bersih (Pokok + PPN - PPh - Biaya Bank) harus lebih besar dari nol.',
         'bank_required' => 'Nama bank, nomor rekening, dan atas nama rekening wajib diisi untuk Transfer Bank.',
-        'void_role' => 'Anda tidak berwenang membatalkan voucher bayar ini.',
         'void_status' => 'Hanya voucher bayar berstatus FINAL yang dapat dibatalkan.',
         'void_reason' => 'Alasan pembatalan voucher wajib diisi.',
         'invalid_branch' => 'Pilihan cabang kop surat perusahaan tidak valid.',
@@ -192,7 +184,6 @@ return [
     ],
     'table' => [
         'reference_prefix' => 'Ref:',
-        'scroll_label' => 'Tabel daftar voucher bayar',
     ],
     'record' => [
         'group_amounts' => 'Nominal',

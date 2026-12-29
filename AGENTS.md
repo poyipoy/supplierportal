@@ -534,7 +534,7 @@ PO tidak memiliki lagi kolom `quotation_id`. Jangan membuat query, validasi, ata
 
 ## Modul Perbandingan Harga
 
-Sudah ada 3 view terpisah di `resources/views/purchasing/comparison/` (`inter-supplier`, `historical`, `vs-best`), ditangani `PriceComparisonController`:
+Sudah ada 3 view terpisah di `resources/views/purchasing/comparison/` (`inter-supplier`, `historical`, `vs-best`), ditangani `InterSupplierComparisonController`, `HistoricalPriceComparisonController`, `VsBestPriceComparisonController`, dan `PriceComparisonAwardController` (logika bersama di `Concerns\PriceComparisonSharedTrait`):
 
 | View | Isi |
 |---|---|
@@ -641,7 +641,7 @@ Sumber implementasi: [LocalGrReservationService](app/Services/LocalInvoice/Local
 - Modal import mereset file/token/preview saat dibuka. Panel “Import belum selesai” memuat daftar aktif PO/GR milik user melalui `imports.index?active=1`, tanpa otomatis memilih preview. User dapat melanjutkan import (termasuk pindah modal PO/GR), memuat ulang daftar, atau membatalkan import yang belum IMPORTING. Semua aksi memakai endpoint policy/CSRF existing. READY tetap memakai slot bersama sampai selesai, dibatalkan atau expired.
 - Modal import PO/GR mengelompokkan proses menjadi Sedang diproses/Perlu tindak lanjut dengan opt-in `include_recoverable=1`; `active=1` existing tetap kompatibel. Pemilik dapat POST `imports.revalidate` untuk READY/VALIDATION_FAILED/FAILED dengan `expected_attempt`, selama file private masih valid, tidak dibersihkan, dan expiry belum lewat. Recheck memakai berkas asli, membuat job/generation token baru, dan tidak menyimpan master sebelum Simpan. Expiry tetap sejak upload awal (24 jam), tidak diperpanjang. Counter slot hanya status aktif; token legacy diterima sampai revalidation pertama. Hasil lama dibatasi oleh attempt/owner-job key; client menolak respons lama dan menghapus token saat recheck. Ringkasan menghitung data baru valid dan nomor baris error unik; metadata error berisi kode/context plus tautan role-aware, tanpa parsing pesan. Sukses tampil sampai user memilih Lihat hasil impor; Tutup/Perbarui status tidak menjalankan ulang atau membatalkan proses.
 - Progres modal import memakai polling ringan `imports.status?progress_only=1` setiap 3 detik. Progres penyimpanan bersifat advisory melalui file cache (`owner_job_key` + execution, TTL 1 jam), karena master/audit tetap satu transaksi; status database COMPLETED saja yang membuktikan sukses. Web dan worker harus berbagi server/path cache yang sama. Teks import dimuat sekali per halaman lewat `JsTranslations::localImportPayload()`, di luar kamus global. Detail PO Finance/Purchasing/Supplier memakai feed GR owner/PO-scoped lewat AG Grid (`*.goods-receipts.grid-data`, `LocalGoodsReceiptTableController::gridData()`, maksimal 100 baris/halaman, SSR `:initial-rows` / `:initial-pagination`, multi-sort hingga 3 kolom, serta modal edit/batal/dokumen/restore untuk operator). Summary PO tetap seluruh data dan memakai Money exact.
-- `LocalPoProviderInterface` di-bind ke `DatabaseLocalPoProvider` dalam `AppServiceProvider`; `FakeLocalPoProvider` tersedia untuk tests. Pertahankan dukungan provider/manual untuk data legacy pada jalur yang memang mendukungnya; referensi authoritative harus lewat ID PO/GR, tanpa GR sintetik.
+- `LocalPoProviderInterface` di-bind ke `DatabaseLocalPoProvider` dalam `AppServiceProvider`. Pertahankan dukungan provider/manual untuk data legacy pada jalur yang memang mendukungnya; referensi authoritative harus lewat ID PO/GR, tanpa GR sintetik.
 
 ### Invoice Lokal dan Verifikasi
 
@@ -769,7 +769,7 @@ return GridResponse::fromPage(
 
 Untuk daftar non-AG Grid, filter di query dan **jangan lupa `->paginate()`**.
 
-> Nilai filter berupa hashid (mis. `supplier_id` di query string) harus di-resolve dengan aman — ikuti pola `resolveSupplierFilter()` di `Purchasing/ExportController.php`: tolak digit mentah, `resolveRouteBinding()`, lalu pastikan role-nya sesuai.
+> Nilai filter berupa hashid (mis. `supplier_id` di query string) harus di-resolve dengan aman — ikuti pola `resolveSupplierFilter()` di `Purchasing/ArrivalScheduleController.php`: tolak digit mentah, `resolveRouteBinding()`, lalu pastikan role-nya sesuai.
 
 **Field yang bisa dicari/difilter per halaman:**
 

@@ -32,7 +32,6 @@ return [
         'items' => 'Item yang diminta',
         'items_description' => 'Spesifikasi yang diminta oleh Purchasing ADASI.',
         'my_quotation' => 'Penawaran saya',
-        'my_quotation_description' => 'Hanya penawaran milik Anda yang ditampilkan.',
         'back' => 'Kembali ke Purchase Requisition',
         'cancelled_at' => 'Dibatalkan pada',
         'cancelled_summary_title' => 'Purchase Requisition ini telah dibatalkan',

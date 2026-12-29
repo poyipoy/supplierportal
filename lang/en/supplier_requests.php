@@ -32,7 +32,6 @@ return [
         'items' => 'Requested items',
         'items_description' => 'Specification requested by ADASI Purchasing.',
         'my_quotation' => 'My quotation',
-        'my_quotation_description' => 'Only your own quotation is shown.',
         'back' => 'Back to Purchasing Requests',
         'cancelled_at' => 'Cancelled at',
         'cancelled_summary_title' => 'This Purchase Requisition has been cancelled',

@@ -115,20 +115,6 @@ class QuotationListController extends Controller
         return $gridBuilder->gridResponse($request);
     }
 
-    private function resolveSupplierFilter(mixed $value): ?User
-    {
-        if ($value === null || $value === '') {
-            return null;
-        }
-
-        abort_unless(is_string($value) && ! ctype_digit($value), 404);
-
-        $supplier = (new User)->resolveRouteBinding($value);
-        abort_unless($supplier instanceof User && $supplier->role === 'supplier', 404);
-
-        return $supplier;
-    }
-
     /**
      * Show quotation details.
      */

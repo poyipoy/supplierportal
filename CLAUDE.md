@@ -34,8 +34,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ### Domain flow (Import core, English-first)
 1. Period and PR: `Purchasing\PeriodController`, `PurchaseRequisitionController` → `PurchaseRequisition`, `PrItem`.
-2. Quotation: `Supplier\QuotationController` (server recomputes amounts) → `Quotation`, `QuotationItem`; reviewed in `Purchasing\QuotationListController` and `PriceComparisonController`.
-3. Award and PO: `PriceComparisonController`, `AwardConsolidationController`, `PurchaseOrderController` → `PrItemAward`, `PurchaseOrder` (pivot `po_quotations`) through `PrItemAwardService` and `PurchaseOrderGenerationService`. Read PO qty/KG/amount from `PurchaseOrder::orderedLines()`; PR logistics terms (port of discharge, incoterm) are copied to the PO (AGENTS.md, Item Award dan Shipment Impor).
+2. Quotation: `Supplier\QuotationController` (server recomputes amounts) → `Quotation`, `QuotationItem`; reviewed in `Purchasing\QuotationListController` and `InterSupplierComparisonController`.
+3. Award and PO: `PriceComparisonAwardController`, `AwardConsolidationController`, `PurchaseOrderController` → `PrItemAward`, `PurchaseOrder` (pivot `po_quotations`) through `PrItemAwardService` and `PurchaseOrderGenerationService`. Read PO qty/KG/amount from `PurchaseOrder::orderedLines()`; PR logistics terms (port of discharge, incoterm) are copied to the PO (AGENTS.md, Item Award dan Shipment Impor).
 4. Shipment: `Purchasing\ShipmentController`, `Supplier\SupplierShipmentController` → `Shipment` through `ShipmentService`.
 5. QC: `Qc\QcInspectionController` → `QcInspection` (OK/NG). The queue predicate, the one-row-per-material entry form and the dashboard rules are in AGENTS.md (Modul QC).
 6. Claims: `Purchasing\MaterialClaimController`, `Supplier\ClaimController` → `MaterialClaim`.

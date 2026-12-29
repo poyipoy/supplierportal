@@ -178,11 +178,6 @@ class Employee extends Model
         return $this->hasMany(Department::class, 'head_employee_id');
     }
 
-    public function isDepartmentHead(): bool
-    {
-        return $this->headedDepartments()->exists();
-    }
-
     public function claims(): HasMany
     {
         return $this->hasMany(GaClaim::class);

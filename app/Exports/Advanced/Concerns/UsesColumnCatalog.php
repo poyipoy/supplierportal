@@ -44,16 +44,6 @@ trait UsesColumnCatalog
         return $this->columnCsvDelimiter;
     }
 
-    public function exportFormat(): string
-    {
-        return $this->columnFormat;
-    }
-
-    public function exportHasOptions(): bool
-    {
-        return $this->hasExportOptions();
-    }
-
     /** @return array<string, string> */
     protected function catalogNumberFormats(): array
     {

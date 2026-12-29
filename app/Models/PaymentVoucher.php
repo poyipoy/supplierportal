@@ -225,13 +225,6 @@ class PaymentVoucher extends Model
         return $this->payment_method === self::METHOD_BANK;
     }
 
-    public function hasTaxOrFeeBreakdown(): bool
-    {
-        return bccomp((string) ($this->ppn_amount ?? '0'), '0', 2) > 0
-            || bccomp((string) ($this->pph_amount ?? '0'), '0', 2) > 0
-            || bccomp((string) ($this->bank_fee ?? '0'), '0', 2) > 0;
-    }
-
     public static function departmentForUser(User $user): string
     {
         if ($user->isPurchasing()) {

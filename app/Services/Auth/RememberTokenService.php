@@ -262,13 +262,6 @@ class RememberTokenService
         $guard->getCookieJar()->queue($guard->getCookieJar()->forget($recallerName));
     }
 
-    public function hasPerDeviceTokens(User $user): bool
-    {
-        return AuthRememberToken::query()
-            ->where('user_id', $user->getKey())
-            ->exists();
-    }
-
     private function queueRecallerCookie(SessionGuard $guard, User $user, string $plainToken): void
     {
         $cookies = $guard->getCookieJar();

@@ -249,11 +249,8 @@ function maxVisiblePrimaryInActions(actionsHtml) {
     return Math.max(evaluateForDraftState(true), evaluateForDraftState(false));
 }
 
-test('zero ghost buttons inside page-header actions or table cells/row partials', () => {
+test('zero ghost buttons inside page-header actions or table cells', () => {
     const violations = [];
-    const rowActionPartials = new Set([
-        'resources/views/finance/local-procurement/_gr_actions.blade.php',
-    ]);
 
     for (const file of walkBladeFiles(viewsRoot)) {
         const rel = path.relative(root, file).replace(/\\/g, '/');
@@ -266,15 +263,6 @@ test('zero ghost buttons inside page-header actions or table cells/row partials'
                         const line = source.slice(0, header.contentStart + actions.contentStart + btn.offset).split('\n').length;
                         violations.push(`header ghost: ${rel}:${line}`);
                     }
-                }
-            }
-        }
-
-        if (rowActionPartials.has(rel)) {
-            for (const btn of extractUiButtons(source)) {
-                if (isGhostVariant(btn.variant)) {
-                    const line = source.slice(0, btn.offset).split('\n').length;
-                    violations.push(`row partial ghost: ${rel}:${line}`);
                 }
             }
         }
@@ -395,7 +383,7 @@ test('ui button and icon-button components contain no legacy palette classes or 
         assert.match(source, /'outline-primary'\s*=>[^\n]*tw:border-primary-text[^\n]*tw:bg-surface[^\n]*tw:text-primary-text/);
     }
 
-    for (const rel of ['resources/views/components/ui/dialog.blade.php', 'resources/views/components/ui/drawer.blade.php', 'resources/views/components/ui/alert.blade.php', 'resources/views/components/ui/toast.blade.php']) {
+    for (const rel of ['resources/views/components/ui/dialog.blade.php', 'resources/views/components/ui/drawer.blade.php', 'resources/views/components/ui/alert.blade.php']) {
         const source = readFileSync(path.join(root, rel), 'utf8');
         assert.match(source, /tw:border-0 tw:bg-transparent/, `${rel} dismiss button must explicitly reset border and background`);
     }

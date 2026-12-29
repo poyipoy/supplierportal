@@ -60,11 +60,6 @@ class Quotation extends Model
         static::restored(static fn () => PurchaseOrder::bumpTotalsCacheVersion());
     }
 
-    public function isAwardEligible(): bool
-    {
-        return in_array($this->status, self::AWARD_ELIGIBLE_STATUSES, true);
-    }
-
     protected $fillable = [
         'pr_id',
         'supplier_id',
@@ -237,19 +232,6 @@ class Quotation extends Model
         };
     }
 
-    public function statusBadgeClass(): string
-    {
-        return match ($this->status) {
-            self::STATUS_DRAFT => 'bg-secondary',
-            self::STATUS_SUBMITTED => 'bg-primary',
-            self::STATUS_REVISION_REQUESTED => 'bg-warning text-dark',
-            self::STATUS_ACCEPTED => 'bg-success',
-            self::STATUS_REJECTED => 'bg-danger',
-            self::STATUS_ALL_UNAVAILABLE => 'bg-secondary',
-            default => 'bg-secondary',
-        };
-    }
-
     /**
      * Official quotation total: Offer Amounts stored on each item.  This is a
      * state-aware stored sum by design; QuotationItem::resolved_amount is a
@@ -349,17 +331,5 @@ class Quotation extends Model
             : $this->items()->get();
 
         return $items->contains(fn (QuotationItem $item) => $item->isAvailable());
-    }
-
-    /**
-     * Get the count of items marked as available.
-     */
-    public function availableItemsCount(): int
-    {
-        $items = $this->relationLoaded('items')
-            ? $this->items
-            : $this->items()->get();
-
-        return $items->filter(fn (QuotationItem $item) => $item->isAvailable())->count();
     }
 }

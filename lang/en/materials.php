@@ -28,7 +28,6 @@ return [
         'strip_steel' => 'Strip Steel',
         'other' => 'Other',
     ],
-    'copy.ignored_irrelevant_dimension' => 'The :dimension value was ignored because it is not relevant to the :shape shape.',
     'copy.irrelevant_dimension_rejected' => ':dimension is not used for the :shape shape. Remove the value ":value" or correct the shape.',
     'copy.supplied_hs_code_ignored' => 'The system ignored HS Code :supplied and applied :result instead.',
     'copy.supplied_weight_ignored' => 'The system ignored weight :supplied and calculated :server instead.',

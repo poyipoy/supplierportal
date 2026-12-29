@@ -43,7 +43,6 @@ class SurfaceHierarchyTest extends TestCase
             'views/components/ui/toolbar.blade.php',
             'views/components/ui/mmt-workspace.blade.php',
             'views/components/purchasing/comparison-tabs.blade.php',
-            'views/components/ui/section.blade.php',
             'views/components/ui/dialog.blade.php',
             'views/components/ui/drawer.blade.php',
             'views/components/ui/smart-panel.blade.php',

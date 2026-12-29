@@ -64,7 +64,6 @@ return [
         'sync_last_seconds' => 'Last synced :seconds s ago',
         'sync_last_minutes' => 'Last synced :minutes m ago',
         'load_older' => 'Load earlier messages',
-        'new_messages' => ':count new messages',
         'jump_latest' => 'Jump to latest messages',
     ],
     'timeline' => [
@@ -72,7 +71,6 @@ return [
         'today' => 'Today',
         'yesterday' => 'Yesterday',
         'internal_badge' => 'Only ADASI team can read this',
-        'external_badge' => 'External',
         'system_sender' => 'System',
         'attachment_count' => ':count attachments',
     ],
@@ -92,8 +90,6 @@ return [
         'participants_empty' => 'No active participant rows loaded.',
         'composer_label' => 'Message composer mount',
         'channel_group_label' => 'Message visibility channel',
-        'channel_external' => 'External Message',
-        'channel_internal' => 'Internal Note',
     ],
     'compare' => [
         'unchanged' => 'Unchanged',

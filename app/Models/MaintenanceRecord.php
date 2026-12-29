@@ -124,15 +124,6 @@ class MaintenanceRecord extends Model
         return $this->starts_at->lessThanOrEqualTo(self::storageNow($now));
     }
 
-    /** Scheduled and not yet due: still editable as a plan. */
-    public function isUpcoming(?DateTimeInterface $now = null): bool
-    {
-        return ! $this->trashed()
-            && $this->status === self::STATUS_SCHEDULED
-            && $this->starts_at !== null
-            && $this->starts_at->greaterThan(self::storageNow($now));
-    }
-
     public function displayStatus(?DateTimeInterface $now = null): string
     {
         if ($this->trashed()) {

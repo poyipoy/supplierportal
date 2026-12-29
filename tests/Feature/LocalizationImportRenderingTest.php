@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Purchasing\PriceComparisonController;
+use App\Http\Controllers\Purchasing\VsBestPriceComparisonController;
 use App\Imports\QuotationItemsImport;
 use App\Models\Conversation;
 use App\Models\ExchangeRate;
@@ -125,8 +125,8 @@ class LocalizationImportRenderingTest extends TestCase
 
     public function test_price_comparison_structured_status_labels_follow_locale_without_changing_recommendation_logic(): void
     {
-        $controller = new PriceComparisonController;
-        $method = new \ReflectionMethod(PriceComparisonController::class, 'priceCompetitivenessStatus');
+        $controller = app(VsBestPriceComparisonController::class);
+        $method = new \ReflectionMethod(VsBestPriceComparisonController::class, 'priceCompetitivenessStatus');
 
         foreach (['en', 'id'] as $locale) {
             app()->setLocale($locale);
@@ -140,10 +140,6 @@ class LocalizationImportRenderingTest extends TestCase
             $this->assertSame(__('status.meta.safe'), $competitive['recommendation']);
             $this->assertSame('bg-primary', $competitive['class']);
         }
-
-        $source = file_get_contents(app_path('Http/Controllers/Purchasing/PriceComparisonController.php'));
-        $this->assertStringContainsString("__('purchasing.copy.quotation_comparison_actions')", $source);
-        $this->assertStringContainsString("__('purchasing.copy.view_historical_best_quotation')", $source);
     }
 
     public function test_requisition_and_comparison_counts_and_actions_use_complete_localized_copy(): void

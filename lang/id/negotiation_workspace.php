@@ -64,7 +64,6 @@ return [
         'sync_last_seconds' => 'Terakhir sinkron :seconds dtk lalu',
         'sync_last_minutes' => 'Terakhir sinkron :minutes mnt lalu',
         'load_older' => 'Muat pesan sebelumnya',
-        'new_messages' => ':count pesan baru',
         'jump_latest' => 'Ke pesan terbaru',
     ],
     'timeline' => [
@@ -72,7 +71,6 @@ return [
         'today' => 'Hari Ini',
         'yesterday' => 'Kemarin',
         'internal_badge' => 'Hanya tim ADASI yang bisa membaca',
-        'external_badge' => 'Eksternal',
         'system_sender' => 'Sistem',
         'attachment_count' => ':count lampiran',
     ],
@@ -92,8 +90,6 @@ return [
         'participants_empty' => 'Belum ada peserta aktif yang dimuat.',
         'composer_label' => 'Tulis pesan',
         'channel_group_label' => 'Kanal pesan',
-        'channel_external' => 'Pesan Eksternal',
-        'channel_internal' => 'Catatan Internal',
     ],
     'compare' => [
         'unchanged' => 'Tetap',

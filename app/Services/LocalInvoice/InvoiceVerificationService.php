@@ -14,7 +14,6 @@ use Illuminate\Support\Facades\DB;
 class InvoiceVerificationService
 {
     public function __construct(
-        private InvoiceNotificationService $notifications,
         private LocalGrReservationService $reservations
     ) {}
 

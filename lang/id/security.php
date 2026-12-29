@@ -90,7 +90,6 @@ return [
     'recent_activity' => 'Aktivitas Keamanan Terbaru',
     'recent_activity_help' => 'Peristiwa autentikasi dan keamanan akun terbaru Anda.',
     'no_recent_activity' => 'Belum ada aktivitas keamanan terbaru yang tercatat.',
-    'sections_nav_label' => 'Bagian keamanan',
     'audit_events' => [
         'unknown' => 'Peristiwa keamanan lainnya',
         'login_success' => 'Berhasil masuk',

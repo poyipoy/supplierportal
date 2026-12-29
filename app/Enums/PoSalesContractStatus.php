@@ -20,9 +20,4 @@ enum PoSalesContractStatus: string
 
         return self::tryFrom(strtolower(trim($value)));
     }
-
-    public function isSignedByPurchasing(): bool
-    {
-        return $this === self::PURCHASING_SIGNED;
-    }
 }

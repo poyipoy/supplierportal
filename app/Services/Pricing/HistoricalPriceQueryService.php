@@ -1051,17 +1051,6 @@ class HistoricalPriceQueryService
         return is_string($value) && strtolower(trim($value)) === 'asc' ? 'asc' : 'desc';
     }
 
-    public function historicalPeriodLabel($name, $month, $year): string
-    {
-        if ($year === null) {
-            return __('purchasing.copy.unknown_period');
-        }
-
-        return $month === null
-            ? (string) $year
-            : $name.' ('.str_pad((string) $month, 2, '0', STR_PAD_LEFT).'/'.$year.')';
-    }
-
     public function appendChangePercent($rows)
     {
         $previous = null;

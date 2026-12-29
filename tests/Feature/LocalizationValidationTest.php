@@ -118,10 +118,10 @@ class LocalizationValidationTest extends TestCase
 
     public function test_historical_comparison_fallback_period_uses_a_locale_key(): void
     {
-        $source = file_get_contents(base_path('app/Http/Controllers/Purchasing/PriceComparisonController.php'));
+        $source = file_get_contents(base_path('app/Services/Pricing/HistoricalPriceQueryService.php'));
         $this->assertNotFalse($source);
-        $this->assertStringContainsString("return __('purchasing.copy.unknown_period');", $source);
-        $this->assertStringNotContainsString("return 'Unknown';", $source);
+        $this->assertStringContainsString(": __('purchasing.copy.unknown_period')", $source);
+        $this->assertStringNotContainsString("'Unknown'", $source);
         $this->assertSame('Unknown period', trans('purchasing.copy.unknown_period', [], 'en'));
         $this->assertSame('Periode tidak diketahui', trans('purchasing.copy.unknown_period', [], 'id'));
     }

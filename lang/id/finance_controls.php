@@ -3,7 +3,6 @@
 return [
     'reverify_bank' => 'Verifikasi ulang rekening',
     'reverify_bank_help' => 'Pastikan rekening tujuan di atas sudah benar sebelum memasukkan klaim ini ke batch pembayaran.',
-    'different_actor' => 'Tahap ini wajib dilakukan reviewer yang berbeda. Pengecualian administrator wajib disertai alasan.',
     'missing_actor' => 'Identitas reviewer wajib pada data ini belum lengkap. Lakukan kembali verifikasi sebelumnya.',
     'amount_limit' => 'Nominal harus berada antara :min dan :max.',
     'ga_zero_fee' => 'Biaya bank reimbursement GA harus nol.',
@@ -25,8 +24,6 @@ return [
     'transfer_empty' => 'Tidak ada grup pembayaran aktif yang tersedia untuk ekspor transfer.',
     'transfer_locked' => 'DRP ini sudah memiliki ekspor transfer sehingga keanggotaan atau biayanya tidak dapat diubah.',
     'voucher_status' => 'Voucher hanya dapat diberikan pada group belum dibayar dalam DRP yang sudah final.',
-    'override_label' => 'Alasan pengecualian administrator',
-    'override_help' => 'Hanya diperlukan saat tindakan ini menggunakan override pemisahan reviewer. Alasannya dicatat dalam audit.',
     'password_required' => 'Administrator telah menetapkan kata sandi Anda. Ganti kata sandi sebelum melanjutkan.',
     'password_notice_title' => 'Kata sandi ditetapkan administrator',
     'password_notice_body' => 'Administrator menetapkan kata sandi akun Anda. Masuk dan ganti kata sandi sebelum menggunakan portal. Hubungi administrator jika Anda tidak mengharapkan ini.',

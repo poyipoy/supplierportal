@@ -710,13 +710,6 @@ class HistoricalPriceComparisonController extends Controller
         return ['current_previous' => $currentPrevious, 'quote_trend' => $trend];
     }
 
-    public function chartBasisLabel(string $basis, bool $converted): string
-    {
-        return $converted
-            ? __('purchasing.quotation_history.basis_idr_converted')
-            : __('purchasing.quotation_history.basis_native', ['currency' => $basis]);
-    }
-
     public function specLabel(array $spec): string
     {
         $parts = [];
@@ -728,14 +721,5 @@ class HistoricalPriceComparisonController extends Controller
         }
 
         return $parts === [] ? '-' : implode(', ', $parts);
-    }
-
-    public function weightBasisLabel(?string $source): string
-    {
-        return match ($source) {
-            'auto' => __('purchasing.quotation_history.weight_basis_auto'),
-            'estimated' => __('purchasing.quotation_history.weight_basis_estimated'),
-            default => __('purchasing.quotation_history.not_recorded'),
-        };
     }
 }

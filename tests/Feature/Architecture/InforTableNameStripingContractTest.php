@@ -114,7 +114,6 @@ class InforTableNameStripingContractTest extends TestCase
             'resources/views/local-supplier/purchase-orders/show.blade.php',
             'resources/views/purchasing/import-suppliers/show.blade.php',
             'resources/views/admin/maintenance/show.blade.php',
-            'resources/views/partials/vendor-change-request-details.blade.php',
             'resources/views/supplier-audits/_answers-readonly.blade.php',
             'resources/views/procurement/_reference_snapshot_panel.blade.php',
             'resources/views/shipments/_mtc_section.blade.php',

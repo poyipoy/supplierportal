@@ -961,12 +961,6 @@ parameters:
 			path: app/Http/Controllers/Purchasing/ArrivalScheduleController.php
 
 		-
-			message: '#^Method App\\Http\\Controllers\\Purchasing\\ExportController\:\:resolveSupplierFilter\(\) is unused\.$#'
-			identifier: method.unused
-			count: 1
-			path: app/Http/Controllers/Purchasing/ExportController.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\PrItem\:\:\$dimension_label\.$#'
 			identifier: property.notFound
 			count: 2
@@ -1123,12 +1117,6 @@ parameters:
 			path: app/Http/Controllers/Purchasing/PriceComparisonAwardController.php
 
 		-
-			message: '#^Method App\\Http\\Controllers\\Purchasing\\VsBestPriceComparisonController\:\:vsBestPrice\(\) invoked with 1 parameter, 2 required\.$#'
-			identifier: arguments.count
-			count: 1
-			path: app/Http/Controllers/Purchasing/PriceComparisonController.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\PurchaseOrder\:\:\$active_claim_id\.$#'
 			identifier: property.notFound
 			count: 1
@@ -1149,12 +1137,6 @@ parameters:
 		-
 			message: '#^Access to an undefined property App\\Models\\PurchaseOrder\:\:\$resolved_total_idr\.$#'
 			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Purchasing/PurchaseOrderController.php
-
-		-
-			message: '#^Method App\\Http\\Controllers\\Purchasing\\PurchaseOrderController\:\:resolveSupplierFilter\(\) is unused\.$#'
-			identifier: method.unused
 			count: 1
 			path: app/Http/Controllers/Purchasing/PurchaseOrderController.php
 
@@ -1207,18 +1189,6 @@ parameters:
 			path: app/Http/Controllers/Purchasing/PurchaseRequisitionController.php
 
 		-
-			message: '#^Property App\\Http\\Controllers\\Purchasing\\PurchaseRequisitionController\:\:\$itemSynchronizer is never read, only written\.$#'
-			identifier: property.onlyWritten
-			count: 1
-			path: app/Http/Controllers/Purchasing/PurchaseRequisitionController.php
-
-		-
-			message: '#^Property App\\Http\\Controllers\\Purchasing\\PurchaseRequisitionController\:\:\$notifications is never read, only written\.$#'
-			identifier: property.onlyWritten
-			count: 1
-			path: app/Http/Controllers/Purchasing/PurchaseRequisitionController.php
-
-		-
 			message: '#^Parameter \#1 \$relations of method Illuminate\\Database\\Eloquent\\Model\:\:load\(\) expects array\<TRelation of int\|string, array\<mixed\>\|\(Closure\(relation\-of\<App\\Models\\PaymentBatch, TRelation\>\)\: mixed\)\|string\>\|string, array\{''groups\.items\.payable''\: Closure\(Illuminate\\Database\\Eloquent\\Relations\\MorphTo\)\: void, 0\: ''groups\.items…'', 1\: ''groups\.items…'', 2\: ''creator'', 3\: ''finalizer''\} given\.$#'
 			identifier: argument.type
 			count: 1
@@ -1228,12 +1198,6 @@ parameters:
 			message: '#^Access to protected property App\\Models\\Quotation\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Quotation\>\:\:\$items\.$#'
 			identifier: property.protected
 			count: 2
-			path: app/Http/Controllers/Purchasing/QuotationListController.php
-
-		-
-			message: '#^Method App\\Http\\Controllers\\Purchasing\\QuotationListController\:\:resolveSupplierFilter\(\) is unused\.$#'
-			identifier: method.unused
-			count: 1
 			path: app/Http/Controllers/Purchasing/QuotationListController.php
 
 		-
@@ -1291,12 +1255,6 @@ parameters:
 			path: app/Http/Controllers/Purchasing/QuotationListController.php
 
 		-
-			message: '#^Method App\\Http\\Controllers\\Purchasing\\ShipmentController\:\:resolveSupplierFilter\(\) is unused\.$#'
-			identifier: method.unused
-			count: 1
-			path: app/Http/Controllers/Purchasing/ShipmentController.php
-
-		-
 			message: '#^Parameter \#1 \$answers of static method App\\Models\\SupplierAuditAnswer\:\:scaleTotals\(\) expects iterable\<App\\Models\\SupplierAuditAnswer\>, Illuminate\\Database\\Eloquent\\Collection\<int, Illuminate\\Database\\Eloquent\\Model\> given\.$#'
 			identifier: argument.type
 			count: 1
@@ -1341,12 +1299,6 @@ parameters:
 		-
 			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<int,array\<int, Illuminate\\Database\\Eloquent\\Model\|null\>\>\:\:map\(\) contains unresolvable type\.$#'
 			identifier: argument.unresolvableType
-			count: 1
-			path: app/Http/Controllers/Qc/QcInspectionController.php
-
-		-
-			message: '#^Property App\\Http\\Controllers\\Qc\\QcInspectionController\:\:\$notifications is never read, only written\.$#'
-			identifier: property.onlyWritten
 			count: 1
 			path: app/Http/Controllers/Qc/QcInspectionController.php
 
@@ -1443,18 +1395,6 @@ parameters:
 		-
 			message: '#^Parameter \#1 \$value of method App\\Services\\RegionalDisplayFormatter\:\:zonedTimestamp\(\) expects DateTimeInterface, string given\.$#'
 			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Supplier/QuotationController.php
-
-		-
-			message: '#^Property App\\Http\\Controllers\\Supplier\\QuotationController\:\:\$notifications is never read, only written\.$#'
-			identifier: property.onlyWritten
-			count: 1
-			path: app/Http/Controllers/Supplier/QuotationController.php
-
-		-
-			message: '#^Property App\\Http\\Controllers\\Supplier\\QuotationController\:\:\$weightCalculator is never read, only written\.$#'
-			identifier: property.onlyWritten
 			count: 1
 			path: app/Http/Controllers/Supplier/QuotationController.php
 
@@ -1771,12 +1711,6 @@ parameters:
 			path: app/Models/LocalPurchaseOrder.php
 
 		-
-			message: '#^Cannot call method greaterThan\(\) on string\.$#'
-			identifier: method.nonObject
-			count: 1
-			path: app/Models/MaintenanceRecord.php
-
-		-
 			message: '#^Cannot call method lessThan\(\) on string\.$#'
 			identifier: method.nonObject
 			count: 1
@@ -1929,12 +1863,6 @@ parameters:
 		-
 			message: '#^Method App\\Models\\Quotation\:\:getFirstPurchaseOrderAttribute\(\) should return App\\Models\\PurchaseOrder\|null but returns Illuminate\\Database\\Eloquent\\Model\|null\.$#'
 			identifier: return.type
-			count: 1
-			path: app/Models/Quotation.php
-
-		-
-			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:filter\(\) expects \(callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: bool\)\|null, Closure\(App\\Models\\QuotationItem\)\: bool given\.$#'
-			identifier: argument.type
 			count: 1
 			path: app/Models/Quotation.php
 
@@ -2415,12 +2343,6 @@ parameters:
 		-
 			message: '#^Property App\\Models\\LocalInvoiceVerification\:\:\$three_way_variance_amount \(float\|null\) does not accept string\|null\.$#'
 			identifier: assign.propertyType
-			count: 1
-			path: app/Services/LocalInvoice/InvoiceVerificationService.php
-
-		-
-			message: '#^Property App\\Services\\LocalInvoice\\InvoiceVerificationService\:\:\$notifications is never read, only written\.$#'
-			identifier: property.onlyWritten
 			count: 1
 			path: app/Services/LocalInvoice/InvoiceVerificationService.php
 
@@ -2965,26 +2887,8 @@ parameters:
 			path: app/Services/Payment/PaymentExecutionService.php
 
 		-
-			message: '#^Property App\\Services\\Payment\\PaymentExecutionService\:\:\$notifications is never read, only written\.$#'
-			identifier: property.onlyWritten
-			count: 1
-			path: app/Services/Payment/PaymentExecutionService.php
-
-		-
 			message: '#^Property App\\Services\\Payment\\PaymentExecutionService\:\:\$paymentService \(App\\Services\\Payment\\LocalInvoicePaymentService\|null\) is never assigned null so it can be removed from the property type\.$#'
 			identifier: property.unusedType
-			count: 1
-			path: app/Services/Payment/PaymentExecutionService.php
-
-		-
-			message: '#^Property App\\Services\\Payment\\PaymentExecutionService\:\:\$voucherService \(App\\Services\\Payment\\LocalInvoiceVoucherService\|null\) is never assigned null so it can be removed from the property type\.$#'
-			identifier: property.unusedType
-			count: 1
-			path: app/Services/Payment/PaymentExecutionService.php
-
-		-
-			message: '#^Property App\\Services\\Payment\\PaymentExecutionService\:\:\$voucherService is never read, only written\.$#'
-			identifier: property.onlyWritten
 			count: 1
 			path: app/Services/Payment/PaymentExecutionService.php
 
@@ -3899,12 +3803,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/Services/VendorMaster/VendorChangeRequestService.php
-
-		-
-			message: '#^Method App\\Services\\VendorMaster\\VendorMasterService\:\:updateMaster\(\) should return App\\Models\\Supplier but returns Illuminate\\Database\\Eloquent\\Model\|null\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/VendorMaster/VendorMasterService.php
 
 		-
 			message: '#^Cannot call method toDateString\(\) on string\.$#'

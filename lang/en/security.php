@@ -90,7 +90,6 @@ return [
     'recent_activity' => 'Recent Security Activity',
     'recent_activity_help' => 'Your latest authentication and account security events.',
     'no_recent_activity' => 'No recent security activity recorded yet.',
-    'sections_nav_label' => 'Security sections',
     'audit_events' => [
         'unknown' => 'Other security event',
         'login_success' => 'Successful sign-in',

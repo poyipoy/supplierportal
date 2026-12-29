@@ -28,7 +28,6 @@ return [
         'strip_steel' => 'Strip Baja',
         'other' => 'Lainnya',
     ],
-    'copy.ignored_irrelevant_dimension' => 'Nilai :dimension diabaikan karena tidak relevan untuk bentuk :shape.',
     'copy.irrelevant_dimension_rejected' => ':dimension tidak dipakai untuk bentuk :shape. Hapus nilai ":value" atau perbaiki bentuknya.',
     'copy.supplied_hs_code_ignored' => 'Sistem mengabaikan HS Code :supplied dan menerapkan :result.',
     'copy.supplied_weight_ignored' => 'Sistem mengabaikan berat :supplied dan menghitung :server.',

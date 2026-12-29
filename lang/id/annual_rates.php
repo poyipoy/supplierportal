@@ -32,7 +32,6 @@ return [
     'manage' => 'Kelola kurs tahunan',
     'edit_year' => 'Kelola kurs tahun :year',
     'revision' => 'Revisi :revision',
-    'form_title' => 'Kurs tahunan :year',
     'save' => 'Simpan kurs tahunan',
     'history' => 'Koreksi membuat revisi baru. Nilai sebelumnya tetap tersimpan.',
     'saved' => 'Kurs tahunan :year berhasil disimpan.',
@@ -44,6 +43,5 @@ return [
     'basis' => 'Kurs tahunan menurut tahun transaksi (Asia/Jakarta)',
     'conversion' => ':currency :year: kurs :rate, revisi :revision',
     'original' => 'Harga asli: :price',
-    'analysis' => 'Analisis: :price',
     'required' => 'Isi kurs tahunan sesuai tahun transaksi untuk menghitung konversi. Nilai tanpa kurs dikeluarkan dari agregasi.',
 ];
