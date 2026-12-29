@@ -1,4 +1,6 @@
 ---
+# The server cannot run Composer, so this pipeline does not update vendor/.
+# Releases use scripts/build-release.php instead: docs/guides/MANUAL-RELEASE.md
 deployment:
   tasks:
     # Target paths: Default to current user's cPanel home structure
@@ -41,15 +43,16 @@ deployment:
     - /bin/cp composer.json $APPPATH/composer.json
     - /bin/cp composer.lock $APPPATH/composer.lock
 
-    # Deploy tracked public assets and Vite build bundles
+    # Deploy tracked public assets
     # IMPORTANT: intentionally DO NOT overwrite public_html/index.php or storage symlink.
     - /bin/cp public/.htaccess $WEBPATH/.htaccess
     - /bin/cp public/favicon.ico $WEBPATH/favicon.ico
     - /bin/cp public/robots.txt $WEBPATH/robots.txt
     - /bin/mkdir -p $WEBPATH/assets
     - /usr/bin/rsync -a --delete public/assets/ $WEBPATH/assets/
+    # public/build is not tracked. Old hashed files stay for pages that are still open.
     - /bin/mkdir -p $WEBPATH/build
-    - /usr/bin/rsync -a --delete public/build/ $WEBPATH/build/
+    - if [ -f public/build/manifest.json ]; then /usr/bin/rsync -a public/build/ $WEBPATH/build/; fi
 
     # Refresh runtime caches, menu sync, and queue workers
     - cd $APPPATH && php artisan config:cache

@@ -41,8 +41,10 @@ import { registerFinanceGaComponents } from './alpine/finance-ga.js';
 import { registerProcurementAdminComponents } from './alpine/procurement-admin.js';
 import { toInternalPortalUrl } from './portal-link-resolver.js';
 import { isSameOriginUrl } from './workspace-shell-core';
+import { installMissingChunkNotice } from './missing-chunk-notice.js';
 
 window.Alpine = Alpine;
+installMissingChunkNotice();
 window.AdasiTableScroll = Object.freeze({
     refresh: refreshTableScrollHints,
     syncElement: syncTableScrollElement,

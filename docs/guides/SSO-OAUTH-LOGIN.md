@@ -27,7 +27,7 @@ supplier scope, dan proteksi sesi tetap dipakai. Tidak ada guard API baru.
 ## Persiapan deployment
 
 1. Backup database dan konfigurasi. Uji pada staging hasil restore sebelum produksi.
-2. Deploy kode dan jalankan `composer install --no-dev --prefer-dist --optimize-autoloader`.
+2. Pasang ZIP rilis yang sudah berisi `vendor/` ([MANUAL-RELEASE.md](MANUAL-RELEASE.md)); Composer tidak dapat dijalankan di server.
    `laravel/passport` dipin **13.10.0** di Composer; jangan menjalankan `composer update`
    pada server. Referensi: [dokumentasi Passport Laravel 12](https://laravel.com/docs/12.x/passport).
 3. Periksa ledger dengan `php artisan migrate:status`. Tinjau seluruh migrasi pending,

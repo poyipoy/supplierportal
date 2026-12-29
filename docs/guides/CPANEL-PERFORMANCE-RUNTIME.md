@@ -62,12 +62,13 @@ Keep `TRUSTED_PROXIES` empty when cPanel terminates HTTPS directly. The current 
 
 ## 3. Deployment and Laravel caches
 
-Deploy a matching set of application source, `public/build/manifest.json`, and every referenced file under `public/build/assets`. A manifest from one build with assets from another causes production 404s.
+Build and install releases as described in [MANUAL-RELEASE.md](MANUAL-RELEASE.md). The server cannot run Composer, so `vendor/` is part of the uploaded ZIP; `apply-release.sh` runs the commands below in the correct order.
 
-Run from the application directory with the verified PHP binary:
+Deploy a matching set of application source, `vendor/`, `public/build/manifest.json`, and every referenced file under `public/build/assets`. A manifest from one build with assets from another causes production 404s.
+
+To run the steps by hand, use the application directory and the verified PHP binary:
 
 ```sh
-composer install --no-dev --optimize-autoloader
 <PHP_BINARY> artisan optimize:clear
 <PHP_BINARY> artisan migrate --force
 <PHP_BINARY> artisan config:cache

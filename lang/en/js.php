@@ -61,6 +61,7 @@ return [
     'navigation.reload_title' => 'Reload page?',
     'navigation.reload_text' => 'You have unsaved changes. Reload anyway?',
     'navigation.reload' => 'Reload',
+    'navigation.file_missing' => 'Part of this page did not load. Reload the page.',
     'server_tabs.timeout' => 'The request timed out. Check your connection or retry shortly.',
     'server_tabs.failed' => 'Could not load data. Please try again shortly.',
     'server_tabs.unpaid' => ':count unpaid batches',

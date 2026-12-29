@@ -7,7 +7,7 @@ This auth stack includes optional two-factor authentication, layered login throt
 1. Back up the production database.
 2. Store a recoverable copy of the existing `APP_KEY`. Do not rotate it during this deployment; TOTP secrets depend on it.
 3. Confirm the cPanel domain is served directly over HTTPS using AutoSSL or Let's Encrypt.
-4. Run `composer install --no-dev --optimize-autoloader` in the release directory.
+4. Install the release ZIP, which already contains `vendor/` ([MANUAL-RELEASE.md](MANUAL-RELEASE.md)). Composer cannot run on the server.
 5. Confirm the database queue workers for `exports`, `imports` and `default` are active (see `CPANEL-PERFORMANCE-RUNTIME.md` §5) and inspect `php artisan queue:failed`.
 
 ## Environment

@@ -61,6 +61,7 @@ return [
     'navigation.reload_title' => 'Muat ulang halaman?',
     'navigation.reload_text' => 'Perubahan belum disimpan. Tetap muat ulang?',
     'navigation.reload' => 'Muat Ulang',
+    'navigation.file_missing' => 'Sebagian halaman gagal dimuat. Muat ulang halaman.',
     'server_tabs.timeout' => 'Waktu permintaan habis. Periksa koneksi dan coba lagi.',
     'server_tabs.failed' => 'Gagal memuat data. Coba beberapa saat lagi.',
     'server_tabs.unpaid' => ':count batch belum lunas',
