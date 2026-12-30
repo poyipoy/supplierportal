@@ -1585,7 +1585,7 @@
 
                     const updateModalEl = document.getElementById('updateDocModal');
                     if (updateModalEl) {
-                        window.AdasiModal?.getOrCreateInstance?.(updateModalEl)?.show(updateBtn);
+                        window.AdasiModal?.getOrCreateInstance?.(updateModalEl)?.show(updateDocBtn);
                     }
                     return;
                 }
