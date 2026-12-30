@@ -3403,12 +3403,6 @@ parameters:
 			path: app/Services/PurchaseOrderGenerationService.php
 
 		-
-			message: '#^Call to an undefined method Illuminate\\Support\\Collection\<int, App\\Models\\PrItemAward\>\:\:load\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Services/PurchaseOrderGenerationService.php
-
-		-
 			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<int,int\>\:\:map\(\) contains unresolvable type\.$#'
 			identifier: argument.unresolvableType
 			count: 1
@@ -3417,12 +3411,6 @@ parameters:
 		-
 			message: '#^Parameter \#1 \$key of method Illuminate\\Support\\Collection\<int,array\<string, mixed\>\>\:\:unique\(\) contains unresolvable type\.$#'
 			identifier: argument.unresolvableType
-			count: 1
-			path: app/Services/PurchaseOrderGenerationService.php
-
-		-
-			message: '#^Parameter \#1 \$recipients of method App\\Services\\NotificationService\:\:send\(\) expects App\\Models\\User\|iterable\<App\\Models\\User\>\|null, Illuminate\\Database\\Eloquent\\Model given\.$#'
-			identifier: argument.type
 			count: 1
 			path: app/Services/PurchaseOrderGenerationService.php
 

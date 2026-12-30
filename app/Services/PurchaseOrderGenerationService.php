@@ -106,366 +106,401 @@ class PurchaseOrderGenerationService
             throw new InvalidArgumentException(__('purchasing.copy.one_or_more_selected_item_awards_could_not_be_found'));
         }
 
-        return DB::transaction(function () use ($awardIds, $awardReferences, $creator, $options) {
-            $prIds = $awardReferences->pluck('pr_id')->unique()->sort()->values()->all();
-            /** @var Collection<int, PurchaseRequisition> $lockedRequisitions */
-            $lockedRequisitions = PurchaseRequisition::query()
-                ->whereIn('id', $prIds)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get()
-                ->keyBy('id');
+        return DB::transaction(function () use ($awardIds, $awardReferences, $creator, $options): Collection {
+            $requisitions = $this->lockOpenRequisitions($awardReferences);
+            [$awards, $offerVersionIds] = $this->lockAwardsWithSources($awardIds, $awardReferences);
 
-            if ($lockedRequisitions->contains(fn (PurchaseRequisition $pr) => $pr->status === PurchaseRequisition::STATUS_CANCELLED)) {
-                throw new InvalidArgumentException(__('purchasing.copy.pr_cancelled_action_blocked'));
-            }
-            $lockedRequisitions->each(SealedOffers::assertOpened(...));
-
-            $prItemIds = $awardReferences->pluck('pr_item_id')->unique()->sort()->values()->all();
-            PrItem::query()
-                ->whereIn('id', $prItemIds)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
-
-            // Award writers lock PR items first, so these references are now stable.
-            $awardReferences = PrItemAward::query()
-                ->whereIn('id', $awardIds)
-                ->orderBy('id')
-                ->get(['id', 'quotation_id', 'quotation_item_id']);
-            if ($awardReferences->count() !== count($awardIds)) {
-                throw new InvalidArgumentException(__('purchasing.copy.one_or_more_selected_item_awards_changed_during_po_generation'));
-            }
-
-            $quotationIds = $awardReferences->pluck('quotation_id')->unique()->sort()->values()->all();
-            $lockedQuotations = Quotation::with(['supplier', 'exchange_rate'])
-                ->whereIn('id', $quotationIds)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get()->keyBy('id');
-
-            // NEG-18 last guard: threads lock after their quotations, in quotation id order (§5.7).
-            $offerVersionIds = [];
-            $guard = app(NegotiationAwardGuard::class);
-            foreach ($lockedQuotations as $lockedQuotation) {
-                $basis = $guard->assertAwardable($lockedQuotation);
-                $offerVersionIds[$lockedQuotation->id] = $basis?->id;
-            }
-
-            $quotationItemIds = $awardReferences->pluck('quotation_item_id')->unique()->sort()->values()->all();
-            $lockedQuotationItems = QuotationItem::query()
-                ->whereIn('id', $quotationItemIds)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get()->keyBy('id');
-
-            // Lock all awards last in the shared deterministic finalization order.
-            /** @var Collection<int, PrItemAward> $lockedAwards */
-            $lockedAwards = PrItemAward::query()
-                ->whereIn('id', $awardIds)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
-
-            if ($lockedAwards->count() !== count($awardIds)) {
-                throw new InvalidArgumentException(__('purchasing.copy.one_or_more_selected_item_awards_could_not_be_found'));
-            }
-
-            $lockedAwards->load(['prItem', 'purchaseRequisition']);
-            foreach ($lockedAwards as $award) {
-                $award->setRelation('quotation', $lockedQuotations->get($award->quotation_id));
-                $award->setRelation('quotationItem', $lockedQuotationItems->get($award->quotation_item_id));
-            }
             if (($options['require_single_supplier'] ?? false)
-                && $lockedAwards->pluck('supplier_id')->unique()->count() !== 1) {
+                && $awards->pluck('supplier_id')->unique()->count() !== 1) {
                 throw new InvalidArgumentException(__('purchasing.copy.select_awards_from_exactly_one_supplier_for_consolidation'));
             }
 
-            // Revalidate every award
-            foreach ($lockedAwards as $award) {
-                if ($award->purchase_order_id !== null) {
-                    throw new InvalidArgumentException(__('purchasing.guard_copy.award_assigned', ['award' => $award->id, 'item' => $award->pr_item_id, 'po' => $award->purchase_order_id]));
-                }
-
-                if (! $award->quotationItem || ! $award->quotationItem->is_available) {
-                    throw new InvalidArgumentException(__('purchasing.guard_copy.award_unavailable', ['award' => $award->id]));
-                }
-
-                if (! $award->quotation || ! in_array($award->quotation->status, Quotation::AWARD_ELIGIBLE_STATUSES, true)) {
-                    throw new InvalidArgumentException(__('purchasing.guard_copy.award_ineligible', ['award' => $award->id, 'status' => $award->quotation?->status]));
-                }
-            }
+            $this->assertAwardsStillOpen($awards);
 
             $writePath = ProcurementFeatures::orderedQuantityWriteEnabled();
             if ($writePath) {
-                $this->assertOrderable($lockedAwards, $options['selections'] ?? [], $creator);
+                $this->assertOrderable($awards, $options['selections'] ?? [], $creator);
             } else {
-                $this->assertLegacyOrderable($lockedAwards);
+                $this->assertLegacyOrderable($awards);
             }
 
-            // Group awards strictly by supplier_id (1 PO = exactly 1 supplier)
-            $groupedBySupplier = $lockedAwards->groupBy('supplier_id');
-            $createdPos = collect();
-            $affectedPrIds = $lockedAwards->pluck('pr_id')->unique()->values()->all();
+            // Every supplier group is validated before the first PO is inserted.
+            $plans = $awards->groupBy('supplier_id')
+                ->map(fn (Collection $supplierAwards, int $supplierId): array => $this->planSupplierOrder($supplierId, $supplierAwards, $requisitions, $options));
 
-            // Validate every supplier group's currency, logistics, and quotation uniqueness before inserting any PO.
-            $supplierPlans = [];
-            $currencyByAwardId = [];
-            foreach ($groupedBySupplier as $supplierId => $supplierAwards) {
-                $currencies = $supplierAwards->map(fn ($a) => $a->quotation?->currency)->filter()->unique();
-                if ($currencies->count() > 1) {
-                    throw new InvalidArgumentException(__('purchasing.guard_copy.multiple_currencies', ['supplier' => $supplierId, 'currencies' => $currencies->implode(', ')]));
-                }
-
-                $currency = $currencies->first() ?? 'USD';
-
-                // Q1 / I-11: one PO carries one Port of Discharge + Incoterms.
-                // Mixed PR values are rejected (never picked, never split).
-                [$portOfDischarge, $incoterm] = $this->uniformLogistics(
-                    $supplierAwards->pluck('pr_id')->unique()->sort()->values(),
-                    $lockedRequisitions
-                );
-                // D2: Allow Purchasing to confirm/override destination port at PO generation
-                $confirmedPort = $options['supplier_ports'][$supplierId] ?? ($options['port_of_discharge'] ?? null);
-                if (is_string($confirmedPort) && in_array($confirmedPort, LogisticsTerms::ports(), true)) {
-                    $portOfDischarge = $confirmedPort;
-                }
-
-                // Resolve snapshot exchange rate
-                $exchangeRateId = $supplierAwards->first()?->quotation?->exchange_rate_id;
-                if (! $exchangeRateId) {
-                    $latestRate = ExchangeRate::latestRate($currency);
-                    $exchangeRateId = $latestRate?->id;
-                }
-
-                // Verify quotation uniqueness for 1 Quotation -> max 1 PO invariant
-                $quotationIds = $supplierAwards->pluck('quotation_id')->unique()->values()->all();
-                $alreadyAssignedQuotations = DB::table('po_quotations')
-                    ->whereIn('quotation_id', $quotationIds)
-                    ->pluck('quotation_id');
-
-                if ($alreadyAssignedQuotations->isNotEmpty()) {
-                    throw new InvalidArgumentException(__('purchasing.guard_copy.quotation_assigned', ['quotation' => $alreadyAssignedQuotations->first()]));
-                }
-
-                foreach ($supplierAwards as $award) {
-                    $currencyByAwardId[$award->id] = $currency;
-                }
-
-                $supplierPlans[$supplierId] = [
-                    'awards' => $supplierAwards,
-                    'currency' => $currency,
-                    'port_of_discharge' => $portOfDischarge,
-                    'incoterm' => $incoterm,
-                    'exchange_rate_id' => $exchangeRateId,
-                    'quotation_ids' => $quotationIds,
-                ];
-            }
-
-            // Capture Historical Rules calculation snapshots BEFORE inserting the first PO
-            // so batch POs never include themselves or peer POs created in the same batch.
+            // Captured before the first PO insert so POs of this batch never
+            // count as their own reference.
             $snapshotService = app(ReferencePriceSnapshotService::class);
-            $precomputedReferenceBatch = $snapshotService->precomputeForAwards(
-                $lockedAwards,
-                $currencyByAwardId,
-                BusinessTime::now(),
-            );
+            $currencyByAwardId = [];
+            foreach ($plans as $plan) {
+                foreach ($plan['awards'] as $award) {
+                    $currencyByAwardId[$award->id] = $plan['currency'];
+                }
+            }
+            $referenceBatch = $snapshotService->precomputeForAwards($awards, $currencyByAwardId, BusinessTime::now());
 
-            foreach ($supplierPlans as $supplierId => $plan) {
-                $supplierAwards = $plan['awards'];
-                $currency = $plan['currency'];
-                $portOfDischarge = $plan['port_of_discharge'];
-                $incoterm = $plan['incoterm'];
-                $exchangeRateId = $plan['exchange_rate_id'];
-                $quotationIds = $plan['quotation_ids'];
+            $createdPos = collect();
+            foreach ($plans as $supplierId => $plan) {
+                $po = $this->createSupplierOrder($supplierId, $plan, $offerVersionIds, $creator, $options);
+                $this->linkAwards($po, $plan['awards'], $writePath, $creator);
 
-                // Determine estimated arrival & notes
-                $estimatedArrival = $options['estimated_arrivals'][$supplierId]
-                    ?? $options['estimated_arrival']
-                    ?? now()->addDays(14)->toDateString();
-
-                $notes = $options['supplier_notes'][$supplierId]
-                    ?? $options['notes']
-                    ?? null;
-
-                // 1. Create Purchase Order for this supplier
-                $po = PurchaseOrder::create([
-                    'supplier_id' => $supplierId,
-                    'currency' => $currency,
-                    'exchange_rate_id' => $exchangeRateId,
-                    'po_number' => PurchaseOrder::generatePoNumber(),
-                    'status' => 'active',
-                    'sales_contract_status' => PoSalesContractStatus::PENDING_SUPPLIER->value,
-                    'created_by' => $creator->id,
-                    'estimated_arrival' => $estimatedArrival,
-                    'notes' => $notes,
-                    'port_of_discharge' => $portOfDischarge,
-                    'incoterm' => $incoterm,
-                ]);
-                app(DocumentTimelineRecorder::class)->created(DocumentTimelineEvent::SUBJECT_PO, $po, $creator);
-
-                // 2. Attach quotations to PO via pivot po_quotations
-                $po->quotations()->attach(collect($quotationIds)->mapWithKeys(
-                    fn ($quotationId) => [$quotationId => ['negotiation_offer_version_id' => $offerVersionIds[$quotationId] ?? null]]
-                )->all());
-
-                // 3. Create default legacy po_documents
-                foreach (['invoice', 'bl', 'packing_list', 'form_e'] as $docType) {
-                    PoDocument::create([
-                        'po_id' => $po->id,
-                        'doc_type' => $docType,
-                        'status' => 'pending',
-                    ]);
+                foreach ($plan['awards'] as $award) {
+                    $snapshotService->persistAwardSnapshot($award, $po, $referenceBatch);
                 }
 
-                // 4. Link item awards to this PO
-                PrItemAward::whereIn('id', $supplierAwards->pluck('id'))
-                    ->update(['purchase_order_id' => $po->id]);
-
-                // 4b. M04-W: freeze ordered quantity, KG, price and amount once,
-                // in the transaction that creates the PO (I-1, I-17).
-                if ($writePath) {
-                    foreach ($supplierAwards as $award) {
-                        $this->freezeOrderedValues($award, $po, $creator);
-                    }
-                }
-
-                // 4b-ii. E3: Automatically record initial Material Progress as "Order Confirmed"
-                foreach ($supplierAwards as $award) {
-                    $initialOrderedQty = (int) ($award->ordered_qty ?? $award->quotationItem?->fulfillment_quantity ?? $award->prItem?->quantity_value ?? 1);
-                    PoItemProgressUpdate::create([
-                        'pr_item_award_id' => $award->id,
-                        'status' => PoItemProgressUpdate::STATUS_ORDER_CONFIRMED,
-                        'supplier_controlled_qty_snapshot' => max(1, $initialOrderedQty),
-                        'estimated_ready_date' => $award->quotation?->estimated_delivery,
-                        'note' => null,
-                        'updated_by' => $creator->id,
-                    ]);
-                }
-
-                // 4c. Historical Rules & immutable reference-price snapshot per award,
-                // linked to the precomputed calculation snapshot before PO insert.
-                foreach ($supplierAwards as $award) {
-                    $snapshotService->persistAwardSnapshot($award, $po, $precomputedReferenceBatch);
-                }
-
-                // 5. Update quotation status to accepted for participating quotations
-                $participatingQuotations = Quotation::with('items')->whereIn('id', $quotationIds)->get();
-                foreach ($participatingQuotations as $quotation) {
-                    $totalItemsCount = $quotation->items->count();
-                    $awardedItemsInThisPo = $supplierAwards->where('quotation_id', $quotation->id)->count();
-
-                    $notes = $quotation->reviewer_notes;
-                    if ($totalItemsCount > $awardedItemsInThisPo) {
-                        $partialNote = "Partial award: {$awardedItemsInThisPo} of {$totalItemsCount} items awarded to PO {$po->po_number}.";
-                        $notes = $notes ? "{$notes} | {$partialNote}" : $partialNote;
-                    }
-
-                    $qAttributes = [
-                        'reviewed_at' => now(),
-                        'reviewed_by' => $creator->id,
-                        'reviewer_notes' => $notes,
-                    ];
-                    if ($quotation->statusEnum() !== QuotationStatus::ACCEPTED) {
-                        app(QuotationStateEngine::class)->transition(
-                            model: $quotation,
-                            target: QuotationStatus::ACCEPTED,
-                            actor: $creator,
-                            metadata: ['attributes' => $qAttributes]
-                        );
-                    } else {
-                        $quotation->update($qAttributes);
-                    }
-                }
-
-                // 6. Notify supplier user
-                $supplierUser = $supplierAwards->first()?->supplier;
-                if ($supplierUser) {
-                    $this->notifications->send(
-                        $supplierUser,
-                        'po.issued',
-                        "po.issued:{$po->id}",
-                        'purchasing.copy.new_po_issued',
-                        'purchasing.notify.po_issued_body',
-                        route('supplier.purchase-orders.show', $po, absolute: false),
-                        'receipt text-primary',
-                        [
-                            'category' => NotificationCategory::OTHER,
-                            'po_id' => $po->id,
-                            'po_number' => $po->po_number,
-                        ],
-                        ['po' => $po->po_number],
-                    );
-                }
-
+                $this->acceptQuotations($po, $plan, $creator);
+                $this->notifySupplier($po, $plan['awards']->first()?->supplier);
                 $createdPos->push($po);
             }
 
-            // Phase 4: Coverage-based PR Completion and item-aware Quotation Rejection
-            foreach ($affectedPrIds as $prId) {
-                /** @var PurchaseRequisition|null $pr */
-                $pr = PurchaseRequisition::with(['items', 'awards'])->find($prId);
-                if (! $pr) {
-                    continue;
-                }
-
-                $totalItemsCount = $pr->items->count();
-                $awardedAndPoCount = $pr->awards
-                    ->whereNotNull('purchase_order_id')
-                    ->count();
-
-                // If all items are awarded and assigned to POs, mark PR completed
-                if ($totalItemsCount > 0 && $awardedAndPoCount === $totalItemsCount) {
-                    if ($pr->statusEnum() !== PurchaseRequisitionStatus::COMPLETED) {
-                        app(PurchaseRequisitionStateEngine::class)->transition(
-                            model: $pr,
-                            target: PurchaseRequisitionStatus::COMPLETED,
-                            actor: $creator
-                        );
-                    }
-
-                    // Now that all items are awarded and PR is finalized,
-                    // reject competing quotations for this PR that have ZERO winning items
-                    $participatingQuotationIds = $pr->awards
-                        ->whereNotNull('purchase_order_id')
-                        ->pluck('quotation_id')
-                        ->unique()
-                        ->all();
-
-                    $losingQuotations = Quotation::where('pr_id', $pr->id)
-                        ->whereNotIn('id', $participatingQuotationIds)
-                        ->whereIn('status', [Quotation::STATUS_SUBMITTED, 'revision_requested'])
-                        ->lockForUpdate()
-                        ->get();
-
-                    foreach ($losingQuotations as $losingQuotation) {
-                        app(QuotationStateEngine::class)->transition(
-                            model: $losingQuotation,
-                            target: QuotationStatus::REJECTED,
-                            actor: $creator,
-                            metadata: [
-                                'attributes' => [
-                                    'reviewed_at' => now(),
-                                    'reviewed_by' => $creator->id,
-                                    'reviewer_notes' => __('purchasing.copy.awarded_to_alternative_supplier_offers'),
-                                ],
-                            ]
-                        );
-                    }
-                } else {
-                    // Items still remain unresolved - ensure PR remains actionable (e.g. bidding)
-                    if ($pr->status !== 'bidding') {
-                        app(PurchaseRequisitionStateEngine::class)->transition(
-                            model: $pr,
-                            target: PurchaseRequisitionStatus::BIDDING,
-                            actor: $creator
-                        );
-                    }
-                }
+            foreach ($awards->pluck('pr_id')->unique() as $prId) {
+                $this->settleRequisition((int) $prId, $creator);
             }
 
             return $createdPos;
         });
+    }
+
+    /**
+     * First lock of the shared finalization order: purchase requisitions by id.
+     *
+     * @param  Collection<int, PrItemAward>  $awardReferences
+     * @return Collection<int, PurchaseRequisition>
+     */
+    private function lockOpenRequisitions(Collection $awardReferences): Collection
+    {
+        $requisitions = PurchaseRequisition::query()
+            ->whereIn('id', $awardReferences->pluck('pr_id')->unique()->sort()->values()->all())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+
+        if ($requisitions->contains(fn (PurchaseRequisition $pr) => $pr->status === PurchaseRequisition::STATUS_CANCELLED)) {
+            throw new InvalidArgumentException(__('purchasing.copy.pr_cancelled_action_blocked'));
+        }
+        $requisitions->each(SealedOffers::assertOpened(...));
+
+        return $requisitions;
+    }
+
+    /**
+     * Locks PR items, quotations (with their negotiation threads), quotation
+     * items and finally the awards, each by id.
+     *
+     * @param  array<int, int>  $awardIds
+     * @param  Collection<int, PrItemAward>  $awardReferences
+     * @return array{0: Collection<int, PrItemAward>, 1: array<int, int|null>} awards and offer version id per quotation
+     */
+    private function lockAwardsWithSources(array $awardIds, Collection $awardReferences): array
+    {
+        PrItem::query()
+            ->whereIn('id', $awardReferences->pluck('pr_item_id')->unique()->sort()->values()->all())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        // Award writers lock PR items first, so these references are now stable.
+        $awardReferences = PrItemAward::query()
+            ->whereIn('id', $awardIds)
+            ->orderBy('id')
+            ->get(['id', 'quotation_id', 'quotation_item_id']);
+        if ($awardReferences->count() !== count($awardIds)) {
+            throw new InvalidArgumentException(__('purchasing.copy.one_or_more_selected_item_awards_changed_during_po_generation'));
+        }
+
+        $quotations = Quotation::with(['supplier', 'exchange_rate'])
+            ->whereIn('id', $awardReferences->pluck('quotation_id')->unique()->sort()->values()->all())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()->keyBy('id');
+
+        // NEG-18 last guard: threads lock after their quotations, in quotation id order (§5.7).
+        $offerVersionIds = [];
+        $guard = app(NegotiationAwardGuard::class);
+        foreach ($quotations as $quotation) {
+            $offerVersionIds[$quotation->id] = $guard->assertAwardable($quotation)?->id;
+        }
+
+        $quotationItems = QuotationItem::query()
+            ->whereIn('id', $awardReferences->pluck('quotation_item_id')->unique()->sort()->values()->all())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()->keyBy('id');
+
+        $awards = PrItemAward::query()
+            ->whereIn('id', $awardIds)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+        if ($awards->count() !== count($awardIds)) {
+            throw new InvalidArgumentException(__('purchasing.copy.one_or_more_selected_item_awards_could_not_be_found'));
+        }
+
+        $awards->load(['prItem', 'purchaseRequisition']);
+        foreach ($awards as $award) {
+            $award->setRelation('quotation', $quotations->get($award->quotation_id));
+            $award->setRelation('quotationItem', $quotationItems->get($award->quotation_item_id));
+        }
+
+        return [$awards, $offerVersionIds];
+    }
+
+    /** @param  Collection<int, PrItemAward>  $awards */
+    private function assertAwardsStillOpen(Collection $awards): void
+    {
+        foreach ($awards as $award) {
+            if ($award->purchase_order_id !== null) {
+                throw new InvalidArgumentException(__('purchasing.guard_copy.award_assigned', ['award' => $award->id, 'item' => $award->pr_item_id, 'po' => $award->purchase_order_id]));
+            }
+
+            if (! $award->quotationItem || ! $award->quotationItem->is_available) {
+                throw new InvalidArgumentException(__('purchasing.guard_copy.award_unavailable', ['award' => $award->id]));
+            }
+
+            if (! $award->quotation || ! in_array($award->quotation->status, Quotation::AWARD_ELIGIBLE_STATUSES, true)) {
+                throw new InvalidArgumentException(__('purchasing.guard_copy.award_ineligible', ['award' => $award->id, 'status' => $award->quotation?->status]));
+            }
+        }
+    }
+
+    /**
+     * One PO carries one currency, one Port of Discharge + Incoterms (Q1 / I-11:
+     * mixed PR values are rejected), and quotations that have no PO yet.
+     *
+     * @param  Collection<int, PrItemAward>  $awards
+     * @param  Collection<int, PurchaseRequisition>  $requisitions
+     * @param  array<string, mixed>  $options
+     * @return array{
+     *     awards: Collection<int, PrItemAward>,
+     *     currency: string,
+     *     port_of_discharge: ?string,
+     *     incoterm: ?string,
+     *     exchange_rate_id: ?int,
+     *     quotation_ids: array<int, int>
+     * }
+     */
+    private function planSupplierOrder(int $supplierId, Collection $awards, Collection $requisitions, array $options): array
+    {
+        $currencies = $awards->map(fn (PrItemAward $award) => $award->quotation?->currency)->filter()->unique();
+        if ($currencies->count() > 1) {
+            throw new InvalidArgumentException(__('purchasing.guard_copy.multiple_currencies', ['supplier' => $supplierId, 'currencies' => $currencies->implode(', ')]));
+        }
+        $currency = $currencies->first() ?? 'USD';
+
+        [$portOfDischarge, $incoterm] = $this->uniformLogistics(
+            $awards->pluck('pr_id')->unique()->sort()->values(),
+            $requisitions
+        );
+        // D2: Purchasing may confirm or override the destination port at PO generation.
+        $confirmedPort = $options['supplier_ports'][$supplierId] ?? ($options['port_of_discharge'] ?? null);
+        if (is_string($confirmedPort) && in_array($confirmedPort, LogisticsTerms::ports(), true)) {
+            $portOfDischarge = $confirmedPort;
+        }
+
+        $exchangeRateId = $awards->first()?->quotation?->exchange_rate_id ?: ExchangeRate::latestRate($currency)?->id;
+
+        $quotationIds = $awards->pluck('quotation_id')->unique()->values()->all();
+        $alreadyAssignedQuotations = DB::table('po_quotations')
+            ->whereIn('quotation_id', $quotationIds)
+            ->pluck('quotation_id');
+        if ($alreadyAssignedQuotations->isNotEmpty()) {
+            throw new InvalidArgumentException(__('purchasing.guard_copy.quotation_assigned', ['quotation' => $alreadyAssignedQuotations->first()]));
+        }
+
+        return [
+            'awards' => $awards,
+            'currency' => $currency,
+            'port_of_discharge' => $portOfDischarge,
+            'incoterm' => $incoterm,
+            'exchange_rate_id' => $exchangeRateId,
+            'quotation_ids' => $quotationIds,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $plan  from planSupplierOrder()
+     * @param  array<int, int|null>  $offerVersionIds
+     * @param  array<string, mixed>  $options
+     */
+    private function createSupplierOrder(int $supplierId, array $plan, array $offerVersionIds, User $creator, array $options): PurchaseOrder
+    {
+        $po = PurchaseOrder::create([
+            'supplier_id' => $supplierId,
+            'currency' => $plan['currency'],
+            'exchange_rate_id' => $plan['exchange_rate_id'],
+            'po_number' => PurchaseOrder::generatePoNumber(),
+            'status' => 'active',
+            'sales_contract_status' => PoSalesContractStatus::PENDING_SUPPLIER->value,
+            'created_by' => $creator->id,
+            'estimated_arrival' => $options['estimated_arrivals'][$supplierId]
+                ?? $options['estimated_arrival']
+                ?? now()->addDays(14)->toDateString(),
+            'notes' => $options['supplier_notes'][$supplierId] ?? $options['notes'] ?? null,
+            'port_of_discharge' => $plan['port_of_discharge'],
+            'incoterm' => $plan['incoterm'],
+        ]);
+        app(DocumentTimelineRecorder::class)->created(DocumentTimelineEvent::SUBJECT_PO, $po, $creator);
+
+        $po->quotations()->attach(collect($plan['quotation_ids'])->mapWithKeys(
+            fn ($quotationId) => [$quotationId => ['negotiation_offer_version_id' => $offerVersionIds[$quotationId] ?? null]]
+        )->all());
+
+        foreach (['invoice', 'bl', 'packing_list', 'form_e'] as $docType) {
+            PoDocument::create([
+                'po_id' => $po->id,
+                'doc_type' => $docType,
+                'status' => 'pending',
+            ]);
+        }
+
+        return $po;
+    }
+
+    /**
+     * Ordered values are frozen once, in the transaction that creates the PO
+     * (I-1, I-17); material progress starts at "Order Confirmed" (E3).
+     *
+     * @param  Collection<int, PrItemAward>  $awards
+     */
+    private function linkAwards(PurchaseOrder $po, Collection $awards, bool $freezeOrderedValues, User $creator): void
+    {
+        PrItemAward::whereIn('id', $awards->pluck('id'))
+            ->update(['purchase_order_id' => $po->id]);
+
+        if ($freezeOrderedValues) {
+            foreach ($awards as $award) {
+                $this->freezeOrderedValues($award, $po, $creator);
+            }
+        }
+
+        foreach ($awards as $award) {
+            $initialOrderedQty = (int) ($award->ordered_qty ?? $award->quotationItem?->fulfillment_quantity ?? $award->prItem?->quantity_value ?? 1);
+            PoItemProgressUpdate::create([
+                'pr_item_award_id' => $award->id,
+                'status' => PoItemProgressUpdate::STATUS_ORDER_CONFIRMED,
+                'supplier_controlled_qty_snapshot' => max(1, $initialOrderedQty),
+                'estimated_ready_date' => $award->quotation?->estimated_delivery,
+                'note' => null,
+                'updated_by' => $creator->id,
+            ]);
+        }
+    }
+
+    /** @param  array<string, mixed>  $plan  from planSupplierOrder() */
+    private function acceptQuotations(PurchaseOrder $po, array $plan, User $creator): void
+    {
+        foreach (Quotation::with('items')->whereIn('id', $plan['quotation_ids'])->get() as $quotation) {
+            $totalItemsCount = $quotation->items->count();
+            $awardedItemsCount = $plan['awards']->where('quotation_id', $quotation->id)->count();
+
+            $notes = $quotation->reviewer_notes;
+            if ($totalItemsCount > $awardedItemsCount) {
+                $partialNote = "Partial award: {$awardedItemsCount} of {$totalItemsCount} items awarded to PO {$po->po_number}.";
+                $notes = $notes ? "{$notes} | {$partialNote}" : $partialNote;
+            }
+
+            $attributes = [
+                'reviewed_at' => now(),
+                'reviewed_by' => $creator->id,
+                'reviewer_notes' => $notes,
+            ];
+            if ($quotation->statusEnum() === QuotationStatus::ACCEPTED) {
+                $quotation->update($attributes);
+
+                continue;
+            }
+
+            app(QuotationStateEngine::class)->transition(
+                model: $quotation,
+                target: QuotationStatus::ACCEPTED,
+                actor: $creator,
+                metadata: ['attributes' => $attributes]
+            );
+        }
+    }
+
+    private function notifySupplier(PurchaseOrder $po, ?User $supplier): void
+    {
+        if (! $supplier) {
+            return;
+        }
+
+        $this->notifications->send(
+            $supplier,
+            'po.issued',
+            "po.issued:{$po->id}",
+            'purchasing.copy.new_po_issued',
+            'purchasing.notify.po_issued_body',
+            route('supplier.purchase-orders.show', $po, absolute: false),
+            'receipt text-primary',
+            [
+                'category' => NotificationCategory::OTHER,
+                'po_id' => $po->id,
+                'po_number' => $po->po_number,
+            ],
+            ['po' => $po->po_number],
+        );
+    }
+
+    /**
+     * A PR completes only when every item is on a PO; until then it stays in
+     * bidding and competing quotations remain open.
+     */
+    private function settleRequisition(int $prId, User $creator): void
+    {
+        $pr = PurchaseRequisition::with(['items', 'awards'])->find($prId);
+        if (! $pr) {
+            return;
+        }
+
+        $orderedAwards = $pr->awards->whereNotNull('purchase_order_id');
+        if ($pr->items->isEmpty() || $orderedAwards->count() !== $pr->items->count()) {
+            if ($pr->status !== 'bidding') {
+                app(PurchaseRequisitionStateEngine::class)->transition(
+                    model: $pr,
+                    target: PurchaseRequisitionStatus::BIDDING,
+                    actor: $creator
+                );
+            }
+
+            return;
+        }
+
+        if ($pr->statusEnum() !== PurchaseRequisitionStatus::COMPLETED) {
+            app(PurchaseRequisitionStateEngine::class)->transition(
+                model: $pr,
+                target: PurchaseRequisitionStatus::COMPLETED,
+                actor: $creator
+            );
+        }
+
+        $this->rejectLosingQuotations($pr, $orderedAwards->pluck('quotation_id')->unique()->all(), $creator);
+    }
+
+    /** @param  array<int, int>  $winningQuotationIds */
+    private function rejectLosingQuotations(PurchaseRequisition $pr, array $winningQuotationIds, User $creator): void
+    {
+        $losingQuotations = Quotation::where('pr_id', $pr->id)
+            ->whereNotIn('id', $winningQuotationIds)
+            ->whereIn('status', [Quotation::STATUS_SUBMITTED, 'revision_requested'])
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($losingQuotations as $quotation) {
+            app(QuotationStateEngine::class)->transition(
+                model: $quotation,
+                target: QuotationStatus::REJECTED,
+                actor: $creator,
+                metadata: [
+                    'attributes' => [
+                        'reviewed_at' => now(),
+                        'reviewed_by' => $creator->id,
+                        'reviewer_notes' => __('purchasing.copy.awarded_to_alternative_supplier_offers'),
+                    ],
+                ]
+            );
+        }
     }
 
     /**
