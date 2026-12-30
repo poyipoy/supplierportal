@@ -1117,30 +1117,6 @@ parameters:
 			path: app/Http/Controllers/Purchasing/PriceComparisonAwardController.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\PurchaseOrder\:\:\$active_claim_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Purchasing/PurchaseOrderController.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\PurchaseOrder\:\:\$has_active_shipments\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Http/Controllers/Purchasing/PurchaseOrderController.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\PurchaseOrder\:\:\$latest_ng_inspection_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Purchasing/PurchaseOrderController.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\PurchaseOrder\:\:\$resolved_total_idr\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Purchasing/PurchaseOrderController.php
-
-		-
 			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:map\(\) expects callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: string, Closure\(App\\Models\\PrItemAward\)\: string given\.$#'
 			identifier: argument.type
 			count: 1
@@ -1172,18 +1148,6 @@ parameters:
 
 		-
 			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:map\(\) expects callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: array\{line_no\: int, material_name\: string, hs_code\: non\-falsy\-string\|null, shape\: non\-falsy\-string\|null, shape_label\: string, dimension_label\: mixed, quantity\: int, quantity_formatted\: string, unit_weight_kg\: string, unit_weight_kg_formatted\: non\-falsy\-string, total_weight_kg\: string, total_weight_kg_formatted\: non\-falsy\-string, remark\: string\|null\}, Closure\(App\\Models\\PrItem, int\)\: array\{line_no\: int, material_name\: string, hs_code\: non\-falsy\-string\|null, shape\: non\-falsy\-string\|null, shape_label\: string, dimension_label\: mixed, quantity\: int, quantity_formatted\: string, unit_weight_kg\: string, unit_weight_kg_formatted\: non\-falsy\-string, total_weight_kg\: string, total_weight_kg_formatted\: non\-falsy\-string, remark\: string\|null\} given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Purchasing/PurchaseRequisitionController.php
-
-		-
-			message: '#^Parameter \#1 \$deadline of static method App\\Support\\Grid\\QuotationDeadlineGrid\:\:cell\(\) expects DateTimeInterface\|null, string\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Purchasing/PurchaseRequisitionController.php
-
-		-
-			message: '#^Parameter \#1 \$deadline of static method App\\Support\\Procurement\\QuotationDeadline\:\:assertSubmittable\(\) expects DateTimeInterface\|null, string\|null given\.$#'
 			identifier: argument.type
 			count: 1
 			path: app/Http/Controllers/Purchasing/PurchaseRequisitionController.php
@@ -1369,40 +1333,10 @@ parameters:
 			path: app/Http/Controllers/Supplier/PurchasingRequestController.php
 
 		-
-			message: '#^Parameter \#1 \$deadline of static method App\\Support\\Grid\\QuotationDeadlineGrid\:\:cell\(\) expects DateTimeInterface\|null, string\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Supplier/PurchasingRequestController.php
-
-		-
 			message: '#^Access to protected property App\\Models\\PurchaseRequisition\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\PurchaseRequisition\>\:\:\$items\.$#'
 			identifier: property.protected
 			count: 3
 			path: app/Http/Controllers/Supplier/QuotationController.php
-
-		-
-			message: '#^Parameter \#1 \$at of static method App\\Support\\Procurement\\QuotationDeadline\:\:iso\(\) expects DateTimeInterface\|null, string\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Supplier/QuotationController.php
-
-		-
-			message: '#^Parameter \#1 \$deadline of static method App\\Support\\Grid\\QuotationDeadlineGrid\:\:cell\(\) expects DateTimeInterface\|null, string\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Supplier/QuotationController.php
-
-		-
-			message: '#^Parameter \#1 \$value of method App\\Services\\RegionalDisplayFormatter\:\:zonedTimestamp\(\) expects DateTimeInterface, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Supplier/QuotationController.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\PurchaseOrder\:\:\$has_active_shipments\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Http/Controllers/Supplier/SupplierPurchaseOrderController.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\PurchaseOrder\:\:\$latest_claim_id\.$#'
@@ -1412,12 +1346,6 @@ parameters:
 
 		-
 			message: '#^Access to an undefined property App\\Models\\PurchaseOrder\:\:\$pending_claim_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Supplier/SupplierPurchaseOrderController.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\PurchaseOrder\:\:\$resolved_total_idr\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Http/Controllers/Supplier/SupplierPurchaseOrderController.php
@@ -1855,12 +1783,6 @@ parameters:
 			path: app/Models/PurchaseRequisition.php
 
 		-
-			message: '#^Parameter \#1 \$deadline of static method App\\Support\\Procurement\\QuotationDeadline\:\:isPassed\(\) expects DateTimeInterface, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Models/PurchaseRequisition.php
-
-		-
 			message: '#^Method App\\Models\\Quotation\:\:getFirstPurchaseOrderAttribute\(\) should return App\\Models\\PurchaseOrder\|null but returns Illuminate\\Database\\Eloquent\\Model\|null\.$#'
 			identifier: return.type
 			count: 1
@@ -2201,12 +2123,6 @@ parameters:
 			identifier: return.type
 			count: 1
 			path: app/Services/Ga/GaVerificationService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\PurchaseOrder\:\:\$has_active_shipments\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Services/GlobalSearch/Providers/ImportPurchaseOrderProvider.php
 
 		-
 			message: '#^Parameter \#1 \$account of method App\\Services\\GlobalSearch\\SearchProvider\:\:supplierName\(\) expects App\\Models\\User\|null, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
@@ -3325,30 +3241,6 @@ parameters:
 			path: app/Services/Procurement/PurchaseOrderDeliveryMetricsService.php
 
 		-
-			message: '#^Parameter \#1 \$deadline of static method App\\Support\\Procurement\\QuotationDeadline\:\:assertSubmittable\(\) expects DateTimeInterface\|null, string\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/Procurement/PurchaseRequisitionSubmissionService.php
-
-		-
-			message: '#^Cannot call method getTimestamp\(\) on string\.$#'
-			identifier: method.nonObject
-			count: 2
-			path: app/Services/Procurement/QuotationDeadlineService.php
-
-		-
-			message: '#^Parameter \#4 \$previous of method App\\Services\\Procurement\\QuotationDeadlineService\:\:record\(\) expects DateTimeInterface\|null, string\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/Procurement/QuotationDeadlineService.php
-
-		-
-			message: '#^Parameter \#5 \$deadline of method App\\Services\\Procurement\\QuotationDeadlineService\:\:record\(\) expects DateTimeInterface, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/Procurement/QuotationDeadlineService.php
-
-		-
 			message: '#^Method App\\Services\\Procurement\\QuotationSubmissionService\:\:cloneMtcAttachment\(\) should return App\\Models\\Attachment\|null but returns Illuminate\\Database\\Eloquent\\Model\.$#'
 			identifier: return.type
 			count: 1
@@ -3393,7 +3285,7 @@ parameters:
 		-
 			message: '#^Cannot call method getTimestamp\(\) on string\.$#'
 			identifier: method.nonObject
-			count: 2
+			count: 1
 			path: app/Services/Procurement/SlaWatchdogService.php
 
 		-
@@ -3412,12 +3304,6 @@ parameters:
 			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:filter\(\) expects \(callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: bool\)\|null, Closure\(App\\Models\\User\)\: bool given\.$#'
 			identifier: argument.type
 			count: 1
-			path: app/Services/Procurement/SlaWatchdogService.php
-
-		-
-			message: '#^Parameter \#1 \$now of method App\\Support\\BusinessCalendar\:\:slaCutoff\(\) expects DateTimeInterface, string\|null given\.$#'
-			identifier: argument.type
-			count: 2
 			path: app/Services/Procurement/SlaWatchdogService.php
 
 		-
@@ -4418,12 +4304,6 @@ parameters:
 
 		-
 			message: '#^Parameter \#1 \$value of method App\\Services\\RegionalDisplayFormatter\:\:zonedTimestamp\(\) expects DateTimeInterface, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Support/Procurement/SealedOffers.php
-
-		-
-			message: '#^Parameter \#1 \$value of method App\\Services\\RegionalDisplayFormatter\:\:zonedTimestamp\(\) expects DateTimeInterface, string\|null given\.$#'
 			identifier: argument.type
 			count: 1
 			path: app/Support/Procurement/SealedOffers.php

@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
+ * @property Carbon|null $quotation_deadline_at
  * @property string $status enum widened by raw SQL migrations
  */
 class PurchaseRequisition extends Model

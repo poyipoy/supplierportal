@@ -31,6 +31,10 @@ use Illuminate\Support\Facades\DB;
  * @property Carbon|null $actual_arrival
  * @property string $currency enum widened by raw SQL migrations
  * @property string $status enum widened by raw SQL migrations
+ * @property-read string|null $resolved_total_idr query alias, see withResolvedTotalIdr()
+ * @property-read bool|int|null $has_active_shipments query alias
+ * @property-read int|null $active_claim_id query alias
+ * @property-read int|null $latest_ng_inspection_id query alias
  */
 class PurchaseOrder extends Model
 {
