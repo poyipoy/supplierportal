@@ -463,7 +463,7 @@ export function supplierRegistrationWizard(initialConfig = null) {
                     triggerElement: triggerEl,
                 });
                 if (!ok && this._localeSwitchSeq === switchSeq) {
-                    this.currentLocale = prevLocale;
+                    this.currentLocale = document.documentElement.lang || prevLocale;
                 }
                 return;
             }

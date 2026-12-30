@@ -137,7 +137,7 @@ export function bootWorkspaceShell() {
 
     let hasCompletedInitialSync = false;
     let localeSyncSeq = 0;
-    const syncedLocaleFrames = new Set();
+    const syncedLocaleFrames = new Map();
     const pendingLocaleSyncFrames = new Map();
     let latestLocalePayload = null;
 
@@ -3285,7 +3285,8 @@ export function bootWorkspaceShell() {
     };
 
     const syncFrameLocale = async (frameId, iframe, payload = null, { seq = null } = {}) => {
-        if (!frameId || !iframe || frames.get(frameId) !== iframe || syncedLocaleFrames.has(frameId)) {
+        const requestedLocale = payload?.locale || latestLocalePayload?.locale || document.documentElement?.lang || 'en';
+        if (!frameId || !iframe || frames.get(frameId) !== iframe || syncedLocaleFrames.get(frameId)?.locale === requestedLocale) {
             return false;
         }
 
@@ -3296,8 +3297,6 @@ export function bootWorkspaceShell() {
         } catch {
             return false;
         }
-
-        pendingLocaleSyncFrames.delete(frameId);
 
         if (typeof childWin.AdasiLocaleSwitcher?.syncLocaleInPlace !== 'function') {
             const ctx = store.getFrameContext(frameId);
@@ -3320,17 +3319,23 @@ export function bootWorkspaceShell() {
             pagination_label: payload?.pagination_label ?? latestLocalePayload?.pagination_label ?? null,
         };
 
-        syncedLocaleFrames.add(frameId);
+        const attempt = { locale: resolvedPayload.locale };
+        syncedLocaleFrames.set(frameId, attempt);
         try {
             const res = await childWin.AdasiLocaleSwitcher.syncLocaleInPlace(resolvedPayload);
-            if (seq !== null && seq !== localeSyncSeq) return false;
+            if (syncedLocaleFrames.get(frameId) !== attempt || resolvedPayload.locale !== document.documentElement?.lang
+                || (seq !== null && seq !== localeSyncSeq)) return false;
             if (!applySyncedFrameTitle(frameId, iframe, res)) return false;
+            pendingLocaleSyncFrames.delete(frameId);
             forceRebuildAllTabs();
+            if (store.activeFrame()?.frameId === frameId) {
+                childWin.AdasiLocaleSwitcher.prepareLocale?.(resolvedPayload.locale === 'id' ? 'en' : 'id');
+            }
             return true;
         } catch {
             return false;
         } finally {
-            syncedLocaleFrames.delete(frameId);
+            if (syncedLocaleFrames.get(frameId) === attempt) syncedLocaleFrames.delete(frameId);
         }
     };
 
@@ -3338,7 +3343,10 @@ export function bootWorkspaceShell() {
         const topLocale = document.documentElement?.lang;
         const embedLocale = frameDoc?.documentElement?.lang;
         const isPending = pendingLocaleSyncFrames.has(frameId);
-        if (!topLocale || (!isPending && (!embedLocale || embedLocale === topLocale)) || syncedLocaleFrames.has(frameId)) {
+        if (topLocale && embedLocale === topLocale && !isPending && store.activeFrame()?.frameId === frameId) {
+            frameWin?.AdasiLocaleSwitcher?.prepareLocale?.(topLocale === 'id' ? 'en' : 'id');
+        }
+        if (!topLocale || (!isPending && (!embedLocale || embedLocale === topLocale)) || syncedLocaleFrames.get(frameId)?.locale === topLocale) {
             return;
         }
         const queuedPayload = pendingLocaleSyncFrames.get(frameId) || latestLocalePayload || { locale: topLocale };
@@ -6892,8 +6900,6 @@ export function bootWorkspaceShell() {
             try {
                 const childWin = iframe.contentWindow;
                 if (!childWin || !isSameOriginUrl(childWin.location?.href, origin)) return;
-                // Hot-swap JS dictionaries immediately with zero network cost while DOM morphing waits in queue
-                childWin.AdasiLocaleSwitcher?.syncLocaleDictionaries?.(syncPayload);
             } catch {}
             pendingLocaleSyncFrames.set(frameId, syncPayload);
             backgroundFrameIds.push(frameId);
@@ -6901,6 +6907,7 @@ export function bootWorkspaceShell() {
 
         // Priority 1: Sync active visible tab immediately with zero background contention
         if (activeFrameId && activeIframe) {
+            pendingLocaleSyncFrames.set(activeFrameId, syncPayload);
             await syncFrameLocale(activeFrameId, activeIframe, syncPayload, { seq });
             if (seq !== localeSyncSeq) return;
         }
@@ -6922,6 +6929,17 @@ export function bootWorkspaceShell() {
             await syncFrameLocale(frameId, bgIframe, syncPayload, { seq });
         }
     });
+
+    const warmActiveFrameLocale = (event) => {
+        const option = event.target?.closest?.('[data-locale-option], .lang-pill-btn');
+        const frame = frames.get(store.activeFrame()?.frameId);
+        if (!option || !frame) return;
+        try {
+            frame.contentWindow?.AdasiLocaleSwitcher?.prepareLocale?.(option.dataset?.localeOption || option.value);
+        } catch { /* The frame is no longer same-origin. */ }
+    };
+    document.addEventListener('pointerover', warmActiveFrameLocale);
+    document.addEventListener('focusin', warmActiveFrameLocale);
 
     const frameIdForWindow = (frameWin) => {
         for (const [frameId, iframe] of frames.entries()) {
@@ -6947,6 +6965,14 @@ export function bootWorkspaceShell() {
 
     const api = Object.freeze({
         whenInitialFrameReady: () => initialReadyPromise,
+        previewActiveLocale(locale) {
+            const frame = frames.get(store.activeFrame()?.frameId);
+            try {
+                return frame?.contentWindow?.AdasiLocaleSwitcher?.previewVisualLocale?.(locale) || null;
+            } catch {
+                return null;
+            }
+        },
         openUrl(url, options = {}) {
             openNewWorkspace({ url, ...options });
         },

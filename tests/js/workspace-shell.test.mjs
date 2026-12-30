@@ -2706,7 +2706,8 @@ test('workspace-shell.js consumes single-RTT workspace_config, prioritizes activ
 
     assert.equal(shellJs.includes('detail.workspace_config || parseWorkspaceConfigFromDocument(detail.document)'), true);
     assert.equal(shellJs.includes('const pendingLocaleSyncFrames = new Map();'), true);
-    assert.equal(shellJs.includes('childWin.AdasiLocaleSwitcher?.syncLocaleDictionaries?.(syncPayload)'), true);
+    assert.equal(shellJs.includes('syncedLocaleFrames.get(frameId) !== attempt'), true);
+    assert.equal(shellJs.includes('prepareLocale?.(option.dataset?.localeOption || option.value)'), true);
     assert.equal(shellJs.includes('await syncFrameLocale(activeFrameId, activeIframe, syncPayload, { seq });'), true);
     assert.equal(shellJs.includes('for (const frameId of backgroundFrameIds)'), true);
     assert.equal(shellJs.includes('pendingLocaleSyncFrames.delete(frameId);'), true);

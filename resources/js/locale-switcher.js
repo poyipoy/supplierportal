@@ -6,12 +6,11 @@ import { isSameOriginUrl } from './async-form-submit.js';
  *
  * Processes language switching ('id' | 'en') via server-side endpoints without
  * triggering a full browser reload:
- * 1. Optimistically switches the header segmented control (`[ ID | EN ]`).
- * 2. Sends `POST /locale` with CSRF protection to persist user preference & session.
- * 3. Hot-swaps `window.AdasiI18n` and invalidates tab caches.
- * 4. Fetches the server-rendered HTML of the current page and performs non-destructive
- *    DOM morphing (`morphDomTree`) so all server-translated labels/headings/menus update
- *    in place while preserving live form inputs, passwords, and `<input type="file">` files.
+ * 1. Prepares a request-scoped alternate-language render when the page permits it.
+ * 2. Applies prepared text or a reversible previous translation immediately on selection.
+ * 3. Serializes CSRF-protected preference writes, then commits runtime dictionaries and
+ *    workspace metadata. A failed write reverses the optimistic visual changes.
+ * 4. Falls back to a fresh localized HTML response while preserving form values and files.
  */
 
 const ACTIVE_PILL_CLASSES = [
@@ -29,6 +28,8 @@ const INACTIVE_PILL_CLASSES = [
     'tw:font-semibold',
     'tw:hover:text-on-surface',
 ];
+
+const PREVIEW_TTL_MS = 15000;
 
 const TRANSLATED_ATTRIBUTES = [
     'aria-label',
@@ -134,7 +135,44 @@ export function applySegmentedButtonState(root, activeLocale, busy = false) {
  * from `serverRoot` into `liveRoot` while preserving user-typed form values,
  * `<input type="file">` FileList objects, Alpine state, and event listeners.
  */
-function morphChildNodes(liveParent, serverParent) {
+function reversibleChange(read, write, from, to) {
+    return () => {
+        if (read() !== from) return null;
+        write(to);
+        return reversibleChange(read, write, to, from);
+    };
+}
+
+function reversiblePatch(operations, refresh) {
+    return () => {
+        const inverse = [];
+        for (const operation of [...operations].reverse()) {
+            const changed = operation();
+            if (changed) inverse.push(changed);
+        }
+        refresh();
+        return reversiblePatch(inverse, refresh);
+    };
+}
+
+function replaceProperty(node, property, value, undo) {
+    const previous = node[property];
+    if (previous === value) return;
+    node[property] = value;
+    undo?.push(reversibleChange(() => node[property], (next) => { node[property] = next; }, value, previous));
+}
+
+function replaceAttribute(node, name, value, undo) {
+    const previous = node.getAttribute?.(name);
+    if (previous === value) return;
+    node.setAttribute?.(name, value);
+    undo?.push(reversibleChange(() => node.getAttribute?.(name), (next) => {
+        if (next == null) node.removeAttribute?.(name);
+        else node.setAttribute?.(name, next);
+    }, value, previous));
+}
+
+function morphChildNodes(liveParent, serverParent, undo) {
     const liveChildren = Array.from(liveParent.childNodes || []);
     const serverChildren = Array.from(serverParent.childNodes || []);
 
@@ -146,7 +184,7 @@ function morphChildNodes(liveParent, serverParent) {
 
         // AdasiSelect wraps the live SELECT; the server still returns a native SELECT.
         if (liveChild.hasAttribute?.('data-adasi-select') && serverChild.tagName === 'SELECT') {
-            morphDomTree(liveChild.querySelector?.('select'), serverChild);
+            morphDomTree(liveChild.querySelector?.('select'), serverChild, undo);
             li++;
             si++;
             continue;
@@ -156,7 +194,7 @@ function morphChildNodes(liveParent, serverParent) {
             liveChild.nodeType === serverChild.nodeType
             && (liveChild.nodeType !== 1 || liveChild.tagName === serverChild.tagName)
         ) {
-            morphDomTree(liveChild, serverChild);
+            morphDomTree(liveChild, serverChild, undo);
             li++;
             si++;
             continue;
@@ -177,26 +215,28 @@ function morphChildNodes(liveParent, serverParent) {
     }
 }
 
-export function morphDomTree(liveRoot, serverRoot) {
+export function morphDomTree(liveRoot, serverRoot, undo = null) {
     if (!liveRoot || !serverRoot) return;
 
     if (liveRoot.nodeType === 3 && serverRoot.nodeType === 3) {
-        if (liveRoot.nodeValue !== serverRoot.nodeValue) {
-            liveRoot.nodeValue = serverRoot.nodeValue;
-        }
+        replaceProperty(liveRoot, 'nodeValue', serverRoot.nodeValue, undo);
         return;
     }
 
     if (liveRoot.nodeType !== 1 || serverRoot.nodeType !== 1) return;
     if (liveRoot.tagName !== serverRoot.tagName) return;
-    if (liveRoot.matches?.('[data-locale-ignore], script, style, svg, canvas, iframe')) return;
+    if (liveRoot.matches?.('[data-locale-ignore], [data-adasi-ag-grid-viewport], script, style, svg, canvas, iframe')) return;
+    const liveId = liveRoot.getAttribute?.('id');
+    const serverId = serverRoot.getAttribute?.('id');
+    if (liveId && serverId && liveId !== serverId) return;
 
     // 1. Sync translated attributes from allowlist
-    for (const attr of TRANSLATED_ATTRIBUTES) {
+    const attributes = serverRoot.getAttributeNames?.()?.filter((name) => TRANSLATED_ATTRIBUTES.includes(name)) || TRANSLATED_ATTRIBUTES;
+    for (const attr of attributes) {
         const serverVal = serverRoot.getAttribute?.(attr);
         if (serverVal !== null && serverVal !== undefined) {
             if (liveRoot.getAttribute?.(attr) !== serverVal) {
-                liveRoot.setAttribute?.(attr, serverVal);
+                replaceAttribute(liveRoot, attr, serverVal, undo);
             }
         }
     }
@@ -204,9 +244,9 @@ export function morphDomTree(liveRoot, serverRoot) {
     if (liveRoot.hasAttribute?.('data-ui-stashed-title') || liveRoot.hasAttribute?.('data-ui-tooltip-stashed')) {
         const nextTooltip = serverRoot.getAttribute?.('data-ui-tooltip') ?? serverRoot.getAttribute?.('title');
         if (nextTooltip) {
-            if (liveRoot.hasAttribute?.('data-ui-tooltip')) liveRoot.setAttribute?.('data-ui-tooltip', nextTooltip);
+            if (liveRoot.hasAttribute?.('data-ui-tooltip')) replaceAttribute(liveRoot, 'data-ui-tooltip', nextTooltip, undo);
             if (liveRoot.hasAttribute?.('data-ui-stashed-title')) {
-                liveRoot.setAttribute?.('data-ui-stashed-title', nextTooltip);
+                replaceAttribute(liveRoot, 'data-ui-stashed-title', nextTooltip, undo);
             }
         }
     }
@@ -218,8 +258,8 @@ export function morphDomTree(liveRoot, serverRoot) {
         if (['submit', 'button', 'reset'].includes(type)) {
             const serverVal = serverRoot.getAttribute?.('value') ?? serverRoot.value;
             if (serverVal !== null && serverVal !== undefined) {
-                liveRoot.value = serverVal;
-                liveRoot.setAttribute?.('value', serverVal);
+                replaceProperty(liveRoot, 'value', serverVal, undo);
+                replaceAttribute(liveRoot, 'value', serverVal, undo);
             }
         }
         return;
@@ -243,7 +283,7 @@ export function morphDomTree(liveRoot, serverRoot) {
             if (optionTextByValue.has(val)) {
                 const nextText = optionTextByValue.get(val);
                 if (opt.textContent !== nextText) {
-                    opt.textContent = nextText;
+                    replaceProperty(opt, 'textContent', nextText, undo);
                 }
             }
         });
@@ -251,7 +291,7 @@ export function morphDomTree(liveRoot, serverRoot) {
     }
 
     // 3. Walk child nodes with resilient alignment
-    morphChildNodes(liveRoot, serverRoot);
+    morphChildNodes(liveRoot, serverRoot, undo);
 }
 
 export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = globalThis.document) {
@@ -261,6 +301,135 @@ export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = 
     let activeTargetLocale = null;
     let requestSequence = 0;
     let announceTimer = null;
+    let preview = null;
+    let previewGeneration = 0;
+    let persistence = Promise.resolve();
+    let optimisticUndo = null;
+    let pendingVisual = null;
+    let reverseVisual = null;
+
+    function morphRegions(parsedDoc, undo = null) {
+        const regions = [
+            '.ui-skip-link', 'nav.top-navbar', '#sidebar', '#chatDrawer', '.workspace-sessionbar',
+            '#main-content', '.auth-shell', '#adasi-smart-panel', '#adasiImageLightbox',
+        ];
+        for (const selector of regions) {
+            morphDomTree(documentRef.querySelector?.(selector), parsedDoc.querySelector?.(selector), undo);
+        }
+        if (undo) {
+            for (const grid of windowRef.AdasiAgGrid?.getAll?.() || []) {
+                const revert = grid.previewLocale?.(parsedDoc);
+                if (revert) undo.push(revert);
+            }
+        }
+    }
+
+    function previewVisualLocale(locale, prepared = null) {
+        if (!prepared && preview?.locale === locale && preview.url === windowRef.location?.href
+            && Date.now() - preview.started < PREVIEW_TTL_MS) prepared = preview.value;
+        const url = windowRef.location?.href;
+        const oldLocale = normalizeTargetLocale(documentRef.documentElement?.lang);
+        let rollback;
+        if (prepared?.parsedDoc) {
+            const changes = [];
+            morphRegions(prepared.parsedDoc, changes);
+            rollback = reversiblePatch(changes, () => windowRef.AdasiTooltip?.refresh?.(documentRef));
+        } else if (reverseVisual?.locale === locale && reverseVisual.url === url && Date.now() - reverseVisual.created < PREVIEW_TTL_MS) {
+            rollback = reverseVisual.patch();
+        } else {
+            return null;
+        }
+        const attempt = { locale, oldLocale, url, rollback };
+        pendingVisual = attempt;
+        return () => {
+            if (pendingVisual !== attempt) return;
+            attempt.rollback();
+            pendingVisual = null;
+        };
+    }
+
+    function commitVisualLocale(locale) {
+        if (pendingVisual?.locale !== locale) return;
+        reverseVisual = { locale: pendingVisual.oldLocale, url: pendingVisual.url, created: Date.now(), patch: pendingVisual.rollback };
+        pendingVisual = null;
+    }
+
+    const isShell = () => documentRef.documentElement?.dataset?.workspaceShell === 'true';
+    const endpointFor = () => documentRef.querySelector?.('form[data-locale-switcher]')?.getAttribute?.('action')
+        || `${windowRef.location?.origin || ''}${windowRef.AdasiPortal?.basePath || ''}/locale`;
+
+    function clearPreview() {
+        preview?.controller.abort();
+        preview = null;
+        previewGeneration++;
+    }
+
+    function prepareLocale(targetLocale, { actionUrl = null } = {}) {
+        const locale = normalizeTargetLocale(targetLocale);
+        const url = windowRef.location?.href;
+        if (activeController || documentRef.documentElement?.dataset?.localePreview !== 'true'
+            || !url || !windowRef.DOMParser || !isSameOriginUrl(url, windowRef.location?.origin)) return null;
+        if (locale === normalizeTargetLocale(documentRef.documentElement?.lang)) return null;
+        if (preview?.locale === locale && preview.url === url && Date.now() - preview.started < PREVIEW_TTL_MS) return preview.promise;
+        clearPreview();
+
+        const controller = new AbortController();
+        const entry = { locale, url, controller, started: Date.now(), value: null };
+        const shell = isShell();
+        const requestUrl = shell ? new URL(actionUrl || endpointFor(), url) : new URL(url);
+        if (!isSameOriginUrl(requestUrl.href, windowRef.location?.origin)) return null;
+        if (shell) {
+            requestUrl.searchParams.set('include_shell', '1');
+        }
+        entry.promise = (async () => {
+            try {
+                const response = await windowRef.fetch(requestUrl.href, {
+                    credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+                    headers: {
+                        Accept: shell ? 'application/json' : 'text/html, application/xhtml+xml',
+                        'X-Adasi-Locale-Refresh': '1',
+                        'X-Adasi-Locale-Preview': locale,
+                    },
+                });
+                if (!response.ok || response.redirected || response.headers?.get('X-Adasi-Locale-Preview') !== locale) return null;
+                const payload = shell ? await response.json() : {};
+                const html = shell ? payload.shell_html : await response.text();
+                if (typeof html !== 'string' || !html || controller.signal.aborted) return null;
+                const parsedDoc = new windowRef.DOMParser().parseFromString(html, 'text/html');
+                if (parsedDoc.documentElement?.lang !== locale || (shell && payload.locale !== locale)) return null;
+                entry.value = { ...payload, parsedDoc };
+                return entry.value;
+            } catch {
+                return null;
+            }
+        })();
+        preview = entry;
+        const generation = previewGeneration;
+        return entry.promise.then((prepared) => generation === previewGeneration && entry.url === windowRef.location?.href ? prepared : null);
+    }
+
+    function takePreview(locale) {
+        const entry = preview;
+        if (!entry || entry.locale !== locale || entry.url !== windowRef.location?.href || Date.now() - entry.started >= PREVIEW_TTL_MS) {
+            clearPreview();
+            return null;
+        }
+        preview = null;
+        // Never overlap an unfinished speculative page GET with a session mutation.
+        const generation = previewGeneration;
+        return entry.promise.then((prepared) => generation === previewGeneration && entry.url === windowRef.location?.href ? prepared : null);
+    }
+
+    function scheduleWarm() {
+        if (documentRef.documentElement?.dataset?.workspaceEmbed === 'true') return;
+        const warm = () => {
+            if (documentRef.visibilityState === 'hidden' || !documentRef.querySelector?.('form[data-locale-switcher], [data-locale-option]')) return;
+            const locale = normalizeTargetLocale(documentRef.documentElement?.lang) === 'en' ? 'id' : 'en';
+            prepareLocale(locale);
+        };
+        if (windowRef.requestIdleCallback) windowRef.requestIdleCallback(warm, { timeout: 1500 });
+        else windowRef.setTimeout?.(warm, 1000);
+    }
 
     function announceLocaleSwitch(resolvedLocale) {
         const languageName = resolvedLocale === 'id' ? 'Bahasa Indonesia' : 'English';
@@ -329,6 +498,7 @@ export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = 
         session_copy = null,
         pagination_label = null,
         shell_html = null,
+        parsedDoc = null,
         workspace_config = null,
         signal = null,
         seq = requestSequence,
@@ -338,19 +508,12 @@ export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = 
     }) {
         const resolvedLocale = normalizeTargetLocale(locale);
 
-        // Hot-swap client runtime dictionaries from payload
-        syncLocaleDictionaries({ i18n, datatables, session_copy, pagination_label });
-        if (documentRef.documentElement) {
-            documentRef.documentElement.lang = resolvedLocale;
-        }
-
         // Resolve server-rendered HTML: use inline shell_html (single-RTT) when present, otherwise fetch current page
         const currentUrl = windowRef.location?.href;
-        let parsedDoc = null;
 
-        if (shell_html && typeof windowRef.DOMParser === 'function') {
+        if (!parsedDoc && shell_html && typeof windowRef.DOMParser === 'function') {
             parsedDoc = new windowRef.DOMParser().parseFromString(shell_html, 'text/html');
-        } else if (
+        } else if (!parsedDoc &&
             currentUrl
             && isSameOriginUrl(currentUrl, windowRef.location?.origin)
             && typeof windowRef.DOMParser === 'function'
@@ -368,6 +531,7 @@ export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = 
 
             if (
                 pageResponse?.ok
+                && !pageResponse.redirected
                 && (!pageResponse.url || isSameOriginUrl(pageResponse.url, windowRef.location?.origin))
             ) {
                 const htmlText = await pageResponse.text();
@@ -375,8 +539,19 @@ export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = 
                     return { ok: false, locale: resolvedLocale, title: documentRef.title || '', document: null };
                 }
                 parsedDoc = new windowRef.DOMParser().parseFromString(htmlText, 'text/html');
+            } else {
+                throw new Error('Localized page could not be rendered');
             }
         }
+
+        if (seq !== requestSequence || signal?.aborted) return { ok: false, locale: resolvedLocale };
+        if (parsedDoc?.documentElement?.lang && normalizeTargetLocale(parsedDoc.documentElement.lang) !== resolvedLocale) {
+            throw new Error('Localized page language does not match');
+        }
+        // Publish the dictionary and DOM together only after the correct render is available.
+        const previousLocale = normalizeTargetLocale(documentRef.documentElement?.lang);
+        syncLocaleDictionaries({ i18n, datatables, session_copy, pagination_label });
+        if (documentRef.documentElement) documentRef.documentElement.lang = resolvedLocale;
 
         if (parsedDoc) {
             if (parsedDoc.title) {
@@ -389,25 +564,13 @@ export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = 
                 setDocumentPaginationLabel(documentRef, nextPaginationLabel);
             }
 
-            const regions = [
-                '.ui-skip-link',
-                'nav.top-navbar',
-                '#sidebar',
-                '#chatDrawer',
-                '.workspace-sessionbar',
-                '#main-content',
-                '.auth-shell',
-                '#adasi-smart-panel',
-                '#adasiImageLightbox',
-            ];
-
-            regions.forEach((selector) => {
-                const liveRegion = documentRef.querySelector?.(selector);
-                const serverRegion = parsedDoc.querySelector?.(selector);
-                if (liveRegion && serverRegion) {
-                    morphDomTree(liveRegion, serverRegion);
-                }
-            });
+            if (!pendingVisual && previousLocale !== resolvedLocale) {
+                const changes = [];
+                morphRegions(parsedDoc, changes);
+                pendingVisual = { locale: resolvedLocale, oldLocale: previousLocale, url: currentUrl, rollback: reversiblePatch(changes, () => windowRef.AdasiTooltip?.refresh?.(documentRef)) };
+            } else {
+                morphRegions(parsedDoc);
+            }
 
             windowRef?.AdasiTooltip?.refresh?.(documentRef);
 
@@ -440,6 +603,7 @@ export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = 
         if (announce) {
             announceLocaleSwitch(resolvedLocale);
         }
+        commitVisualLocale(resolvedLocale);
 
         // Notify Alpine & shell components (workspace shell, embeds, wizards, forms)
         const EventCtor = windowRef.CustomEvent || globalThis.CustomEvent;
@@ -481,22 +645,31 @@ export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = 
         if (activeController) {
             activeController.abort();
         }
+        optimisticUndo?.();
+        optimisticUndo = null;
         const controller = new AbortController();
         activeController = controller;
         activeTargetLocale = resolvedLocale;
         const seq = ++requestSequence;
 
         try {
+            const prepared = await takePreview(resolvedLocale);
+            if (seq !== requestSequence) return { ok: false, aborted: true, locale: resolvedLocale };
             return await performLocaleSync({
                 locale: resolvedLocale,
                 i18n,
                 datatables,
                 session_copy,
                 pagination_label,
+                parsedDoc: prepared?.parsedDoc || null,
                 signal: controller.signal,
                 seq,
             });
         } catch (error) {
+            if (seq === requestSequence && pendingVisual?.locale === resolvedLocale) {
+                pendingVisual.rollback();
+                pendingVisual = null;
+            }
             if (error?.name === 'AbortError') {
                 return { ok: false, aborted: true, locale: resolvedLocale, title: documentRef.title || '', document: null };
             }
@@ -527,6 +700,8 @@ export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = 
         if (activeController) {
             activeController.abort();
         }
+        optimisticUndo?.();
+        optimisticUndo = null;
         const controller = new AbortController();
         activeController = controller;
         activeTargetLocale = nextLocale;
@@ -549,32 +724,43 @@ export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = 
         const wasDirtyBeforeSwitch = Boolean(windowRef.AdasiUnsaved?.isDirty?.());
 
         try {
-            // 2. Server-side locale mutation & dictionary generation (+ single-RTT shell chrome when applicable)
-            const postResponse = await windowRef.fetch(endpoint, {
-                method: 'POST',
-                credentials: 'same-origin',
-                signal: controller.signal,
-                headers: {
-                    Accept: 'application/json',
-                    'Content-Type': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
-                },
-                body: JSON.stringify({
-                    locale: nextLocale,
-                    return_to: `${windowRef.location?.pathname || '/'}${windowRef.location?.search || ''}`,
-                    ...(isWorkspaceShell ? { include_shell: true } : {}),
-                }),
-            });
-
-            if (!postResponse || !postResponse.ok) {
-                const err = new Error(`Locale switch failed with HTTP ${postResponse?.status || 'unknown'}`);
-                err.status = postResponse?.status || 0;
-                throw err;
-            }
-
-            const payload = await postResponse.json();
+            let undoPage = previewVisualLocale(nextLocale);
+            const undoFrame = windowRef.AdasiWorkspaceShell?.previewActiveLocale?.(nextLocale);
+            optimisticUndo = () => { undoPage?.(); undoFrame?.(); };
+            const prepared = await takePreview(nextLocale);
             if (seq !== requestSequence) return false;
+            if (!undoPage) undoPage = previewVisualLocale(nextLocale, prepared);
+            // Serialize writes: aborting fetch cannot undo a preference already committed on the server.
+            const save = persistence.then(async () => {
+                if (seq !== requestSequence) return null;
+                const postResponse = await windowRef.fetch(endpoint, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+                    },
+                    body: JSON.stringify({
+                        locale: nextLocale,
+                        return_to: `${windowRef.location?.pathname || '/'}${windowRef.location?.search || ''}`,
+                        ...(isWorkspaceShell && prepared ? { persist_only: true } : isWorkspaceShell ? { include_shell: true } : {}),
+                    }),
+                });
+
+                if (!postResponse || !postResponse.ok) {
+                    const err = new Error(`Locale switch failed with HTTP ${postResponse?.status || 'unknown'}`);
+                    err.status = postResponse?.status || 0;
+                    throw err;
+                }
+
+                return postResponse.json();
+            });
+            persistence = save.catch(() => {});
+            const saved = await save;
+            if (seq !== requestSequence) return false;
+            const payload = { ...prepared, ...saved };
 
             const result = await performLocaleSync({
                 locale: payload?.locale || nextLocale,
@@ -583,6 +769,7 @@ export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = 
                 session_copy: payload?.session_copy || null,
                 pagination_label: payload?.pagination_label || null,
                 shell_html: payload?.shell_html || null,
+                parsedDoc: payload?.parsedDoc || null,
                 workspace_config: payload?.workspace_config || null,
                 signal: controller.signal,
                 seq,
@@ -591,12 +778,18 @@ export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = 
                 announce: true,
             });
 
+            if (result?.ok) {
+                optimisticUndo = null;
+                scheduleWarm();
+            }
             return Boolean(result?.ok);
         } catch (error) {
             if (error?.name === 'AbortError') {
                 return false;
             }
             if (seq === requestSequence) {
+                optimisticUndo?.();
+                optimisticUndo = null;
                 applySegmentedButtonState(documentRef, currentLocale, false);
                 const isAuthFailure = error?.status === 401 || error?.status === 419;
                 if (!isAuthFailure || !windowRef.AdasiSessionSync) {
@@ -635,8 +828,24 @@ export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = 
         });
     });
 
+    const warm = (event) => {
+        const option = event.target?.closest?.('[data-locale-option], .lang-pill-btn');
+        if (!option) return;
+        prepareLocale(option.dataset?.localeOption || option.value);
+    };
+    documentRef.addEventListener?.('pointerover', warm);
+    documentRef.addEventListener?.('focusin', warm);
+    const invalidatePreview = () => { clearPreview(); reverseVisual = null; };
+    documentRef.addEventListener?.('adasi:server-tabs:updated', invalidatePreview);
+    documentRef.addEventListener?.('adasi:server-tabs:before-swap', invalidatePreview);
+    windowRef.addEventListener?.('pagehide', invalidatePreview);
+    if (documentRef.readyState === 'complete') scheduleWarm();
+    else windowRef.addEventListener?.('load', scheduleWarm, { once: true });
+
     const api = Object.freeze({
         switchLocale,
+        prepareLocale,
+        previewVisualLocale,
         syncLocaleInPlace,
         syncLocaleDictionaries,
         applySegmentedButtonState,

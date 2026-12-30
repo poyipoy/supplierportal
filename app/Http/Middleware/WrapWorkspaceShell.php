@@ -27,6 +27,7 @@ class WrapWorkspaceShell
             && $request->user()
             && ! $request->ajax()
             && ! $request->expectsJson()
+            && $request->header('X-Adasi-Locale-Refresh') !== '1'
             && $request->input('view') !== 'json'
             && ! ServerTabsResponse::wants($request)
         ) {

@@ -23,16 +23,26 @@ class LocaleController extends Controller
         $targetLocale = $locale !== '' ? $locale : $request->input('locale');
         $validLocale = UserPreferenceService::normalizeLocale($targetLocale);
         $user = $request->user();
-        if ($user instanceof User) {
+        $preview = $request->attributes->get('locale.preview') === true && $request->expectsJson();
+        if ($preview) {
+            $validLocale = app()->getLocale();
+        } elseif ($user instanceof User) {
             $validLocale = $request->isMethod('post')
                 ? $preferences->saveLocale($user, $validLocale)['locale']
                 : $preferences->for($user)['locale'];
         }
 
-        $request->session()->put('locale', $validLocale);
+        if (! $preview) {
+            $request->session()->put('locale', $validLocale);
+        }
         app()->setLocale($validLocale);
 
         if ($request->expectsJson()) {
+            if ($request->isMethod('post') && $request->boolean('persist_only')) {
+                return response()->json(['status' => 'success', 'locale' => $validLocale])
+                    ->header('Cache-Control', 'no-store, private');
+            }
+
             $payload = [
                 'status' => 'success',
                 'locale' => $validLocale,
@@ -46,7 +56,7 @@ class LocaleController extends Controller
             ];
 
             if (
-                $request->isMethod('post')
+                ($request->isMethod('post') || $preview)
                 && $user instanceof User
                 && $request->boolean('include_shell')
                 && WorkspaceShell::enabled()

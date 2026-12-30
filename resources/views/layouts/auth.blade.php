@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="js">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="js" @if(request()->attributes->get('locale.previewable_page')) data-locale-preview="true" @endif>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">

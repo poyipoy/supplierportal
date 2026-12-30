@@ -255,6 +255,60 @@ test('computePageWindow matches PaginationViewTest exact sequence rules', () => 
     assert.deepEqual(computePageWindow(1, 1), [1]);
 });
 
+test('locale changes update grid labels with stable row and column identities', () => {
+    const { doc } = createDomHarness();
+    const section = doc.createElement('section');
+    section.id = 'locale-grid';
+    const viewport = doc.createElement('div');
+    viewport.setAttribute('data-adasi-ag-grid-viewport', '');
+    section.appendChild(viewport);
+    doc.body.appendChild(section);
+
+    const row = { id: 'record-1', cells: { status: { type: 'status', raw: 'open', label: 'Open', formatted: 'Open' }, name: { type: 'text', raw: 'Open', formatted: 'Open' } } };
+    let gridOptions;
+    let headerRefreshes = 0;
+    let cellRefreshes = 0;
+    const win = Object.assign(new EventTarget(), { requestAnimationFrame: (fn) => fn() });
+    const grid = createAdasiAgGrid(section, {
+        doc, win, mode: 'paginated', autoLoad: false,
+        themeBase: { withParams: (params) => ({ params }) },
+        columns: [{ field: 'status', headerName: 'Status', type: 'status', filterOptions: [{ value: 'open', label: 'Open' }] }],
+        createGridImpl: (_element, options) => {
+            gridOptions = options;
+            return {
+                setGridOption() {}, getColumnState: () => [], getFilterModel: () => ({}),
+                forEachNode: (visitor) => visitor({ data: row }),
+                refreshHeader: () => { headerRefreshes++; },
+                refreshCells: () => { cellRefreshes++; },
+                destroy() {},
+            };
+        },
+    });
+    const translated = doc.createElement('section');
+    const config = doc.createElement('script');
+    config.setAttribute('data-adasi-grid-config', '');
+    config.textContent = JSON.stringify({ columns: [{ field: 'status', headerName: 'Status Pesanan', filterOptions: [{ value: 'open', label: 'Terbuka' }] }] });
+    translated.appendChild(config);
+    const translatedDoc = { getElementById: (id) => id === 'locale-grid' ? translated : null, querySelector: () => null };
+    const revert = grid.previewLocale(translatedDoc);
+    assert.equal(gridOptions.columnDefs[0].headerValueGetter(), 'Status Pesanan');
+    const restore = revert();
+    assert.equal(gridOptions.columnDefs[0].headerValueGetter(), 'Status');
+    restore();
+    assert.equal(gridOptions.columnDefs[0].headerValueGetter(), 'Status Pesanan');
+    const event = new Event('adasi:locale-changed');
+    event.detail = { document: translatedDoc };
+    win.dispatchEvent(event);
+
+    assert.equal(gridOptions.columnDefs[0].headerValueGetter(), 'Status Pesanan');
+    assert.equal(row.cells.status.label, 'Terbuka');
+    assert.equal(row.cells.status.raw, 'open');
+    assert.equal(row.cells.name.formatted, 'Open');
+    assert.equal(headerRefreshes, 4);
+    assert.equal(cellRefreshes, 1);
+    grid.destroy();
+});
+
 test('external ADASI pager hides on total=0, omits ul.pagination on single page, and renders full controls on multi-page', () => {
     const { doc } = createDomHarness();
     const footerEl = doc.createElement('footer');

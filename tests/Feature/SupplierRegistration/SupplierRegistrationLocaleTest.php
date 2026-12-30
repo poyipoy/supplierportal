@@ -241,4 +241,36 @@ class SupplierRegistrationLocaleTest extends TestCase
         $this->actingAs($user)->postJson(route('locale.switch'), ['locale' => 'id'])->assertOk();
         $this->assertSame($revisionAfterFirst, (int) $user->fresh()->preference?->revision);
     }
+
+    public function test_locale_preview_renders_guest_registration_without_persisting_locale(): void
+    {
+        $this->withSession(['locale' => 'en'])->get(route('supplier.register'), [
+            'X-Adasi-Locale-Preview' => 'id',
+            'X-Adasi-Locale-Refresh' => '1',
+        ])->assertOk()->assertHeader('X-Adasi-Locale-Preview', 'id')
+            ->assertSee('lang="id"', false)->assertSessionHas('locale', 'en');
+
+        $this->get(route('supplier.register'))->assertOk()->assertSee('lang="en"', false);
+    }
+
+    public function test_shell_preview_is_read_only_then_compact_post_persists_locale(): void
+    {
+        config()->set('ui.workspace_shell.enabled', true);
+        $user = User::factory()->create(['role' => 'purchasing', 'account_status' => User::ACCOUNT_STATUS_ACTIVE, 'is_active' => true]);
+        $preference = $user->preference()->create([...config('user_preferences.defaults'), 'locale' => 'en']);
+        $revision = $preference->fresh()->revision;
+
+        $this->actingAs($user)->withSession(['locale' => 'en'])->getJson(route('locale.switch', ['include_shell' => 1]), [
+            'X-Adasi-Locale-Preview' => 'id',
+        ])->assertOk()->assertHeader('X-Adasi-Locale-Preview', 'id')
+            ->assertJsonPath('locale', 'id')->assertJsonStructure(['shell_html', 'workspace_config'])
+            ->assertSessionHas('locale', 'en');
+        $this->assertSame('en', $preference->fresh()->locale);
+        $this->assertSame($revision, $preference->fresh()->revision);
+
+        $this->postJson(route('locale.switch'), ['locale' => 'id', 'persist_only' => true])
+            ->assertOk()->assertExactJson(['status' => 'success', 'locale' => 'id'])
+            ->assertSessionHas('locale', 'id');
+        $this->assertSame('id', $preference->fresh()->locale);
+    }
 }

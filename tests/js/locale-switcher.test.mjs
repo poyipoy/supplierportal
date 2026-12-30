@@ -265,6 +265,56 @@ test('morphDomTree updates enhanced select options without replacing the control
     assert.equal(wrapper.childNodes[1], trigger);
 });
 
+test('prepared localization paints labels before the preference request completes and rolls back on failure', async () => {
+    const heading = makeTextNode('Purchase Orders');
+    const input = makeElement('input', { value: 'draft data' });
+    const liveRegion = makeElement('main', { children: [heading, input] });
+    const serverRegion = makeElement('main', { children: [makeTextNode('Pesanan Pembelian'), makeElement('input')] });
+    const localizedDocument = {
+        documentElement: { lang: 'id' },
+        querySelector: (selector) => selector === '#main-content' ? serverRegion : null,
+    };
+    const doc = {
+        documentElement: { lang: 'en', dataset: { localePreview: 'true' } },
+        querySelector: (selector) => selector === '#main-content' ? liveRegion : null,
+        querySelectorAll: () => [],
+    };
+    const requests = [];
+    let resolvePost;
+    const win = {
+        location: { href: 'https://portal.example.test/orders', origin: 'https://portal.example.test', pathname: '/orders' },
+        DOMParser: class { parseFromString() { return localizedDocument; } },
+        fetch: async (_url, init) => {
+            requests.push(init.method || 'GET');
+            if (init.method === 'POST') return new Promise((resolve) => { resolvePost = resolve; });
+            return { ok: true, headers: { get: () => 'id' }, text: async () => '<html lang="id"></html>' };
+        },
+    };
+    const switcher = bootLocaleSwitcher(win, doc);
+    assert.ok(await switcher.prepareLocale('id'));
+    const switching = switcher.switchLocale('id');
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(heading.nodeValue, 'Pesanan Pembelian');
+    assert.equal(input.value, 'draft data');
+    assert.deepEqual(requests, ['GET', 'POST']);
+    resolvePost({ ok: false, status: 500 });
+    assert.equal(await switching, false);
+    assert.equal(heading.nodeValue, 'Purchase Orders');
+    assert.equal(input.value, 'draft data');
+
+    await switcher.prepareLocale('id');
+    const confirmed = switcher.switchLocale('id');
+    await new Promise((resolve) => setImmediate(resolve));
+    resolvePost({ ok: true, json: async () => ({ locale: 'id' }) });
+    assert.equal(await confirmed, true);
+    const reverse = switcher.switchLocale('en');
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(heading.nodeValue, 'Purchase Orders', 'rapid reverse must paint without waiting for another preview');
+    resolvePost({ ok: false, status: 500 });
+    assert.equal(await reverse, false);
+    assert.equal(heading.nodeValue, 'Pesanan Pembelian', 'failed reverse must restore the last confirmed visual locale');
+});
+
 test('bootLocaleSwitcher rolls back optimistic pill state and shows toast error when POST /locale fails', async () => {
     const btnId = makeElement('button', {
         attrs: { value: 'id', 'aria-pressed': 'false' },
@@ -726,7 +776,7 @@ test('switchLocale uses single-RTT shell_html and workspace_config in Workspace 
     assert.equal(events[0].detail.pagination_label, 'Navigasi Halaman');
 });
 
-test('switchLocale scopes focus restoration to active track, announces politely, aborts rapid toggles, and handles 401/419 vs 500 cleanly', async () => {
+test('switchLocale scopes focus, serializes rapid locale writes, and handles 401/419 vs 500 cleanly', async () => {
     const desktopId = makeElement('button', { attrs: { value: 'id', 'aria-pressed': 'false', 'aria-disabled': 'false' }, classes: ['lang-pill-btn'], dataset: { localeOption: 'id' } });
     const desktopEn = makeElement('button', { attrs: { value: 'en', 'aria-pressed': 'true', 'aria-disabled': 'true' }, classes: ['lang-pill-btn', 'is-active'], dataset: { localeOption: 'en' } });
     const desktopTrack = makeElement('form', { classes: ['lang-toggle-track'], children: [desktopId, desktopEn] });
@@ -756,7 +806,8 @@ test('switchLocale scopes focus restoration to active track, announces politely,
         },
     });
 
-    const signals = [];
+    const writes = [];
+    let finishWrite;
     let fetchMode = 'ok';
     const win = Object.assign(new EventTarget(), {
         CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
@@ -777,14 +828,11 @@ test('switchLocale scopes focus restoration to active track, announces politely,
             setPayload(p) { this.locale = p.locale; },
         },
         fetch: async (_url, init) => {
-            signals.push(init?.signal);
+            const locale = JSON.parse(init.body).locale;
+            writes.push(locale);
             if (fetchMode === 'hang') {
-                return new Promise((_resolve, reject) => {
-                    init.signal.addEventListener('abort', () => {
-                        const err = new Error('Aborted');
-                        err.name = 'AbortError';
-                        reject(err);
-                    });
+                return new Promise((resolve) => {
+                    finishWrite = () => resolve({ ok: true, json: async () => ({ locale }) });
                 });
             }
             if (fetchMode === '419') return { ok: false, status: 419 };
@@ -812,19 +860,22 @@ test('switchLocale scopes focus restoration to active track, announces politely,
         assert.equal(announcements[0].msg, 'Bahasa diubah ke Bahasa Indonesia.');
         assert.equal(announcements[0].opts?.priority, 'normal');
 
-        // 2. Rapid toggle aborts prior in-flight request without error toast
+        // 2. A committed write cannot be undone by aborting fetch; latest intent must be written last.
         fetchMode = 'hang';
         const firstSwitch = switcher.switchLocale('en');
-        // Duplicate click on same in-flight target is deduplicated
+        await new Promise((resolve) => setImmediate(resolve));
         const duplicateClick = await switcher.switchLocale('en');
         assert.equal(duplicateClick, true);
-        assert.equal(signals[signals.length - 1].aborted, false);
+        assert.deepEqual(writes, ['id', 'en']);
         fetchMode = 'ok';
-        const rapidBack = await switcher.switchLocale('id');
+        const rapidBack = switcher.switchLocale('id');
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(writes, ['id', 'en'], 'write must wait for previous mutation');
+        finishWrite();
         const firstOutcome = await firstSwitch;
         assert.equal(firstOutcome, false);
-        assert.equal(rapidBack, true);
-        assert.equal(signals[1].aborted, true, 'rapid toggle to another locale must abort prior request');
+        assert.equal(await rapidBack, true);
+        assert.deepEqual(writes, ['id', 'en', 'id']);
         assert.equal(toasts.length, 0);
 
         // 3. 419 with AdasiSessionSync suppresses duplicate toast

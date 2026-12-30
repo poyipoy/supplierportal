@@ -12,7 +12,7 @@ import {
 } from './adasi-ag-dom.js';
 import { normalizeGridVariant } from './adasi-ag-theme.js';
 import { createAgCellRendererClass, resolveCellPayload } from './adasi-ag-renderers.js';
-import { GRID_TO_AG_OP, createAdasiSelectFloatingFilterClass, resolveColumnFilterType, resolveColumnOperators } from './adasi-ag-qbe.js';
+import { GRID_TO_AG_OP, createAdasiSelectFloatingFilterClass, resolveColumnFilterType, resolveColumnOperators, withOperatorSymbols } from './adasi-ag-qbe.js';
 import { createAdasiStatusMultiFilterClass } from './adasi-ag-status-filter.js';
 import {
     LONG_TEXT_AUTO_SIZE_MAX_WIDTH,
@@ -76,6 +76,70 @@ export function buildColumnDictionaries(columns) {
     }
 
     return { columnLabels, columnMetaMap, columnValueLabels };
+}
+
+export function createGridLocaleController({ gridId, columns, columnLabels, columnValueLabels, i18n, getGridApi, hasDirtyInline, syncQbeChips }) {
+    let localeText = withOperatorSymbols(i18n.locale) || {};
+
+    function swapColumnLabels(target, expected = columnLabels) {
+        const previous = {};
+        const applied = {};
+        for (const [key, label] of Object.entries(target)) {
+            if (!Object.hasOwn(columnLabels, key) || columnLabels[key] !== expected[key] || columnLabels[key] === label) continue;
+            previous[key] = columnLabels[key];
+            applied[key] = label;
+            columnLabels[key] = label;
+        }
+        if (Object.keys(applied).length) getGridApi()?.refreshHeader?.();
+        return () => swapColumnLabels(previous, applied);
+    }
+
+    return {
+        getLocaleText: ({ key, defaultValue }) => localeText[key] ?? defaultValue,
+        preview(localizedDoc) {
+            const localizedGrid = localizedDoc?.getElementById?.(gridId);
+            if (!localizedGrid) return null;
+            return swapColumnLabels(buildColumnDictionaries(readGridConfig(localizedGrid).columns || []).columnLabels);
+        },
+        commit(event) {
+            const localizedDoc = event.detail?.document;
+            const localizedGrid = localizedDoc?.getElementById?.(gridId);
+            if (!localizedGrid) return;
+            Object.assign(i18n, readGridI18n(localizedGrid, localizedDoc));
+            localeText = withOperatorSymbols(i18n.locale) || {};
+            const translated = buildColumnDictionaries(readGridConfig(localizedGrid).columns || []);
+            const previousLabels = { ...columnValueLabels };
+            for (const column of columns) {
+                const key = String(column.colId || column.field || '');
+                const next = translated.columnMetaMap[key];
+                if (!next) continue;
+                column.headerName = next.headerName;
+                columnLabels[key] = translated.columnLabels[key];
+                if (Array.isArray(next.filterOptions)) {
+                    column.filterOptions = next.filterOptions;
+                    columnValueLabels[key] = translated.columnValueLabels[key];
+                }
+            }
+
+            // Match status text by its machine value; leave business values and grid state intact.
+            const api = getGridApi();
+            api?.forEachNode?.((node) => {
+                for (const [field, cell] of Object.entries(node.data?.cells || {})) {
+                    if (cell?.type !== 'status') continue;
+                    const raw = String(cell.raw ?? '');
+                    const previous = previousLabels[field]?.[raw];
+                    const next = columnValueLabels[field]?.[raw];
+                    if (previous && next && cell.label === previous) {
+                        cell.label = next;
+                        if (cell.formatted === previous) cell.formatted = next;
+                    }
+                }
+            });
+            api?.refreshHeader?.();
+            if (!hasDirtyInline()) api?.refreshCells?.({ force: true });
+            syncQbeChips();
+        },
+    };
 }
 
 export function buildPinnedTotalsRow(totals) {

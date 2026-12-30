@@ -16,10 +16,10 @@ import {
 } from './adasi-ag-theme.js';
 import { createAdasiAgPager } from './adasi-ag-pager.js';
 import { createAdasiAgDateInputClass } from './adasi-ag-date-input.js';
-import { bindOperatorIconDecorator, bindQbeCommitOnBlur, withOperatorSymbols } from './adasi-ag-qbe.js';
+import { bindOperatorIconDecorator, bindQbeCommitOnBlur } from './adasi-ag-qbe.js';
 import { createOperatorMenuController } from './adasi-ag-operator-menu.js';
 import {
-    buildColumnDefs, buildColumnDictionaries, buildPinnedTotalsRow,
+    buildColumnDefs, buildColumnDictionaries, buildPinnedTotalsRow, createGridLocaleController,
     readExternalFilterBarState, readGridConfig, readGridI18n, stripDefaultPinnedColumns,
     suppressGridHeaderKeyboardEvent, suppressGridTabTrap,
 } from './adasi-ag-columns.js';
@@ -268,6 +268,7 @@ export function createAdasiAgGrid(container, options = {}) {
         getCornerFilter: () => cornerFilter,
     });
     const { decorateFloatingFilters, syncQbeChips } = qbeUi;
+    const gridLocale = createGridLocaleController({ gridId, columns, columnLabels, columnValueLabels, i18n, getGridApi: () => gridApi, hasDirtyInline: () => inlineController?.isDirty?.(), syncQbeChips });
 
     const clearAllFilters = () => clearGridAllFiltersAndSearch({
         container,
@@ -312,7 +313,10 @@ export function createAdasiAgGrid(container, options = {}) {
         variant, mode, qbeVisible: qbeEnabled, initialSort: state.sort, hostEl: container, gridId, i18n,
         onActionComplete: () => void transport.reload({ resetPage: false }), onOpenSmartPanel: openSmartPanel,
         doc, win, fetchImpl: fetchFn, skipActionKeys: drillKey ? [drillKey] : [], hideActionsColumn, demotePrimaryLink, drillKey, inlineController,
-    }), { drillKey, hostEl: container, i18n, doc, win, inSelectionColumn: selectable }));
+    }), { drillKey, hostEl: container, i18n, doc, win, inSelectionColumn: selectable })).map((definition) => ({
+        ...definition,
+        headerValueGetter: () => columnLabels[definition.colId] ?? definition.headerName ?? '',
+    }));
 
     const setQbeVisible = (visible, { silent = false } = {}) => {
         if (!qbeEnabled) return;
@@ -432,7 +436,7 @@ export function createAdasiAgGrid(container, options = {}) {
         suppressCellFocus: false,
         suppressNoRowsOverlay: true,
         suppressLoadingOverlay: true,
-        localeText: withOperatorSymbols(i18n?.locale) || undefined,
+        getLocaleText: gridLocale.getLocaleText,
         ...(mode !== 'infinite' ? { getRowId: (params) => String(params.data?.id ?? '') } : {}),
         getRowClass: (params) => {
             if (params?.node?.rowPinned === 'bottom') return 'ui-ag-row--totals';
@@ -578,6 +582,8 @@ export function createAdasiAgGrid(container, options = {}) {
     listen(refreshBtnEl, 'click', () => void reloadIfReady({ resetPage: false }));
     listen(container, 'adasi:ag-grid:refresh', (event) => void reloadIfReady({ resetPage: Boolean(event?.detail?.resetPage) }));
 
+    listen(win, 'adasi:locale-changed', gridLocale.commit);
+
     bindExternalFilterBar({
         filterBarEl,
         state,
@@ -660,6 +666,7 @@ export function createAdasiAgGrid(container, options = {}) {
         variant,
         reload: reloadIfReady,
         ensureLoaded: initialLoader.ensureLoaded,
+        previewLocale: gridLocale.preview,
         setExtraParams(nextParams = {}, { reload = true } = {}) {
             state.extraParams = nextParams && typeof nextParams === 'object' ? { ...nextParams } : {};
             if (reload) void reloadIfReady({ resetPage: true });
