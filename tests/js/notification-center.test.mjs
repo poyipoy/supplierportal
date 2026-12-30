@@ -49,6 +49,7 @@ function setup(t, { openBeforeBoot = false, windowProperties = {} } = {}) {
     const loading = new Set();
     const hidden = [];
     const opened = [];
+    const resizes = [];
     const routes = {};
     const undoDom = installDom(`
         <meta name="csrf-token" content="first-token">
@@ -90,7 +91,10 @@ function setup(t, { openBeforeBoot = false, windowProperties = {} } = {}) {
                 return { body: { firstElementChild: body.children[0] ?? null } };
             }
         },
-        ResizeObserver: class { observe() {} },
+        ResizeObserver: class {
+            constructor(callback) { resizes.push(callback); }
+            observe() {}
+        },
         FormData: class {
             fields = {};
             set(name, value) { this.fields[name] = value; }
@@ -122,7 +126,7 @@ function setup(t, { openBeforeBoot = false, windowProperties = {} } = {}) {
     bootNotificationCenter();
 
     return {
-        one, container, hidden, loading, opened, popover, requests, routes, selectTab, toasts,
+        one, container, hidden, loading, opened, popover, requests, resizes, routes, selectTab, toasts,
         state: () => container.dataset.notificationSummaryState,
         summaryLoads: () => requests.filter(({ url }) => url === '/notifications/summary').length,
         async open() {
@@ -232,6 +236,19 @@ test('polled counts reload an open panel and keep its tab, filter and scroll pos
     assert.equal(page.one('[data-ui-tab][aria-selected="true"]').dataset.notificationCategory, 'chat');
     assert.equal(page.one('[data-notification-unread-filter]').checked, true);
     assert.equal(page.one('.notification-list').scrollTop, 40);
+});
+
+test('the tab orientation follows the width, also after the panel was reloaded', async (t) => {
+    const page = setup(t);
+    await page.open();
+    window.syncNotificationPollingState({ category_counts: counts(1, 1) });
+    await settle();
+    assert.equal(page.summaryLoads(), 2);
+
+    page.popover.getBoundingClientRect = () => ({ width: 360 });
+    page.resizes.forEach((resize) => resize());
+    assert.equal(page.resizes.length, 1);
+    assert.equal(page.one('[role="tablist"]').getAttribute('aria-orientation'), 'horizontal');
 });
 
 test('polled counts wait for a closed or busy panel', async (t) => {

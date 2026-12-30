@@ -18,12 +18,11 @@ function renderTemplate(dropdown, selector) {
 
 function syncNotificationTablistOrientation(dropdown) {
     const popover = dropdown.querySelector('.notification-dropdown');
-    const tablist = dropdown.querySelector('.notification-menu[role="tablist"]');
-    if (!tablist) return;
-
+    // A reload replaces the tablist, so it is looked up on every resize.
     const applyOrientation = () => {
         const width = popover.getBoundingClientRect().width || window.innerWidth;
-        tablist.setAttribute('aria-orientation', width <= 480 ? 'horizontal' : 'vertical');
+        dropdown.querySelector('.notification-menu[role="tablist"]')
+            ?.setAttribute('aria-orientation', width <= 480 ? 'horizontal' : 'vertical');
     };
 
     applyOrientation();
