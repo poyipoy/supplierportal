@@ -43,10 +43,12 @@ import { toInternalPortalUrl } from './portal-link-resolver.js';
 import { isSameOriginUrl } from './workspace-shell-core';
 import { installMissingChunkNotice } from './missing-chunk-notice.js';
 import { bootChatDrawerLauncher } from './chat-drawer-launcher.js';
+import { bootNotificationCenter } from './notification-center.js';
 
 window.Alpine = Alpine;
 installMissingChunkNotice();
 bootChatDrawerLauncher(() => import('./chat-drawer'));
+bootNotificationCenter();
 window.AdasiTableScroll = Object.freeze({
     refresh: refreshTableScrollHints,
     syncElement: syncTableScrollElement,

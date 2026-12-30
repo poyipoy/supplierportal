@@ -121,7 +121,7 @@ test('navigateInWorkspaceOrTop never routes cross-origin or unsafe URLs into Wor
 
 test('realtime toast and navbar notification handlers route through WorkspaceShell instead of refreshing the browser', () => {
     const appLayout = read('resources/views/layouts/app.blade.php');
-    const navbar = read('resources/views/partials/navbar.blade.php');
+    const readState = read('resources/js/notification-center/read-state.js');
     const appJs = read('resources/js/app.js');
 
     assert.doesNotMatch(appLayout, /window\.location\.href\s*=\s*data\.redirect/);
@@ -129,11 +129,11 @@ test('realtime toast and navbar notification handlers route through WorkspaceShe
     assert.match(appLayout, /window\.AdasiNavigateUrl/);
     assert.match(appLayout, /window\.syncNotificationReadState/);
 
-    assert.doesNotMatch(navbar, /window\.location\.href\s*=\s*data\.redirect/);
-    assert.match(navbar, /openNotificationTarget\(data\.redirect\)/);
-    assert.match(navbar, /syncNotificationReadState\(data,\s*item\.dataset\.notificationId/);
-    assert.match(navbar, /closeNotificationDropdown\(item\)/);
-    assert.match(navbar, /if\s*\(!inWorkspaceShell\)\s*\{[\s\S]*window\.location\.reload\(\);/);
+    assert.doesNotMatch(readState, /window\.location\.href\s*=\s*data\.redirect/);
+    assert.match(readState, /openNotificationTarget\(data\.redirect\)/);
+    assert.match(readState, /syncNotificationReadState\(data,\s*item\.dataset\.notificationId/);
+    assert.match(readState, /closeNotificationDropdown\(item\)/);
+    assert.match(readState, /if\s*\(!inWorkspaceShell\)\s*\{[\s\S]*window\.location\.reload\(\);/);
 
     assert.match(appJs, /window\.AdasiNavigateUrl\s*=\s*\(url\)\s*=>\s*navigateInWorkspaceOrTop/);
     assert.match(appJs, /ensureWorkspaceShell/);
@@ -183,6 +183,9 @@ test('navigateInWorkspaceOrTop delegates to parent WorkspaceShell or preserves _
 test('notification popover panel eliminates colored left stripes, widens to 800px, and honors WCAG 2.2 AA and dark tonal elevation', () => {
     const css = read('resources/css/app.css');
     const navbar = read('resources/views/partials/navbar.blade.php');
+    const notificationCenter = read('resources/js/notification-center.js');
+    const notificationPanel = read('resources/js/notification-center/panel.js');
+    const notificationBadges = read('resources/js/notification-center/badges.js');
     const panel = read('resources/views/partials/notification-panel.blade.php');
     const appLayout = read('resources/views/layouts/app.blade.php');
 
@@ -218,9 +221,9 @@ test('notification popover panel eliminates colored left stripes, widens to 800p
     assert.match(navbar, /data-notification-skeleton-template/);
     assert.match(navbar, /data-notification-error-template/);
     assert.match(navbar, /data-notification-retry/);
-    assert.match(navbar, /window\.syncNotificationPollingState\s*=\s*syncNotificationPollingState;/);
-    assert.match(navbar, /function syncNotificationHeader\(/);
-    assert.match(navbar, /function syncNotificationTablistOrientation\(/);
+    assert.match(notificationCenter, /window\.syncNotificationPollingState\s*=\s*syncNotificationPollingState;/);
+    assert.match(notificationBadges, /function syncNotificationHeader\(/);
+    assert.match(notificationPanel, /function syncNotificationTablistOrientation\(/);
 
     assert.match(panel, /for="notificationUnreadFilter"/);
     assert.match(panel, /id="notificationUnreadFilter"/);

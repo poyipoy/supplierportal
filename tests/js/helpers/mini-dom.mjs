@@ -38,6 +38,10 @@ function matchesSelector(element, selector) {
         if (!matchesCompound(element, compounds.pop())) return false;
         let ancestor = element.parentElement;
         while (compounds.length) {
+            if (compounds.at(-1) === '>') {
+                compounds.pop();
+                if (!ancestor || !matchesCompound(ancestor, compounds.at(-1))) return false;
+            }
             while (ancestor && !matchesCompound(ancestor, compounds.at(-1))) ancestor = ancestor.parentElement;
             if (!ancestor) return false;
             compounds.pop();
@@ -78,6 +82,7 @@ export class MiniElement extends MiniTarget {
     scrollTop = 0;
     scrollHeight = 0;
     clientHeight = 0;
+    style = {};
 
     constructor(tagName, ownerDocument) {
         super();
@@ -184,7 +189,10 @@ export class MiniElement extends MiniTarget {
         return null;
     }
     querySelectorAll(selector) {
-        return this.children.flatMap((child) => [...(child.matches(selector) ? [child] : []), ...child.querySelectorAll(selector)]);
+        return this.children.flatMap((child) => [
+            ...(child.matches(selector) ? [child] : []),
+            ...(child.tagName === 'TEMPLATE' ? [] : child.querySelectorAll(selector)),
+        ]);
     }
     querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
 
@@ -199,7 +207,11 @@ export class MiniElement extends MiniTarget {
 for (const name of ['id', 'type', 'title', 'action', 'content', 'className']) {
     const attribute = name === 'className' ? 'class' : name;
     Object.defineProperty(MiniElement.prototype, name, {
-        get() { return this.getAttribute(attribute) ?? ''; },
+        get() {
+            // Templates here hold one root element, so its copy stands in for the fragment.
+            if (name === 'content' && this.tagName === 'TEMPLATE') return { cloneNode: () => parseNodes(this.children[0].outerHTML, this.ownerDocument)[0] };
+            return this.getAttribute(attribute) ?? '';
+        },
         set(value) { this.setAttribute(attribute, value); },
     });
 }

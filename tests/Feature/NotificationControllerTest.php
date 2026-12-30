@@ -58,9 +58,9 @@ class NotificationControllerTest extends TestCase
             ->assertSee('Own lazy notification')
             ->assertDontSee('Other user notification');
 
-        $navbar = file_get_contents(resource_path('views/partials/navbar.blade.php'));
+        $panel = file_get_contents(resource_path('js/notification-center/panel.js'));
         $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
-        $this->assertStringContainsString('notificationSummaryDirty', $navbar);
+        $this->assertStringContainsString('notificationSummaryDirty', $panel);
         $this->assertStringContainsString("notificationSummaryDirty = 'true'", $layout);
     }
 
