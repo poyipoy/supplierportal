@@ -2845,32 +2845,8 @@ parameters:
 			path: app/Services/Payment/VoucherPdfRenderer.php
 
 		-
-			message: '#^Call to function in_array\(\) with arguments ''pending''\|''received''\|''verified'', array\{''pending'', ''received'', ''verified'', ''issued'', ''processing'', ''done''\} and true will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Services/PoShipmentDocumentStatusService.php
-
-		-
-			message: '#^Offset ''pending''\|''received''\|''verified'' on array\{pending\: 0, issued\: 1, processing\: 1, received\: 2, verified\: 3, done\: 3\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Services/PoShipmentDocumentStatusService.php
-
-		-
 			message: '#^Offset \(''bl''\|''form_e''\|''invoice''\|''packing_list''\) on array\{invoice\: array\{''pending'', ''received'', ''verified''\}, bl\: array\{''pending'', ''received'', ''verified''\}, packing_list\: array\{''pending'', ''received'', ''verified''\}, form_e\: array\{''pending'', ''received'', ''verified''\}\} on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Services/PoShipmentDocumentStatusService.php
-
-		-
-			message: '#^Parameter \#1 \$recipients of method App\\Services\\NotificationService\:\:send\(\) expects App\\Models\\User\|iterable\<App\\Models\\User\>\|null, Illuminate\\Database\\Eloquent\\Model given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Services/PoShipmentDocumentStatusService.php
-
-		-
-			message: '#^Strict comparison using \!\=\= between mixed and null will always evaluate to true\.$#'
-			identifier: notIdentical.alwaysTrue
 			count: 1
 			path: app/Services/PoShipmentDocumentStatusService.php
 
@@ -3205,12 +3181,6 @@ parameters:
 			path: app/Services/Procurement/PoAcknowledgementService.php
 
 		-
-			message: '#^Method App\\Services\\Procurement\\PurchaseOrderDeliveryMetricsService\:\:customsDocumentationSummary\(\) should return array\<string, array\{doc_type\: string, label\: string, po_doc\: App\\Models\\PoDocument\|null, status\: string, shipment_documents\: array\<int, array\{shipment\: App\\Models\\Shipment, shipment_id\: int, shipment_hash\: string, shipment_number\: string, status\: string, document_number\: string\|null, attachment\: App\\Models\\Attachment\|null\}\>\}\> but returns array\{invoice\: array\{doc_type\: ''invoice'', label\: \(array\|string\), po_doc\: Illuminate\\Database\\Eloquent\\Model\|null, status\: mixed, shipment_documents\: list\<array\{shipment\: mixed, shipment_id\: mixed, shipment_hash\: mixed, shipment_number\: mixed, status\: mixed, document_number\: mixed, attachment\: mixed\}\>\}, bl\: array\{doc_type\: ''bl'', label\: \(array\|string\), po_doc\: Illuminate\\Database\\Eloquent\\Model\|null, status\: mixed, shipment_documents\: list\<array\{shipment\: mixed, shipment_id\: mixed, shipment_hash\: mixed, shipment_number\: mixed, status\: mixed, document_number\: mixed, attachment\: mixed\}\>\}, packing_list\: array\{doc_type\: ''packing_list'', label\: \(array\|string\), po_doc\: Illuminate\\Database\\Eloquent\\Model\|null, status\: mixed, shipment_documents\: list\<array\{shipment\: mixed, shipment_id\: mixed, shipment_hash\: mixed, shipment_number\: mixed, status\: mixed, document_number\: mixed, attachment\: mixed\}\>\}, form_e\: array\{doc_type\: ''form_e'', label\: ''Form\-E Certificate'', po_doc\: Illuminate\\Database\\Eloquent\\Model\|null, status\: mixed, shipment_documents\: list\<array\{shipment\: mixed, shipment_id\: mixed, shipment_hash\: mixed, shipment_number\: mixed, status\: mixed, document_number\: mixed, attachment\: mixed\}\>\}\}\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/Procurement/PurchaseOrderDeliveryMetricsService.php
-
-		-
 			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:map\(\) expects callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: mixed, Closure\(App\\Models\\QcItem\)\: mixed given\.$#'
 			identifier: argument.type
 			count: 1
@@ -3321,7 +3291,7 @@ parameters:
 		-
 			message: '#^Parameter \#1 \.\.\.\$values of method Illuminate\\Support\\Collection\<int,App\\Models\\User\>\:\:push\(\) expects App\\Models\\User, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
 			identifier: argument.type
-			count: 2
+			count: 1
 			path: app/Services/Procurement/SlaWatchdogService.php
 
 		-

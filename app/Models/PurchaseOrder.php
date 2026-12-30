@@ -676,11 +676,13 @@ class PurchaseOrder extends Model
         return $query->selectRaw(self::resolvedTotalIdrJoinExpression().' as resolved_total_idr');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** @return HasMany<PoDocument, $this> */
     public function documents(): HasMany
     {
         return $this->hasMany(PoDocument::class, 'po_id');

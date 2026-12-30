@@ -70,6 +70,7 @@ class PrItemAward extends Model
         return $this->belongsTo(QuotationItem::class, 'quotation_item_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'supplier_id');
