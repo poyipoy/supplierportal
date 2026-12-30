@@ -43,6 +43,12 @@ class StartPortalSession extends StartSession
 
         $this->addCookieToResponse($response, $session);
 
+        // Limit both explicit redirects and Laravel validation redirects. Never
+        // filter pending flash carried over from a different form by a JSON poll.
+        if (in_array('_old_input', (array) $session->get('_flash.new', []), true)) {
+            $this->limitAuthenticationInput($request);
+        }
+
         if ($this->shouldPreservePendingFlash($response, $session, $initialId)) {
             $remainingOldFlash = array_values(array_filter(
                 (array) $session->get('_flash.old', []),
@@ -71,6 +77,37 @@ class StartPortalSession extends StartSession
         }
 
         return $response;
+    }
+
+    private function limitAuthenticationInput(Request $request): void
+    {
+        $fields = match ($request->route()?->getName()) {
+            'login.store' => ['email' => 255],
+            'supplier.registration.access.credentials' => ['email' => 255],
+            'supplier.registration.access' => ['reference' => 50],
+            'two-factor.challenge.store', 'password.confirm.store', 'password.update',
+            'profile.logout-other-devices', 'profile.two-factor.start', 'profile.two-factor.confirm',
+            'profile.two-factor.recovery-codes', 'profile.two-factor.destroy' => [],
+            default => null,
+        };
+        if ($fields === null) {
+            return;
+        }
+
+        $session = $request->session();
+        $input = $session->get('_old_input', []);
+        $safe = [];
+        foreach ($fields as $key => $maxLength) {
+            $value = $input[$key] ?? null;
+            if (is_string($value) && mb_strlen($value) <= $maxLength) {
+                $safe[$key] = $value;
+            }
+        }
+        if ($request->routeIs('login.store') && in_array($input['remember'] ?? null, [true, 1, '1'], true)) {
+            $safe['remember'] = '1';
+        }
+
+        $session->put('_old_input', $safe);
     }
 
     private function shouldPreservePendingFlash(mixed $response, mixed $session, string $initialId): bool

@@ -65,6 +65,7 @@ class SessionReconnectHardeningTest extends TestCase
             ->withHeaders([
                 'X-Requested-With' => 'XMLHttpRequest',
                 SessionLifecycle::RECONNECT_HEADER => '1',
+                'Sec-Fetch-Site' => 'same-origin',
             ])
             ->postJson(route('session.reconnect'))
             ->assertOk()
@@ -78,6 +79,7 @@ class SessionReconnectHardeningTest extends TestCase
             ->withHeaders([
                 'X-Requested-With' => 'XMLHttpRequest',
                 SessionLifecycle::RECONNECT_HEADER => '1',
+                'Sec-Fetch-Site' => 'same-origin',
             ])
             ->postJson(route('session.reconnect'))
             ->assertUnauthorized()
@@ -120,6 +122,7 @@ class SessionReconnectHardeningTest extends TestCase
             ->withHeaders([
                 'X-Requested-With' => 'XMLHttpRequest',
                 SessionLifecycle::RECONNECT_HEADER => '1',
+                'Sec-Fetch-Site' => 'same-origin',
             ])
             ->postJson(route('session.reconnect'))
             ->assertUnauthorized()
@@ -178,6 +181,7 @@ class SessionReconnectHardeningTest extends TestCase
             ->withHeaders([
                 'X-Requested-With' => 'XMLHttpRequest',
                 SessionLifecycle::RECONNECT_HEADER => '1',
+                'Sec-Fetch-Site' => 'same-origin',
             ])
             ->postJson(route('session.reconnect'))
             ->assertOk();
@@ -251,6 +255,7 @@ class SessionReconnectHardeningTest extends TestCase
             ->withHeaders([
                 'X-Requested-With' => 'XMLHttpRequest',
                 SessionLifecycle::RECONNECT_HEADER => '1',
+                'Sec-Fetch-Site' => 'same-origin',
             ])
             ->postJson(route('session.reconnect'))
             ->assertOk();
@@ -283,7 +288,7 @@ class SessionReconnectHardeningTest extends TestCase
         config()->set('session.driver', 'database');
         Notification::fake();
 
-        $user = User::factory()->create(['role' => 'admin']);
+        $user = User::factory()->create(['role' => 'purchasing']);
         $secret = app(TwoFactorService::class)->authenticator()->generateSecretKey(32);
         $user->forceFill([
             'two_factor_secret' => $secret,
@@ -292,10 +297,12 @@ class SessionReconnectHardeningTest extends TestCase
         ])->saveQuietly();
 
         $plainRemember = 'remember-reconnect-bypass-attempt-token';
+        $deviceToken = bin2hex(random_bytes(32));
         AuthRememberToken::query()->create([
             'user_id' => $user->id,
             'token_hash' => hash('sha256', $plainRemember),
             'session_id' => 'old-remember-session',
+            'device_hash' => hash('sha256', $deviceToken),
             'last_used_at' => now(),
             'expires_at' => now()->addDays(30),
         ]);
@@ -308,9 +315,11 @@ class SessionReconnectHardeningTest extends TestCase
 
         $this->withCredentials()
             ->withCookie($guard->getRecallerName(), $recaller)
+            ->withCookie((string) config('auth_security.known_device.cookie_name'), $deviceToken)
             ->withHeaders([
                 'X-Requested-With' => 'XMLHttpRequest',
                 SessionLifecycle::RECONNECT_HEADER => '1',
+                'Sec-Fetch-Site' => 'same-origin',
             ])
             ->postJson(route('session.reconnect'))
             ->assertUnauthorized()
@@ -378,6 +387,7 @@ class SessionReconnectHardeningTest extends TestCase
             ->withHeaders([
                 'X-Requested-With' => 'XMLHttpRequest',
                 SessionLifecycle::RECONNECT_HEADER => '1',
+                'Sec-Fetch-Site' => 'same-origin',
             ])
             ->postJson(route('session.reconnect'))
             ->assertUnauthorized()
@@ -427,6 +437,7 @@ class SessionReconnectHardeningTest extends TestCase
             ->withHeaders([
                 'X-Requested-With' => 'XMLHttpRequest',
                 SessionLifecycle::RECONNECT_HEADER => '1',
+                'Sec-Fetch-Site' => 'same-origin',
             ])
             ->postJson(route('session.reconnect'))
             ->assertOk();

@@ -215,7 +215,7 @@ class SupplierRegistrationController extends Controller
             );
 
             return back()
-                ->withInput($request->except(['access_key']))
+                ->withInput($request->only('reference'))
                 ->with('error', __('registration.feedback.too_many', ['seconds' => $seconds]));
         }
 
@@ -233,7 +233,7 @@ class SupplierRegistrationController extends Controller
             ]));
 
             return back()
-                ->withInput($request->except(['access_key']))
+                ->withInput($request->only('reference'))
                 ->with('error', __('registration.feedback.invalid_access'));
         }
 

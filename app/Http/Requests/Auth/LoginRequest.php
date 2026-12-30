@@ -18,6 +18,12 @@ use Normalizer;
 class LoginRequest extends FormRequest
 {
     /**
+     * Decoy input of the login form. People and password managers leave it empty, form-filling bots
+     * do not. Keep the name clear of anything a browser would autofill.
+     */
+    public const HONEYPOT_FIELD = 'portal_topic';
+
+    /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
@@ -85,7 +91,7 @@ class LoginRequest extends FormRequest
     public function authenticate(LoginRateLimiter $limiter, TurnstileVerifier $turnstile): User
     {
         $email = $limiter->normalizedEmail($this->string('email')->toString());
-        $limiter->ensureNotLimited($this, $email);
+        $limiter->ensureNotLimited($this, $email, allowKnownDevice: true);
 
         if ($limiter->requiresTurnstile($this, $email) && $turnstile->configured()) {
             $status = $turnstile->verify($this);
@@ -104,7 +110,7 @@ class LoginRequest extends FormRequest
             }
         }
 
-        $limiter->reserveCredentialAttempt($this, $email);
+        $limiter->reserveCredentialAttempt($this, $email, allowKnownDevice: true);
 
         $user = User::query()->where('email', $email)->first();
 
@@ -124,7 +130,11 @@ class LoginRequest extends FormRequest
         $plainPassword = $this->string('password')->toString();
         $passwordMatches = PasswordHashVerifier::check($plainPassword, $targetHash);
 
-        if (! $isActiveAndEligible || ! $passwordMatches) {
+        // Checked only after the hash comparison, so a caught bot sees the same
+        // answer, delay and attempt count as after a wrong password.
+        $decoyFilled = $this->filled(self::HONEYPOT_FIELD);
+
+        if (! $isActiveAndEligible || ! $passwordMatches || $decoyFilled) {
             $limiter->recordNetworkAndGlobalFailure($this, $email);
             $this->session()->flash('auth_turnstile_required', $limiter->requiresTurnstile($this, $email));
 
@@ -136,7 +146,7 @@ class LoginRequest extends FormRequest
                 'login_failed',
                 $isActiveAndEligible ? $user : null,
                 $email,
-                ['guard' => 'web'],
+                $decoyFilled ? ['guard' => 'web', 'reason' => 'honeypot'] : ['guard' => 'web'],
             ));
 
             $this->applyTarpitDelay($limiter, $email);
@@ -181,13 +191,5 @@ class LoginRequest extends FormRequest
         if ($delayMs > 0) {
             usleep($delayMs * 1000);
         }
-    }
-
-    /**
-     * Get the rate limiting throttle key for the request.
-     */
-    public function throttleKey(): string
-    {
-        return hash('sha256', Str::lower(trim($this->string('email')->toString())).'|'.$this->ip());
     }
 }

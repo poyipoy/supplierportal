@@ -89,9 +89,12 @@ class CompleteLoginService
         }
 
         $user = $freshUser;
+        // Password and two-factor sign-ins both end here, so a posted remember=1 cannot bypass the role rule.
+        $remember = $remember && $this->rememberTokens->isAllowedFor($user);
         // Supersession: later failures must not restore obsolete pending proof.
         $this->twoFactor->forgetPendingLogin($request);
-        $request->attributes->set('auth_security.login_completed', true);
+        // The audit listener reads request(), and a LoginRequest carries its own copy of the attributes.
+        request()->attributes->set('auth_security.login_completed', true);
 
         $now = now()->timestamp;
 

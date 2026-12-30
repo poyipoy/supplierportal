@@ -66,7 +66,7 @@ class SessionStatusTest extends TestCase
 
     public function test_a_remember_cookie_does_not_resurrect_session_on_session_status_or_passive_polls(): void
     {
-        $user = User::factory()->create(['role' => 'admin']);
+        $user = User::factory()->create(['role' => 'purchasing']);
 
         $this->asFreshDevice()
             ->withCookie(...$this->issueRememberRecallerCookie($user, 'plain-remember-token'))
@@ -107,7 +107,7 @@ class SessionStatusTest extends TestCase
         $this->asFreshDevice()
             ->withCookie(...$this->issueRememberRecallerCookie($user, 'html-remember-token'))
             ->get('/dashboard')
-            ->assertRedirect(route('admin.dashboard'));
+            ->assertRedirect(route('purchasing.dashboard'));
         $this->assertAuthenticatedAs($user);
     }
 
@@ -279,6 +279,7 @@ class SessionStatusTest extends TestCase
             ->withHeaders([
                 'X-Requested-With' => 'XMLHttpRequest',
                 SessionLifecycle::RECONNECT_HEADER => '1',
+                'Sec-Fetch-Site' => 'same-origin',
             ])
             ->postJson(route('session.reconnect'));
 
@@ -357,6 +358,7 @@ class SessionStatusTest extends TestCase
             ->withHeaders([
                 'X-Requested-With' => 'XMLHttpRequest',
                 SessionLifecycle::RECONNECT_HEADER => '1',
+                'Sec-Fetch-Site' => 'same-origin',
             ])
             ->postJson(route('session.reconnect'));
 
@@ -439,6 +441,7 @@ class SessionStatusTest extends TestCase
             ->withHeaders([
                 'X-Requested-With' => 'XMLHttpRequest',
                 SessionLifecycle::RECONNECT_HEADER => '1',
+                'Sec-Fetch-Site' => 'same-origin',
             ])
             ->postJson(route('session.reconnect'))
             ->assertUnauthorized()
@@ -467,6 +470,7 @@ class SessionStatusTest extends TestCase
             ->withHeaders([
                 'X-Requested-With' => 'XMLHttpRequest',
                 SessionLifecycle::RECONNECT_HEADER => '1',
+                'Sec-Fetch-Site' => 'same-origin',
             ])
             ->postJson(route('session.reconnect'))
             ->assertUnauthorized()
@@ -497,6 +501,7 @@ class SessionStatusTest extends TestCase
             ->withHeaders([
                 'X-Requested-With' => 'XMLHttpRequest',
                 SessionLifecycle::RECONNECT_HEADER => '1',
+                'Sec-Fetch-Site' => 'same-origin',
             ])
             ->postJson(route('session.reconnect'))
             ->assertUnauthorized()
@@ -596,7 +601,7 @@ class SessionStatusTest extends TestCase
         Notification::fake();
 
         $this->freezeTime();
-        $user = User::factory()->create(['role' => 'admin']);
+        $user = User::factory()->create(['role' => 'purchasing']);
 
         $login = $this->post('/login', [
             'email' => $user->email,
@@ -761,16 +766,23 @@ class SessionStatusTest extends TestCase
         ];
     }
 
-    /** @return array{0: string, 1: string} */
+    /**
+     * Also gives the browser the device cookie the token belongs to: without it no recall happens at all.
+     *
+     * @return array{0: string, 1: string}
+     */
     private function issueRememberRecallerCookie(User $user, string $plainToken): array
     {
+        $deviceToken = bin2hex(random_bytes(32));
         AuthRememberToken::query()->create([
             'user_id' => $user->id,
             'token_hash' => hash('sha256', $plainToken),
             'session_id' => 'remember-test-'.Str::random(12),
+            'device_hash' => hash('sha256', $deviceToken),
             'last_used_at' => now(),
             'expires_at' => now()->addDays(30),
         ]);
+        $this->withCookie((string) config('auth_security.known_device.cookie_name'), $deviceToken);
 
         return $this->recallerCookie($user, $plainToken);
     }

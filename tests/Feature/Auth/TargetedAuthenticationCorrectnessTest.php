@@ -31,7 +31,7 @@ class TargetedAuthenticationCorrectnessTest extends TestCase
     public function test_a01_common_cleanup_precedes_guard_login_and_preserves_other_metadata(): void
     {
         $pending = $this->mfaUser();
-        $user = User::factory()->create(['role' => 'admin']);
+        $user = User::factory()->create(['role' => 'purchasing']);
         config(['ui.auth_splash.enabled' => true]);
         $guardCalls = 0;
         Event::listen(Login::class, function () use (&$guardCalls): void {
@@ -379,7 +379,7 @@ class TargetedAuthenticationCorrectnessTest extends TestCase
     #[DataProvider('recallEntries')]
     public function test_a10_recalled_mfa_converts_before_challenge_rejection(string $entry): void
     {
-        $user = $this->mfaUser();
+        $user = $this->mfaUser('purchasing');
         $this->withCookie(...$this->recaller($user))->get($entry)->assertRedirect('/two-factor-challenge')
             ->assertSessionHas(TwoFactorService::PENDING_LOGIN_KEY, fn ($pending) => $pending['user_id'] === $user->id && $pending['remember']);
         $this->assertGuest();
@@ -397,16 +397,16 @@ class TargetedAuthenticationCorrectnessTest extends TestCase
     // (A10 for MFA, /dashboard for non-MFA) remains preserved.
     public function test_a11_recalled_mfa_json_is_refused_without_staging_challenge_and_html_recall_is_preserved(): void
     {
-        $user = $this->mfaUser();
+        $user = $this->mfaUser('purchasing');
         $this->withCredentials()->withCookie(...$this->recaller($user))->getJson('/two-factor-challenge')
             ->assertUnauthorized()
             ->assertJson(['authenticated' => false, 'reason' => 'idle_timeout'])
             ->assertSessionMissing(TwoFactorService::PENDING_LOGIN_KEY);
         $this->assertGuest();
         $this->assertSame(0, AuthRememberToken::where('user_id', $user->id)->count());
-        $plain = User::factory()->create(['role' => 'admin']);
+        $plain = User::factory()->create(['role' => 'purchasing']);
         Auth::forgetGuards();
-        $this->withCookie(...$this->recaller($plain))->get('/dashboard')->assertRedirect(route('admin.dashboard'));
+        $this->withCookie(...$this->recaller($plain))->get('/dashboard')->assertRedirect(route('purchasing.dashboard'));
         $this->assertAuthenticatedAs($plain);
     }
 
@@ -460,9 +460,9 @@ class TargetedAuthenticationCorrectnessTest extends TestCase
         return [[false], [true]];
     }
 
-    private function mfaUser(): User
+    private function mfaUser(string $role = 'admin'): User
     {
-        $user = User::factory()->create(['role' => 'admin']);
+        $user = User::factory()->create(['role' => $role]);
         $code = 'M02A-'.$user->id.'-RECOVERY';
         $normalized = preg_replace('/[^A-Za-z0-9]/', '', strtoupper($code));
         $user->forceFill([
@@ -506,18 +506,22 @@ class TargetedAuthenticationCorrectnessTest extends TestCase
         $snapshot->fresh()->forceFill($values)->saveQuietly();
     }
 
+    /** Also gives the browser the device cookie the token belongs to: without it no recall happens at all. */
     private function recaller(User $user): array
     {
         $guard = Auth::guard('web');
         $plain = Str::random(60);
+        $deviceToken = bin2hex(random_bytes(32));
 
         AuthRememberToken::query()->create([
             'user_id' => $user->id,
             'token_hash' => hash('sha256', $plain),
             'session_id' => 'recalled-'.Str::random(12),
+            'device_hash' => hash('sha256', $deviceToken),
             'last_used_at' => now(),
             'expires_at' => now()->addDays(30),
         ]);
+        $this->withCookie((string) config('auth_security.known_device.cookie_name'), $deviceToken);
 
         return [$guard->getRecallerName(), $user->id.'|'.$plain.'|'.$guard->hashPasswordForCookie($user->getAuthPassword())];
     }

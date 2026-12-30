@@ -442,6 +442,7 @@ class StaleSessionCrossRoleLoginTest extends TestCase
             ->withHeaders([
                 'X-Requested-With' => 'XMLHttpRequest',
                 SessionLifecycle::RECONNECT_HEADER => '1',
+                'Sec-Fetch-Site' => 'same-origin',
             ])
             ->postJson(route('session.reconnect'))
             ->assertUnauthorized()

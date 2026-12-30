@@ -4,7 +4,10 @@ namespace App\Services\Auth;
 
 use App\Events\AuthSecurityEvent;
 use App\Support\RateLimitResponse;
+use Closure;
 use Illuminate\Auth\Events\Lockout;
+use Illuminate\Cache\Lock;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -15,27 +18,71 @@ use Throwable;
 
 class LoginRateLimiter
 {
-    public function ensureNotLimited(Request $request, string $email): void
+    public function __construct(private readonly KnownDeviceService $knownDevices) {}
+
+    /**
+     * @param  bool  $allowKnownDevice  Let a browser that has signed in to this account before pass the
+     *                                  per-email limit, which anyone can fill from other addresses.
+     */
+    public function ensureNotLimited(Request $request, string $email, bool $allowKnownDevice = false): void
+    {
+        $this->enforceLimits($request, $email, $allowKnownDevice);
+    }
+
+    /**
+     * Refuse the request when a limit is reached. Returns the known-device allowance the request
+     * relies on, or null when every limit still has room.
+     *
+     * @return array{key: string, attempts: int, decay_seconds: int}|null
+     */
+    private function enforceLimits(Request $request, string $email, bool $allowKnownDevice): ?array
     {
         $limited = collect($this->definitions($request, $email))
-            ->filter(fn (array $definition): bool => RateLimiter::tooManyAttempts($definition['key'], $definition['attempts']));
+            ->filter(fn (array $definition): bool => RateLimiter::tooManyAttempts($definition['key'], $definition['attempts']))
+            ->map(fn (array $definition): array => [
+                'attempts' => $definition['attempts'],
+                'available_in' => RateLimiter::availableIn($definition['key']),
+            ]);
+
+        $spraying = $this->sprayingBlock($request);
+
+        if ($spraying !== null) {
+            $limited->put('distinct_email', $spraying);
+        }
 
         if ($limited->isEmpty()) {
-            return;
+            return null;
+        }
+
+        // Only the per-email limit counts failures from other addresses, so it
+        // is the only one a known device may pass.
+        if ($allowKnownDevice && $limited->keys()->all() === ['email']) {
+            $allowance = $this->knownDeviceAllowance($request, $email);
+
+            if ($allowance !== null) {
+                return $allowance;
+            }
         }
 
         event(new Lockout($request));
 
-        $seconds = $limited->max(fn (array $definition): int => RateLimiter::availableIn($definition['key']));
+        // Once per window, and without naming any of the accounts that were tried.
+        if ($spraying !== null
+            && Cache::add($this->distinctEmailKey($request).':block-audited', true, $this->distinctEmailWindow())) {
+            event(new AuthSecurityEvent('password_spraying_blocked', metadata: ['count' => $spraying['emails']]));
+        }
 
-        $headers = [
+        $this->refuse($request, (int) $limited->min('attempts'), (int) $limited->max('available_in'));
+    }
+
+    private function refuse(Request $request, int $limit, int $seconds): never
+    {
+        throw new HttpResponseException(RateLimitResponse::forLogin($request, [
             'Retry-After' => $seconds,
-            'X-RateLimit-Limit' => (int) $limited->min('attempts'),
+            'X-RateLimit-Limit' => $limit,
             'X-RateLimit-Remaining' => 0,
             'X-RateLimit-Reset' => now()->addSeconds($seconds)->getTimestamp(),
-        ];
-
-        throw new HttpResponseException(RateLimitResponse::forLogin($request, $headers));
+        ]));
     }
 
     /**
@@ -43,24 +90,49 @@ class LoginRateLimiter
      * slot before expensive password hashing so concurrent burst requests cannot race
      * past the configured lockout ceiling.
      */
-    public function reserveCredentialAttempt(Request $request, string $email): void
+    public function reserveCredentialAttempt(Request $request, string $email, bool $allowKnownDevice = false): void
     {
         $definitions = $this->definitions($request, $email);
-        $lockKey = $definitions['email']['key'].':reserve-lock';
 
-        $reserve = function () use ($request, $email, $definitions): void {
-            $this->ensureNotLimited($request, $email);
+        $reserve = function () use ($request, $email, $allowKnownDevice, $definitions): void {
+            $allowance = $this->enforceLimits($request, $email, $allowKnownDevice);
+
+            if ($allowance !== null) {
+                RateLimiter::hit($allowance['key'], $allowance['decay_seconds']);
+            }
+
             RateLimiter::hit($definitions['combination']['key'], $definitions['combination']['decay_seconds']);
             RateLimiter::hit($definitions['email']['key'], $definitions['email']['decay_seconds']);
         };
 
         try {
-            Cache::lock($lockKey, 2)->block(1, $reserve);
+            $this->inTurn($definitions['email']['key'].':reserve-lock', $reserve);
         } catch (HttpResponseException $exception) {
             throw $exception;
+        } catch (LockTimeoutException) {
+            // Counting this one without the lock would let a whole burst through at once.
+            event(new Lockout($request));
+            $this->refuse($request, $definitions['email']['attempts'], 1);
         } catch (Throwable) {
             $reserve();
         }
+    }
+
+    /**
+     * Run a counter update while no other request runs one for the same key.
+     *
+     * @throws LockTimeoutException when the request does not get its turn within three seconds
+     */
+    private function inTurn(string $lockKey, Closure $update): void
+    {
+        $lock = Cache::lock($lockKey, 2);
+
+        // Laravel looks every 250 ms, which serves only a few requests of a parallel burst before the rest time out.
+        if ($lock instanceof Lock) {
+            $lock->betweenBlockedAttemptsSleepFor(50);
+        }
+
+        $lock->block(3, $update);
     }
 
     /**
@@ -112,6 +184,12 @@ class LoginRateLimiter
         // does not reset the network-level defences.
         RateLimiter::clear($definitions['combination']['key']);
         RateLimiter::clear($definitions['email']['key']);
+
+        $knownDevice = $this->knownDeviceDefinition($request, $email);
+
+        if ($knownDevice !== null) {
+            RateLimiter::clear($knownDevice['key']);
+        }
     }
 
     /**
@@ -147,34 +225,31 @@ class LoginRateLimiter
      * account, but not the "wide" credential-stuffing pattern of trying many
      * different accounts from a single IP, each only once or twice. This
      * tracks the set of distinct emails seen per IP in a rolling window so
-     * that pattern can trip requiresTurnstile() too.
+     * that pattern can trip requiresTurnstile() too and, further on,
+     * sprayingBlock().
      */
     private function recordDistinctFailedEmail(Request $request, string $email): void
     {
-        $window = (int) config('auth_security.login.distinct_email.window_seconds', 300);
+        $window = $this->distinctEmailWindow();
         $threshold = (int) config('auth_security.login.distinct_email.threshold', 5);
-        $maxTracked = max(20, $threshold * 2);
+        $maxTracked = max(20, $threshold * 2, $this->sprayingBlockThreshold());
         $key = $this->distinctEmailKey($request);
         $emailHash = hash('sha256', $this->bucketEmail($email));
 
-        $update = function () use ($key, $emailHash, $window, $maxTracked): void {
-            $emails = Cache::get($key, []);
-
-            if (! is_array($emails)) {
-                $emails = [];
-            }
+        $update = function () use ($request, $key, $emailHash, $window, $maxTracked): void {
+            $emails = $this->recentDistinctEmails($request);
 
             if (! array_key_exists($emailHash, $emails) && count($emails) >= $maxTracked) {
                 return;
             }
 
-            $emails[$emailHash] = true;
+            $emails[$emailHash] = now()->getTimestamp();
 
             Cache::put($key, $emails, $window);
         };
 
         try {
-            Cache::lock($key.':lock', 2)->block(1, $update);
+            $this->inTurn($key.':lock', $update);
         } catch (Throwable) {
             $update();
         }
@@ -183,9 +258,105 @@ class LoginRateLimiter
     private function distinctEmailThresholdExceeded(Request $request): bool
     {
         $threshold = (int) config('auth_security.login.distinct_email.threshold', 5);
-        $emails = Cache::get($this->distinctEmailKey($request), []);
 
-        return is_array($emails) && count($emails) >= $threshold;
+        return count($this->recentDistinctEmails($request)) >= $threshold;
+    }
+
+    /**
+     * Emails that failed to sign in from this IP within the window, each with the time of its last
+     * failure. Every email leaves on its own, so typos scattered over a day at one office never add up.
+     *
+     * @return array<string, int>
+     */
+    private function recentDistinctEmails(Request $request): array
+    {
+        $emails = Cache::get($this->distinctEmailKey($request), []);
+        $windowStart = now()->getTimestamp() - $this->distinctEmailWindow();
+
+        return is_array($emails)
+            ? array_filter($emails, fn (mixed $failedAt): bool => is_int($failedAt) && $failedAt > $windowStart)
+            : [];
+    }
+
+    /**
+     * The limit an IP reached by failing on too many different accounts, or null while it has not.
+     *
+     * @return array{attempts: int, available_in: int, emails: int}|null
+     */
+    private function sprayingBlock(Request $request): ?array
+    {
+        $threshold = $this->sprayingBlockThreshold();
+
+        if ($threshold < 1) {
+            return null;
+        }
+
+        $failedAt = array_values($this->recentDistinctEmails($request));
+        $count = count($failedAt);
+
+        if ($count < $threshold) {
+            return null;
+        }
+
+        sort($failedAt);
+
+        return [
+            'attempts' => $threshold,
+            // Once this failure leaves the window, fewer than `threshold` emails are left in it.
+            'available_in' => max(1, $failedAt[$count - $threshold] + $this->distinctEmailWindow() - now()->getTimestamp()),
+            'emails' => $count,
+        ];
+    }
+
+    private function sprayingBlockThreshold(): int
+    {
+        return (int) config('auth_security.login.distinct_email.block_threshold', 15);
+    }
+
+    private function distinctEmailWindow(): int
+    {
+        return (int) config('auth_security.login.distinct_email.window_seconds', 300);
+    }
+
+    /**
+     * The extra attempts of a device that is registered for this account, or null when the browser has
+     * none: no valid device cookie, someone else's device, an account that may not sign in, or all used.
+     *
+     * @return array{key: string, attempts: int, decay_seconds: int}|null
+     */
+    private function knownDeviceAllowance(Request $request, string $email): ?array
+    {
+        $allowance = $this->knownDeviceDefinition($request, $email);
+
+        if ($allowance === null
+            || RateLimiter::tooManyAttempts($allowance['key'], $allowance['attempts'])
+            || ! $this->knownDevices->isKnownForEligibleAccount($request, $email)) {
+            return null;
+        }
+
+        return $allowance;
+    }
+
+    /**
+     * As many attempts as the per-email limit gives everyone else, counted per account and device: a
+     * stolen device cookie runs out of guesses no matter how many addresses it is used from.
+     *
+     * @return array{key: string, attempts: int, decay_seconds: int}|null
+     */
+    private function knownDeviceDefinition(Request $request, string $email): ?array
+    {
+        $deviceHash = $this->knownDevices->cookieDeviceHash($request);
+
+        if ($deviceHash === null) {
+            return null;
+        }
+
+        $bucketEmail = $this->bucketEmail($email);
+
+        return [
+            ...$this->definition('email', $bucketEmail),
+            'key' => 'auth-login:known-device:'.hash('sha256', $bucketEmail.'|'.$deviceHash),
+        ];
     }
 
     private function distinctEmailKey(Request $request): string

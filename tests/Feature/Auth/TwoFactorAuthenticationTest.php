@@ -219,12 +219,16 @@ class TwoFactorAuthenticationTest extends TestCase
         $completed = $this->post('/two-factor-challenge', ['code' => $code]);
         $cookieName = Auth::guard('web')->getRecallerName();
         $rememberCookie = $completed->getCookie($cookieName)?->getValue();
+        $deviceCookieName = (string) config('auth_security.known_device.cookie_name');
+        $deviceCookie = (string) $completed->getCookie($deviceCookieName)?->getValue();
 
         $this->assertNotNull($rememberCookie);
         Auth::guard('web')->forgetUser();
         $this->flushSession();
 
-        $response = $this->withCookie($cookieName, $rememberCookie)->get('/dashboard');
+        $response = $this->withCookie($cookieName, $rememberCookie)
+            ->withCookie($deviceCookieName, $deviceCookie)
+            ->get('/dashboard');
 
         $response->assertRedirect(route('two-factor.challenge'));
         $response->assertSessionHas(TwoFactorService::PENDING_LOGIN_KEY);
@@ -243,7 +247,12 @@ class TwoFactorAuthenticationTest extends TestCase
         ]);
 
         $response->assertRedirect(route('dashboard', absolute: false));
-        $response->assertCookie(Auth::guard('web')->getRecallerName());
+
+        // MFA stays optional for admins, but they are never remembered.
+        $recallerName = Auth::guard('web')->getRecallerName();
+        $role === 'admin'
+            ? $response->assertCookieMissing($recallerName)
+            : $response->assertCookie($recallerName);
 
         $this->assertAuthenticatedAs($user);
     }

@@ -32,8 +32,8 @@ class SupplierRegistrationRequest extends FormRequest
     /**
      * Registration-only password policy (min 8, mixed case, number, symbol).
      *
-     * Deliberately separate from Password::defaults() (min 12) which governs internal
-     * accounts and later password changes. Registration validates composition only.
+     * Registration has its own minimum length but shares the production
+     * breach check and threshold with Password::defaults().
      */
     public static function registrationPasswordRule(): Password
     {

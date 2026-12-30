@@ -177,18 +177,39 @@ class QuickWinsSecurityRegressionTest extends TestCase
         $this->assertStringContainsString('RewriteRule ^(?:assets|build|storage)/.*\.(?:php[0-9]?|phtml|phar)$ - [F,L,NC]', $htaccess);
     }
 
+    public function test_login_validation_keeps_only_form_identifiers_in_old_input(): void
+    {
+        $this->from(route('login'))->post(route('login.store'), [
+            'email' => 'example@example.test',
+            'remember' => '1',
+            'extra' => ['value' => 'dummy'],
+        ])->assertSessionHasErrors('password')
+            ->assertSessionHas('_old_input', ['email' => 'example@example.test', 'remember' => '1']);
+    }
+
+    public function test_registration_access_validation_discards_non_string_reference(): void
+    {
+        $this->from(route('supplier.registration.access-form'))
+            ->post(route('supplier.registration.access'), [
+                'reference' => ['value' => 'dummy'],
+                'access_key' => 'dummy',
+            ])->assertSessionHasErrors('reference')
+            ->assertSessionHas('_old_input', []);
+    }
+
     public function test_qw4_sec_508_102_registration_access_does_not_flash_access_key_and_audits_failures(): void
     {
         $response = $this->from(route('supplier.registration.access-form'))
             ->post(route('supplier.registration.access'), [
                 'reference' => 'REG-NONEXISTENT-999',
                 'access_key' => 'SUPER-SECRET-KEY-12345',
+                'password' => 'dummy',
+                'extra' => 'dummy',
             ]);
 
         $response->assertRedirect(route('supplier.registration.access-form'));
         $oldInput = session('_old_input', []);
-        $this->assertArrayNotHasKey('access_key', $oldInput);
-        $this->assertSame('REG-NONEXISTENT-999', $oldInput['reference'] ?? null);
+        $this->assertSame(['reference' => 'REG-NONEXISTENT-999'], $oldInput);
 
         $this->assertDatabaseHas('auth_audit_logs', [
             'event' => 'registration_access_failed',
@@ -221,11 +242,12 @@ class QuickWinsSecurityRegressionTest extends TestCase
             ])
             ->post(route('two-factor.challenge.store'), [
                 'code' => str_repeat('1', 33),
+                'extra' => 'dummy',
             ]);
 
         $response->assertRedirect('/two-factor-challenge');
         $response->assertSessionHasErrors('code');
-        $this->assertArrayNotHasKey('code', session('_old_input', []));
+        $this->assertSame([], session('_old_input'));
     }
 
     public function test_qw5_sec_316_export_concurrency_limit_applies_to_non_list_exports(): void

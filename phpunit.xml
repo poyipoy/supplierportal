@@ -144,7 +144,6 @@
         <env name="ARGON_MEMORY" value="1024"/>
         <env name="ARGON_THREADS" value="1"/>
         <env name="ARGON_TIME" value="1"/>
-        <env name="HASH_VERIFY" value="false"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <!-- Dummy verification hash for the constant-time login path. Cost must
              track ARGON_* above, or the miss branch runs at production cost

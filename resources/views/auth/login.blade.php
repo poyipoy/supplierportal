@@ -134,6 +134,12 @@
         <span class="tw:font-semibold tw:text-on-surface">{{ __('auth.login.remember_device') }}</span>
     </label>
 
+    {{-- Decoy for form-filling bots, hidden from people, keyboards, screen readers and password managers. --}}
+    <div class="tw:sr-only" aria-hidden="true">
+        <label for="login-topic">{{ __('auth.login.leave_empty') }}</label>
+        <input id="login-topic" type="text" name="{{ \App\Http\Requests\Auth\LoginRequest::HONEYPOT_FIELD }}" tabindex="-1" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other">
+    </div>
+
     @if (isset($turnstileRequired) && $turnstileRequired && isset($turnstileSiteKey) && $turnstileSiteKey)
         <div>
             <div class="cf-turnstile" data-sitekey="{{ $turnstileSiteKey }}"></div>
@@ -141,10 +147,10 @@
         </div>
     @endif
 
-    <button type="submit" data-login-submit-btn aria-label="{{ __('auth.login.sign_in') }}" class="ui-focus-ring ui-motion tw:mt-1 tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:hover:bg-button-primary-hover tw:active:brightness-95">
+    <x-ui.button type="submit" variant="primary" size="lg" data-login-submit-btn :aria-label="__('auth.login.sign_in')" class="tw:mt-1 tw:w-full">
         <span class="ui-spinner" data-login-submit-spinner hidden aria-hidden="true"></span>
         <span data-login-submit-label>{{ __('auth.login.sign_in') }}</span>
-    </button>
+    </x-ui.button>
 </form>
 
 @if ($registrationAllowed ?? false)

@@ -101,6 +101,9 @@ class LoginSecurityTest extends TestCase
 
     public function test_ip_limiter_aggregates_failures_across_email_addresses(): void
     {
+        // The spraying block would answer first and hide the limiter under test.
+        config()->set('auth_security.login.distinct_email.block_threshold', 0);
+
         for ($attempt = 1; $attempt <= 30; $attempt++) {
             $this->post('/login', [
                 'email' => "missing{$attempt}@example.test",

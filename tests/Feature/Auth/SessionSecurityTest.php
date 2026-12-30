@@ -330,11 +330,15 @@ class SessionSecurityTest extends TestCase
 
         $currentPlain = Str::random(60);
         $otherPlain = Str::random(60);
+        $deviceCookieName = (string) config('auth_security.known_device.cookie_name');
+        $currentDevice = bin2hex(random_bytes(32));
+        $otherDevice = bin2hex(random_bytes(32));
 
         AuthRememberToken::query()->create([
             'user_id' => $user->id,
             'token_hash' => hash('sha256', $currentPlain),
             'session_id' => $currentSessionId,
+            'device_hash' => hash('sha256', $currentDevice),
             'last_used_at' => now(),
             'expires_at' => now()->addDays(30),
         ]);
@@ -343,6 +347,7 @@ class SessionSecurityTest extends TestCase
             'user_id' => $user->id,
             'token_hash' => hash('sha256', $otherPlain),
             'session_id' => 'other-device-session',
+            'device_hash' => hash('sha256', $otherDevice),
             'last_used_at' => now(),
             'expires_at' => now()->addDays(30),
         ]);
@@ -366,6 +371,7 @@ class SessionSecurityTest extends TestCase
 
         $this->asFreshDevice()
             ->withCookie($recallerName, $otherRecaller)
+            ->withCookie($deviceCookieName, $otherDevice)
             ->get(route('profile.edit'))
             ->assertRedirect(route('login'));
 
@@ -373,6 +379,7 @@ class SessionSecurityTest extends TestCase
 
         $this->asFreshDevice()
             ->withCookie($recallerName, $currentRecaller)
+            ->withCookie($deviceCookieName, $currentDevice)
             ->get(route('profile.edit'))
             ->assertOk();
 

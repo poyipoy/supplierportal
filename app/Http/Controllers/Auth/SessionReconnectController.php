@@ -16,6 +16,8 @@ use Illuminate\Http\Request;
  * Protected by Same-Origin Custom-Header CSRF validation (`X-Adasi-Reconnect: 1`
  * + `X-Requested-With: XMLHttpRequest` + `Sec-Fetch-Site` / `Origin` check) so it
  * remains operable even when the page's previous CSRF token expired during idle.
+ * A request that does not prove it is same-origin through any of `Sec-Fetch-Site`,
+ * `Origin`, or `Referer` is refused.
  */
 class SessionReconnectController extends Controller
 {
@@ -58,7 +60,7 @@ class SessionReconnectController extends Controller
         }
 
         $secFetchSite = strtolower(trim((string) $request->header('Sec-Fetch-Site', '')));
-        if ($secFetchSite !== '' && $secFetchSite !== 'same-origin' && $secFetchSite !== 'none') {
+        if ($secFetchSite !== '' && $secFetchSite !== 'same-origin') {
             return false;
         }
 
@@ -86,6 +88,8 @@ class SessionReconnectController extends Controller
                 if (strcasecmp($refererOrigin, $expectedOrigin) !== 0) {
                     return false;
                 }
+            } elseif ($secFetchSite !== 'same-origin') {
+                return false;
             }
         }
 

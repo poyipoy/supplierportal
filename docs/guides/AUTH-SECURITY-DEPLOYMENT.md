@@ -23,15 +23,23 @@ SESSION_LIFETIME=480
 AUTH_ABSOLUTE_TIMEOUT=480
 AUTH_AUDIT_RETENTION_DAYS=180
 AUTH_MAX_CONCURRENT_SESSIONS=3
+AUTH_TARPIT_ENABLED=true
 AUTH_DISTINCT_EMAIL_THRESHOLD=5
 AUTH_DISTINCT_EMAIL_WINDOW=300
+AUTH_DISTINCT_EMAIL_BLOCK_THRESHOLD=15
 AUTH_GLOBAL_FAILED_LOGIN_THRESHOLD=200
 AUTH_GLOBAL_FAILED_LOGIN_WINDOW=300
 AUTH_REPEATED_LOCKOUT_ALERT_THRESHOLD=3
 AUTH_KNOWN_DEVICE_COOKIE=adasi_known_device
 AUTH_KNOWN_DEVICE_LIFETIME_DAYS=400
+AUTH_REMEMBER_LIFETIME_MINUTES=43200
 TRUSTED_PROXIES=
 ```
+
+When upgrading a server whose `.env` was copied from an older `.env.example`, check two lines before running `php artisan config:cache`:
+
+- `AUTH_TARPIT_ENABLED=false` was the old template value and overrides the new default. Change it to `true`.
+- `HASH_VERIFY` no longer has any effect. Delete it.
 
 Production code forces session encryption, Secure cookies, HttpOnly cookies, and `SameSite=lax`. Keep `TRUSTED_PROXIES` empty for direct cPanel SSL. If a proxy is introduced later, use only comma-separated explicit IP or CIDR values; wildcard values are ignored.
 
@@ -45,7 +53,19 @@ TURNSTILE_TIMEOUT_SECONDS=3
 
 An optional CSP report collector can be supplied with `CSP_REPORT_URI`. Content Security Policy enforcement is enabled by default (`CSP_ENFORCE=true`) sending `Content-Security-Policy`; setting `CSP_ENFORCE=false` temporarily reverts to `Content-Security-Policy-Report-Only` during staging testing. Per-request cryptographic nonces (`@nonce`, `Vite::useCspNonce()`) are generated for scripts.
 
-The global failed-login velocity brake detects distributed credential stuffing and requests Turnstile while active. It does not create an application-wide HTTP 429 or account lockout. Its CAPTCHA protection depends on valid Turnstile credentials. When enabling Turnstile in production, configure and smoke-test both credentials. Registration without CAPTCHA still requires validation, rate limits and supplier review before account activation.
+The global failed-login velocity brake detects distributed credential stuffing, records `global_login_anomaly_detected`, and requests Turnstile while active. It does not create an application-wide HTTP 429 or account lockout. Its CAPTCHA protection depends on valid Turnstile credentials. When enabling Turnstile in production, configure and smoke-test both credentials. Registration without CAPTCHA still requires validation, rate limits and supplier review before account activation.
+
+Sign-in stays protected when both Turnstile keys are empty:
+
+- Failed sign-ins are counted per email and IP address, per email, per IP address, and per network. A full counter answers HTTP 429 with `Retry-After`. Sign-ins for one email are counted one at a time, so a parallel burst cannot exceed the limit. An attempt that waits longer than 3 seconds for its turn gets HTTP 429 with `Retry-After: 1`, without a password check.
+- An IP address that fails for 15 different emails within 5 minutes (`AUTH_DISTINCT_EMAIL_BLOCK_THRESHOLD`) also gets HTTP 429, recorded as `password_spraying_blocked`.
+- When only the per-email counter is full, the account owner can still sign in from a browser that has signed in to that account before, with up to 5 attempts per 15 minutes. The password and MFA are still required. Failures from other addresses therefore cannot lock the owner out of a browser they already use.
+- From the third failure for one email and IP address, the answer comes 1 to 2 seconds later (`AUTH_TARPIT_ENABLED`). The delay occupies a PHP process, at most about 30 seconds in total per IP address every 5 minutes. Set it to `false` if the hosting account runs short of PHP processes during an attack.
+- The sign-in form has a hidden field that only bots fill in. Those attempts get the normal wrong-password answer and are recorded as `login_failed` with the reason `honeypot`.
+
+These limits depend on the visitor's real IP address, so confirm in Authentication Audit that visitors show different addresses. Optional limits in front of PHP are described in [AUTH-RATE-LIMIT-NGINX-FAIL2BAN.md](AUTH-RATE-LIMIT-NGINX-FAIL2BAN.md).
+
+“Keep me signed in” lasts 30 days (`AUTH_REMEMBER_LIFETIME_MINUTES`) and works only in the browser that signed in, because it is checked against the known-device cookie. The `admin` and `finance` roles never get it (`auth_security.remember.disallowed_roles`); ticking the box has no effect for them. Refusals are recorded as `remember_token_rejected`. After the first deployment of this rule, admin and finance users sign in again once their session ends, and so does anyone whose remembered sign-in is older than 30 days.
 
 The known-device cookie is an encrypted, first-party, HttpOnly cookie with `SameSite=lax`, Secure enabled in production, and a sliding 400-day lifetime. The database stores only a SHA-256 hash of the random browser token. Clearing cookies, using a private profile, reinstalling the browser, or creating a new browser profile causes the next successful login to be treated as a new device. The first successful login from each browser after this migration may therefore produce one expected bootstrap alert.
 
@@ -125,7 +145,8 @@ php artisan model:prune --model="App\Models\AuthAuditLog"
 - Confirm an inactive account receives no reset notification and cannot complete a reset with a valid stale token.
 - Enroll MFA, save all eight recovery codes, log out, and complete a new MFA challenge.
 - Use one recovery code and verify it cannot be reused.
-- Verify “Remember me” still requires MFA on a restored MFA-enabled session.
+- With an MFA-enabled Purchasing or Supplier account, verify “Keep me signed in” still requires MFA on a restored session.
+- Sign in as Admin and as Finance with “Keep me signed in” ticked and confirm the browser has no `remember_web_…` cookie.
 - Change a password and verify other devices are signed out.
 - Sign in from a browser for the first time and confirm both the in-app notification and queued email arrive.
 - Sign in again with the same browser cookie after changing IP or User-Agent and confirm the new-device alert does not repeat.

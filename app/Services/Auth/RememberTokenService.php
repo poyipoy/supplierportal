@@ -2,22 +2,36 @@
 
 namespace App\Services\Auth;
 
+use App\Events\AuthSecurityEvent;
 use App\Models\AuthRememberToken;
 use App\Models\User;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use SensitiveParameter;
 
 class RememberTokenService
 {
-    /** SessionGuard's default remember duration; config/auth.php does not override it. */
-    public const REMEMBER_COOKIE_MINUTES = 576000;
+    /** Bounds for auth_security.remember.lifetime_minutes: one hour, and Laravel's own default of 400 days. */
+    private const MIN_LIFETIME_MINUTES = 60;
+
+    private const MAX_LIFETIME_MINUTES = 576000;
 
     public const RECALLED_TOKEN_ATTR = 'auth_security.recalled_token_id';
 
     public const ISSUED_COOKIE_ATTR = 'auth_security.issued_per_device_remember';
+
+    /** Whether accounts with this role may stay signed in at all. */
+    public function isAllowedFor(User $user): bool
+    {
+        return ! in_array(
+            $user->role,
+            (array) config('auth_security.remember.disallowed_roles', ['admin', 'finance']),
+            true,
+        );
+    }
 
     public function issueForSession(
         Request $request,
@@ -27,7 +41,7 @@ class RememberTokenService
     ): void {
         $guard = Auth::guard('web');
 
-        if (! $guard instanceof SessionGuard) {
+        if (! $guard instanceof SessionGuard || ! $this->isAllowedFor($user)) {
             return;
         }
 
@@ -48,7 +62,7 @@ class RememberTokenService
             'ip_address' => $request->ip() ?: null,
             'user_agent' => Str::limit((string) $request->userAgent(), 512, '') ?: null,
             'last_used_at' => $now,
-            'expires_at' => $now->copy()->addMinutes(self::REMEMBER_COOKIE_MINUTES),
+            'expires_at' => $now->copy()->addMinutes($this->lifetimeMinutes()),
         ]);
 
         $this->queueRecallerCookie($guard, $user, $plainToken);
@@ -69,6 +83,8 @@ class RememberTokenService
             ->where('user_id', $identifier)
             ->where('token_hash', $tokenHash)
             ->where('expires_at', '>', now())
+            // Also ends tokens that were issued while the lifetime was longer.
+            ->where('created_at', '>', now()->subMinutes($this->lifetimeMinutes()))
             ->first();
 
         if (! $record instanceof AuthRememberToken) {
@@ -81,15 +97,32 @@ class RememberTokenService
             return null;
         }
 
+        if (! $this->isAllowedFor($user)) {
+            // The role changed after the sign-in: end it in every browser, not only in this one.
+            $this->revokeOtherTokens($user);
+            $this->refuseRecall($record, $user, 'role_not_allowed');
+
+            return null;
+        }
+
         $request = app()->bound('request') ? request() : null;
+        $deviceHash = $request instanceof Request
+            ? app(KnownDeviceService::class)->cookieDeviceHash($request)
+            : null;
+
+        if ($deviceHash === null || ! hash_equals((string) $record->device_hash, $deviceHash)) {
+            // Keep the token: a copy used elsewhere must not sign the owner out of their own browser.
+            $this->refuseRecall($record, $user, 'device_mismatch');
+
+            return null;
+        }
+
         $record->forceFill([
             'last_used_at' => now(),
-            'ip_address' => $request?->ip() ?: $record->ip_address,
+            'ip_address' => $request->ip() ?: $record->ip_address,
         ])->saveQuietly();
 
-        if ($request instanceof Request) {
-            $request->attributes->set(self::RECALLED_TOKEN_ATTR, $record->getKey());
-        }
+        $request->attributes->set(self::RECALLED_TOKEN_ATTR, $record->getKey());
 
         return $user;
     }
@@ -243,6 +276,13 @@ class RememberTokenService
             return;
         }
 
+        if (! $this->isAllowedFor($user)) {
+            $this->revokeOtherTokens($user);
+            $this->forgetRecallerCookie($guard);
+
+            return;
+        }
+
         $sessionId = $request->session()->getId();
         $hasPerDeviceToken = $sessionId !== '' && AuthRememberToken::query()
             ->where('user_id', $user->getKey())
@@ -259,7 +299,7 @@ class RememberTokenService
             return;
         }
 
-        $guard->getCookieJar()->queue($guard->getCookieJar()->forget($recallerName));
+        $this->forgetRecallerCookie($guard);
     }
 
     private function queueRecallerCookie(SessionGuard $guard, User $user, string $plainToken): void
@@ -268,7 +308,37 @@ class RememberTokenService
         $cookies->queue($cookies->make(
             $guard->getRecallerName(),
             $user->getAuthIdentifier().'|'.$plainToken.'|'.$guard->hashPasswordForCookie($user->getAuthPassword()),
-            self::REMEMBER_COOKIE_MINUTES,
+            $this->lifetimeMinutes(),
+        ));
+    }
+
+    private function forgetRecallerCookie(SessionGuard $guard): void
+    {
+        $guard->getCookieJar()->queue($guard->getCookieJar()->forget($guard->getRecallerName()));
+    }
+
+    /**
+     * Drop the cookie and audit why it was refused. A page sends several requests at once, so one
+     * entry per token and hour is enough.
+     */
+    private function refuseRecall(AuthRememberToken $token, User $user, string $reason): void
+    {
+        $guard = Auth::guard('web');
+
+        if ($guard instanceof SessionGuard) {
+            $this->forgetRecallerCookie($guard);
+        }
+
+        if (Cache::add('auth-remember:refused:'.$token->getKey(), true, 3600)) {
+            event(new AuthSecurityEvent('remember_token_rejected', $user, metadata: ['reason' => $reason]));
+        }
+    }
+
+    private function lifetimeMinutes(): int
+    {
+        return min(self::MAX_LIFETIME_MINUTES, max(
+            self::MIN_LIFETIME_MINUTES,
+            (int) config('auth_security.remember.lifetime_minutes', 43200),
         ));
     }
 }

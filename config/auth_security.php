@@ -33,7 +33,7 @@ return [
         // destroy scanner throughput. Bounded so a flood of failures cannot
         // starve PHP-FPM workers by pinning them all in usleep().
         'tarpit' => [
-            'enabled' => (bool) env('AUTH_TARPIT_ENABLED', false),
+            'enabled' => (bool) env('AUTH_TARPIT_ENABLED', true),
             'threshold' => 3,
             'delay_step_ms' => 1000,
             'max_delay_ms' => 2000,
@@ -42,8 +42,15 @@ return [
         // Flags a credential-stuffing pattern: many distinct emails attempted
         // from the same IP in a short window (independent of per-identity
         // attempt counts above, which don't catch "wide" attacks).
+        //
+        // `threshold` only asks for Turnstile, when that is configured. At
+        // `block_threshold` the IP gets HTTP 429 until enough of the emails
+        // have left the window; 0 turns the block off. Keep it above
+        // `threshold`, so a few typos behind one office NAT block nobody, and
+        // below the `ip` limit (30), which would otherwise answer first.
         'distinct_email' => [
             'threshold' => (int) env('AUTH_DISTINCT_EMAIL_THRESHOLD', 5),
+            'block_threshold' => (int) env('AUTH_DISTINCT_EMAIL_BLOCK_THRESHOLD', 15),
             'window_seconds' => (int) env('AUTH_DISTINCT_EMAIL_WINDOW', 300),
         ],
 
@@ -131,6 +138,16 @@ return [
     'known_device' => [
         'cookie_name' => env('AUTH_KNOWN_DEVICE_COOKIE', 'adasi_known_device'),
         'lifetime_days' => (int) env('AUTH_KNOWN_DEVICE_LIFETIME_DAYS', 400),
+    ],
+
+    'remember' => [
+        // How long "Keep me signed in" lasts, 30 days by default. The value is
+        // kept between one hour and 400 days. A shorter lifetime also ends
+        // sign-ins that were remembered before the change.
+        'lifetime_minutes' => (int) env('AUTH_REMEMBER_LIFETIME_MINUTES', 43200),
+
+        // Roles that always sign in again: they manage accounts and payments.
+        'disallowed_roles' => ['admin', 'finance'],
     ],
 
     'audit' => [

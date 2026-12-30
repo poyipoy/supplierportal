@@ -134,18 +134,14 @@ class AuthUpgradeHardeningTest extends TestCase
         Notification::fake();
 
         $user = User::factory()->create();
-        $recallerName = Auth::guard('web')->getRecallerName();
 
         $deviceA = $this->loginFreshDevice($user, '198.51.100.1', 'Mozilla/5.0 (Windows NT 10.0) Chrome/125.0');
-        $cookieA = $deviceA['recaller'];
         $sessionA = $deviceA['session_id'];
 
         $deviceB = $this->loginFreshDevice($user, '198.51.100.2', 'Mozilla/5.0 (Macintosh) Firefox/126.0');
-        $cookieB = $deviceB['recaller'];
         $sessionB = $deviceB['session_id'];
 
         $deviceC = $this->loginFreshDevice($user, '198.51.100.3', 'Mozilla/5.0 (iPhone) Safari/604.1');
-        $cookieC = $deviceC['recaller'];
 
         $this->assertSame(3, AuthRememberToken::query()->where('user_id', $user->id)->count());
 
@@ -156,21 +152,18 @@ class AuthUpgradeHardeningTest extends TestCase
             ->assertRedirect();
 
         // Device B's recaller cookie is rejected.
-        $this->asFreshDevice()
-            ->withCookie($recallerName, $cookieB)
+        $this->returningDevice($deviceB)
             ->get('/dashboard')
             ->assertRedirect(route('login'));
         $this->assertGuest();
 
         // Device C (untouched) and Device A both still recall cleanly.
-        $this->asFreshDevice()
-            ->withCookie($recallerName, $cookieC)
+        $this->returningDevice($deviceC)
             ->get(route('profile.edit'))
             ->assertOk();
         $this->assertAuthenticatedAs($user);
 
-        $this->asFreshDevice()
-            ->withCookie($recallerName, $cookieA)
+        $this->returningDevice($deviceA)
             ->get(route('profile.edit'))
             ->assertOk();
         $this->assertAuthenticatedAs($user);
@@ -183,7 +176,6 @@ class AuthUpgradeHardeningTest extends TestCase
         Notification::fake();
 
         $user = User::factory()->create();
-        $recallerName = Auth::guard('web')->getRecallerName();
 
         $deviceA = $this->loginFreshDevice($user, '198.51.100.11', 'DeviceA');
         $this->travel(1)->minute();
@@ -196,13 +188,13 @@ class AuthUpgradeHardeningTest extends TestCase
         $this->assertDatabaseHas('sessions', ['id' => $deviceB['session_id']]);
         $this->assertDatabaseHas('sessions', ['id' => $deviceC['session_id']]);
 
-        $this->asFreshDevice()->withCookie($recallerName, $deviceA['recaller'])->get('/dashboard')->assertRedirect(route('login'));
+        $this->returningDevice($deviceA)->get('/dashboard')->assertRedirect(route('login'));
         $this->assertGuest();
 
-        $this->asFreshDevice()->withCookie($recallerName, $deviceB['recaller'])->get(route('profile.edit'))->assertOk();
+        $this->returningDevice($deviceB)->get(route('profile.edit'))->assertOk();
         $this->assertAuthenticatedAs($user);
 
-        $this->asFreshDevice()->withCookie($recallerName, $deviceC['recaller'])->get(route('profile.edit'))->assertOk();
+        $this->returningDevice($deviceC)->get(route('profile.edit'))->assertOk();
         $this->assertAuthenticatedAs($user);
     }
 
@@ -213,7 +205,6 @@ class AuthUpgradeHardeningTest extends TestCase
 
         $user = User::factory()->create();
         $otherUser = User::factory()->create();
-        $recallerName = Auth::guard('web')->getRecallerName();
         $deviceCookieName = (string) config('auth_security.known_device.cookie_name');
 
         $deviceA = $this->loginFreshDevice($user, '198.51.100.21', 'Mozilla/5.0 (Windows NT 10.0) Chrome/125.0');
@@ -255,11 +246,11 @@ class AuthUpgradeHardeningTest extends TestCase
         $this->assertDatabaseMissing('sessions', ['id' => $deviceB['session_id']]);
         $this->assertDatabaseHas('auth_audit_logs', ['user_id' => $user->id, 'event' => 'known_device_revoked']);
 
-        $this->asFreshDevice()->withCookie($recallerName, $deviceB['recaller'])->get('/dashboard')->assertRedirect(route('login'));
+        $this->returningDevice($deviceB)->get('/dashboard')->assertRedirect(route('login'));
         $this->assertGuest();
 
         // Device A remains authenticated.
-        $this->asFreshDevice()->withCookie($recallerName, $deviceA['recaller'])->get(route('profile.edit'))->assertOk();
+        $this->returningDevice($deviceA)->get(route('profile.edit'))->assertOk();
         $this->assertAuthenticatedAs($user);
     }
 
@@ -388,6 +379,18 @@ class AuthUpgradeHardeningTest extends TestCase
             'recaller' => (string) $response->getCookie($recallerName)->getValue(),
             'known_device' => (string) $response->getCookie($knownDeviceName)->getValue(),
         ];
+    }
+
+    /**
+     * A device from loginFreshDevice() after its session ended: only the long-lived cookies are left.
+     *
+     * @param  array{session_id: string, recaller: string, known_device: string}  $device
+     */
+    private function returningDevice(array $device): static
+    {
+        return $this->asFreshDevice()
+            ->withCookie(Auth::guard('web')->getRecallerName(), $device['recaller'])
+            ->withCookie((string) config('auth_security.known_device.cookie_name'), $device['known_device']);
     }
 
     private function asFreshDevice(): static

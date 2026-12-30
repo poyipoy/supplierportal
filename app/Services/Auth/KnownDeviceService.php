@@ -3,6 +3,7 @@
 namespace App\Services\Auth;
 
 use App\Models\User;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -67,9 +68,9 @@ class KnownDeviceService
             return $attr;
         }
 
-        $token = $this->validToken($request->cookie($this->cookieName()));
-        if ($token !== null) {
-            return hash('sha256', $token);
+        $cookieHash = $this->cookieDeviceHash($request);
+        if ($cookieHash !== null) {
+            return $cookieHash;
         }
 
         if ($request->hasSession()) {
@@ -80,6 +81,43 @@ class KnownDeviceService
         }
 
         return null;
+    }
+
+    /**
+     * The device this browser proves with its own HttpOnly cookie. Unlike currentDeviceHash() it never
+     * falls back to the session, so use it where a missing cookie must count as an unknown device.
+     */
+    public function cookieDeviceHash(Request $request): ?string
+    {
+        $token = $this->validToken($request->cookie($this->cookieName()));
+
+        return $token === null ? null : hash('sha256', $token);
+    }
+
+    /**
+     * Whether this browser has signed in before to the account with this email, and that account may
+     * sign in now. One query answers it, so an unknown email takes no longer than a known one.
+     */
+    public function isKnownForEligibleAccount(Request $request, string $email): bool
+    {
+        $deviceHash = $this->cookieDeviceHash($request);
+
+        if ($deviceHash === null) {
+            return false;
+        }
+
+        $user = User::query()
+            ->where('email', $email)
+            ->whereExists(fn (Builder $devices) => $devices
+                ->from('auth_known_devices')
+                ->whereColumn('auth_known_devices.user_id', 'users.id')
+                ->where('auth_known_devices.device_hash', $deviceHash))
+            ->first();
+
+        // The database also matches emails that differ only in accents or case.
+        return $user instanceof User
+            && hash_equals(Str::lower(trim((string) $user->email)), $email)
+            && $user->isAuthenticationEligible();
     }
 
     public function devicesFor(User $user, ?string $currentDeviceHash): Collection

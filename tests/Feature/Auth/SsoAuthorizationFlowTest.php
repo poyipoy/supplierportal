@@ -209,20 +209,24 @@ class SsoAuthorizationFlowTest extends TestCase
 
     public function test_remember_cookie_requires_mfa_then_safely_restarts_the_lost_transaction(): void
     {
-        [$user, $secret] = $this->mfaUser();
+        [$user, $secret] = $this->mfaUser('purchasing');
         $transaction = $this->start('/profile');
         $guard = Auth::guard('web');
         $plainToken = Str::random(60);
+        $deviceToken = bin2hex(random_bytes(32));
         AuthRememberToken::query()->create([
             'user_id' => $user->id,
             'token_hash' => hash('sha256', $plainToken),
             'session_id' => 'lost-sso-session-id',
+            'device_hash' => hash('sha256', $deviceToken),
             'last_used_at' => now(),
             'expires_at' => now()->addDays(30),
         ]);
         $recaller = $user->id.'|'.$plainToken.'|'.$guard->hashPasswordForCookie($user->getAuthPassword());
 
-        $this->withCookie($guard->getRecallerName(), $recaller)->get($transaction['authorize'])
+        $this->withCookie($guard->getRecallerName(), $recaller)
+            ->withCookie((string) config('auth_security.known_device.cookie_name'), $deviceToken)
+            ->get($transaction['authorize'])
             ->assertRedirect(route('two-factor.challenge'))
             ->assertSessionHas(TwoFactorService::PENDING_LOGIN_KEY)
             ->assertSessionMissing('sso.transactions');
@@ -798,10 +802,10 @@ class SsoAuthorizationFlowTest extends TestCase
         $this->fail('Authenticated SSO restart must terminate without a redirect loop.');
     }
 
-    private function mfaUser(): array
+    private function mfaUser(string $role = 'admin'): array
     {
         $secret = app(TwoFactorService::class)->authenticator()->generateSecretKey(32);
-        $user = User::factory()->create(['role' => 'admin']);
+        $user = User::factory()->create(['role' => $role]);
         $user->forceFill([
             'two_factor_secret' => $secret,
             'two_factor_recovery_codes' => [],

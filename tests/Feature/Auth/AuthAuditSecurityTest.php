@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Auth\TwoFactorService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\Finder\Finder;
 use Tests\TestCase;
 
 class AuthAuditSecurityTest extends TestCase
@@ -102,6 +103,54 @@ class AuthAuditSecurityTest extends TestCase
         $this->assertSame('text', $response->json('data.0.cells.metadata.type'));
     }
 
+    public function test_literal_auth_event_names_are_in_the_admin_catalog(): void
+    {
+        $names = [];
+        foreach (Finder::create()->files()->in(app_path())->name('*.php') as $file) {
+            $source = $file->getContents();
+            if (! str_contains($source, 'AuthSecurityEvent')) {
+                continue;
+            }
+
+            $pattern = $file->getFilename() === 'LogAuthenticationEvent.php'
+                ? '/->logger->write\(\s*[\'"]([a-z0-9_]+)[\'"]/'
+                : '/new\s+AuthSecurityEvent\(\s*(?:event:\s*)?[\'"]([a-z0-9_]+)[\'"]/';
+            preg_match_all($pattern, $source, $matches);
+            foreach ($matches[1] as $name) {
+                $names[$name] = $file->getRelativePathname();
+            }
+        }
+
+        $this->assertArrayHasKey('login_success', $names);
+        $this->assertArrayHasKey('session_reconnected', $names);
+        $this->assertSame([], array_diff_key($names, array_flip(AuthAuditLog::EVENTS)));
+    }
+
+    public function test_admin_can_filter_events_emitted_for_registration_sessions_and_supplier_scopes(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $events = [
+            'registration_access_failed',
+            'registration_access_succeeded',
+            'registration_reapply_proof_failed',
+            'session_reconnected',
+            'supplier_scopes_changed',
+        ];
+
+        foreach ($events as $event) {
+            event(new AuthSecurityEvent($event));
+        }
+
+        $this->actingAs($admin);
+        foreach ($events as $event) {
+            $this->getJson(route('admin.auth-audit-logs.grid-data', ['event' => $event]))
+                ->assertOk()
+                ->assertJsonCount(1, 'data')
+                ->assertJsonPath('data.0.cells.event.raw', $event)
+                ->assertJsonPath('data.0.cells.event.label', __("security.audit_events.{$event}"));
+        }
+    }
+
     public function test_audit_event_codes_render_localized_labels_without_changing_machine_values(): void
     {
         foreach (['en', 'id'] as $locale) {
@@ -127,6 +176,7 @@ class AuthAuditSecurityTest extends TestCase
             $eventOptions = collect($eventCol['filterOptions'] ?? [])->pluck('label', 'value')->all();
 
             foreach (AuthAuditLog::EVENTS as $event) {
+                $this->assertTrue(app('translator')->hasForLocale("security.audit_events.{$event}", $locale), "{$locale}: {$event}");
                 $this->assertArrayHasKey($event, $eventOptions);
                 $this->assertSame(__("security.audit_events.{$event}", [], $locale), $eventOptions[$event]);
             }
