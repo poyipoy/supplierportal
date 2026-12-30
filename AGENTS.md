@@ -767,6 +767,8 @@ return GridResponse::fromPage(
 );
 ```
 
+Query, kolom, dan baris daftar yang besar ditaruh di `app/Support/Grid/*GridBuilder`; controller hanya mengotorisasi lalu memanggilnya.
+
 Untuk daftar non-AG Grid, filter di query dan **jangan lupa `->paginate()`**.
 
 > Nilai filter berupa hashid (mis. `supplier_id` di query string) harus di-resolve dengan aman — ikuti pola `resolveSupplierFilter()` di `Purchasing/ArrivalScheduleController.php`: tolak digit mentah, `resolveRouteBinding()`, lalu pastikan role-nya sesuai.
