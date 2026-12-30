@@ -60,7 +60,6 @@ function setup(t, { openBeforeBoot = false, windowProperties = {} } = {}) {
                 <template data-notification-error-template><div class="notification-error-state"><button type="button" data-notification-retry></button></div></template>
             </div>
         </div>
-        <script data-notification-center-config></script>
     `, installI18n({
         innerWidth: 1280,
         AdasiButton: {
@@ -73,7 +72,7 @@ function setup(t, { openBeforeBoot = false, windowProperties = {} } = {}) {
         AdasiNavigateUrl: async (url) => { opened.push(url); return { navigated: true, inShell: true }; },
         ...windowProperties,
     }));
-    document.querySelector('[data-notification-center-config]').textContent = JSON.stringify({ copy: { processing: 'Processing', mark_failed: 'Mark failed' } });
+    document.querySelector('[data-notification-dropdown]').setAttribute('data-notification-copy', JSON.stringify({ processing: 'Processing', mark_failed: 'Mark failed' }));
     document.documentElement = document;
     window.location.href = 'https://portal.example.test/dashboard';
     window.location.reload = () => { opened.push('reload'); };
@@ -139,8 +138,7 @@ test('the views still carry every hook the modules use', () => {
     const hooks = new Set([...sources.matchAll(/\[(data-notification-[\w-]+)/g)].map(([, hook]) => hook));
     assert.ok(hooks.size > 12);
     for (const hook of hooks) assert.ok(navbar.includes(hook) || panelView.includes(hook), `${hook} is missing from the markup`);
-    assert.match(navbar, /<script type="application\/json" data-notification-center-config>/);
-    assert.doesNotMatch(navbar, /<script>|@push/, 'the navbar holds markup and JSON config only');
+    assert.doesNotMatch(navbar, /<script|@push/, 'the navbar holds markup only');
     assert.match(read('resources/js/app.js'), /^import \{ bootNotificationCenter \} from '\.\/notification-center\.js';$/m, 'polling needs it from the start');
 });
 
@@ -292,6 +290,20 @@ test('a refused mark shows the reason and allows another try', async (t) => {
     assert.deepEqual(page.toasts, ['Mark failed']);
     assert.equal(page.one('[data-notification-mark-one]').disabled, false);
     assert.equal(page.one('[data-notification-mark-one]').dataset.processing, 'false');
+});
+
+test('a language switch without a reload reaches the messages of the panel', async (t) => {
+    const page = setup(t);
+    await page.open();
+    page.one('[data-notification-dropdown]').setAttribute('data-notification-copy', JSON.stringify({ processing: 'Memproses', mark_failed: 'Gagal' }));
+    window.dispatchEvent(new Event('adasi:locale-changed'));
+    page.routes['/notifications/mark-all-read'] = json({}, 500);
+    page.one('[data-notification-mark-form]').requestSubmit();
+    assert.deepEqual([...page.loading], ['Memproses']);
+    await settle();
+    assert.deepEqual(page.toasts, ['Gagal']);
+    assert.ok(navbar.includes('data-notification-copy="{{ json_encode('));
+    assert.ok(read('resources/js/locale-switcher.js').includes("'data-notification-copy',"), 'the switch translates the attribute');
 });
 
 test('"mark all" marks the visible category only', async (t) => {

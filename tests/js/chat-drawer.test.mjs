@@ -20,7 +20,8 @@ const urls = Object.fromEntries([...partial.matchAll(/'(\w+)' => route\(/g)].map
 
 /** The markup of the partial itself, so a renamed hook breaks these tests. */
 function panelMarkup(negotiationWorkspace) {
-    return partial.slice(partial.indexOf('<div id="chatDrawerScrim"'), partial.indexOf('@php'))
+    const start = partial.indexOf('<div id="chatDrawerScrim"');
+    return partial.slice(start, partial.indexOf('@php', start))
         .replace(/@if\(\\App\\Support\\Negotiation\\NegotiationFeatures::workspaceEnabled\(\)\)([\s\S]*?)@endif/g, (_, content) => (negotiationWorkspace ? content : ''))
         .replace(/\{\{ __\('([^']+)'\) \}\}/g, '$1')
         .replace(/ :label="[^"]*"/g, '')
@@ -45,7 +46,7 @@ const message = (id, overrides = {}) => ({
 });
 
 function setup(t, { negotiationWorkspace = false, page = '', load } = {}) {
-    const config = { myId: 7, role: 'purchasing', negotiationWorkspace, composerLabels: {}, timezone: 'Asia/Jakarta', timezoneLabel: 'WIB', urls, icons, copy };
+    const config = { myId: 7, role: 'purchasing', negotiationWorkspace, timezone: 'Asia/Jakarta', timezoneLabel: 'WIB', urls, icons };
     const requests = [];
     const toasts = [];
     const loadingButtons = new Set();
@@ -64,6 +65,8 @@ function setup(t, { negotiationWorkspace = false, page = '', load } = {}) {
         updateBadges() { this.badgeUpdates += 1; },
     }));
     document.querySelector('[data-chat-drawer-config]').textContent = JSON.stringify(config);
+    document.getElementById('chatDrawer').setAttribute('data-chat-copy', JSON.stringify(copy));
+    document.getElementById('chatDrawer').setAttribute('data-chat-composer-labels', JSON.stringify({ send: 'Send' }));
 
     const stubs = {
         fetch: (url, options = {}) => {
@@ -489,6 +492,31 @@ test('server and user text never becomes markup', async (t) => {
     assert.equal(safeAvatarUrl('/users/ab12/avatar?v=2'), '/users/ab12/avatar?v=2');
     for (const url of ['https://evil.example/profile/avatar', 'javascript:alert(1)//profile/avatar', '/files/secret', '', null]) assert.equal(safeAvatarUrl(url), '', String(url));
     assert.match(avatarHtml(XSS, null), /&lt;/);
+});
+
+test('a language switch without a reload reaches the panel and the negotiation composer', async (t) => {
+    const chat = setup(t, { negotiationWorkspace: true });
+    let labels = null;
+    window.AdasiNegotiationDrawerReady = Promise.resolve({ mountDrawer: (mount, options) => { labels = options.labels; return { pause() {} }; } });
+    chat.routes.index = answer({ conversations: [] });
+    window.openChatDrawer();
+    await settle();
+    fire(chat.drawer, 'keydown', { key: 'Escape' });
+
+    chat.drawer.setAttribute('data-chat-copy', JSON.stringify({ ...copy, title: 'Negosiasi', empty_chats: 'Belum ada percakapan' }));
+    chat.drawer.setAttribute('data-chat-composer-labels', JSON.stringify({ send: 'Kirim' }));
+    window.dispatchEvent(new Event('adasi:locale-changed'));
+    window.openChatDrawer();
+    await settle();
+    assert.equal(chat.byId('chatDrawerTitle').textContent, 'Negosiasi');
+    assert.match(chat.byId('chatDrawerList').textContent, /Belum ada percakapan/);
+    await chat.open(5);
+    assert.deepEqual(labels, { send: 'Kirim' });
+
+    for (const attribute of ['data-chat-copy', 'data-chat-composer-labels']) {
+        assert.ok(partial.includes(`${attribute}="{{ json_encode(`));
+        assert.ok(read('resources/js/locale-switcher.js').includes(`'${attribute}',`), `the switch translates ${attribute}`);
+    }
 });
 
 test('the chat partial holds only markup and its JSON config', () => {

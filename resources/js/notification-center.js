@@ -5,10 +5,11 @@
 import { syncNotificationHeader, syncNotificationMarkButton, updateNotificationCategoryBadges } from './notification-center/badges.js';
 import { bootNotificationPanel, syncNotificationPollingState } from './notification-center/panel.js';
 import { bootNotificationReadState, syncNotificationReadState } from './notification-center/read-state.js';
+import { localizedCopy } from './localized-copy.js';
 
 export function bootNotificationCenter() {
-    const configEl = document.querySelector('[data-notification-center-config]');
-    if (!configEl) return;
+    const dropdown = document.querySelector('[data-notification-dropdown]');
+    if (!dropdown) return;
 
     window.syncNotificationHeader = syncNotificationHeader;
     window.syncNotificationMarkButton = syncNotificationMarkButton;
@@ -17,5 +18,5 @@ export function bootNotificationCenter() {
     window.updateNotificationCategoryBadges = updateNotificationCategoryBadges;
 
     bootNotificationPanel();
-    bootNotificationReadState(JSON.parse(configEl.textContent).copy);
+    bootNotificationReadState(localizedCopy(dropdown, 'data-notification-copy'));
 }

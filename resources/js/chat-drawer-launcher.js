@@ -4,13 +4,18 @@
  */
 import { createChatPanel } from './chat-drawer/panel.js';
 import { bootChatStartForms } from './chat-drawer/start-form.js';
+import { localizedCopy } from './localized-copy.js';
 
 export function bootChatDrawerLauncher(load) {
     const drawerEl = document.getElementById('chatDrawer');
     const configEl = document.querySelector('[data-chat-drawer-config]');
     if (!drawerEl || !configEl) return;
 
-    const config = JSON.parse(configEl.textContent);
+    const config = {
+        ...JSON.parse(configEl.textContent),
+        copy: localizedCopy(drawerEl, 'data-chat-copy'),
+        composerLabels: localizedCopy(drawerEl, 'data-chat-composer-labels'),
+    };
     const panel = createChatPanel(drawerEl);
     const waiting = [];
     let loading = null;

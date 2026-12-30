@@ -1,7 +1,57 @@
 @auth
     @if((auth()->user()->isPurchasing() || \App\Support\PortalContext::isImport(auth()->user())) && app(\App\Services\MenuAccess\MenuAccessService::class)->canAccessRoute(auth()->user(), auth()->user()->role . '.conversations.index'))
+        @php
+            $chatCopy = [
+                'action' => __('common.chat.action'),
+                'action_failed' => __('common.chat.action_failed'),
+                'action_processed' => __('common.chat.action_processed'),
+                'action_unavailable' => __('common.chat.action_unavailable'),
+                'active' => __('common.chat.active'),
+                'additional_notes' => __('common.chat.additional_notes'),
+                'continue' => __('common.chat.continue'),
+                'currently_muted' => __('common.chat.currently_muted'),
+                'discard_drawer_draft' => __('negotiation.discard_drawer_draft'),
+                'empty' => __('common.chat.empty'),
+                'empty_chats' => __('common.chat.empty_chats'),
+                'empty_messages' => __('common.chat.empty_messages'),
+                'failed_details' => __('common.chat.failed_details'),
+                'failed_list' => __('common.chat.failed_list'),
+                'internal_note' => __('negotiation.internal_note'),
+                'list' => __('common.chat.list'),
+                'load_older' => __('common.chat.load_older'),
+                'load_older_error' => __('common.chat.load_older_error'),
+                'loading' => __('common.chat.loading'),
+                'messages_loading' => __('common.chat.messages_loading'),
+                'mute' => __('common.chat.mute'),
+                'mute_help' => __('common.chat.mute_help'),
+                'not_sent' => __('common.chat.not_sent'),
+                'note_placeholder' => __('common.chat.note_placeholder'),
+                'notes_required' => __('common.chat.notes_required'),
+                'notes_required_message' => __('common.chat.notes_required_message'),
+                'open_context' => __('common.accessibility.open_context'),
+                'open_details' => __('common.accessibility.open_details'),
+                'open_failed' => __('common.chat.open_failed'),
+                'open_help' => __('common.chat.open_help'),
+                'open_workspace' => __('negotiation.open_workspace'),
+                'opening' => __('common.chat.opening'),
+                'processing' => __('datatables.processing'),
+                'sending' => __('common.chat.sending'),
+                'short' => __('common.chat.short'),
+                'start' => __('common.chat.start'),
+                'success' => __('common.chat.success'),
+                'title' => __('common.chat.title'),
+                'toggle' => __('common.chat.toggle'),
+                'toggle_context' => __('common.chat.toggle_context'),
+                'unmute' => __('common.chat.unmute'),
+                'user' => __('common.user'),
+            ];
+            $chatComposerLabels = collect(__('negotiation_workspace.composer'))
+                ->when(auth()->user()->isSupplier(), fn ($labels) => $labels->except(['internal_option', 'internal_banner', 'save_internal', 'placeholder_internal']))
+                ->mapWithKeys(fn ($value, $key) => [\Illuminate\Support\Str::camel($key) => $value]);
+        @endphp
         <div id="chatDrawerScrim" class="chat-drawer-scrim" data-chat-drawer-close hidden></div>
-        <aside class="chat-drawer" tabindex="-1" id="chatDrawer" role="dialog" aria-modal="true" aria-labelledby="chatDrawerTitle" hidden>
+        <aside class="chat-drawer" tabindex="-1" id="chatDrawer" role="dialog" aria-modal="true" aria-labelledby="chatDrawerTitle"
+            data-chat-copy="{{ json_encode($chatCopy) }}" data-chat-composer-labels="{{ json_encode($chatComposerLabels) }}" hidden>
             <div class="offcanvas-header tw:flex tw:items-center tw:justify-between tw:gap-3 tw:border-b tw:border-outline-variant tw:bg-surface tw:px-4 tw:py-3">
                 <div class="tw:flex tw:flex-1 tw:min-w-0 tw:items-center tw:gap-2.5">
                     <button type="button" class="ui-focus-ring tw:inline-flex tw:h-8 tw:w-8 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container tw:hidden" id="chatDrawerBack" title="{{ __('common.chat.back') }}" aria-label="{{ __('common.chat.back_lower') }}">
@@ -98,9 +148,6 @@
                 'myId' => auth()->id(),
                 'role' => auth()->user()->role,
                 'negotiationWorkspace' => \App\Support\Negotiation\NegotiationFeatures::workspaceEnabled(),
-                'composerLabels' => collect(__('negotiation_workspace.composer'))
-                    ->when(auth()->user()->isSupplier(), fn ($labels) => $labels->except(['internal_option', 'internal_banner', 'save_internal', 'placeholder_internal']))
-                    ->mapWithKeys(fn ($value, $key) => [\Illuminate\Support\Str::camel($key) => $value]),
                 'timezone' => \App\Support\BusinessTime::tz(),
                 'timezoneLabel' => \App\Support\BusinessTime::label(),
                 'urls' => [
@@ -121,50 +168,6 @@
                     'open' => $chatIcon('external-link'),
                     'read' => $chatIcon('check-check'),
                     'toggle' => $chatIcon('chevron-down'),
-                ],
-                'copy' => [
-                    'action' => __('common.chat.action'),
-                    'action_failed' => __('common.chat.action_failed'),
-                    'action_processed' => __('common.chat.action_processed'),
-                    'action_unavailable' => __('common.chat.action_unavailable'),
-                    'active' => __('common.chat.active'),
-                    'additional_notes' => __('common.chat.additional_notes'),
-                    'continue' => __('common.chat.continue'),
-                    'currently_muted' => __('common.chat.currently_muted'),
-                    'discard_drawer_draft' => __('negotiation.discard_drawer_draft'),
-                    'empty' => __('common.chat.empty'),
-                    'empty_chats' => __('common.chat.empty_chats'),
-                    'empty_messages' => __('common.chat.empty_messages'),
-                    'failed_details' => __('common.chat.failed_details'),
-                    'failed_list' => __('common.chat.failed_list'),
-                    'internal_note' => __('negotiation.internal_note'),
-                    'list' => __('common.chat.list'),
-                    'load_older' => __('common.chat.load_older'),
-                    'load_older_error' => __('common.chat.load_older_error'),
-                    'loading' => __('common.chat.loading'),
-                    'messages_loading' => __('common.chat.messages_loading'),
-                    'mute' => __('common.chat.mute'),
-                    'mute_help' => __('common.chat.mute_help'),
-                    'not_sent' => __('common.chat.not_sent'),
-                    'note_placeholder' => __('common.chat.note_placeholder'),
-                    'notes_required' => __('common.chat.notes_required'),
-                    'notes_required_message' => __('common.chat.notes_required_message'),
-                    'open_context' => __('common.accessibility.open_context'),
-                    'open_details' => __('common.accessibility.open_details'),
-                    'open_failed' => __('common.chat.open_failed'),
-                    'open_help' => __('common.chat.open_help'),
-                    'open_workspace' => __('negotiation.open_workspace'),
-                    'opening' => __('common.chat.opening'),
-                    'processing' => __('datatables.processing'),
-                    'sending' => __('common.chat.sending'),
-                    'short' => __('common.chat.short'),
-                    'start' => __('common.chat.start'),
-                    'success' => __('common.chat.success'),
-                    'title' => __('common.chat.title'),
-                    'toggle' => __('common.chat.toggle'),
-                    'toggle_context' => __('common.chat.toggle_context'),
-                    'unmute' => __('common.chat.unmute'),
-                    'user' => __('common.user'),
                 ],
             ];
         @endphp

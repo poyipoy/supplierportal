@@ -59,6 +59,9 @@ const TRANSLATED_ATTRIBUTES = [
     'data-sidebar-pending-template',
     'data-sidebar-actions-label',
     'data-submenu-label',
+    'data-chat-copy',
+    'data-chat-composer-labels',
+    'data-notification-copy',
 ];
 
 export function normalizeTargetLocale(value) {

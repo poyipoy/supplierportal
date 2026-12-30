@@ -191,6 +191,10 @@ class SupplierRegistrationLocaleTest extends TestCase
         $this->assertStringContainsString('workspace-panel-shortcuts', $shellHtml);
         $this->assertStringNotContainsString('<script', strtolower($shellHtml));
         $this->assertStringNotContainsString('<style', strtolower($shellHtml));
+        foreach (['data-chat-copy', 'data-notification-copy'] as $attribute) {
+            $this->assertSame(1, preg_match('/'.$attribute.'="([^"]+)"/', $shellHtml, $match));
+            $this->assertSame(__('datatables.processing', [], 'id'), json_decode(html_entity_decode($match[1], ENT_QUOTES), true)['processing']);
+        }
         $this->assertSame(__('navigation.workspace_shell.shortcuts', [], 'id'), $response->json('workspace_config.i18n.shortcuts'));
 
         config()->set('ui.workspace_shell.enabled', false);

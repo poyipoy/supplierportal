@@ -87,6 +87,10 @@
             <div
                 class="dropdown"
                 data-notification-dropdown
+                data-notification-copy="{{ json_encode([
+                    'mark_failed' => __('common.review.failed_mark_notification'),
+                    'processing' => __('datatables.processing'),
+                ]) }}"
                 data-notification-summary-url="{{ route('notifications.summary') }}"
             >
                 <x-ui.icon-button
@@ -348,13 +352,3 @@
         </div>
     </div>
 </nav>
-
-@php
-    $notificationCenterConfig = [
-        'copy' => [
-            'mark_failed' => __('common.review.failed_mark_notification'),
-            'processing' => __('datatables.processing'),
-        ],
-    ];
-@endphp
-<script type="application/json" data-notification-center-config>@json($notificationCenterConfig)</script>
