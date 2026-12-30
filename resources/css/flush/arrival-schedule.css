@@ -1,6 +1,6 @@
 /*
  * Flush surface: the arrival schedule has no card around it, so the parts below the session
- * title carry their own inline padding. Base rules: ../arrival-schedule.css.
+ * title carry their own inline padding and flat hairline borders. Base rules: ../arrival-schedule.css.
  */
 @media screen {
     html[data-surface="flush"] .ui-arrival :is(.ui-arrival__filters, .ui-arrival__tabs, .ui-arrival__content) {
@@ -9,5 +9,12 @@
 
     html[data-surface="flush"] .ui-arrival .ui-arrival__content {
         padding-block-end: var(--ui-flush-block, 0.875rem);
+    }
+
+    html[data-surface="flush"] .ui-arrival-cal__filterbar,
+    html[data-surface="flush"] .ui-arrival-cal__grid-pane,
+    html[data-surface="flush"] .ui-arrival-inspector {
+        border-radius: var(--md-shape-sm);
+        box-shadow: none;
     }
 }

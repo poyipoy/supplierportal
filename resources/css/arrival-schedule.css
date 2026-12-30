@@ -1,6 +1,6 @@
 /*
- * Arrival schedule (purchasing and supplier): PO board, shipment board and month calendar.
- * Flush surface spacing is in flush/arrival-schedule.css.
+ * Arrival schedule (purchasing and supplier): PO board, shipment board, and compact master-detail calendar.
+ * Flush surface spacing and surface flattening live in flush/arrival-schedule.css.
  */
 .ui-arrival {
     container: ui-arrival / inline-size;
@@ -15,7 +15,8 @@
 .ui-arrival-calendar {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.75rem;
+    gap: 0.625rem;
+    min-inline-size: 0;
 }
 .ui-arrival__note,
 .ui-arrival__completed {
@@ -35,7 +36,7 @@
     min-block-size: 1.5rem;
     font-size: var(--ui-font-size-sm);
     font-weight: 600;
-    color: var(--md-primary);
+    color: var(--ui-primary-text);
 }
 
 /* 360 KPI / status filter strip above the Server-mode AG Grid. */
@@ -57,7 +58,9 @@
     background: var(--md-surface);
     color: var(--md-on-surface);
     text-decoration: none;
-    transition: border-color 140ms ease, background-color 140ms ease;
+    cursor: pointer;
+    transition: border-color var(--ui-motion-fast) var(--ui-easing-standard),
+        background-color var(--ui-motion-fast) var(--ui-easing-standard);
 }
 .ui-arrival-kpi:hover {
     border-color: var(--md-primary);
@@ -104,209 +107,1058 @@
     color: inherit;
 }
 
-@media (forced-colors: active) {
-    .ui-arrival-kpi.is-active {
-        border-color: Highlight;
-        outline: 2px solid Highlight;
-    }
-}
-
-/* Shared list & calendar typography helpers */
-.ui-arrival-column__title {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.375rem;
-    margin: 0;
-    font-size: var(--ui-font-size-base);
-    font-weight: 700;
-    color: var(--md-on-surface);
-}
-.ui-arrival-entries,
-.ui-arrival-undated__list {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.5rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
+/* Shared link/typography helpers */
 .ui-arrival-card__number {
     display: inline-flex;
     align-items: center;
     min-block-size: 1.5rem;
     font-weight: 600;
-    color: var(--md-primary);
+    color: var(--ui-primary-text);
+    text-decoration: none;
+}
+.ui-arrival-card__number:hover {
+    text-decoration: underline;
 }
 .ui-arrival-card__supplier,
 .ui-arrival-card__meta {
     color: var(--md-on-surface-variant);
 }
 
-/* Calendar */
+/* =========================================================================
+   Compact Master-Detail Calendar Workspace
+   ========================================================================= */
+.ui-arrival-cal {
+    container: ui-arrival-cal / inline-size;
+    position: relative;
+}
+.ui-arrival-cal[data-weeks="4"] {
+    --arrival-weeks: 4;
+}
+.ui-arrival-cal[data-weeks="5"] {
+    --arrival-weeks: 5;
+}
+.ui-arrival-cal[data-weeks="6"] {
+    --arrival-weeks: 6;
+}
+
+.ui-arrival-cal__skip:focus {
+    position: absolute;
+    inset-block-start: 0.25rem;
+    inset-inline-start: 0.25rem;
+    z-index: var(--ui-z-sticky);
+    padding: 0.375rem 0.75rem;
+    border: 1px solid var(--md-primary);
+    border-radius: var(--ui-radius-control);
+    background: var(--md-surface);
+    color: var(--ui-primary-text);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+/* Toolbar band 1: Month title, navigation, month selector, undated PO trigger */
 .ui-arrival-calendar__toolbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem 1rem;
+    gap: 0.5rem 0.875rem;
+}
+.ui-arrival-cal__heading-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.625rem;
+    margin-inline-end: auto;
+    min-inline-size: 0;
 }
 .ui-arrival-calendar__title {
     margin: 0;
-    margin-inline-end: auto;
     font-size: var(--ui-font-size-lg);
     font-weight: 700;
+    line-height: var(--ui-line-height-tight);
     color: var(--md-on-surface);
+}
+.ui-arrival-cal__month-summary {
+    margin: 0;
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    color: var(--md-on-surface-variant);
 }
 .ui-arrival-calendar__steps,
 .ui-arrival-calendar__jump {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.375rem;
     margin: 0;
 }
 .ui-arrival-calendar__jump label {
     margin: 0;
-    font-size: var(--ui-font-size-sm);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
     color: var(--md-on-surface-variant);
 }
-/* The enhanced select is full width by default, which would push it under its own label. */
 .ui-arrival-calendar__jump .ui-custom-select,
 .ui-arrival-calendar__jump > select {
-    inline-size: 14rem;
+    inline-size: 12.5rem;
 }
+
+.ui-arrival-cal__undated-btn {
+    cursor: pointer;
+}
+.ui-arrival-cal .ui-arrival-cal__undated-btn--warn {
+    border-color: var(--md-on-warning-container);
+    color: var(--md-on-warning-container);
+}
+.ui-arrival-cal .ui-arrival-cal__undated-btn--warn:hover {
+    background: var(--md-warning-container);
+    color: var(--md-on-warning-container);
+}
+.ui-arrival-cal__count-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 1.375rem;
+    padding-inline: 0.375rem;
+    border-radius: var(--ui-radius-control);
+    background: var(--md-surface-container);
+    color: var(--md-on-surface);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 700;
+    line-height: 1.35;
+}
+.ui-arrival-cal__undated-btn--warn .ui-arrival-cal__count-pill {
+    background: var(--md-warning-container);
+    color: var(--md-on-warning-container);
+}
+
+/* Toolbar band 2: Quick filter strip + superseded toggle + semantic legend */
+.ui-arrival-cal__filterbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 0.375rem 0.625rem;
+    border: 1px solid var(--md-outline-variant);
+    border-radius: var(--ui-radius-surface);
+    background: var(--md-surface-container-low);
+}
+.ui-arrival-cal__filter-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.875rem;
+    min-inline-size: 0;
+}
+.ui-arrival-cal__segmented {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+}
+.ui-arrival-cal__seg-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-block-size: 1.875rem;
+    padding: 0.25rem 0.625rem;
+    border: 1px solid var(--md-outline);
+    border-radius: var(--ui-radius-control);
+    background: var(--md-surface);
+    color: var(--md-on-surface);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color var(--ui-motion-fast) var(--ui-easing-standard),
+        background-color var(--ui-motion-fast) var(--ui-easing-standard),
+        color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-arrival-cal__seg-btn:hover {
+    background: var(--md-surface-container);
+    border-color: var(--md-outline-strong);
+}
+.ui-arrival-cal__seg-btn[aria-pressed="true"] {
+    border-color: var(--ui-primary-text);
+    background: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+    font-weight: 700;
+}
+.ui-arrival-cal__seg-count {
+    padding-inline: 0.3rem;
+    border-radius: var(--md-shape-xs);
+    background: var(--md-surface-container);
+    color: var(--md-on-surface-variant);
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1.4;
+}
+.ui-arrival-cal__seg-btn[aria-pressed="true"] .ui-arrival-cal__seg-count {
+    background: var(--md-surface);
+    color: var(--md-on-primary-container);
+}
+
+.ui-arrival-cal__toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4375rem;
+    min-block-size: 1.875rem;
+    margin: 0;
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    color: var(--md-on-surface);
+    cursor: pointer;
+    user-select: none;
+}
+.ui-arrival-cal__toggle input {
+    margin: 0;
+    cursor: pointer;
+}
+
+.ui-arrival-cal__legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.625rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.ui-arrival-cal__legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.125rem 0.4375rem;
+    border-radius: var(--md-shape-xs);
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.35;
+}
+.ui-arrival-cal__legend-item--arrived {
+    background: var(--md-success-container);
+    color: var(--md-on-success-container);
+    border: 1px solid color-mix(in srgb, var(--md-success) 35%, transparent);
+}
+.ui-arrival-cal__legend-item--shipment {
+    background: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+    border: 1px solid color-mix(in srgb, var(--md-primary) 35%, transparent);
+}
+.ui-arrival-cal__legend-item--po {
+    background: var(--md-surface);
+    color: var(--md-on-surface);
+    border: 1px solid var(--md-outline);
+}
+.ui-arrival-cal__legend-item--holiday {
+    background: var(--md-warning-container);
+    color: var(--md-on-warning-container);
+    border: 1px solid color-mix(in srgb, var(--md-warning) 35%, transparent);
+}
+
+/* Split Workspace Layout (Wide >= 68rem default via container query) */
+.ui-arrival-cal__workspace {
+    display: grid;
+    grid-template-columns: minmax(32.5rem, 1fr) 10px var(--arrival-inspector-width, 23.5rem);
+    align-items: start;
+    gap: 0;
+    min-inline-size: 0;
+}
+.ui-arrival-cal__workspace[data-cal-resizing="true"] {
+    user-select: none;
+}
+
+.ui-arrival-cal__grid-pane {
+    min-inline-size: 0;
+    border: 1px solid var(--md-outline);
+    border-radius: var(--ui-radius-surface);
+    background: var(--md-surface);
+    overflow: hidden;
+}
+
+/* Resizable Vertical Splitter between Month Grid and Docked Inspector */
+.ui-arrival-cal__splitter.ui-splitter {
+    position: relative;
+    inset: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 10px;
+    block-size: auto;
+    align-self: stretch;
+    cursor: col-resize;
+    background: transparent;
+    touch-action: none;
+}
+.ui-arrival-cal__splitter.ui-splitter .ui-splitter__line {
+    position: relative;
+    inset: auto;
+    inline-size: 2px;
+    block-size: 100%;
+    background: var(--md-outline-variant);
+    transition: background-color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-arrival-cal__splitter.ui-splitter .ui-splitter__grip {
+    position: absolute;
+    inset-inline-start: 50%;
+    top: var(--splitter-grip-y, 50%);
+    transform: translate(-50%, -50%);
+    inline-size: 4px;
+    block-size: 2.5rem;
+    border-radius: var(--md-shape-full);
+    background: var(--md-outline-strong);
+    opacity: 0.7;
+    transition: opacity var(--ui-motion-fast) var(--ui-easing-standard),
+        background-color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-arrival-cal__splitter.ui-splitter:is(:hover, :focus-visible, .is-dragging) .ui-splitter__line {
+    background: var(--md-primary);
+}
+.ui-arrival-cal__splitter.ui-splitter:is(:hover, :focus-visible, .is-dragging) .ui-splitter__grip {
+    background: var(--md-primary);
+    opacity: 1;
+}
+
+/* Compact 7-Column Month Grid */
 .ui-arrival-grid {
     inline-size: 100%;
     table-layout: fixed;
     border-collapse: collapse;
     color: var(--md-on-surface);
     font-size: var(--ui-font-size-xs);
+    background: var(--md-surface);
 }
-.ui-arrival-grid th,
-.ui-arrival-grid td {
-    border: 1px solid var(--md-outline-variant);
-    vertical-align: top;
-    overflow-wrap: anywhere;
-}
-.ui-arrival-grid th {
-    padding: 0.375rem;
-    background: var(--md-surface-container-low);
+.ui-arrival-grid thead th {
+    padding: 0.375rem 0.5rem;
+    border-block-end: 1px solid var(--md-outline);
+    border-inline-end: 1px solid var(--md-outline-variant);
+    background: var(--ui-table-header-bg);
+    color: var(--md-on-surface);
     text-align: start;
+    font-size: var(--ui-font-size-xs);
     font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
 }
-.ui-arrival-grid th abbr {
+.ui-arrival-grid thead th:last-child {
+    border-inline-end: 0;
+}
+.ui-arrival-grid thead th abbr {
     text-decoration: none;
 }
+
+.ui-arrival-grid tbody td {
+    border-block-end: 1px solid var(--md-outline-variant);
+    border-inline-end: 1px solid var(--md-outline-variant);
+    vertical-align: top;
+}
+.ui-arrival-grid tbody tr:last-child td {
+    border-block-end: 0;
+}
+.ui-arrival-grid tbody td:last-child {
+    border-inline-end: 0;
+}
+
 .ui-arrival-day {
-    block-size: 6rem;
-    padding: 0.375rem;
+    block-size: clamp(5.75rem, calc((100dvh - 19.5rem) / var(--arrival-weeks, 5)), 7.25rem);
+    padding: 0.3rem 0.35rem;
+    background: var(--md-surface);
+    cursor: pointer;
+    transition: background-color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-arrival-day:hover:not(.ui-arrival-day--outside) {
+    background: var(--md-surface-container-low);
 }
 .ui-arrival-day--outside {
     background: var(--md-surface-container-low);
+    cursor: default;
 }
 .ui-arrival-day[aria-current="date"] {
-    outline: 2px solid var(--md-primary);
-    outline-offset: -2px;
+    background: color-mix(in srgb, var(--md-primary-container) 35%, var(--md-surface));
 }
-.ui-arrival-day__date,
-.ui-arrival-day__holiday {
+.ui-arrival-day.is-selected {
+    box-shadow: inset 0 0 0 2px var(--md-primary);
+    background: color-mix(in srgb, var(--md-primary-container) 55%, var(--md-surface));
+}
+
+.ui-arrival-day__head {
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem;
+    margin-block-end: 0.25rem;
+    min-inline-size: 0;
+}
+.ui-arrival-day__trigger {
+    display: inline-flex;
     align-items: center;
     gap: 0.25rem;
-    margin: 0 0 0.375rem;
+    min-block-size: 1.5rem;
+    min-inline-size: 1.5rem;
+    padding: 0.0625rem 0.25rem;
+    border: 0;
+    border-radius: var(--md-shape-xs);
+    background: transparent;
+    color: var(--md-on-surface);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+.ui-arrival-day__trigger:hover {
+    background: var(--md-surface-container);
+}
+.ui-arrival-day__time {
+    display: inline-flex;
+    align-items: center;
 }
 .ui-arrival-day__number {
     font-size: var(--ui-font-size-sm);
     font-weight: 700;
+    line-height: 1.2;
 }
-/* Read by screen readers on the grid; shown when the grid becomes a list. */
-.ui-arrival-day__full {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+.ui-arrival-day[aria-current="date"] .ui-arrival-day__number {
+    color: var(--ui-primary-text);
 }
 .ui-arrival-day__today {
-    padding-inline: 0.25rem;
-    border-radius: var(--ui-radius-control);
-    background: var(--md-primary);
-    color: var(--md-on-primary);
-    font-weight: 700;
-}
-.ui-arrival-day__holiday {
-    flex-wrap: nowrap;
-    align-items: flex-start;
-    color: var(--md-on-surface-variant);
-    font-weight: 600;
-}
-.ui-arrival-entry {
-    display: grid;
-    justify-items: start;
-    padding-block-start: 0.25rem;
-    border-block-start: 1px solid var(--md-outline-variant);
-}
-.ui-arrival-entry__kind {
     display: inline-flex;
     align-items: center;
+    padding: 0.0625rem 0.3125rem;
+    border-radius: var(--md-shape-xs);
+    background: var(--ui-button-primary-bg);
+    color: var(--ui-button-primary-fg);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+.ui-arrival-day__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 1.25rem;
+    padding-inline: 0.25rem;
+    border-radius: var(--md-shape-xs);
+    background: var(--md-surface-container);
+    color: var(--md-on-surface-variant);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+.ui-arrival-day.is-selected .ui-arrival-day__count {
+    background: var(--md-surface);
+    color: var(--md-on-primary-container);
+}
+
+.ui-arrival-day__holiday-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1875rem;
+    max-inline-size: 52%;
+    padding: 0.0625rem 0.25rem;
+    border: 1px solid color-mix(in srgb, var(--md-warning) 35%, transparent);
+    border-radius: var(--md-shape-xs);
+    background: var(--md-warning-container);
+    color: var(--md-on-warning-container);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.3;
+    min-inline-size: 0;
+}
+.ui-arrival-day__holiday-short {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Single-line Compact Document Chips inside Day Cell (max 2 visible) */
+.ui-arrival-day__chips {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.1875rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.ui-arrival-chip {
+    display: flex;
+    align-items: center;
     gap: 0.25rem;
-    font-weight: 600;
-}
-.ui-arrival-day__more > summary {
     min-block-size: 1.5rem;
-    margin-block-start: 0.375rem;
-    cursor: pointer;
-    font-weight: 600;
-    color: var(--md-primary);
+    padding: 0.0625rem 0.3125rem;
+    border-radius: var(--md-shape-xs);
+    min-inline-size: 0;
+    line-height: 1.25;
 }
-.ui-arrival-undated {
+.ui-arrival-chip--shipment_arrival,
+.ui-arrival-chip--po_arrival {
+    border: 1px solid color-mix(in srgb, var(--md-success) 38%, transparent);
+    background: var(--md-success-container);
+    color: var(--md-on-success-container);
+}
+.ui-arrival-chip--shipment_estimate {
+    border: 1px solid color-mix(in srgb, var(--md-primary) 35%, transparent);
+    background: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+}
+.ui-arrival-chip--po_estimate {
+    border: 1px solid var(--md-outline);
+    background: var(--md-surface-container-low);
+    color: var(--md-on-surface);
+}
+.ui-arrival-chip--po_estimate.is-superseded {
+    border-style: dashed;
+    border-color: var(--md-outline-strong);
+    color: var(--md-on-surface-variant);
+}
+.ui-arrival-chip__icon {
+    flex-shrink: 0;
+}
+.ui-arrival-chip__link {
+    display: block;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: inherit;
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    text-decoration: none;
+}
+.ui-arrival-chip__link:hover {
+    text-decoration: underline;
+}
+
+.ui-arrival-day__more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    inline-size: 100%;
+    min-block-size: 1.5rem;
+    margin-block-start: 0.1875rem;
+    padding: 0.0625rem 0.25rem;
+    border: 0;
+    border-radius: var(--md-shape-xs);
+    background: transparent;
+    color: var(--ui-primary-text);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 700;
+    text-align: start;
+    cursor: pointer;
+}
+.ui-arrival-day__more:hover {
+    background: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+}
+
+/* =========================================================================
+   Docked Day Inspector Panel (Right pane on wide, inline below on narrow)
+   ========================================================================= */
+.ui-arrival-inspector {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    min-block-size: 0;
+    border: 1px solid var(--md-outline);
+    border-radius: var(--ui-radius-surface);
+    background: var(--md-surface);
+    overflow: hidden;
+}
+
+@media (min-height: 36rem) {
+    .ui-arrival-inspector {
+        position: sticky;
+        inset-block-start: 0.5rem;
+        max-block-size: calc(100dvh - 11.5rem);
+    }
+}
+
+.ui-arrival-inspector__head {
     display: grid;
     gap: 0.5rem;
+    flex-shrink: 0;
+    padding: 0.75rem 0.875rem;
+    border-block-end: 1px solid var(--md-outline-variant);
+    background: var(--md-surface-container-low);
 }
-.ui-arrival-undated__list {
-    grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+.ui-arrival-inspector__title-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-inline-size: 0;
 }
-.ui-arrival-undated__list li {
+.ui-arrival-inspector__title-block {
+    display: grid;
+    gap: 0.1875rem;
+    min-inline-size: 0;
+}
+.ui-arrival-inspector__date-line {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.25rem 0.5rem;
-    font-size: var(--ui-font-size-sm);
+    gap: 0.375rem;
+}
+.ui-arrival-inspector__title {
+    margin: 0;
+    font-size: var(--ui-font-size-base);
+    font-weight: 700;
+    line-height: var(--ui-line-height-tight);
+    color: var(--md-on-surface);
+}
+.ui-arrival-inspector__summary {
+    margin: 0;
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    color: var(--md-on-surface-variant);
+}
+.ui-arrival-inspector__nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+}
+.ui-arrival-inspector__nav [aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 0.45;
 }
 
-/* Narrow: supplier control spans full width, and the month becomes a list of dates that have entries. */
-@container ui-arrival (max-width: 47.99rem) {
+.ui-arrival-inspector__filter-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.375rem;
+    padding: 0.375rem 0.5rem;
+    border: 1px solid color-mix(in srgb, var(--md-primary) 35%, transparent);
+    border-radius: var(--ui-radius-control);
+    background: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+}
+.ui-arrival-inspector__reset-link {
+    padding: 0.125rem 0.375rem;
+    border: 1px solid var(--ui-primary-text);
+    border-radius: var(--md-shape-xs);
+    background: var(--md-surface);
+    color: var(--ui-primary-text);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 700;
+    cursor: pointer;
+}
+.ui-arrival-inspector__reset-link:hover {
+    background: var(--md-surface-container);
+}
+
+.ui-arrival-inspector__holidays {
+    display: grid;
+    gap: 0.25rem;
+}
+.ui-arrival-inspector__holiday {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0.375rem 0.5rem;
+    border: 1px solid color-mix(in srgb, var(--md-warning) 38%, transparent);
+    border-radius: var(--ui-radius-control);
+    background: var(--md-warning-container);
+    color: var(--md-on-warning-container);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+}
+.ui-arrival-inspector__holiday svg {
+    flex-shrink: 0;
+    margin-block-start: 0.125rem;
+}
+
+.ui-arrival-inspector__search-wrap,
+.ui-arrival-undated-dialog__search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+.ui-arrival-inspector__search-icon {
+    position: absolute;
+    inset-inline-start: 0.625rem;
+    color: var(--md-on-surface-variant);
+    pointer-events: none;
+}
+.ui-arrival-inspector__search {
+    inline-size: 100%;
+    padding-inline-start: 2rem;
+    padding-inline-end: 2rem;
+}
+.ui-arrival-inspector__search-clear {
+    position: absolute;
+    inset-inline-end: 0.25rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 1.5rem;
+    min-block-size: 1.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--md-shape-xs);
+    background: transparent;
+    color: var(--md-on-surface-variant);
+    cursor: pointer;
+}
+.ui-arrival-inspector__search-clear:hover {
+    background: var(--md-surface-container);
+    color: var(--md-on-surface);
+}
+
+.ui-arrival-inspector__body {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    padding: 0.75rem 0.875rem;
+    display: grid;
+    align-content: start;
+    gap: 0.875rem;
+}
+
+.ui-arrival-inspector__group {
+    display: grid;
+    gap: 0.375rem;
+}
+.ui-arrival-inspector__group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-block-end: 0.25rem;
+    border-block-end: 1px solid var(--md-outline-variant);
+}
+.ui-arrival-inspector__group-title {
+    margin: 0;
+    font-size: var(--ui-font-size-xs);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--md-on-surface-variant);
+}
+.ui-arrival-inspector__group-count {
+    padding-inline: 0.375rem;
+    border-radius: var(--md-shape-xs);
+    background: var(--md-surface-container);
+    color: var(--md-on-surface);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.ui-arrival-inspector__list {
+    display: grid;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.ui-arrival-inspector__item {
+    display: grid;
+    gap: 0.1875rem;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--md-outline-variant);
+    border-radius: var(--ui-radius-control);
+    background: var(--md-surface);
+    transition: border-color var(--ui-motion-fast) var(--ui-easing-standard),
+        background-color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-arrival-inspector__item:hover {
+    border-color: var(--md-outline-strong);
+    background: var(--md-surface-container-low);
+}
+.ui-arrival-inspector__item.is-superseded {
+    border-style: dashed;
+    background: var(--md-surface-container-low);
+}
+.ui-arrival-inspector__item-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.5rem;
+}
+.ui-arrival-inspector__kind {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.0625rem 0.375rem;
+    border-radius: var(--md-shape-xs);
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+.ui-arrival-inspector__kind--shipment_arrival,
+.ui-arrival-inspector__kind--po_arrival {
+    background: var(--md-success-container);
+    color: var(--md-on-success-container);
+    border: 1px solid color-mix(in srgb, var(--md-success) 35%, transparent);
+}
+.ui-arrival-inspector__kind--shipment_estimate {
+    background: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+    border: 1px solid color-mix(in srgb, var(--md-primary) 35%, transparent);
+}
+.ui-arrival-inspector__kind--po_estimate {
+    background: var(--md-surface-container);
+    color: var(--md-on-surface);
+    border: 1px solid var(--md-outline);
+}
+.ui-arrival-inspector__number {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 1.5rem;
+    font-size: var(--ui-font-size-sm);
+    font-weight: 700;
+    color: var(--ui-primary-text);
+    text-decoration: none;
+}
+.ui-arrival-inspector__number:hover {
+    text-decoration: underline;
+}
+.ui-arrival-inspector__supplier {
+    margin: 0;
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface-variant);
+    overflow-wrap: anywhere;
+}
+.ui-arrival-inspector__meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin: 0.0625rem 0 0;
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface-variant);
+}
+
+.ui-arrival-inspector__empty {
+    display: grid;
+    justify-items: start;
+    gap: 0.625rem;
+    padding: 0.75rem 0.25rem;
+}
+.ui-arrival-inspector__empty-text {
+    margin: 0;
+    font-size: var(--ui-font-size-sm);
+    color: var(--md-on-surface-variant);
+}
+
+.ui-arrival-cal__action-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-block-size: var(--ui-control-height-sm);
+    padding: 0.25rem 0.625rem;
+    border: 1px solid var(--ui-input-border);
+    border-radius: var(--ui-radius-control);
+    background: var(--md-surface);
+    color: var(--md-on-surface);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-arrival-cal__action-btn:hover {
+    background: var(--md-surface-container);
+}
+
+/* =========================================================================
+   Medium-Screen Slide-Over Inspector Drawer (<dialog data-ui-drawer>)
+   ========================================================================= */
+dialog.ui-native-dialog.ui-arrival-drawer {
+    inline-size: min(100vw, 26rem);
+    max-inline-size: 100vw;
+    block-size: 100dvh;
+    max-block-size: 100dvh;
+    margin-block: 0;
+    margin-inline-start: auto;
+    margin-inline-end: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: hidden;
+    overscroll-behavior: contain;
+}
+dialog.ui-native-dialog.ui-arrival-drawer::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+}
+.ui-arrival-drawer__panel {
+    display: flex;
+    flex-direction: column;
+    inline-size: 100%;
+    block-size: 100%;
+    border-inline-start: 1px solid var(--md-outline);
+    background: var(--ui-dialog-bg);
+    color: var(--md-on-surface);
+    box-shadow: var(--ui-shadow-2);
+}
+.ui-arrival-drawer__head {
+    background: var(--ui-dialog-bg);
+    border-block-end-color: var(--ui-dialog-divider);
+}
+
+/* =========================================================================
+   Undated Open POs Dialog (#arrivalUndatedDialog)
+   ========================================================================= */
+.ui-arrival-undated-dialog__body {
+    display: grid;
+    gap: 0.75rem;
+    padding: 1rem 1.25rem;
+    scrollbar-gutter: stable;
+}
+.ui-arrival-undated__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.ui-arrival-undated__item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--md-outline-variant);
+    border-radius: var(--ui-radius-control);
+    background: var(--md-surface);
+    font-size: var(--ui-font-size-sm);
+}
+.ui-arrival-undated-dialog__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.625rem 1.25rem;
+    border-block-start: 1px solid var(--ui-dialog-divider);
+    background: var(--md-surface-container-low);
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface-variant);
+}
+
+/* =========================================================================
+   Responsive Container Queries (3-Tier Adaptation)
+   ========================================================================= */
+
+/* Tier 2: Medium (48rem <= width < 68rem): full-width compact grid, click day opens slide-over drawer */
+@container ui-arrival-cal (width < 68rem) and (width >= 48rem) {
+    .ui-arrival-cal__workspace {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .ui-arrival-cal__splitter,
+    .ui-arrival-cal__workspace > .ui-arrival-inspector {
+        display: none;
+    }
+}
+
+/* Tier 3: Narrow / Mobile (< 48rem): compact touch mini-month + inline Day Inspector below */
+@container ui-arrival-cal (width < 48rem) {
+    .ui-arrival-cal__workspace {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.75rem;
+    }
+    .ui-arrival-cal__splitter {
+        display: none;
+    }
+    .ui-arrival-cal__legend {
+        display: none;
+    }
+    .ui-arrival-calendar__jump .ui-custom-select,
+    .ui-arrival-calendar__jump > select {
+        inline-size: min(12.5rem, 100%);
+    }
+    .ui-arrival-grid thead th {
+        padding: 0.3125rem 0.125rem;
+        text-align: center;
+        font-size: 0.6875rem;
+    }
+    .ui-arrival-day {
+        block-size: auto;
+        padding: 0.1875rem;
+        text-align: center;
+    }
+    .ui-arrival-day__head {
+        flex-direction: column;
+        justify-content: center;
+        gap: 0.125rem;
+        margin-block-end: 0;
+    }
+    .ui-arrival-day__trigger {
+        flex-direction: column;
+        justify-content: center;
+        inline-size: 100%;
+        min-block-size: 2.75rem;
+        padding: 0.25rem 0.125rem;
+        gap: 0.125rem;
+    }
+    .ui-arrival-day__today {
+        display: none;
+    }
+    .ui-arrival-day__holiday-tag {
+        max-inline-size: 100%;
+        padding: 0.0625rem 0.1875rem;
+    }
+    .ui-arrival-day__holiday-short,
+    .ui-arrival-day__chips,
+    .ui-arrival-day__more {
+        display: none;
+    }
+    .ui-arrival-inspector {
+        position: static;
+        max-block-size: none;
+    }
+    .ui-arrival-inspector__body {
+        max-block-size: 26rem;
+    }
+}
+
+@container ui-arrival (width < 48rem) {
     .ui-arrival__supplier {
         min-inline-size: 0;
         inline-size: 100%;
     }
-    .ui-arrival-grid,
-    .ui-arrival-grid tbody,
-    .ui-arrival-grid tr,
-    .ui-arrival-grid td {
-        display: block;
+}
+
+/* Coarse pointer touch floor */
+@media (pointer: coarse) {
+    .ui-arrival-cal__seg-btn,
+    .ui-arrival-day__more {
+        min-block-size: 2.5rem;
     }
-    .ui-arrival-grid thead,
-    .ui-arrival-grid .ui-arrival-day--outside,
-    .ui-arrival-grid .ui-arrival-day--blank {
-        display: none;
+    .ui-arrival-chip {
+        min-block-size: 1.75rem;
     }
-    .ui-arrival-day {
-        block-size: auto;
-        margin-block-end: 0.5rem;
-        font-size: var(--ui-font-size-sm);
+}
+
+/* High contrast / Forced colors support */
+@media (forced-colors: active) {
+    .ui-arrival-kpi.is-active,
+    .ui-arrival-cal__seg-btn[aria-pressed="true"],
+    .ui-arrival-day.is-selected {
+        border-color: Highlight;
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
     }
-    .ui-arrival-day__number {
-        display: none;
+    .ui-arrival-chip {
+        border: 1px solid CanvasText;
     }
-    .ui-arrival-day__full {
-        position: static;
-        inline-size: auto;
-        block-size: auto;
-        clip-path: none;
-        font-size: var(--ui-font-size-base);
-        font-weight: 700;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+    .ui-arrival-kpi,
+    .ui-arrival-cal__seg-btn,
+    .ui-arrival-day,
+    .ui-arrival-inspector__item,
+    .ui-arrival-cal__action-btn,
+    .ui-arrival-cal__splitter.ui-splitter .ui-splitter__line,
+    .ui-arrival-cal__splitter.ui-splitter .ui-splitter__grip {
+        transition: none;
     }
 }

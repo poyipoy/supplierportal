@@ -82,7 +82,7 @@ trait ShowsArrivalSchedule
 
         $tabPayload = match ($tab) {
             'shipment' => $this->shipmentTabData($request, $viewer, $portal, $schedule, $search, $today, $supplierFilter, $pageSize),
-            'calendar' => $schedule->calendar($viewer, $search, $month),
+            'calendar' => $this->calendarTabData($request, $viewer, $portal, $schedule, $search, $month, $today, $hasFilters),
             default => $this->purchaseOrderTabData($request, $viewer, $portal, $schedule, $search, $today, $supplierFilter, $pageSize),
         };
 
@@ -250,6 +250,210 @@ trait ShowsArrivalSchedule
                 'arrival_search' => $search !== '' ? $search : null,
                 'supplier' => $supplierFilter?->hash,
             ], static fn (?string $value): bool => $value !== null && $value !== ''),
+        ];
+    }
+
+    /**
+     * Prepare SSR calendar view data plus a compact, price-free JSON payload for instant client-side
+     * day inspection and type/superseded filtering without extra database queries.
+     *
+     * @return array<string, mixed>
+     */
+    private function calendarTabData(
+        Request $request,
+        ArrivalScheduleViewer $viewer,
+        string $portal,
+        ArrivalScheduleService $schedule,
+        string $search,
+        CarbonImmutable $month,
+        CarbonImmutable $today,
+        bool $hasFilters,
+    ): array {
+        $calendar = $schedule->calendar($viewer, $search, $month);
+        $days = $calendar['days'];
+        $holidays = $calendar['holidays'];
+        $locale = app()->getLocale();
+        $monthName = $month->locale($locale)->isoFormat('MMMM YYYY');
+        $todayIso = $today->toDateString();
+
+        $monthCounts = [
+            'total' => 0,
+            'shipments' => 0,
+            'pos' => 0,
+            'superseded' => 0,
+            'arrived' => 0,
+            'estimated' => 0,
+        ];
+
+        $payloadDays = [];
+        foreach ($days as $dateKey => $dayEntries) {
+            $mapped = [];
+            foreach ($dayEntries as $entry) {
+                $record = $entry['record'];
+                $kind = (string) $entry['kind'];
+                $isShipment = str_starts_with($kind, 'shipment_');
+                $isArrived = str_ends_with($kind, '_arrival');
+                $superseded = (bool) $entry['superseded'];
+
+                $monthCounts['total']++;
+                if ($isShipment) {
+                    $monthCounts['shipments']++;
+                } else {
+                    $monthCounts['pos']++;
+                }
+                if ($isArrived) {
+                    $monthCounts['arrived']++;
+                } else {
+                    $monthCounts['estimated']++;
+                }
+                if ($superseded) {
+                    $monthCounts['superseded']++;
+                }
+
+                $mapped[] = [
+                    'kind' => $kind,
+                    'category' => $isShipment ? 'shipment' : 'po',
+                    'stage' => $isArrived ? 'arrived' : 'estimated',
+                    'number' => $isShipment ? (string) $record->shipment_number : (string) $record->po_number,
+                    'url' => PortalPath::routePath($portal.($isShipment ? '.shipments.show' : '.purchase-orders.show'), $record, $request),
+                    'supplier' => $viewer->isSupplier
+                        ? null
+                        : ($record->supplier?->supplier?->company_name ?: ($record->supplier?->name ?: '-')),
+                    'superseded' => $superseded,
+                ];
+            }
+            $payloadDays[$dateKey] = $mapped;
+        }
+
+        $payloadHolidays = [];
+        foreach ($holidays as $dateKey => $dayHolidays) {
+            $payloadHolidays[$dateKey] = $dayHolidays->map(static fn ($holiday): array => [
+                'name' => (string) $holiday->name,
+                'isClosed' => (bool) $holiday->is_closed,
+                'label' => __($holiday->is_closed ? 'arrival_schedule.calendar.closed' : 'arrival_schedule.calendar.holiday', ['name' => $holiday->name]),
+            ])->values()->all();
+        }
+
+        $dayLabels = [];
+        $monthStart = $month->startOfMonth();
+        for ($dayOffset = 0; $dayOffset < $month->daysInMonth; $dayOffset++) {
+            $date = $monthStart->addDays($dayOffset);
+            $iso = $date->toDateString();
+            $dayLabels[$iso] = [
+                'long' => $date->locale($locale)->isoFormat('dddd, D MMMM YYYY'),
+                'short' => $date->locale($locale)->isoFormat('D MMM'),
+            ];
+        }
+
+        $activeDays = array_keys($payloadDays);
+        if ($month->isSameMonth($today)) {
+            $initialSelectedDay = $todayIso;
+        } elseif ($activeDays !== []) {
+            $initialSelectedDay = $activeDays[0];
+        } else {
+            $initialSelectedDay = $monthStart->toDateString();
+        }
+
+        $initialEntries = $payloadDays[$initialSelectedDay] ?? [];
+        $initialGroups = [
+            'arrived' => [],
+            'shipment_estimate' => [],
+            'po_estimate' => [],
+        ];
+        $initialCounts = ['total' => count($initialEntries), 'shipments' => 0, 'pos' => 0];
+        foreach ($initialEntries as $item) {
+            if ($item['category'] === 'shipment') {
+                $initialCounts['shipments']++;
+            } else {
+                $initialCounts['pos']++;
+            }
+            if ($item['stage'] === 'arrived') {
+                $initialGroups['arrived'][] = $item;
+            } elseif ($item['kind'] === 'shipment_estimate') {
+                $initialGroups['shipment_estimate'][] = $item;
+            } else {
+                $initialGroups['po_estimate'][] = $item;
+            }
+        }
+
+        $nearestActiveDay = null;
+        if ($initialEntries === [] && $activeDays !== []) {
+            foreach ($activeDays as $candidate) {
+                if ($candidate >= $initialSelectedDay) {
+                    $nearestActiveDay = $candidate;
+                    break;
+                }
+            }
+            $nearestActiveDay ??= $activeDays[count($activeDays) - 1];
+        }
+
+        $prevActiveDay = null;
+        $nextActiveDay = null;
+        foreach ($activeDays as $candidate) {
+            if ($candidate < $initialSelectedDay) {
+                $prevActiveDay = $candidate;
+            } elseif ($candidate > $initialSelectedDay && $nextActiveDay === null) {
+                $nextActiveDay = $candidate;
+            }
+        }
+
+        $calendarPayload = [
+            'portal' => $portal,
+            'isSupplier' => $viewer->isSupplier,
+            'month' => $month->format('Y-m'),
+            'monthName' => $monthName,
+            'today' => $todayIso,
+            'initialSelectedDay' => $initialSelectedDay,
+            'hasFilters' => $hasFilters,
+            'days' => $payloadDays,
+            'holidays' => $payloadHolidays,
+            'dayLabels' => $dayLabels,
+            'i18n' => [
+                'today' => __('arrival_schedule.calendar.today'),
+                'po_estimate' => __('arrival_schedule.calendar.po_estimate'),
+                'po_arrival' => __('arrival_schedule.calendar.po_arrival'),
+                'shipment_estimate' => __('arrival_schedule.calendar.shipment_estimate'),
+                'shipment_arrival' => __('arrival_schedule.calendar.shipment_arrival'),
+                'superseded' => __('arrival_schedule.calendar.superseded'),
+                'month_summary' => __('arrival_schedule.calendar.month_summary'),
+                'month_summary_empty' => __('arrival_schedule.calendar.month_summary_empty'),
+                'more_chip' => __('arrival_schedule.calendar.more_chip'),
+                'more_aria' => __('arrival_schedule.calendar.more_aria'),
+                'select_day_aria' => __('arrival_schedule.calendar.select_day_aria'),
+                'select_day_empty_aria' => __('arrival_schedule.calendar.select_day_empty_aria'),
+                'day_breakdown' => __('arrival_schedule.calendar.day_breakdown'),
+                'day_total_zero' => __('arrival_schedule.calendar.day_total_zero'),
+                'day_total_one' => __('arrival_schedule.calendar.day_total_one'),
+                'day_total_other' => __('arrival_schedule.calendar.day_total_other'),
+                'filtered_hidden' => __('arrival_schedule.calendar.filtered_hidden'),
+                'show_all_day' => __('arrival_schedule.calendar.show_all_day'),
+                'clear_search' => __('arrival_schedule.calendar.clear_search'),
+                'group_arrived' => __('arrival_schedule.calendar.group_arrived'),
+                'group_shipment_estimates' => __('arrival_schedule.calendar.group_shipment_estimates'),
+                'group_po_estimates' => __('arrival_schedule.calendar.group_po_estimates'),
+                'empty_day' => __('arrival_schedule.calendar.empty_day'),
+                'empty_day_filtered' => __('arrival_schedule.calendar.empty_day_filtered'),
+                'empty_day_search' => __('arrival_schedule.calendar.empty_day_search'),
+                'jump_to_nearest' => __('arrival_schedule.calendar.jump_to_nearest'),
+                'resize_announced' => __('arrival_schedule.calendar.resize_announced'),
+                'resize_reset' => __('arrival_schedule.calendar.resize_reset'),
+                'day_selected_announced' => __('arrival_schedule.calendar.day_selected_announced'),
+                'filter_announced' => __('arrival_schedule.calendar.filter_announced'),
+                'without_estimate_status' => __('arrival_schedule.calendar.without_estimate_status'),
+            ],
+        ];
+
+        return [
+            ...$calendar,
+            'monthCounts' => $monthCounts,
+            'dayLabels' => $dayLabels,
+            'initialSelectedDay' => $initialSelectedDay,
+            'initialDayGroups' => $initialGroups,
+            'initialDayCounts' => $initialCounts,
+            'nearestActiveDay' => $nearestActiveDay,
+            'prevActiveDay' => $prevActiveDay,
+            'nextActiveDay' => $nextActiveDay,
+            'calendarPayload' => $calendarPayload,
         ];
     }
 

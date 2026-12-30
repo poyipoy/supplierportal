@@ -490,11 +490,140 @@ class ArrivalScheduleTest extends TestCase
 
         $this->assertStringContainsString('Office closed: Founding Day', $this->dayText($page, '2026-10-19'));
         $this->assertStringContainsString('Holiday: Observance Day', $this->dayText($page, '2026-10-21'));
-        $this->assertCount(6, $this->dayNumbers($page, '2026-10-22'));
-        $this->assertSame(4, $this->xpath($page)->query('//td[@data-day="2026-10-22"]/ul/li')->length);
-        $this->assertStringContainsString('2 more', $this->xpathNode($page, '//td[@data-day="2026-10-22"]/details/summary')->textContent);
+        $this->assertSame(2, $this->xpath($page)->query('//td[@data-day="2026-10-22"]/ul/li')->length);
+        $this->assertSame('6', trim((string) $this->xpathNode($page, '//td[@data-day="2026-10-22"]//*[@data-arrival-day-count]')?->textContent));
+        $this->assertStringContainsString('+4 more', (string) $this->xpathNode($page, '//td[@data-day="2026-10-22"]//button[@data-arrival-day-more="2026-10-22"]')?->textContent);
+
+        $payloadNode = $this->xpathNode($page, '//script[@data-arrival-calendar-data]');
+        $this->assertNotNull($payloadNode);
+        $payload = json_decode((string) $payloadNode->textContent, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertCount(6, $payload['days']['2026-10-22'] ?? []);
+        $this->assertSame(self::TODAY, $payload['initialSelectedDay']);
         $this->assertSame([$open->po_number], $this->numbersIn($page, '//*[@data-without-estimate]'));
         $page->assertDontSee($done->po_number);
+    }
+
+    public function test_calendar_day_inspector_ssr_groups_entries_and_defaults_to_today_or_first_active_day(): void
+    {
+        $todayArrived = $this->po(['estimated_arrival' => '2026-10-25', 'actual_arrival' => self::TODAY], shipment: [
+            'status' => 'arrived', 'estimated_arrival_date' => '2026-10-26', 'actual_arrival_date' => self::TODAY,
+        ]);
+        $todayShipmentEst = $this->shipment(['estimated_arrival_date' => self::TODAY]);
+        $todayPoEst = $this->po(['estimated_arrival' => self::TODAY]);
+
+        $currentMonth = $this->page($this->purchasing, ['tab' => 'calendar']);
+        $this->assertSame(
+            '2026-10-28',
+            $this->xpathNode($currentMonth, '//td[contains(concat(" ", normalize-space(@class), " "), " is-selected ")]')?->getAttribute('data-day'),
+        );
+        $this->assertNotNull($this->xpathNode($currentMonth, '//*[@data-arrival-inspector]//*[@data-inspector-group="arrived"]'));
+        $this->assertNotNull($this->xpathNode($currentMonth, '//*[@data-arrival-inspector]//*[@data-inspector-group="shipment_estimate"]'));
+        $this->assertNotNull($this->xpathNode($currentMonth, '//*[@data-arrival-inspector]//*[@data-inspector-group="po_estimate"]'));
+        $this->assertSame(
+            $todayArrived->shipmentItems()->first()->shipment->shipment_number,
+            $this->xpathNode($currentMonth, '//*[@data-arrival-inspector]//*[@data-inspector-group="arrived"]//*[@data-inspector-number]')?->getAttribute('data-inspector-number'),
+        );
+        $this->assertSame(
+            $todayShipmentEst->shipment_number,
+            $this->xpathNode($currentMonth, '//*[@data-arrival-inspector]//*[@data-inspector-group="shipment_estimate"]//*[@data-inspector-number]')?->getAttribute('data-inspector-number'),
+        );
+        $this->assertSame(
+            $todayPoEst->po_number,
+            $this->xpathNode($currentMonth, '//*[@data-arrival-inspector]//*[@data-inspector-group="po_estimate"]//*[@data-inspector-number]')?->getAttribute('data-inspector-number'),
+        );
+
+        // Browsing a non-current month auto-selects the first day that has arrivals.
+        $futurePo = $this->po(['estimated_arrival' => '2026-11-14']);
+        $nextMonth = $this->page($this->purchasing, ['tab' => 'calendar', 'month' => '2026-11']);
+        $this->assertSame(
+            '2026-11-14',
+            $this->xpathNode($nextMonth, '//td[contains(concat(" ", normalize-space(@class), " "), " is-selected ")]')?->getAttribute('data-day'),
+        );
+        $this->assertSame(
+            $futurePo->po_number,
+            $this->xpathNode($nextMonth, '//*[@data-arrival-inspector]//*[@data-inspector-number]')?->getAttribute('data-inspector-number'),
+        );
+    }
+
+    public function test_calendar_escapes_xss_payloads_sets_security_headers_and_isolates_supplier_json_island(): void
+    {
+        $xssSupplier = 'PT </script><img src=x onerror=alert(1)> "quote"';
+        $xssHoliday = 'Holiday </script><svg onload=alert(2)>';
+
+        $this->supplier->supplier()->update(['company_name' => $xssSupplier]);
+        BusinessHoliday::create([
+            'date' => self::TODAY,
+            'name' => $xssHoliday,
+            'type' => 'company',
+            'is_closed' => true,
+        ]);
+
+        $mine = $this->po(['estimated_arrival' => self::TODAY]);
+        $theirs = $this->po(['supplier_id' => $this->otherSupplier->id, 'estimated_arrival' => self::TODAY], shipment: [
+            'supplier_id' => $this->otherSupplier->id,
+            'status' => 'submitted',
+            'estimated_arrival_date' => self::TODAY,
+        ]);
+        $theirDraft = $this->shipment([
+            'supplier_id' => $this->otherSupplier->id,
+            'status' => 'draft',
+            'estimated_arrival_date' => self::TODAY,
+        ]);
+
+        $purchasingPage = $this->page($this->purchasing, ['tab' => 'calendar']);
+        $html = $purchasingPage->getContent();
+
+        // Security headers on full HTML response
+        $this->assertStringContainsString('no-store', (string) $purchasingPage->headers->get('Cache-Control'));
+        $this->assertSame('nosniff', $purchasingPage->headers->get('X-Content-Type-Options'));
+        $this->assertSame('same-origin', $purchasingPage->headers->get('Cross-Origin-Resource-Policy'));
+        $csp = (string) ($purchasingPage->headers->get('Content-Security-Policy')
+            ?: $purchasingPage->headers->get('Content-Security-Policy-Report-Only'));
+        $this->assertStringContainsString("script-src-attr 'none'", $csp);
+        $this->assertStringContainsString("object-src 'none'", $csp);
+
+        // Raw XSS tags must never appear unescaped in HTML or break out of <script type="application/json">
+        $this->assertStringNotContainsString('<img src=x onerror=alert(1)>', $html);
+        $this->assertStringNotContainsString('<svg onload=alert(2)>', $html);
+        $this->assertStringNotContainsString('</script><img', $html);
+        $this->assertStringNotContainsString('</script><svg', $html);
+
+        // JSON data island parses cleanly and preserves literal strings
+        $payloadNode = $this->xpathNode($purchasingPage, '//script[@data-arrival-calendar-data]');
+        $this->assertNotNull($payloadNode);
+        $purchasingPayload = json_decode((string) $payloadNode->textContent, true, 512, JSON_THROW_ON_ERROR);
+        $todayItems = $purchasingPayload['days'][self::TODAY] ?? [];
+        $mineItem = collect($todayItems)->firstWhere('number', $mine->po_number);
+        $this->assertNotNull($mineItem);
+        $this->assertSame($xssSupplier, $mineItem['supplier']);
+        $this->assertSame($xssHoliday, $purchasingPayload['holidays'][self::TODAY][0]['name']);
+        $this->assertStringNotContainsString('/purchase-orders/'.$mine->id, $mineItem['url'], 'Calendar JSON must use hashids, never raw DB IDs');
+        $this->assertStringContainsString($mine->hash, $mineItem['url']);
+
+        // Supplier JSON island isolates strictly to auth()->id(), omits supplier names, and sets private no-store on ServerTabs fragment
+        $supplierFragment = $this->actingAs($this->supplier)
+            ->withHeaders(['X-Adasi-Server-Tabs' => '1'])
+            ->get(route('supplier.arrival-schedule.index', ['tab' => 'calendar', 'supplier' => $this->otherSupplier->hash]))
+            ->assertOk();
+        $this->assertStringContainsString('no-store', (string) $supplierFragment->headers->get('Cache-Control'));
+        $this->assertStringContainsString('private', (string) $supplierFragment->headers->get('Cache-Control'));
+
+        $fragHtml = (string) $supplierFragment->json('html');
+        $this->assertStringNotContainsString($theirs->po_number, $fragHtml);
+        $this->assertStringNotContainsString($theirDraft->shipment_number, $fragHtml);
+        $this->assertStringNotContainsString('<svg onload=alert(2)>', $fragHtml);
+
+        $doc = new DOMDocument;
+        @$doc->loadHTML('<?xml encoding="UTF-8">'.$fragHtml);
+        $supplierScript = (new DOMXPath($doc))->query('//script[@data-arrival-calendar-data]')->item(0);
+        $this->assertNotNull($supplierScript);
+        $supplierPayload = json_decode((string) $supplierScript->textContent, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertTrue($supplierPayload['isSupplier']);
+        $supplierToday = $supplierPayload['days'][self::TODAY] ?? [];
+        $this->assertSame([$mine->po_number], array_column($supplierToday, 'number'));
+        $this->assertNull($supplierToday[0]['supplier']);
+        $this->assertStringContainsString($mine->hash, $supplierToday[0]['url']);
+        $this->assertStringNotContainsString('/purchase-orders/'.$mine->id, $supplierToday[0]['url']);
     }
 
     public function test_no_amount_or_price_reaches_the_page_or_grid_json(): void

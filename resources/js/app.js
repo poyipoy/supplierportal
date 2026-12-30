@@ -149,6 +149,19 @@ const AG_GRID_SELECTOR = '[data-adasi-ag-grid]';
 let agGridModule = null;
 const loadAgGrid = () => (agGridModule ??= import('./grid/adasi-ag-grid'));
 
+const ARRIVAL_CALENDAR_SELECTOR = '[data-arrival-calendar-workspace]';
+let arrivalCalendarPromise = null;
+let arrivalCalendarResolved = null;
+const loadArrivalCalendar = () => (arrivalCalendarPromise ??= import('./arrival-calendar')
+    .then((module) => {
+        arrivalCalendarResolved = module;
+        return module;
+    })
+    .catch((err) => {
+        arrivalCalendarPromise = null;
+        throw err;
+    }));
+
 const CHART_CANVAS_SELECTOR = '[data-adasi-chart], [data-adasi-analytics-chart], [data-adasi-chart-dialog]';
 const ANALYTICS_CHART_SELECTOR = '[data-adasi-analytics-chart]';
 let chartJsRuntimePromise = null;
@@ -857,6 +870,7 @@ const bootImports = () => {
         embedReadiness?.trackPromise?.(qcInspectionFormImport);
     }
     if (hasMarker('[data-finance-invoice-verification]')) import('./finance-invoice-verification').then(module => module.bootFinanceInvoiceVerification(document));
+    if (hasMarker(ARRIVAL_CALENDAR_SELECTOR)) loadArrivalCalendar().then(module => module.bootArrivalCalendars(document)).catch(() => null);
     if (hasMarker('[data-ui-browse-field], [data-ui-lookup-modal]')) import('./lookup-modal').then(module => module.bootLookupFields(document));
     if (hasMarker('[data-security-password-form]')) import('./security-password-form').then(module => module.bootSecurityPasswordForm(document));
     if (hasMarker('form[data-login-splash-form]')) import('./auth-login-splash').then(module => module.bootAuthLoginSplashForms());
@@ -914,11 +928,20 @@ document.addEventListener('adasi:server-tabs:before-swap', (event) => {
     if (window.AdasiAnalyticsCharts?.destroy) {
         root.querySelectorAll(ANALYTICS_CHART_SELECTOR).forEach((el) => window.AdasiAnalyticsCharts.destroy(el));
     }
+    const arrivalCalendars = Array.from(root.querySelectorAll(ARRIVAL_CALENDAR_SELECTOR));
+    if (arrivalCalendars.length > 0) {
+        if (arrivalCalendarResolved) {
+            arrivalCalendarResolved.destroyArrivalCalendars(arrivalCalendars);
+        } else if (arrivalCalendarPromise) {
+            arrivalCalendarPromise.then((module) => module.destroyArrivalCalendars(arrivalCalendars)).catch(() => null);
+        }
+    }
 });
 
 document.addEventListener('adasi:server-tabs:updated', (event) => {
     const root = event.target instanceof Element ? event.target : null;
     if (root?.querySelector('[data-adasi-matrix]')) import('./grid/adasi-matrix-grid').then(module => module.bootAdasiMatrixGrids(root));
+    if (root?.querySelector(ARRIVAL_CALENDAR_SELECTOR)) loadArrivalCalendar().then(module => module.bootArrivalCalendars(root)).catch(() => null);
     if (root?.querySelector(AG_GRID_SELECTOR)) loadAgGrid().then((module) => module.bootAdasiAgGrids(root));
     // A swapped fragment may carry its own <x-export.advanced-modal> + grid export menu; boot is idempotent per root.
     window.AdasiAdvancedExport.initialize(root);
