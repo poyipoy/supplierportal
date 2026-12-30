@@ -824,6 +824,10 @@ const bootImports = () => {
     if (hasMarker('[data-quotation-availability-guard]')) import('./quotation-availability-guard').then(module => module.initQuotationAvailabilityGuards());
     if (hasMarker('[data-pr-form-export]')) import('./pr-form-export');
     if (hasMarker('#prFormTotals')) import('./pr-totals-sync');
+    if (hasMarker('[data-po-detail-config]')) {
+        const poDetailImport = import('./po-detail').then(module => module.bootPoDetail(document));
+        embedReadiness?.trackPromise?.(poDetailImport);
+    }
     if (hasMarker('[data-po-document-upload]')) import('./po-document-upload').then(module => module.bootPoDocumentUploads());
     if (hasMarker('[data-invoice-pdf-reading]')) import('./invoice-pdf-suggestions').then(module => module.bootInvoicePdfSuggestions(document));
     if (hasMarker('[data-print-preview]')) import('./print-preview').then(module => module.bootPrintPreview(document));

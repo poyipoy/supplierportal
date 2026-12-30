@@ -5,10 +5,26 @@ import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const viewPaths = [
-    '../../resources/views/purchasing/po/show.blade.php',
-    '../../resources/views/supplier/po/show.blade.php',
-];
+import { renderProgressHistoryRows } from '../../resources/js/po-detail/progress-history.js';
+
+const purchasingCopy = {
+    history_qty: 'Supplier Controlled Qty:',
+    history_estimated_ready: 'Estimated Ready:',
+    history_updated_by: 'Updated by:',
+    supplier_user: 'Supplier User',
+};
+
+/** Purchasing renders through its module; the supplier page still defines the renderer inline. */
+const renderers = {
+    'resources/js/po-detail/progress-history.js': async (document) => {
+        globalThis.document = document;
+        return (history) => renderProgressHistoryRows(history, purchasingCopy);
+    },
+    'resources/views/supplier/po/show.blade.php': async (document) => {
+        const source = await readFile(new URL('../../resources/views/supplier/po/show.blade.php', import.meta.url), 'utf8');
+        return vm.runInNewContext(`(${extractRenderer(source)})`, {document});
+    },
+};
 
 function extractRenderer(source) {
     const marker = 'function renderProgressHistoryRows(history) {';
@@ -82,12 +98,10 @@ function createDocument() {
     };
 }
 
-for (const path of viewPaths) {
+for (const [path, loadRenderer] of Object.entries(renderers)) {
     test(`progress history renderer treats every response string as text: ${path}`, async () => {
-        const source = await readFile(new URL(path, import.meta.url), 'utf8');
-        const rendererSource = extractRenderer(source);
         const {created, document} = createDocument();
-        const render = vm.runInNewContext(`(${rendererSource})`, {document});
+        const render = await loadRenderer(document);
         const payload = {
             status: 'ready_to_ship',
             status_label: '<img src=x onerror=alert(1)>',
@@ -114,13 +128,11 @@ for (const path of viewPaths) {
     });
 
     test(`progress history renderer accepts only literal status tones: ${path}`, async () => {
-        const source = await readFile(new URL(path, import.meta.url), 'utf8');
-        const rendererSource = extractRenderer(source);
         const expectedBoldClass = 'tw:font-bold';
 
         for (const tone of ['success', 'info', 'warning', 'neutral']) {
             const {created, document} = createDocument();
-            const render = vm.runInNewContext(`(${rendererSource})`, {document});
+            const render = await loadRenderer(document);
             const tree = render([{status_label: 'Status', status_tone: tone}]);
             const chip = created.find(element => element.className.startsWith('ui-status-chip '));
 
@@ -129,7 +141,7 @@ for (const path of viewPaths) {
         }
         for (const tone of ['success extra', 'neutral\" data-x=\"1', '<img>', '']) {
             const {created, document} = createDocument();
-            const render = vm.runInNewContext(`(${rendererSource})`, {document});
+            const render = await loadRenderer(document);
             const tree = render([{status_label: 'Status', status_tone: tone}]);
             const chip = created.find(element => element.className.startsWith('ui-status-chip '));
 
@@ -141,10 +153,8 @@ for (const path of viewPaths) {
     });
 
     test(`progress history renderer preserves optional date and note behavior: ${path}`, async () => {
-        const source = await readFile(new URL(path, import.meta.url), 'utf8');
-        const rendererSource = extractRenderer(source);
         const {created, document} = createDocument();
-        const render = vm.runInNewContext(`(${rendererSource})`, {document});
+        const render = await loadRenderer(document);
         const tree = render([{status_label: 'Ready', status_tone: 'success', created_at_display: null, estimated_ready_date_display: null, note: null}]);
 
         assert.ok(tree.textContent.includes('-'));

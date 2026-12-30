@@ -192,7 +192,7 @@ class TranslationContentTest extends TestCase
 
         $this->assertStringContainsString("element.value = t('js.export.preparing')", $exportScript);
         $this->assertStringNotContainsString("element.value = 'Menyiapkan...'", $exportScript);
-        $this->assertStringContainsString("@json(__('common.feedback.success'))", $purchaseOrderView);
+        $this->assertStringContainsString("'success' => __('common.feedback.success')", $purchaseOrderView);
         $this->assertStringNotContainsString("@json('Success!')", $purchaseOrderView);
     }
 
