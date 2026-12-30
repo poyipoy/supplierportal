@@ -289,6 +289,31 @@ test('a late answer for another conversation is ignored', async (t) => {
     assert.deepEqual(chat.messageIds(), ['77']);
 });
 
+test('a conversation that cannot be opened says so and leaves the way back to the list', async (t) => {
+    const chat = setup(t);
+    const visible = (id) => !chat.byId(id).closest('[hidden], .tw\\:hidden');
+    chat.routes.index = answer({ conversations: [] });
+    chat.routes.show = answer({}, 403);
+    window.openChatConversation(5);
+    await settle();
+    assert.equal(chat.drawer.querySelector('[role="alert"]').textContent.trim(), copy.failed_details);
+    assert.deepEqual([visible('chatDrawerMessages'), visible('chatDrawerForm'), visible('chatDrawerListPane')], [true, false, false]);
+    assert.equal(document.activeElement.id, 'chatDrawerBack');
+
+    chat.byId('chatDrawerBack').click();
+    await settle();
+    assert.deepEqual([visible('chatDrawerListPane'), visible('chatDrawerMessages')], [true, false]);
+
+    await chat.open(5);
+    assert.equal(visible('chatDrawerForm'), true);
+    chat.routes.show = answer({}, 500);
+    window.openChatConversation(6);
+    await settle();
+    assert.equal(chat.byId('chatDrawerTitle').textContent, 'common.chat.title', 'the previous partner is not shown above the failure');
+    assert.equal(visible('chatDrawerForm'), false, 'nothing can be sent to a conversation that did not open');
+    assert.deepEqual(chat.intervals.filter(Boolean), []);
+});
+
 test('drafts stay with their conversation under the key that logout clears', async (t) => {
     const chat = setup(t);
     await chat.open(5);

@@ -43,19 +43,36 @@ export function createChatDrawer({ config, panel }) {
         switchTo(null);
     }
 
-    function showList() {
-        leaveConversation();
-        backButton.classList.add('tw:hidden');
+    function clearConversationDetails() {
         avatarEl.classList.add('tw:hidden');
         avatarEl.replaceChildren();
         titleEl.textContent = copy.title;
-        subtitleEl.textContent = copy.list;
         mute.hide();
-        listPane.classList.remove('tw:hidden');
-        conversationPane.classList.add('tw:hidden');
         context.hide();
         quickActions.hide();
         composer.renderTemplates([]);
+    }
+
+    function showList() {
+        leaveConversation();
+        clearConversationDetails();
+        backButton.classList.add('tw:hidden');
+        subtitleEl.textContent = copy.list;
+        listPane.classList.remove('tw:hidden');
+        conversationPane.classList.add('tw:hidden');
+    }
+
+    /** Without a loaded conversation there is nobody to write to, so only the way back stays. */
+    function showConversationFailure() {
+        messages.stopPolling();
+        clearConversationDetails();
+        subtitleEl.textContent = '';
+        composer.setVisible(false);
+        backButton.classList.remove('tw:hidden');
+        listPane.classList.add('tw:hidden');
+        conversationPane.classList.remove('tw:hidden');
+        messages.showFailure();
+        backButton.focus();
     }
 
     /** With the negotiation workspace on, decisions are made there and the panel only links to it. */
@@ -107,7 +124,7 @@ export function createChatDrawer({ config, panel }) {
             const data = await response.json();
             if (chat.id === id) showConversation(data);
         } catch {
-            if (chat.id === id) messages.showFailure();
+            if (chat.id === id) showConversationFailure();
         }
     }
 
