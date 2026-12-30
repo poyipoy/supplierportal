@@ -45,7 +45,7 @@ export const adasiCrosshairXY = {
 
         const px = el.x;
         const py = el.y;
-        if (px < chartArea.left || px > chartArea.right || py < chartArea.top || py > chartArea.bottom) {
+        if (px < chartArea.left - 1 || px > chartArea.right + 1 || py < chartArea.top - 1 || py > chartArea.bottom + 1) {
             return;
         }
 
@@ -77,12 +77,13 @@ export const adasiCrosshairXY = {
         const formatY = typeof options.formatY === 'function' ? options.formatY : (v) => Number(v).toFixed(1);
 
         if (Number.isFinite(xVal)) {
+            const xPillMinY = Math.min(chartArea.bottom + 6, Math.max(chartArea.bottom + 1, height - 19));
             drawAxisPill(
                 ctx,
                 String(formatX(xVal)),
                 px,
-                chartArea.bottom + 11,
-                { minX: 2, maxX: width - 2, minY: chartArea.bottom + 1, maxY: height - 1 },
+                chartArea.bottom + 16,
+                { minX: 2, maxX: width - 2, minY: xPillMinY, maxY: height - 1 },
                 pillBg,
                 pillFg,
             );

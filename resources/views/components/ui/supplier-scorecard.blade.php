@@ -15,13 +15,14 @@
 
     $cardTitle = $title ?? ($compact && $scorecard ? $scorecard->companyName : __('scorecard.title'));
     $resolvedHeadingTag = in_array((string) $headingTag, ['h2', 'h3', 'h4'], true) ? (string) $headingTag : 'h2';
+    $rootTag = $compact ? 'article' : 'section';
     $titleId = 'scorecard-title-import-' . ($scorecard?->supplierId ?? $supplier?->id ?? 'default');
     $tone = $scorecard?->gradeTone() ?? 'neutral';
     $periodMonths = $scorecard?->period->months ?? \App\Data\Scorecard\ScorecardPeriod::DEFAULT_MONTHS;
 @endphp
 
 @if($scorecard instanceof \App\Data\Scorecard\ImportSupplierScorecardData)
-    <section
+    <{{ $rootTag }}
         {{ $attributes->class(['ui-scorecard', 'ui-scorecard--compact' => (bool) $compact]) }}
         data-supplier-scorecard="import"
         data-scorecard-grade="{{ $scorecard->grade }}"
@@ -97,7 +98,7 @@
         </div>
 
         @if($scorecard->isNormalized)
-            <x-ui.alert tone="info">
+            <x-ui.alert tone="info" class="ui-scorecard__notice">
                 {{ __('scorecard.normalized_notice', [
                     'active' => $scorecard->activeWeightSum,
                     'raw' => $scorecard->rawWeightedSumDisplay,
@@ -115,38 +116,68 @@
                     $sampleLabel = $kpi->key === 'legality'
                         ? __('scorecard.kpi_sample_docs', ['count' => $kpi->sampleCount])
                         : trans_choice('scorecard.kpi_sample_po', $kpi->sampleCount, ['count' => $kpi->sampleCount]);
+                    $weightedDisplay = $kpi->isAvailable && $kpi->weightedScoreDisplay !== null
+                        ? $kpi->weightedScoreDisplay
+                        : __('scorecard.kpi_na');
+                    $rawDisplay = $kpi->isAvailable && $kpi->rawAverageDisplay !== null
+                        ? __('scorecard.kpi_avg_raw', ['avg' => $kpi->rawAverageDisplay])
+                        : __('scorecard.kpi_na');
+                    $progressAriaValueText = $kpi->isAvailable && $kpi->weightedScoreDisplay !== null
+                        ? $kpi->weightedScoreDisplay.' / '.$kpi->weight.'.00'
+                        : __('scorecard.kpi_na');
                 @endphp
-                <div class="ui-scorecard__kpi" data-scorecard-kpi="{{ $kpi->key }}">
-                    <div class="ui-scorecard__kpi-top">
-                        <span class="ui-scorecard__kpi-name">{{ $kpiLabel }}</span>
-                        <span class="ui-scorecard__kpi-weight ui-tabular-nums">{{ $kpi->weight }}%</span>
+                @if($compact)
+                    <div @class(['ui-scorecard__kpi', 'ui-scorecard__kpi--row', 'ui-scorecard__kpi--unavailable' => ! $kpi->isAvailable]) data-scorecard-kpi="{{ $kpi->key }}">
+                        <div class="ui-scorecard__kpi-main">
+                            <div class="ui-scorecard__kpi-label">
+                                <span class="ui-scorecard__kpi-name">{{ $kpiLabel }}</span>
+                                <span class="ui-scorecard__kpi-weight ui-tabular-nums">{{ $kpi->weight }}%</span>
+                            </div>
+                            <progress
+                                class="ui-progress ui-scorecard__kpi-bar tw:h-1.5 tw:w-full"
+                                value="{{ $progressValue }}"
+                                max="100"
+                                aria-valuetext="{{ $progressAriaValueText }}"
+                                aria-label="{{ $kpiLabel }}"
+                            ></progress>
+                            <strong class="ui-scorecard__kpi-weighted ui-tabular-nums">{{ $weightedDisplay }}</strong>
+                        </div>
+                        <div class="ui-scorecard__kpi-meta ui-tabular-nums">
+                            <span class="ui-scorecard__kpi-sample">
+                                <span>{{ $sampleLabel }}</span>
+                                @if($kpi->excludedCount > 0)
+                                    <span aria-hidden="true"> · </span>
+                                    <span>{{ __('scorecard.kpi_excluded_note', ['count' => $kpi->excludedCount]) }}</span>
+                                @endif
+                            </span>
+                            <span class="ui-scorecard__kpi-raw">{{ $rawDisplay }}</span>
+                        </div>
                     </div>
-                    <div class="ui-scorecard__kpi-score-row">
-                        <strong class="ui-scorecard__kpi-weighted ui-tabular-nums">
-                            {{ $kpi->isAvailable && $kpi->weightedScoreDisplay !== null ? $kpi->weightedScoreDisplay : __('scorecard.kpi_na') }}
-                        </strong>
-                        <span class="ui-scorecard__kpi-raw ui-tabular-nums">
-                            @if($kpi->isAvailable && $kpi->rawAverageDisplay !== null)
-                                {{ __('scorecard.kpi_avg_raw', ['avg' => $kpi->rawAverageDisplay]) }}
-                            @else
-                                {{ __('scorecard.kpi_na') }}
+                @else
+                    <div class="ui-scorecard__kpi" data-scorecard-kpi="{{ $kpi->key }}">
+                        <div class="ui-scorecard__kpi-top">
+                            <span class="ui-scorecard__kpi-name">{{ $kpiLabel }}</span>
+                            <span class="ui-scorecard__kpi-weight ui-tabular-nums">{{ $kpi->weight }}%</span>
+                        </div>
+                        <div class="ui-scorecard__kpi-score-row">
+                            <strong class="ui-scorecard__kpi-weighted ui-tabular-nums">{{ $weightedDisplay }}</strong>
+                            <span class="ui-scorecard__kpi-raw ui-tabular-nums">{{ $rawDisplay }}</span>
+                        </div>
+                        <progress
+                            class="ui-progress tw:h-1.5 tw:w-full"
+                            value="{{ $progressValue }}"
+                            max="100"
+                            aria-valuetext="{{ $progressAriaValueText }}"
+                            aria-label="{{ $kpiLabel }}"
+                        ></progress>
+                        <div class="ui-scorecard__kpi-foot ui-tabular-nums">
+                            <span>{{ $sampleLabel }}</span>
+                            @if($kpi->excludedCount > 0)
+                                <span>{{ __('scorecard.kpi_excluded_note', ['count' => $kpi->excludedCount]) }}</span>
                             @endif
-                        </span>
+                        </div>
                     </div>
-                    <progress
-                        class="ui-progress tw:h-1.5 tw:w-full"
-                        value="{{ $progressValue }}"
-                        max="100"
-                        aria-valuetext="{{ $kpi->isAvailable && $kpi->weightedScoreDisplay !== null ? $kpi->weightedScoreDisplay.' / '.$kpi->weight.'.00' : __('scorecard.kpi_na') }}"
-                        aria-label="{{ $kpiLabel }}"
-                    ></progress>
-                    <div class="ui-scorecard__kpi-foot ui-tabular-nums">
-                        <span>{{ $sampleLabel }}</span>
-                        @if($kpi->excludedCount > 0)
-                            <span>{{ __('scorecard.kpi_excluded_note', ['count' => $kpi->excludedCount]) }}</span>
-                        @endif
-                    </div>
-                </div>
+                @endif
             @endforeach
         </div>
 
@@ -159,10 +190,10 @@
                     ]) }}
                 </span>
                 <x-ui.button :href="$detailUrl" variant="outline" size="sm">
-                    <span>{{ __('scorecard.detail_link') }}</span>
-                    <x-ui.icon name="chevrons-right" size="sm" />
+                    <span>{{ __('scorecard.detail_link') }}@if($compact)<span class="tw:sr-only">: {{ $scorecard->companyName }}</span>@endif</span>
+                    <x-slot:trailing><x-ui.icon name="chevrons-right" size="sm" /></x-slot:trailing>
                 </x-ui.button>
             </div>
         @endif
-    </section>
+    </{{ $rootTag }}>
 @endif

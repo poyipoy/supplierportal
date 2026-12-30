@@ -103,6 +103,7 @@ async function renderHistoricalFrontier({ frameEl, canvas, Chart, payload, kit }
             pointBackgroundColor: colors.ok,
             pointBorderColor: colors.surface,
             pointBorderWidth: 1.5,
+            clip: false,
         },
         {
             label: t(dict, 'series_observed', 'PO Unit Price'),
@@ -118,6 +119,7 @@ async function renderHistoricalFrontier({ frameEl, canvas, Chart, payload, kit }
             pointBorderColor: colors.surface,
             pointBorderWidth: 1,
             tension: 0,
+            clip: false,
         },
     ];
 
@@ -153,13 +155,16 @@ async function renderHistoricalFrontier({ frameEl, canvas, Chart, payload, kit }
             responsive: true,
             maintainAspectRatio: false,
             animation: motion(),
+            layout: { padding: { top: 10, right: 12, bottom: 4 } },
             interaction: { mode: 'index', intersect: false },
             scales: {
                 x: {
+                    offset: true,
                     border: { display: false },
                     grid: { display: false },
                     ticks: {
                         color: colors.onSurfaceVariant,
+                        padding: 10,
                         maxRotation: 0,
                         autoSkip: true,
                         maxTicksLimit: 8,
@@ -169,10 +174,12 @@ async function renderHistoricalFrontier({ frameEl, canvas, Chart, payload, kit }
                     },
                 },
                 y: {
+                    grace: '10%',
                     border: { display: false, dash: [2, 4] },
                     grid: { color: colors.gridLine, drawTicks: false },
                     ticks: {
                         color: colors.onSurfaceVariant,
+                        padding: 6,
                         callback: (v) => formatChartNumber(v),
                     },
                 },

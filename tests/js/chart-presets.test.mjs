@@ -84,6 +84,7 @@ test('lineDataset distinguishes multi vs single series resting points and flat 8
         // Multi-series: resting radius 3, non-color dash + pointStyle from series style, no fill
         const multiDs = lineDataset({ index: 1, multi: true });
         const expectedStyle = getSeriesStyle(1);
+        assert.equal(multiDs.clip, false);
         assert.equal(multiDs.tension, 0);
         assert.equal(multiDs.borderCapStyle, 'round');
         assert.equal(multiDs.borderJoinStyle, 'round');

@@ -48,6 +48,7 @@ export const LINE_STYLE = Object.freeze({
     pointHoverRadius: 5,
     pointHoverBorderWidth: 2,
     pointHitRadius: 12,
+    clip: false,
 });
 
 const STRINGS = {

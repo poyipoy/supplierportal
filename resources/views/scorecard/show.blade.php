@@ -75,6 +75,7 @@
 <x-ui.record-workspace
     id="import-scorecard-detail-ws"
     storage-key="scorecard.detail"
+    :default-ratio="56"
     :bottom-tabs="$bottomTabs"
     :bottom-active="$bottomActive"
 >

@@ -130,11 +130,11 @@
     </x-ui.card>
 
     {{-- Performance Analytics Visual Suite (C1, C3, C8a, C5) --}}
-    <section aria-labelledby="scorecardAnalyticsHeading" class="tw:grid tw:gap-4" data-scorecard-analytics-root>
+    <section aria-labelledby="scorecardAnalyticsHeading" class="tw:grid tw:gap-4 ui-scorecard-analytics" data-scorecard-analytics-root>
         <h2 class="tw:sr-only" id="scorecardAnalyticsHeading">{{ __('charts.scorecard.section_heading') }}</h2>
         <script type="application/json" data-scorecard-analytics-i18n>@json($scorecardAnalyticsI18n)</script>
 
-        <div class="tw:grid tw:gap-4 tw:xl:grid-cols-2">
+        <div class="ui-scorecard-pair">
             <x-ui.chart
                 id="scorecardRankedChart"
                 :label="__('charts.scorecard.ranked_title')"
@@ -295,21 +295,34 @@
             />
         </x-ui.card>
     @else
-        <div class="tw:grid tw:gap-4 tw:xl:grid-cols-2">
-            @foreach($scorecards as $sc)
-                <x-ui.supplier-scorecard
-                    :scorecard="$sc"
-                    :compact="true"
-                    :detail-url="route($showRoute, ['vendor' => $sc->supplierHash, 'period' => $period->months])"
-                />
-            @endforeach
-        </div>
-
-        @if($scorecards->hasPages())
-            <div class="tw:flex tw:justify-end">
-                {{ $scorecards->links() }}
+        <section aria-labelledby="scorecardListHeading" class="ui-scorecard-grid-wrap">
+            <div class="ui-scorecard-grid-header">
+                <h2 id="scorecardListHeading" class="ui-scorecard-grid-heading">{{ __('scorecard.title') }}</h2>
+                <p class="ui-scorecard-grid-count ui-tabular-nums">
+                    @if($scorecards->firstItem() !== null && $scorecards->lastItem() !== null)
+                        {{ $regionalFormatter->number((string) $scorecards->firstItem(), 'plain') }}–{{ $regionalFormatter->number((string) $scorecards->lastItem(), 'plain') }} / {{ $regionalFormatter->number((string) $scorecards->total(), 'plain') }}
+                    @else
+                        {{ $regionalFormatter->number((string) $scorecards->total(), 'plain') }}
+                    @endif
+                </p>
             </div>
-        @endif
+            <div class="ui-scorecard-grid">
+                @foreach($scorecards as $sc)
+                    <x-ui.supplier-scorecard
+                        :scorecard="$sc"
+                        :compact="true"
+                        heading-tag="h3"
+                        :detail-url="route($showRoute, ['vendor' => $sc->supplierHash, 'period' => $period->months])"
+                    />
+                @endforeach
+            </div>
+
+            @if($scorecards->hasPages())
+                <div class="tw:flex tw:justify-end">
+                    {{ $scorecards->links() }}
+                </div>
+            @endif
+        </section>
     @endif
 </div>
 @endsection

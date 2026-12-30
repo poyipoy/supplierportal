@@ -124,4 +124,55 @@ class SupplierScorecardComponentTest extends TestCase
         $viewNa->assertSee('data-scorecard-grade="N/A"', false);
         $viewNa->assertSee(__('scorecard.grade_na'));
     }
+
+    public function test_v2_scorecard_compact_mode_renders_article_horizontal_kpi_rows_and_accessible_detail_label(): void
+    {
+        $period = ScorecardPeriod::rolling(12, CarbonImmutable::parse('2026-12-24 10:00:00', 'Asia/Jakarta'));
+        $scorecard = new ImportSupplierScorecardData(
+            supplierId: 404,
+            supplierHash: 'cmp404xy',
+            supplierName: 'PT Krakatau Steel Intl',
+            companyName: 'PT Krakatau Steel Intl',
+            email: 'supplier5@test.com',
+            period: $period,
+            evaluatedPoCount: 64,
+            kpis: [
+                'quality' => KpiScoreResult::available('quality', 20, '100', 57, 7),
+                'quantity' => KpiScoreResult::available('quantity', 15, '100', 57, 7),
+                'price' => KpiScoreResult::available('price', 25, '76.62', 65),
+                'delivery' => KpiScoreResult::available('delivery', 20, '100', 64),
+                'after_sales' => KpiScoreResult::unavailable('after_sales', 15),
+                'legality' => KpiScoreResult::available('legality', 5, '0', 0),
+            ],
+            activeWeightSum: 85,
+            isNormalized: true,
+            rawWeightedSumExact: '74.155000000000',
+            rawWeightedSumDisplay: '74.16',
+            totalScoreExact: '87.241176470588',
+            totalScoreDisplay: '87.24',
+            grade: 'A',
+            hasSufficientData: true,
+            evaluatedAt: CarbonImmutable::parse('2026-12-24 10:00:00', 'Asia/Jakarta'),
+        );
+
+        $view = $this->blade(
+            '<x-ui.supplier-scorecard :scorecard="$scorecard" :compact="true" heading-tag="h3" detail-url="/detail-404" />',
+            ['scorecard' => $scorecard]
+        );
+
+        $view->assertSee('<article', false);
+        $view->assertSee('ui-scorecard--compact', false);
+        $view->assertSee('<h3 id="scorecard-title-import-404"', false);
+        $view->assertSee('ui-scorecard__notice', false);
+        $view->assertSee('ui-scorecard__kpi--row', false);
+        $view->assertSee('ui-scorecard__kpi--unavailable', false);
+        $view->assertSee('ui-scorecard__kpi-main', false);
+        $view->assertSee('ui-scorecard__kpi-meta', false);
+        $view->assertSee('ui-scorecard__kpi-bar', false);
+        $view->assertSee('87.24');
+        $view->assertSee('19.16');
+        $view->assertSee(__('scorecard.kpi_excluded_note', ['count' => 7]));
+        $view->assertSee('<span class="tw:sr-only">: PT Krakatau Steel Intl</span>', false);
+        $view->assertDontSee('ui-scorecard__kpi-top', false);
+    }
 }

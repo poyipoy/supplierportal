@@ -8,6 +8,7 @@ import { bootChartToolbar, syncChartTableDialog } from './toolbar.js';
 
 // Chart instances live strictly in WeakMap (never inside Alpine reactive Proxy state).
 const controllers = new WeakMap();
+const deferredCleanups = new WeakMap();
 const renderers = new Map();
 const payloadCache = new Map();
 const PAYLOAD_CACHE_MS = 10000;
@@ -93,7 +94,7 @@ export function getAnalyticsChartKit() {
     };
 }
 
-function setFrameState(frameEl, state, message = '', { hasCsvData } = {}) {
+function setFrameState(frameEl, state, message = '', { hasCsvData, hasRenderedChart = false } = {}) {
     frameEl.dataset.chartState = state;
     const progressEl = frameEl.querySelector('[data-adasi-chart-progress]');
     const errorEl = frameEl.querySelector('[data-adasi-chart-error]');
@@ -108,10 +109,11 @@ function setFrameState(frameEl, state, message = '', { hasCsvData } = {}) {
         const msgNode = errorEl.querySelector('[data-adasi-chart-error-text]');
         if (msgNode && message) msgNode.textContent = message;
     }
+    const hidePlot = state === 'empty' || (state === 'error' && !hasRenderedChart);
     if (emptyEl) emptyEl.hidden = state !== 'empty';
-    if (plotEl) plotEl.hidden = state === 'empty';
-    if (customEl) customEl.hidden = state === 'empty';
-    if (canvas) canvas.hidden = state === 'empty';
+    if (plotEl) plotEl.hidden = hidePlot;
+    if (customEl) customEl.hidden = hidePlot;
+    if (canvas) canvas.hidden = hidePlot;
 
     if (state === 'empty') {
         const tbody = frameEl.querySelector('[data-adasi-chart-table-body]');
@@ -130,11 +132,18 @@ function setFrameState(frameEl, state, message = '', { hasCsvData } = {}) {
 
 export function destroyAnalyticsChart(frameEl) {
     if (!frameEl) return;
+    const cancelDeferred = deferredCleanups.get(frameEl);
+    if (cancelDeferred) {
+        deferredCleanups.delete(frameEl);
+        cancelDeferred();
+    }
     const state = controllers.get(frameEl);
     if (!state) return;
     state.destroyed = true;
     state.abort?.abort();
     state.abort = null;
+    state.listenerAbort?.abort();
+    state.listenerAbort = null;
     if (state.resizeRaf) {
         cancelAnimationFrame(state.resizeRaf);
         state.resizeRaf = 0;
@@ -166,12 +175,14 @@ async function mountAnalyticsFrame(frameEl) {
     const state = {
         chart: null,
         abort: null,
+        listenerAbort: typeof AbortController === 'function' ? new AbortController() : null,
         payload: null,
         lastParams: null,
         resizeObserver: null,
         resizeRaf: 0,
         onThemeChange: null,
         destroyed: false,
+        hasRendered: false,
         exportMeta: () => ({
             title: frameEl.dataset.chartTitle || canvas?.getAttribute('aria-label') || 'Chart',
             subtitle: frameEl.dataset.chartSubtitle || '',
@@ -228,13 +239,13 @@ async function mountAnalyticsFrame(frameEl) {
         if (abort.signal.aborted || state.destroyed || !frameEl.isConnected) return;
 
         if (!renderer) {
-            setFrameState(frameEl, 'ready', '', { hasCsvData: hasCsvRows() });
-            return;
+            throw new Error(`Unknown analytics chart renderer: ${kind}`);
         }
 
         if (state.chart) {
             state.chart.destroy();
             state.chart = null;
+            state.hasRendered = false;
         }
 
         const result = await renderer({
@@ -252,12 +263,14 @@ async function mountAnalyticsFrame(frameEl) {
         }
 
         if (!result || result.empty) {
+            state.hasRendered = false;
             state.csvData = () => ({ columns: [], rows: [] });
             setFrameState(frameEl, 'empty', '', { hasCsvData: false });
             return;
         }
 
         state.chart = result.chart || null;
+        state.hasRendered = true;
         if (typeof result.exportMeta === 'function') state.exportMeta = result.exportMeta;
         if (typeof result.csvData === 'function') state.csvData = result.csvData;
         setFrameState(frameEl, 'ready', '', { hasCsvData: hasCsvRows() });
@@ -299,7 +312,10 @@ async function mountAnalyticsFrame(frameEl) {
             await renderPayload(payload, abort, { emitEvent: true });
         } catch (err) {
             if (err?.name === 'AbortError' || state.destroyed) return;
-            setFrameState(frameEl, 'error', frameEl.dataset.errorFallback || 'Could not load the latest data.', { hasCsvData: false });
+            setFrameState(frameEl, 'error', frameEl.dataset.errorFallback || 'Could not load the latest data.', {
+                hasCsvData: false,
+                hasRenderedChart: state.hasRendered,
+            });
             document.dispatchEvent(new CustomEvent('adasi:chart:failed', {
                 detail: { chartId: canvas?.id || '', kind },
             }));
@@ -322,13 +338,21 @@ async function mountAnalyticsFrame(frameEl) {
             await renderPayload(state.payload, abort, { emitEvent: false });
         } catch (err) {
             if (err?.name === 'AbortError' || state.destroyed) return;
-            setFrameState(frameEl, 'error', frameEl.dataset.errorFallback || 'Could not load the latest data.', { hasCsvData: false });
+            setFrameState(frameEl, 'error', frameEl.dataset.errorFallback || 'Could not load the latest data.', {
+                hasCsvData: false,
+                hasRenderedChart: state.hasRendered,
+            });
         }
     };
 
     state.reload = loadAndRender;
 
-    frameEl.querySelector('[data-adasi-chart-retry]')?.addEventListener('click', () => loadAndRender(undefined, { bypassCache: true }));
+    const listenerOpts = state.listenerAbort ? { signal: state.listenerAbort.signal } : undefined;
+    frameEl.querySelector('[data-adasi-chart-retry]')?.addEventListener(
+        'click',
+        () => loadAndRender(undefined, { bypassCache: true }),
+        listenerOpts,
+    );
     frameEl.addEventListener('adasi:chart:reload', (event) => {
         const hasParams = Boolean(event.detail && Object.prototype.hasOwnProperty.call(event.detail, 'params'));
         const bypassCache = Boolean(event.detail?.bypassCache);
@@ -337,7 +361,7 @@ async function mountAnalyticsFrame(frameEl) {
             return;
         }
         void loadAndRender(hasParams ? event.detail.params : undefined, { bypassCache });
-    });
+    }, listenerOpts);
 
     const onThemeChange = () => {
         if (!frameEl.isConnected) {
@@ -349,8 +373,8 @@ async function mountAnalyticsFrame(frameEl) {
         }
     };
     state.onThemeChange = onThemeChange;
-    window.addEventListener('adasi:theme-change', onThemeChange);
-    window.addEventListener('adasi:accent-change', onThemeChange);
+    window.addEventListener('adasi:theme-change', onThemeChange, listenerOpts);
+    window.addEventListener('adasi:accent-change', onThemeChange, listenerOpts);
 
     if ('ResizeObserver' in window && canvas?.parentElement) {
         state.resizeObserver = new ResizeObserver(() => {
@@ -376,7 +400,7 @@ export function bootAnalyticsCharts(root = document) {
         && 'contentVisibility' in document.documentElement.style;
 
     frames.forEach((frameEl) => {
-        if (controllers.has(frameEl)) return;
+        if (controllers.has(frameEl) || deferredCleanups.has(frameEl)) return;
         const isDeferred = frameEl.dataset.adasiChartDeferred === 'true';
         if (!isDeferred) {
             mountAnalyticsFrame(frameEl);
@@ -387,27 +411,52 @@ export function bootAnalyticsCharts(root = document) {
         // IntersectionObserver, and an idle fallback so charts inside nested ERP scroll
         // panes never stay permanently unmounted while still protecting initial LCP.
         let booted = false;
+        let disposed = false;
         let io = null;
         let idleId = 0;
+        const cvAbort = typeof AbortController === 'function' ? new AbortController() : null;
         const tableDialog = frameEl.querySelector('dialog[data-adasi-chart-table-dialog]');
-        const bootOnce = () => {
-            if (booted || !frameEl.isConnected) return;
-            booted = true;
+        const stopPendingTriggers = () => {
             io?.disconnect();
+            io = null;
             tableDialog?.removeEventListener('adasi:modal-show', bootOnce);
             if (idleId) {
                 if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleId);
                 else clearTimeout(idleId);
                 idleId = 0;
             }
+        };
+        const cleanupDeferred = () => {
+            disposed = true;
+            stopPendingTriggers();
+            cvAbort?.abort();
+        };
+        deferredCleanups.set(frameEl, cleanupDeferred);
+
+        const bootOnce = () => {
+            if (booted || disposed || !frameEl.isConnected) return;
+            booted = true;
+            stopPendingTriggers();
             mountAnalyticsFrame(frameEl);
         };
 
         tableDialog?.addEventListener('adasi:modal-show', bootOnce, { once: true });
         if (supportsContentVisibility) {
             frameEl.addEventListener('contentvisibilityautostatechange', (event) => {
-                if (!event.skipped) bootOnce();
-            });
+                if (disposed || event.skipped) return;
+                if (!booted) {
+                    bootOnce();
+                    return;
+                }
+                const mounted = controllers.get(frameEl);
+                if (!mounted?.chart || mounted.destroyed || !frameEl.isConnected) return;
+                if (typeof requestAnimationFrame === 'function') {
+                    cancelAnimationFrame(mounted.resizeRaf);
+                    mounted.resizeRaf = requestAnimationFrame(() => mounted.chart?.resize());
+                } else {
+                    mounted.chart.resize();
+                }
+            }, cvAbort ? { signal: cvAbort.signal } : undefined);
         }
         if ('IntersectionObserver' in window) {
             io = new IntersectionObserver((entries) => {

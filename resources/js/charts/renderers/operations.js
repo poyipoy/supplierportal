@@ -302,13 +302,16 @@ async function renderQcDefectRate({ frameEl, canvas, Chart, payload, kit }) {
     }
 
     const colors = currentChartColors();
+    const seriesValues = months.map((m) => (m.defect_rate_pct === null ? null : Number(m.defect_rate_pct)));
+    const finiteValues = seriesValues.filter((v) => v !== null && Number.isFinite(v));
+    const maxVal = finiteValues.length > 0 ? Math.max(...finiteValues) : 0;
     const chart = new Chart(canvas, {
         type: 'line',
         data: {
             labels: months.map((m) => m.label),
             datasets: [{
                 label: t(dict, 'col_defect_rate', 'Defect Rate %'),
-                data: months.map((m) => (m.defect_rate_pct === null ? null : Number(m.defect_rate_pct))),
+                data: seriesValues,
                 borderColor: colors.ng,
                 backgroundColor: hexToRgba(colors.ng, 0.1),
                 borderWidth: 2,
@@ -319,20 +322,28 @@ async function renderQcDefectRate({ frameEl, canvas, Chart, payload, kit }) {
                 pointBorderWidth: 1.5,
                 spanGaps: true,
                 tension: 0,
+                clip: false,
             }],
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
             animation: motion(),
-            layout: { padding: { top: 8 } },
+            layout: { padding: { top: 10, right: 12, bottom: 4 } },
             scales: {
-                x: { border: { display: false }, grid: { display: false }, ticks: { color: colors.onSurfaceVariant } },
+                x: {
+                    offset: true,
+                    border: { display: false },
+                    grid: { display: false },
+                    ticks: { color: colors.onSurfaceVariant, padding: 10 },
+                },
                 y: {
                     min: 0,
+                    suggestedMax: maxVal === 0 ? 5 : undefined,
+                    grace: maxVal > 0 ? '10%' : 0,
                     border: { display: false, dash: [2, 4] },
                     grid: { color: colors.gridLine, drawTicks: false },
-                    ticks: { color: colors.onSurfaceVariant, callback: (v) => `${v}%` },
+                    ticks: { color: colors.onSurfaceVariant, padding: 6, callback: (v) => `${formatChartNumber(v)}%` },
                 },
             },
             plugins: {
@@ -763,13 +774,13 @@ async function renderPurchasingPrInflow({ frameEl, canvas, Chart, payload, kit }
             responsive: true,
             maintainAspectRatio: false,
             animation: motion(),
-            layout: { padding: { top: 8 } },
+            layout: { padding: { top: 10, right: 10, bottom: 4 } },
             interaction: { mode: 'index', intersect: false },
             scales: {
                 x: {
                     border: { display: false },
                     grid: { display: false },
-                    ticks: { color: colors.onSurfaceVariant },
+                    ticks: { color: colors.onSurfaceVariant, padding: 10 },
                 },
                 y: {
                     position: 'left',

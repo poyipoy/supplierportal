@@ -863,6 +863,9 @@ async function renderScorecardDetailTrend({ frameEl, canvas, Chart, payload, kit
     const seriesLabel = isDefect
         ? t(dict, 'metric_defect_rate', 'Defect Rate (%)')
         : t(dict, 'metric_delivery_days', 'Delivery Days');
+    const seriesValues = months.map((m) => (m[metric] === null ? null : Number(m[metric])));
+    const finiteValues = seriesValues.filter((v) => v !== null && Number.isFinite(v));
+    const maxVal = finiteValues.length > 0 ? Math.max(...finiteValues) : 0;
 
     const chart = new Chart(canvas, {
         type: 'line',
@@ -870,7 +873,7 @@ async function renderScorecardDetailTrend({ frameEl, canvas, Chart, payload, kit
             labels: months.map((m) => m.label),
             datasets: [{
                 label: seriesLabel,
-                data: months.map((m) => (m[metric] === null ? null : Number(m[metric]))),
+                data: seriesValues,
                 borderColor: stroke,
                 backgroundColor: hexToRgba(stroke, 0.1),
                 borderWidth: 2,
@@ -881,25 +884,31 @@ async function renderScorecardDetailTrend({ frameEl, canvas, Chart, payload, kit
                 pointBorderWidth: 1.5,
                 spanGaps: true,
                 tension: 0,
+                clip: false,
             }],
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
             animation: getMotionConfig(),
+            layout: { padding: { top: 10, right: 12, bottom: 4 } },
             scales: {
                 x: {
+                    offset: true,
                     border: { display: false },
                     grid: { display: false },
-                    ticks: { color: colors.onSurfaceVariant },
+                    ticks: { color: colors.onSurfaceVariant, padding: 10 },
                 },
                 y: {
                     min: 0,
+                    suggestedMax: maxVal === 0 ? (isDefect ? 5 : 10) : undefined,
+                    grace: maxVal > 0 ? '10%' : 0,
                     border: { display: false, dash: [2, 4] },
                     grid: { color: colors.gridLine, drawTicks: false },
                     ticks: {
                         color: colors.onSurfaceVariant,
-                        callback: (v) => (isDefect ? `${v}%` : t(dict, 'days_unit', ':value d', { value: formatChartNumber(v) })),
+                        padding: 6,
+                        callback: (v) => (isDefect ? `${formatChartNumber(v)}%` : t(dict, 'days_unit', ':value d', { value: formatChartNumber(v) })),
                     },
                 },
             },
