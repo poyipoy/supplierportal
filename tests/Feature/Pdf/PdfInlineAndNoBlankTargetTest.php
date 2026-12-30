@@ -407,7 +407,7 @@ class PdfInlineAndNoBlankTargetTest extends TestCase
 
     public function test_portal_views_and_grid_builders_never_open_pdfs_receipts_or_documents_in_new_browser_tab(): void
     {
-        $bladeFiles = [
+        $markupFiles = [
             'resources/views/finance/invoices/show.blade.php',
             'resources/views/purchasing/local-vendors/invoice-show.blade.php',
             'resources/views/finance/ga-claims/show.blade.php',
@@ -423,6 +423,9 @@ class PdfInlineAndNoBlankTargetTest extends TestCase
             'resources/views/components/ui/file-upload.blade.php',
             'resources/views/conversations/show.blade.php',
             'resources/views/partials/chat-drawer.blade.php',
+            'resources/js/chat-drawer/messages.js',
+            'resources/js/chat-drawer/context.js',
+            'resources/js/chat-drawer/quick-actions.js',
             'resources/views/finance/local-procurement/gr-show.blade.php',
             'resources/views/finance/local-procurement/show.blade.php',
             'resources/views/ga/claims/partials/claim-extras.blade.php',
@@ -447,9 +450,9 @@ class PdfInlineAndNoBlankTargetTest extends TestCase
             'resources/views/supplier/shipments/show.blade.php',
         ];
 
-        foreach ($bladeFiles as $relPath) {
+        foreach ($markupFiles as $relPath) {
             $contents = file_get_contents(base_path($relPath));
-            $this->assertNotFalse($contents, "Missing blade file {$relPath}");
+            $this->assertNotFalse($contents, "Missing file {$relPath}");
             $this->assertDoesNotMatchRegularExpression('/\btarget\s*=\s*(?:["\']_blank["\']|_blank\b)/i', $contents, "{$relPath} must not contain target=_blank");
             $this->assertStringNotContainsString('data-pdf-confirm', $contents, "{$relPath} must not retain data-pdf-confirm");
         }

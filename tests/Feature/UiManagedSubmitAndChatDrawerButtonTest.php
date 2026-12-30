@@ -166,18 +166,19 @@ class UiManagedSubmitAndChatDrawerButtonTest extends TestCase
 
         $response->assertOk();
         $content = $response->getContent();
+        $startForm = file_get_contents(resource_path('js/chat-drawer/start-form.js'));
 
         // Must not contain raw hardcoded spinner-border string mutation on submitButton
         $this->assertStringNotContainsString(
             'spinner-border',
-            $content,
+            $content.implode("\n", array_map(file_get_contents(...), glob(resource_path('js/chat-drawer/*.js')))),
             'chat-drawer must use ADASI .ui-spinner / inline-loader instead of Bootstrap spinner-border'
         );
 
         // Must track active opener button and stopLoading in adasi:drawer-hidden
-        $this->assertStringContainsString('activeOpenerButton', $content);
-        $this->assertStringContainsString('AdasiButton.stopLoading', $content);
-        $this->assertStringContainsString('adasi:drawer-hidden', $content);
+        $this->assertStringContainsString('activeOpenerButton', $startForm);
+        $this->assertStringContainsString('AdasiButton.stopLoading', $startForm);
+        $this->assertStringContainsString('adasi:drawer-hidden', $startForm);
         $this->assertStringContainsString('id="chatDrawer"', $content);
         $this->assertStringContainsString('role="dialog"', $content);
         $this->assertStringContainsString('aria-modal="true"', $content);

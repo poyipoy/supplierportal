@@ -59,21 +59,25 @@ class ChatDrawerDraftIsolationTest extends TestCase
         $response = $this->actingAs($this->purchasingUser)
             ->get(route('purchasing.dashboard'));
 
+        // The draft key holds the id of the signed-in user, which the page config provides.
         $response->assertOk();
+        $response->assertSee('data-chat-drawer-config', false);
+        $response->assertSee('"myId":'.$this->purchasingUser->id.',', false);
 
         // Verify draft isolation helper functions and storage
-        $response->assertSee('getDraftKey', false);
-        $response->assertSee('getDraft', false);
-        $response->assertSee('saveDraft', false);
-        $response->assertSee('clearDraft', false);
-        $response->assertSee('sessionStorage', false);
-        $response->assertSee('adasi_chat_draft_', false);
+        $drafts = file_get_contents(resource_path('js/chat-drawer/drafts.js'));
+        foreach (['getDraftKey', 'getDraft', 'saveDraft', 'clearDraft', 'sessionStorage', 'adasi_chat_draft_${userId}_${conversationId}'] as $mechanism) {
+            $this->assertStringContainsString($mechanism, $drafts);
+        }
+
+        $composer = file_get_contents(resource_path('js/chat-drawer/composer.js'));
+        $this->assertStringContainsString('createDrafts(config.myId)', $composer);
 
         // Verify attachment purge helper ensuring cross-conversation leak prevention
-        $response->assertSee('clearAttachments', false);
+        $this->assertStringContainsString('clearAttachments', $composer);
 
         // Verify input event listener for realtime draft saving
-        $response->assertSee("inputEl.addEventListener('input'", false);
+        $this->assertStringContainsString("inputEl.addEventListener('input'", $composer);
     }
 
     public function test_chat_drawer_drawer_show_enforces_membership_authorization(): void

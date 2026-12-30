@@ -68,17 +68,17 @@ class SharedLocalizationRenderingTest extends TestCase
                 $this->assertStringNotContainsString($status, $alerts);
             }
 
-            $chat = Blade::render("@include('partials.chat-drawer') @stack('scripts')");
+            $chat = Blade::render("@include('partials.chat-drawer')");
             $this->assertStringContainsString(__('datatables.processing'), $chat);
-            $this->assertStringNotContainsString('</span>Processing', $chat);
             $this->assertSame($locale === 'id' ? 'Dibaca :time' : 'Read :time', trans('js.chat.read_at', [], $locale));
             $this->assertSame($locale === 'id' ? 'Pengirim tidak dikenal' : 'Unknown sender', trans('js.chat.unknown_sender', [], $locale));
         }
 
-        $drawerSource = file_get_contents(resource_path('views/partials/chat-drawer.blade.php'));
-        $this->assertNotFalse($drawerSource);
+        $drawerSource = implode("\n", array_map(file_get_contents(...), glob(resource_path('js/chat-drawer/*.js'))));
         $this->assertStringContainsString("receipt.read_at_display ? 'js.chat.read_at' : 'js.chat.read'", $drawerSource);
         $this->assertStringContainsString("window.AdasiI18n.locale === 'id' ? 'id-ID' : 'en-GB'", $drawerSource);
+        $this->assertStringContainsString('</span>${escapeHtml(copy.processing)}', $drawerSource);
+        $this->assertStringNotContainsString('</span>Processing', $drawerSource);
         $this->assertStringNotContainsString('`Read${', $drawerSource);
     }
 }

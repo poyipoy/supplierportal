@@ -42,9 +42,11 @@ import { registerProcurementAdminComponents } from './alpine/procurement-admin.j
 import { toInternalPortalUrl } from './portal-link-resolver.js';
 import { isSameOriginUrl } from './workspace-shell-core';
 import { installMissingChunkNotice } from './missing-chunk-notice.js';
+import { bootChatDrawerLauncher } from './chat-drawer-launcher.js';
 
 window.Alpine = Alpine;
 installMissingChunkNotice();
+bootChatDrawerLauncher(() => import('./chat-drawer'));
 window.AdasiTableScroll = Object.freeze({
     refresh: refreshTableScrollHints,
     syncElement: syncTableScrollElement,

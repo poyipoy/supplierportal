@@ -306,13 +306,13 @@ test('IME composition guard blocks Enter submit behaviorally (isComposing and ke
     // 2. Coverage across all 8 Enter-handling files.
     const guardedFiles = [
         'resources/js/calendar.js',
+        'resources/js/chat-drawer/composer.js',
         'resources/js/exchange-rates.js',
         'resources/js/export-column-designer.js',
         'resources/js/filter-bar.js',
         'resources/js/server-tabs.js',
         'resources/js/time-picker.js',
         'resources/views/conversations/show.blade.php',
-        'resources/views/partials/chat-drawer.blade.php',
     ];
     for (const relPath of guardedFiles) {
         const source = readRepo(relPath);

@@ -6,6 +6,7 @@ import { installI18n } from './i18n-fixture.mjs';
 import { rangePresets } from '../../resources/js/calendar-core.js';
 import { adasiFileUploadComponent } from '../../resources/js/file-upload.js';
 import { bootPasswordAssistance } from '../../resources/js/password-assistance.js';
+import { readReceiptHtml } from '../../resources/js/chat-drawer/messages.js';
 
 test('Indonesian calendar labels preserve ISO preset boundaries', () => {
     globalThis.window = installI18n({}, 'id');
@@ -39,15 +40,9 @@ test('Indonesian copy feedback uses a live text node and copies exact business c
 
 
 test('chat receipt copy follows locale and escapes the full timestamp replacement', () => {
-    const view = readFileSync(new URL('../../resources/views/partials/chat-drawer.blade.php', import.meta.url), 'utf8');
-    const start = view.indexOf('const readReceiptHtml = (message) => {');
-    const end = view.indexOf('const renderMessageAttachments', start);
-    assert.ok(start >= 0 && end > start);
-    const source = view.slice(start, end);
-    const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[character]);
     for (const locale of ['en', 'id']) {
-        const window = installI18n({}, locale);
-        const render = vm.runInNewContext(source + '\nreadReceiptHtml;', { window, escapeHtml });
+        globalThis.window = installI18n({}, locale);
+        const render = message => readReceiptHtml(message, '<svg></svg>');
         assert.equal(render({ is_me: false }), '');
         assert.match(render({ id: 7, is_me: true, is_read: false }), locale === 'id' ? /Terkirim, belum dibaca/ : /Sent, unread/);
         const read = render({ id: 7, is_me: true, is_read: true, read_at_display: '10:30 <img src=x onerror=alert(1)>' });

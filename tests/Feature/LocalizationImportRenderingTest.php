@@ -177,12 +177,13 @@ class LocalizationImportRenderingTest extends TestCase
     public function test_chat_fallbacks_and_short_date_labels_follow_the_account_language(): void
     {
         $conversation = file_get_contents(resource_path('views/conversations/show.blade.php'));
-        $drawer = file_get_contents(resource_path('views/partials/chat-drawer.blade.php'));
+        $drawerTimestamps = file_get_contents(resource_path('js/chat-drawer/timestamps.js'));
+        $drawerMessages = file_get_contents(resource_path('js/chat-drawer/messages.js'));
         $priceHistory = file_get_contents(resource_path('views/supplier/price-history/index.blade.php'));
         $priceHistoryController = file_get_contents(app_path('Http/Controllers/Supplier/SupplierPriceHistoryController.php'));
         $asyncExport = file_get_contents(base_path('public/assets/js/async-export.js'));
 
-        foreach ([$conversation, $drawer] as $source) {
+        foreach ([$conversation, $drawerTimestamps] as $source) {
             $this->assertNotFalse($source);
             $this->assertStringContainsString("window.AdasiI18n.locale === 'id' ? 'id-ID' : 'en-GB'", $source);
         }
@@ -196,6 +197,6 @@ class LocalizationImportRenderingTest extends TestCase
         $this->assertNotFalse($asyncExport);
         $this->assertStringContainsString("window.AdasiI18n?.locale === 'id' ? 'id-ID' : 'en-GB'", $asyncExport);
         $this->assertStringContainsString("window.AdasiI18n.t('js.chat.unknown_sender')", $conversation);
-        $this->assertStringContainsString("receipt.read_at_display ? 'js.chat.read_at' : 'js.chat.read'", $drawer);
+        $this->assertStringContainsString("receipt.read_at_display ? 'js.chat.read_at' : 'js.chat.read'", $drawerMessages);
     }
 }
