@@ -36,39 +36,42 @@
 
     {{-- Reusable Refund Settlement Modal (hydrated via pure DOM textContent across all AG Grid pages) --}}
     <dialog
-        class="ui-native-dialog"
+        class="ui-native-dialog ui-infor-dialog ui-density-modal"
         id="settleOverpaymentModal"
         aria-labelledby="settleOverpaymentModalLabel"
         closedby="any"
     >
-        <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
             <form
                 id="settleOverpaymentForm"
                 method="POST"
                 action=""
                 enctype="multipart/form-data"
                 data-async-submit
+                class="modal-content"
             >
                 @csrf
-                <div class="modal-content tw:rounded-ui-lg tw:border-0 tw:shadow-ui-2">
-                    <div class="modal-header tw:border-b tw:border-outline-variant/60 tw:px-6 tw:py-4">
-                        <div class="tw:flex tw:items-center tw:gap-3">
-                            <div class="tw:w-10 tw:h-10 tw:rounded-ui-md tw:bg-primary/10 tw:text-primary tw:flex tw:items-center tw:justify-center tw:shrink-0">
-                                <x-ui.icon name="hand-coins" size="md" />
-                            </div>
-                            <div>
-                                <h2 class="modal-title tw:text-ui-lg tw:font-bold tw:text-on-surface" id="settleOverpaymentModalLabel">
-                                    {{ __('finance.refund_ui.heading') }}
-                                </h2>
-                                <p class="tw:text-ui-xs tw:text-on-surface-variant tw:m-0">
-                                    {{ __('finance.refund.help') }}
-                                </p>
-                            </div>
-                        </div>
-                        <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
-                    </div>
+                <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                    <h2 class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface" id="settleOverpaymentModalLabel">
+                        {{ __('finance.refund_ui.heading') }}
+                    </h2>
+                    <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
+                </div>
 
-                    <div class="modal-body tw:px-6 tw:py-5 tw:space-y-4">
+                <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                    <div class="ui-infor-dialog__commands-group">
+                        <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                            <x-ui.icon name="check-circle" size="xs" aria-hidden="true" />
+                            <span class="ui-ag-command__label tw:font-bold">{{ __('finance.refund.save') }}</span>
+                        </button>
+                        <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                            <span class="ui-ag-command__label">{{ __('local_invoice.actions.cancel') }}</span>
+                        </button>
+                    </div>
+                </div>
+                <p class="ui-infor-dialog__help">{{ __('finance.refund.help') }}</p>
+
+                <div class="modal-body tw:space-y-4">
                         <div class="tw:rounded-ui-md tw:bg-surface-container tw:border tw:border-outline-variant/50 tw:p-4">
                             <h3 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface-variant tw:uppercase tw:tracking-wider tw:mb-3">
                                 {{ __('finance.refund.summary') }}
@@ -138,15 +141,9 @@
                         </div>
                     </div>
 
-                    <div class="modal-footer tw:border-t tw:border-outline-variant/60 tw:px-6 tw:py-3 tw:bg-surface-container-low/50">
-                        <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>
-                            {{ __('local_invoice.actions.cancel') }}
-                        </x-ui.button>
-                        <x-ui.button type="submit" variant="primary" size="sm">
-                            <x-ui.icon name="check-circle" size="sm" />
-                            <span>{{ __('finance.refund.save') }}</span>
-                        </x-ui.button>
-                    </div>
+                <div class="ui-infor-dialog__statusbar">
+                    <span>{{ __('finance.refund.summary') }}</span>
+                    <span class="ui-tabular-nums">IDR</span>
                 </div>
             </form>
         </div>

@@ -6,6 +6,7 @@ import { bootChatDrawerLauncher } from '../../resources/js/chat-drawer-launcher.
 import { createChatDrawer } from '../../resources/js/chat-drawer.js';
 import { createDrafts } from '../../resources/js/chat-drawer/drafts.js';
 import { avatarHtml, escapeHtml, safeAvatarUrl } from '../../resources/js/chat-drawer/html.js';
+import { acquireOverlayModality, releaseOverlayModality, resetOverlayModality } from '../../resources/js/overlay-modality.js';
 import { fire, installDom, settle } from './helpers/mini-dom.mjs';
 import { installI18n } from './i18n-fixture.mjs';
 
@@ -26,6 +27,7 @@ function panelMarkup(negotiationWorkspace) {
         .replace(/\{\{ __\('([^']+)'\) \}\}/g, '$1')
         .replace(/ :label="[^"]*"/g, '')
         .replace(/<(\/?)x-ui\.button/g, '<$1button')
+        .replace(/<x-ui\.icon-button([^>]*)\/>/g, '<button type="button"$1><svg></svg></button>')
         .replace(/<x-ui\.[\w-]+[^>]*\/>/g, '<svg></svg>');
 }
 
@@ -522,4 +524,34 @@ test('a language switch without a reload reaches the panel and the negotiation c
 test('the chat partial holds only markup and its JSON config', () => {
     assert.deepEqual([...partial.matchAll(/<script[^>]*>/g)].map(([tag]) => tag), ['<script type="application/json" data-chat-drawer-config>']);
     assert.doesNotMatch(partial, /@push|csrf_token/);
+});
+
+test('clicking the backdrop scrim outside the chat drawer closes it even with real overlay modality active', async (t) => {
+    const chat = setup(t, { page: '<div id="mainWrapper"><button type="button">Outside</button></div>' });
+    const doc = document;
+    window.AdasiOverlayModality = {
+        acquire: (element, options) => acquireOverlayModality(element, { ...options, doc }),
+        release: (element, options) => releaseOverlayModality(element, { ...options, doc }),
+    };
+    t.after(() => resetOverlayModality(doc));
+
+    chat.routes.index = answer({ conversations: [] });
+    const scrim = chat.byId('chatDrawerScrim');
+    const mainWrapper = chat.byId('mainWrapper');
+
+    chat.opener.focus();
+    chat.opener.click();
+    await settle();
+
+    assert.equal(chat.drawer.hidden, false);
+    assert.equal(scrim.hidden, false);
+    assert.equal(mainWrapper.inert, true, 'background workspace must be inert while chat drawer is open');
+    assert.equal(Boolean(scrim.inert), false, 'chat drawer scrim must remain interactive for click-outside close');
+
+    // Clicking the backdrop scrim outside the drawer must close it and restore background interactivity & focus.
+    scrim.click();
+    assert.equal(chat.drawer.hidden, true);
+    assert.equal(scrim.hidden, true);
+    assert.equal(Boolean(mainWrapper.inert), false);
+    assert.equal(document.activeElement.id, 'opener');
 });

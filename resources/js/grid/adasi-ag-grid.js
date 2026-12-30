@@ -50,6 +50,7 @@ import { createInlineGridController } from './adasi-ag-inline-controller.js';
 import { createInlineDateEditorClass, createInlineInputEditorClass, createInlineSelectEditorClass } from './adasi-ag-inline-editors.js';
 import { showMmtDialog } from './adasi-ag-mmt-dialog.js';
 import { areSingleKeyShortcutsEnabled, createGridToolbar } from './adasi-ag-toolbar.js';
+import { createGridCopyController, hasActiveTextSelection } from './adasi-ag-copy.js';
 
 export {
     buildColumnDefs,
@@ -434,6 +435,7 @@ export function createAdasiAgGrid(container, options = {}) {
         suppressColumnMoveAnimation: mode !== 'infinite', // until the first rows are drawn (fitFirstRows)
         alwaysMultiSort: false,
         suppressCellFocus: false,
+        enableCellTextSelection: true, // lets users select and copy text inside cells
         suppressNoRowsOverlay: true,
         suppressLoadingOverlay: true,
         getLocaleText: gridLocale.getLocaleText,
@@ -498,7 +500,7 @@ export function createAdasiAgGrid(container, options = {}) {
         // the card surface (no command bar) keeps opening it from a row click.
         onRowClicked: (event) => {
             const colId = String(event?.column?.getColId?.() || event?.column?.colId || '');
-            if (hideActionsColumn || colId === 'ag-Grid-SelectionColumn' || colId === '__drill') return;
+            if (hideActionsColumn || colId === 'ag-Grid-SelectionColumn' || colId === '__drill' || hasActiveTextSelection(win)) return;
             if (!mmtWorkspaceEl || event?.node?.rowPinned || event?.event?.target?.closest?.(INTERACTIVE_CLICK_SELECTOR) || !event?.data?.meta?.mmt_url) return;
             showMmtDialog(mmtWorkspaceEl.querySelector('[data-mmt-dialog]'), win);
             loadMmtSatelliteForRow(event.data);
@@ -626,6 +628,7 @@ export function createAdasiAgGrid(container, options = {}) {
         if (Array.isArray(config.initialRows) && config.initialRows.length > 0) rowCommands.syncCapabilities(config.initialRows);
         cleanups.push(() => rowCommands.destroy());
     }
+    const copy = createGridCopyController({ container, viewportEl, doc, win, i18n, getGridApi: () => gridApi, announce, listen });
     const toolbar = createGridToolbar({
         container, viewportEl, doc, win, i18n, mode, state, transport, records, getGridApi: () => gridApi,
         setQbeVisible, toggleQbe, reload: reloadIfReady, shortcutsDialog, announce, listen,
@@ -633,6 +636,7 @@ export function createAdasiAgGrid(container, options = {}) {
         onAutofit: () => { state.userResizedCols.clear(); clearUserSizedFlags(gridApi, state.userResizedCols); autoSizer.schedule(); },
         onResetCols: () => { state.userResizedCols.clear(); gridApi?.resetColumnState?.(); reapplyLeadOrderPreservingUserWidths(gridApi, state.userResizedCols); autoSizer.schedule(); },
         onClearSelection: () => bulk.resetOnDataReload(),
+        onCopySelected: copy.copySelectedRows,
         shouldYieldToInlineEdit,
     });
     const viewportScrollbar = (mode !== 'records' && config.unpinDataColumns)

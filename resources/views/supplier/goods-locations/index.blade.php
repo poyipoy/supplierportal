@@ -231,7 +231,7 @@
         </form>
 
         <x-slot:actions>
-            <x-ui.button type="button" variant="outline" size="sm" data-close-ui-dialog="goods-location-form">
+            <x-ui.button type="button" variant="ghost" size="sm" data-close-ui-dialog="goods-location-form">
                 {{ __('shipments.copy.cancel') }}
             </x-ui.button>
             <x-ui.button type="submit" form="goodsLocationModalForm" variant="primary" size="sm">

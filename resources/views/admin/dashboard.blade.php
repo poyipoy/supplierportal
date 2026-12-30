@@ -179,15 +179,15 @@
                     <h2 class="modal-title tw:text-ui-base tw:font-bold" id="kursModalTitle">{{ __('admin.copy.add_effective_rate') }}</h2>
                     <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('admin.copy.the_new_value_is_appended_to_rate_history') }}</p>
                 </div>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('admin.copy.close') }}"></button>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('admin.copy.close')" data-ui-modal-close />
             </div>
             <div class="modal-body tw:grid tw:gap-4">
                 <x-ui.select name="currency" :label="__('admin.copy.currency')" :options="\App\Models\ExchangeRate::currencyOptions()" required />
                 <x-ui.input name="rate_to_idr" type="number" :label="__('admin.copy.rate_to_idr')" step="0.01" min="0.01" :placeholder="__('admin.copy.example_16500')" required />
             </div>
             <div class="modal-footer">
-                <x-ui.button type="button" variant="outline" data-ui-modal-close>{{ __('admin.copy.cancel') }}</x-ui.button>
-                <x-ui.button type="submit"><x-ui.icon name="save" /> {{ __('admin.copy.save_rate') }}</x-ui.button>
+                <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>{{ __('admin.copy.cancel') }}</x-ui.button>
+                <x-ui.button type="submit" variant="primary" size="sm"><x-ui.icon name="save" size="sm" /> {{ __('admin.copy.save_rate') }}</x-ui.button>
             </div>
         </form>
     </div>

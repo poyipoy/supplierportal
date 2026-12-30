@@ -31,7 +31,7 @@
                     <div class="modal-content">
                         <div class="modal-header">
                             <h2 id="{{ $base }}-approve-title" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('local_procurement.vendor_review.approve_title', ['type' => $typeLabel]) }}</h2>
-                            <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                            <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
                         </div>
                         <div class="modal-body tw:grid tw:gap-3 tw:text-ui-sm">
                             @if($showErrors && $focusAction === 'approve')
@@ -101,7 +101,7 @@
                 <div class="modal-content">
                     <div class="modal-header">
                         <h2 id="{{ $base }}-reject-title" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('local_procurement.vendor_review.reject_title', ['type' => $typeLabel]) }}</h2>
-                        <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                        <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
                     </div>
                     <div class="modal-body tw:grid tw:gap-3 tw:text-ui-sm">
                         @if($showErrors && $focusAction === 'reject')

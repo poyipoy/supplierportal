@@ -16,7 +16,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2 id="deptHeadApproveTitle" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('ga.dept_head.modals.approve_title') }}</h2>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                    <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
                 </div>
                 <div class="modal-body tw:space-y-4 tw:text-ui-xs">
                     <p class="tw:m-0 tw:text-on-surface">
@@ -81,7 +81,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2 id="deptHeadRejectTitle" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('ga.dept_head.modals.reject_title') }}</h2>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                    <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
                 </div>
                 <div class="modal-body tw:space-y-4 tw:text-ui-xs">
                     <x-ui.alert tone="error">

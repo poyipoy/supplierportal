@@ -1,7 +1,7 @@
 import { createNegotiationStateStore } from './state.js';
 import { createNegotiationSendQueue } from './send-queue.js';
 import { createNegotiationSyncController } from './sync.js';
-import { createLucideIcon, extractErrorMessage, notifySessionExpired } from './format.js';
+import { createLucideIcon, extractErrorMessage, extractShortChatTime, notifySessionExpired } from './format.js';
 import { createOfferCardElement, mountNegotiationComparison } from './compare.js';
 import { mountNegotiationDialogs } from './dialogs.js';
 import { mountNegotiationComposer } from './composer.js';
@@ -36,6 +36,7 @@ function resolveMountElements(rootEl) {
         newIndicator: rootEl.querySelector('[data-negotiation-new-indicator]'),
         newIndicatorCount: rootEl.querySelector('[data-negotiation-new-count]'),
         syncStatus: rootEl.querySelector('[data-negotiation-sync-status]'),
+        syncIcon: rootEl.querySelector('[data-negotiation-sync-icon]'),
         syncLabel: rootEl.querySelector('[data-negotiation-sync-label]'),
         syncNowButton: rootEl.querySelector('[data-negotiation-sync-now]'),
         syncAnnounce: rootEl.querySelector('[data-negotiation-sync-announce]'),
@@ -91,6 +92,30 @@ export function createTimelineRenderer(timeline, { role, labels = {}, getVersion
         if (value !== null) node.textContent = String(value);
         return node;
     };
+    const toggleClass = (node, name, enabled) => {
+        if (!node) return;
+        if (typeof node.classList?.toggle === 'function') {
+            node.classList.toggle(name, Boolean(enabled));
+            return;
+        }
+        const parts = String(node.className || '').split(/\s+/).filter(Boolean).filter((item) => item !== name);
+        if (enabled) parts.push(name);
+        node.className = parts.join(' ');
+    };
+    const setHidden = (node, hidden) => {
+        if (!node) return;
+        if ('hidden' in node) node.hidden = Boolean(hidden);
+        else if (hidden) node.setAttribute?.('hidden', '');
+    };
+    const resolveReceiptLabel = (message) => {
+        if (message.is_read) {
+            if (message.read_at_display && labels.readReceiptReadAt) {
+                return String(labels.readReceiptReadAt).replace(':time', String(message.read_at_display));
+            }
+            return labels.readReceiptRead || 'Read';
+        }
+        return labels.readReceiptSent || 'Sent, unread';
+    };
     const createSenderAvatar = (name, rawUrl) => {
         const wrap = element(
             'span',
@@ -126,10 +151,63 @@ export function createTimelineRenderer(timeline, { role, labels = {}, getVersion
         }
         return wrap;
     };
+    const buildTimeElement = (message) => {
+        const fullTime = String(message.time ?? '');
+        const shortTime = extractShortChatTime(fullTime, message.time_short);
+        const timeEl = element('time', 'neg-msg-card__time ui-tabular-nums', shortTime);
+        if (message.created_at) {
+            timeEl.setAttribute?.('datetime', String(message.created_at));
+        }
+        if (fullTime !== '') {
+            timeEl.setAttribute?.('data-ui-tooltip', fullTime);
+            timeEl.setAttribute?.('aria-label', fullTime);
+        }
+        return timeEl;
+    };
+    const buildAttachments = (msgAttachments) => {
+        if (!Array.isArray(msgAttachments) || msgAttachments.length === 0) return null;
+        const attWrap = element('div', 'neg-msg-attachments');
+        for (const attachment of msgAttachments) {
+            try {
+                const url = new URL(attachment.url, doc.baseURI);
+                if (url.origin !== new URL(doc.baseURI).origin || !['http:', 'https:'].includes(url.protocol)) continue;
+                const link = element('a', 'neg-msg-att-link ui-focus-ring');
+                const clipIcon = createLucideIcon(doc, 'paperclip', 14);
+                if (clipIcon) link.append(clipIcon);
+                link.append(element('span', 'neg-msg-att-link__name', attachment.name));
+                link.href = url.href;
+                attWrap.append(link);
+            } catch {
+                // Ignore malformed attachment URLs.
+            }
+        }
+        return attWrap.children.length > 0 ? attWrap : null;
+    };
+    const syncDayGrouping = (dayEl) => {
+        let prevSignature = null;
+        for (const card of Array.from(dayEl.children || [])) {
+            const ds = card.dataset || {};
+            const side = ds.side || '';
+            const visibility = ds.visibility || 'external';
+            const msgType = ds.msgType || 'text';
+            const hasOffer = ds.hasOffer === '1';
+            const senderKey = ds.senderKey || '';
+            const isSystem = side === 'system' || msgType === 'system';
+            const signature = (isSystem || hasOffer) ? null : `${senderKey}|${side}|${visibility}`;
+            const isGrouped = signature !== null && signature === prevSignature;
+            prevSignature = signature;
+            toggleClass(card, 'neg-msg-card--grouped', isGrouped);
+            const avatarVisual = card.querySelector?.('.neg-msg-card__avatar-visual');
+            if (avatarVisual) setHidden(avatarVisual, isGrouped);
+            const headerVisible = card.querySelector?.('.neg-msg-card__header-visible');
+            if (headerVisible) setHidden(headerVisible, isGrouped && visibility !== 'internal');
+        }
+    };
 
     return (messages) => {
         const versions = typeof getVersions === 'function' ? getVersions() : [];
         const activeQuery = typeof getSearchQuery === 'function' ? getSearchQuery() : '';
+        const touchedDays = new Set();
 
         for (const message of messages) {
             const id = Number(message.id);
@@ -150,74 +228,139 @@ export function createTimelineRenderer(timeline, { role, labels = {}, getVersion
                 groups.set(date, group);
             }
             const day = group.querySelector('.neg-timeline-day-messages');
-            const internal = message.visibility === 'internal';
-            const card = element('li', `neg-msg-card${internal ? ' neg-msg-card--internal' : (message.is_me ? ' neg-msg-card--own' : '')}`);
+            const msgType = message.type || 'text';
+            const isSystem = msgType === 'system';
+            const visibility = message.visibility === 'internal' ? 'internal' : 'external';
+            const internal = visibility === 'internal';
+            const isOwn = !isSystem && Boolean(message.is_me);
+            const version = (message.negotiation_offer_version_id || ['offer', 'counter', 'counter_accepted', 'offer_held'].includes(msgType))
+                ? resolveVersionForMessage(message, versions)
+                : null;
+            const isPureSystem = isSystem && !version;
+            const sideKey = isPureSystem ? 'system' : (isOwn ? 'own' : 'other');
+            const senderDisplayName = isSystem ? (labels.systemSender || 'System') : (message.sender_name || '');
+            const senderKey = message.sender_key || (isSystem ? 'system' : `${isOwn ? '1' : '0'}:${senderDisplayName}`);
+
+            const cardClasses = [
+                'neg-msg-card',
+                isOwn ? 'neg-msg-card--own' : '',
+                !isOwn && !isPureSystem ? 'neg-msg-card--other' : '',
+                isPureSystem ? 'neg-msg-card--system' : '',
+                internal ? 'neg-msg-card--internal' : '',
+                version ? 'neg-msg-card--has-offer' : '',
+            ].filter(Boolean).join(' ');
+            const card = element('li', cardClasses);
             card.dataset.messageId = String(id);
-            const meta = element('div', 'neg-msg-card__meta');
-            const senderGroup = element('div', 'neg-msg-card__sender-group');
-            const senderDisplayName = message.type === 'system' ? labels.systemSender : message.sender_name;
-            if (message.type !== 'system') {
-                senderGroup.append(createSenderAvatar(senderDisplayName, message.sender?.avatar_url || message.sender_avatar_url || null));
-            }
-            senderGroup.append(element('span', 'neg-msg-card__sender', senderDisplayName));
-            if (internal) {
-                const intBadge = element('span', 'neg-msg-card__internal-label');
-                const lockIcon = createLucideIcon(doc, 'lock', 12);
-                if (lockIcon) intBadge.append(lockIcon);
-                intBadge.append(element('span', '', labels.internalNote));
-                senderGroup.append(intBadge);
-            }
-            const timeEl = element('time', 'neg-msg-card__time ui-tabular-nums', message.time ?? '');
-            if (message.created_at) {
-                timeEl.setAttribute?.('datetime', String(message.created_at));
-            }
-            meta.append(senderGroup, timeEl);
-            const bodyEl = element('p', 'neg-msg-card__body', message.body ?? '');
-            card.append(meta, bodyEl);
+            card.dataset.senderKey = String(senderKey);
+            card.dataset.side = sideKey;
+            card.dataset.visibility = visibility;
+            card.dataset.msgType = msgType;
+            if (version) card.dataset.hasOffer = '1';
 
-            if (activeQuery && activeQuery.length >= 2) {
-                highlightElementText(bodyEl, activeQuery, doc);
-            }
+            if (isPureSystem) {
+                const pill = element('div', 'neg-msg-system-pill');
+                pill.append(element('span', 'tw:sr-only', senderDisplayName));
+                const bodyEl = element('p', 'neg-msg-card__body', message.body ?? '');
+                if (activeQuery && activeQuery.length >= 2) {
+                    highlightElementText(bodyEl, activeQuery, doc);
+                }
+                pill.append(bodyEl);
+                if (message.created_at || message.time) {
+                    pill.append(buildTimeElement(message));
+                }
+                const attWrap = buildAttachments(message.attachments);
+                if (attWrap) pill.append(attWrap);
+                card.append(pill);
+            } else {
+                if (!isOwn) {
+                    const avatarCol = element('div', 'neg-msg-card__avatar-col');
+                    avatarCol.setAttribute?.('aria-hidden', 'true');
+                    const avatarVisual = element('span', 'neg-msg-card__avatar-visual');
+                    avatarVisual.append(createSenderAvatar(senderDisplayName, message.sender?.avatar_url || message.sender_avatar_url || null));
+                    avatarCol.append(avatarVisual);
+                    card.append(avatarCol);
+                }
 
-            if (message.negotiation_offer_version_id || ['offer', 'counter', 'counter_accepted', 'offer_held'].includes(message.type)) {
-                const version = resolveVersionForMessage(message, versions);
+                const bubble = element('div', 'neg-msg-card__bubble');
+                if (isOwn) {
+                    const ownLabel = labels.youBadge ? `${senderDisplayName} (${labels.youBadge})` : senderDisplayName;
+                    bubble.append(element('span', 'tw:sr-only', ownLabel));
+                    if (internal) {
+                        const meta = element('div', 'neg-msg-card__meta neg-msg-card__header-visible');
+                        const intBadge = element('span', 'neg-msg-card__internal-label');
+                        const lockIcon = createLucideIcon(doc, 'lock', 12);
+                        if (lockIcon) intBadge.append(lockIcon);
+                        intBadge.append(element('span', '', labels.internalNote || ''));
+                        meta.append(intBadge);
+                        bubble.append(meta);
+                    }
+                } else {
+                    bubble.append(element('span', 'tw:sr-only', senderDisplayName));
+                    const meta = element('div', 'neg-msg-card__meta neg-msg-card__header-visible');
+                    meta.append(element('span', 'neg-msg-card__sender', senderDisplayName));
+                    if (internal) {
+                        const intBadge = element('span', 'neg-msg-card__internal-label');
+                        const lockIcon = createLucideIcon(doc, 'lock', 12);
+                        if (lockIcon) intBadge.append(lockIcon);
+                        intBadge.append(element('span', '', labels.internalNote || ''));
+                        meta.append(intBadge);
+                    }
+                    bubble.append(meta);
+                }
+
+                if ((message.body ?? '') !== '') {
+                    const bodyEl = element('p', 'neg-msg-card__body', message.body ?? '');
+                    if (activeQuery && activeQuery.length >= 2) {
+                        highlightElementText(bodyEl, activeQuery, doc);
+                    }
+                    bubble.append(bodyEl);
+                }
+
                 if (version) {
                     const basisVersion = version.basis_offer_version
                         ? versions.find((v) => Number(v.offer_version) === Number(version.basis_offer_version)) || null
                         : null;
-                    card.append(createOfferCardElement(doc, {
+                    bubble.append(createOfferCardElement(doc, {
                         version,
                         basisVersion,
                         labels: labels.compare,
                         onCompare: onCompareVersions,
                     }));
                 }
+
+                const attWrap = buildAttachments(message.attachments);
+                if (attWrap) bubble.append(attWrap);
+
+                const showReceipt = isOwn && !internal && !isSystem;
+                if (message.created_at || message.time || showReceipt) {
+                    const footer = element('div', 'neg-msg-card__footer');
+                    if (message.created_at || message.time) {
+                        footer.append(buildTimeElement(message));
+                    }
+                    if (showReceipt) {
+                        const receiptEl = element('span', `neg-msg-card__receipt${message.is_read ? ' is-read' : ''}`);
+                        receiptEl.dataset.readReceiptId = String(id);
+                        const receiptTitle = resolveReceiptLabel(message);
+                        receiptEl.setAttribute?.('data-ui-tooltip', receiptTitle);
+                        receiptEl.setAttribute?.('aria-label', receiptTitle);
+                        const checkIcon = createLucideIcon(doc, 'check-check', 14);
+                        if (checkIcon) receiptEl.append(checkIcon);
+                        footer.append(receiptEl);
+                    }
+                    bubble.append(footer);
+                }
+
+                card.append(bubble);
             }
 
-            const msgAttachments = message.attachments ?? [];
-            if (msgAttachments.length > 0) {
-                const attWrap = element('div', 'neg-msg-attachments');
-                for (const attachment of msgAttachments) {
-                    try {
-                        const url = new URL(attachment.url, doc.baseURI);
-                        if (url.origin !== new URL(doc.baseURI).origin || !['http:', 'https:'].includes(url.protocol)) continue;
-                        const link = element('a', 'neg-msg-att-link ui-focus-ring');
-                        const clipIcon = createLucideIcon(doc, 'paperclip', 14);
-                        if (clipIcon) link.append(clipIcon);
-                        link.append(element('span', '', attachment.name));
-                        link.href = url.href;
-                        attWrap.append(link);
-                    } catch {
-                        // Ignore malformed attachment URLs.
-                    }
-                }
-                if (attWrap.children.length > 0) {
-                    card.append(attWrap);
-                }
-            }
             const next = Array.from(day.children).find((node) => Number(node.dataset.messageId) > id);
             day.insertBefore(card, next ?? null);
             ids.add(id);
+            touchedDays.add(day);
+        }
+
+        for (const dayEl of touchedDays) {
+            syncDayGrouping(dayEl);
         }
     };
 }
@@ -299,6 +442,22 @@ export function mountNegotiationWorkspace(rootEl, overrides = {}) {
         })
         : null;
 
+    const updateReadReceipts = (receipts) => {
+        if (!Array.isArray(receipts) || !mounts.timeline) return;
+        for (const receipt of receipts) {
+            const receiptId = Number(receipt?.id);
+            if (!Number.isSafeInteger(receiptId)) continue;
+            const receiptEl = mounts.timeline.querySelector(`[data-read-receipt-id="${receiptId}"]`);
+            if (!receiptEl) continue;
+            receiptEl.classList?.add('is-read');
+            const label = receipt.read_at_display && config.labels?.readReceiptReadAt
+                ? String(config.labels.readReceiptReadAt).replace(':time', String(receipt.read_at_display))
+                : (config.labels?.readReceiptRead || 'Read');
+            receiptEl.setAttribute?.('data-ui-tooltip', label);
+            receiptEl.setAttribute?.('aria-label', label);
+        }
+    };
+
     const syncController = config.latestUrl
         ? createNegotiationSyncController({
             store,
@@ -306,6 +465,7 @@ export function mountNegotiationWorkspace(rootEl, overrides = {}) {
             latestUrl: config.latestUrl,
             stateUrl: config.stateUrl || null,
             readUrl: config.readUrl || null,
+            onReadReceipts: updateReadReceipts,
             shouldMarkRead: () => !(doc?.hidden === true || doc?.visibilityState === 'hidden') && isNearBottom(mounts.scrollContainer),
             autoStart: config.autoStart !== false,
         })
@@ -432,8 +592,8 @@ export function mountNegotiationWorkspace(rootEl, overrides = {}) {
     const errorState = rootEl.querySelector('[data-negotiation-error-state]');
     const retryButton = rootEl.querySelector('[data-negotiation-retry]');
     const olderButton = rootEl.querySelector('[data-negotiation-load-older]');
-    const statusBadge = rootEl.querySelector('[data-negotiation-status-badge]');
-    const versionBadge = rootEl.querySelector('[data-negotiation-version-badge]');
+    const statusBadges = Array.from(rootEl.querySelectorAll?.('[data-negotiation-status-badge]') ?? []);
+    const versionBadges = Array.from(rootEl.querySelectorAll?.('[data-negotiation-version-badge]') ?? []);
     const versionValue = rootEl.querySelector('[data-negotiation-version-value]');
     const turnField = rootEl.querySelector('[data-negotiation-turn]');
     const toneClasses = {
@@ -483,9 +643,14 @@ export function mountNegotiationWorkspace(rootEl, overrides = {}) {
                 clearTextHighlights(bodyEl);
             }
         }
+        if (activeSearchQuery.length < 2) {
+            mounts.timeline?.querySelectorAll?.('.neg-msg-card--located')?.forEach((node) => {
+                node.classList.remove('neg-msg-card--located');
+            });
+        }
     };
 
-    const jumpToMessage = async (messageId, fallbackMessage = null) => {
+    const jumpToMessage = async (messageId, fallbackMessage = null, { focusMessage = false } = {}) => {
         if (!messageId || !mounts.timeline) return false;
         activateBottomTab('neg-conversation');
 
@@ -510,12 +675,14 @@ export function mountNegotiationWorkspace(rootEl, overrides = {}) {
             node.classList.remove('neg-msg-card--located');
         });
         card.classList.add('neg-msg-card--located');
-        card.setAttribute('tabindex', '-1');
         card.scrollIntoView?.({
             behavior: prefersReducedMotion() ? 'auto' : 'smooth',
             block: 'center',
         });
-        card.focus?.({ preventScroll: true });
+        if (focusMessage) {
+            card.setAttribute('tabindex', '-1');
+            card.focus?.({ preventScroll: true });
+        }
         return true;
     };
 
@@ -525,7 +692,7 @@ export function mountNegotiationWorkspace(rootEl, overrides = {}) {
             labels: config.labels?.search,
             documentObj: doc,
             onQueryApplied: highlightTimelineBodies,
-            onJumpToMessage: (id, msg) => jumpToMessage(id, msg),
+            onJumpToMessage: (id, msg, _q, opts) => jumpToMessage(id, msg, { focusMessage: Boolean(opts?.focusMessage) }),
         });
     }
 
@@ -535,7 +702,7 @@ export function mountNegotiationWorkspace(rootEl, overrides = {}) {
             senders: Array.isArray(config.attachmentSenders) ? config.attachmentSenders : [],
             labels: config.labels?.attachments,
             documentObj: doc,
-            onJumpToMessage: (id) => void jumpToMessage(id),
+            onJumpToMessage: (id, opts) => void jumpToMessage(id, null, { focusMessage: opts?.focusMessage !== false }),
         });
     }
 
@@ -608,6 +775,20 @@ export function mountNegotiationWorkspace(rootEl, overrides = {}) {
         return (labels.syncLastMinutes || '').replace(':minutes', String(deltaMin));
     };
 
+    const resolveSyncIconName = (mode) => {
+        switch (mode) {
+            case 'signal': return 'radio';
+            case 'backoff':
+            case 'paused': return 'alert-triangle';
+            case 'offline':
+            case 'stopped': return 'wifi-off';
+            case 'connecting':
+            case 'syncing':
+            case 'poll':
+            default: return 'clock';
+        }
+    };
+
     const unsubscribeStore = store.subscribe((snapshot) => {
         const nearBottom = isNearBottom(mounts.scrollContainer);
         if (snapshot.messagesRevision !== lastRenderedMsgRev) {
@@ -618,16 +799,20 @@ export function mountNegotiationWorkspace(rootEl, overrides = {}) {
         if (errorState) errorState.hidden = !snapshot.error;
         if (snapshot.stateRevision !== lastRenderedStateRev) {
             lastRenderedStateRev = snapshot.stateRevision;
-            if (statusBadge && snapshot.statusLabel) (statusBadge.querySelector('span') ?? statusBadge).textContent = snapshot.statusLabel;
-            if (statusBadge && toneClasses[snapshot.statusTone]) {
-                for (const [tone, classes] of Object.entries(toneClasses)) statusBadge.classList.remove(`ui-status-chip--${tone}`, ...classes);
-                statusBadge.classList.add(`ui-status-chip--${snapshot.statusTone}`, ...toneClasses[snapshot.statusTone]);
+            for (const badge of statusBadges) {
+                if (snapshot.statusLabel) (badge.querySelector('span') ?? badge).textContent = snapshot.statusLabel;
+                if (toneClasses[snapshot.statusTone]) {
+                    for (const [tone, classes] of Object.entries(toneClasses)) badge.classList.remove(`ui-status-chip--${tone}`, ...classes);
+                    badge.classList.add(`ui-status-chip--${snapshot.statusTone}`, ...toneClasses[snapshot.statusTone]);
+                }
             }
-            if (versionBadge && snapshot.offerVersion !== null) versionBadge.textContent = `v${snapshot.offerVersion}`;
-            if (versionValue && snapshot.offerVersion !== null) versionValue.textContent = `v${snapshot.offerVersion}`;
+            if (snapshot.offerVersion !== null) {
+                for (const badge of versionBadges) badge.textContent = `v${snapshot.offerVersion}`;
+                if (versionValue) versionValue.textContent = `v${snapshot.offerVersion}`;
+            }
             if (turnField && config.labels?.turns?.[snapshot.turn]) turnField.textContent = config.labels.turns[snapshot.turn];
             for (const field of summaryFields) {
-                field.textContent = snapshot.current?.[field.dataset.negotiationCurrentField] ?? '—';
+                field.textContent = snapshot.current?.[field.dataset.negotiationCurrentField] ?? '-';
             }
         }
         if (mounts.syncStatus) {
@@ -639,11 +824,23 @@ export function mountNegotiationWorkspace(rootEl, overrides = {}) {
             if (mounts.syncStatus.dataset) {
                 mounts.syncStatus.dataset.syncState = effectiveMode;
             }
+            if (mounts.syncIcon) {
+                const iconName = resolveSyncIconName(effectiveMode);
+                if (mounts.syncIcon.dataset?.syncIcon !== iconName) {
+                    const nextSvg = createLucideIcon(doc, iconName, 14);
+                    if (nextSvg) {
+                        mounts.syncIcon.replaceChildren(nextSvg);
+                        if (mounts.syncIcon.dataset) mounts.syncIcon.dataset.syncIcon = iconName;
+                    }
+                }
+            }
             const labelEl = mounts.syncLabel ?? mounts.syncStatus.querySelector?.('span:last-child');
             if (labelEl) labelEl.textContent = syncText;
             else mounts.syncStatus.textContent = syncText;
             const lastText = formatLastSynced(snapshot.lastSyncedAt);
-            mounts.syncStatus.title = lastText ? `${syncText} — ${lastText}` : syncText;
+            const tooltipText = lastText ? `${syncText} · ${lastText}` : syncText;
+            mounts.syncStatus.setAttribute?.('data-ui-tooltip', tooltipText);
+            mounts.syncStatus.removeAttribute?.('title');
             if (mounts.syncNowButton) {
                 if (effectiveMode === 'syncing') {
                     mounts.syncNowButton.setAttribute?.('aria-busy', 'true');

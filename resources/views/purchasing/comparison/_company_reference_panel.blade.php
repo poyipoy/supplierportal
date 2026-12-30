@@ -74,7 +74,7 @@
                         {{ __('purchasing.comparison_analytics.company_ref_dialog_description') }}
                     </p>
                 </div>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('common.actions.close') }}"></button>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('common.actions.close')" data-ui-modal-close />
             </div>
             <div class="modal-body tw:grid tw:gap-3">
                 <p id="historicalCompanyReferenceEmpty" class="tw:m-0 tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:px-3 tw:py-2 tw:text-ui-sm tw:text-on-surface-variant" @if($itemsList !== []) hidden @endif>

@@ -481,3 +481,34 @@ test('the auth bundle ships the same tooltip as the portal', () => {
     for (const entry of ['css/app.css', 'css/auth.css']) assert.match(read(entry), /@import "\.\/tooltip\.css";/);
     assert.match(read('js/auth.js'), /import\('\.\/adasi-tooltip'\)/);
 });
+
+test('AdasiTooltip displays block reason on keyboard focus of a disabled link-button while preserving aria-describedby', async () => {
+    const { doc, body } = makeDoc();
+    bootAdasiTooltips(doc);
+    const link = makeNode('A', {
+        attrs: {
+            role: 'link',
+            'aria-disabled': 'true',
+            tabindex: '0',
+            title: 'Submit invoice is blocked until the overdue audit is completed.',
+            'aria-describedby': 'supplierAuditInvoiceBlockMessage',
+        },
+        parentElement: body,
+    });
+    link.ownerDocument = doc;
+    link.textContent = 'Submit Invoice';
+    link.matches = (sel) => sel === ':focus-visible';
+
+    doc.dispatchEvent({ type: 'focusin', target: link });
+    const tip = AdasiTooltip.getElement(doc);
+    assert.ok(tip, 'tooltip element must mount on keyboard :focus-visible focusin');
+    assert.equal(tip.hidden, false);
+    assert.equal(tip.textContent, 'Submit invoice is blocked until the overdue audit is completed.');
+    assert.equal(link.getAttribute('aria-describedby'), 'supplierAuditInvoiceBlockMessage adasiTooltipPopover');
+
+    doc.dispatchEvent({ type: 'focusout', target: link, relatedTarget: body });
+    await wait(150);
+    assert.equal(tip.hidden, true);
+    assert.equal(link.getAttribute('aria-describedby'), 'supplierAuditInvoiceBlockMessage');
+    assert.equal(link.getAttribute('title'), 'Submit invoice is blocked until the overdue audit is completed.');
+});

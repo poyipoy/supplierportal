@@ -1,5 +1,6 @@
 import { generateUuidV4 } from './send-queue.js';
 import {
+    createLucideIcon,
     el,
     extractErrorMessage,
     formatBytes,
@@ -10,6 +11,8 @@ import {
 const DRAFT_STORAGE_PREFIX = 'adasi_chat_draft_text_';
 const MAX_FILES = 5;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const TEXTAREA_MAX_HEIGHT_PX = 144;
+const MULTILINE_SCROLL_THRESHOLD_PX = 48;
 const mountedComposers = new WeakMap();
 let composerUid = 0;
 
@@ -17,13 +20,21 @@ const DEFAULT_COMPOSER_LABELS = Object.freeze({
     channelLegend: 'Message visibility channel',
     toPartner: 'To :name',
     internalOption: 'Internal note',
+    internalShort: 'Internal',
     internalBanner: 'Only ADASI team can read this',
+    internalToggleHint: 'Switch to internal note (only ADASI team can read)',
+    internalToggleActiveHint: 'Internal note active (click to message :name)',
     sendExternal: 'Send to :name',
     saveInternal: 'Save internal note',
     messageLabel: 'Message',
     placeholderExternal: 'Write a message (Enter to send, Shift+Enter for new line)...',
+    placeholderExternalPartner: 'Message :name...',
     placeholderInternal: 'Write an internal note for ADASI Purchasing only...',
     attachFiles: 'Attach files',
+    attachShort: 'Attach',
+    filesAttached: ':count files attached',
+    shortcutHint: 'Enter to send · Shift+Enter new line',
+    submitTooltip: ':action · :shortcut',
     removeFile: 'Remove :name',
     sending: 'Sending...',
     notSent: 'Not sent',
@@ -55,8 +66,18 @@ function defaultStorage() {
     }
 }
 
+function supportsFieldSizingContent() {
+    try {
+        return typeof CSS !== 'undefined'
+            && typeof CSS.supports === 'function'
+            && CSS.supports('field-sizing', 'content');
+    } catch {
+        return false;
+    }
+}
+
 /**
- * Reusable dual-channel negotiation message composer scoped strictly per root element.
+ * Reusable adaptive-pill dual-channel negotiation message composer scoped strictly per root element.
  * Shared contract for both conversations/workspace.blade.php (NEG-25) and chat drawer (NEG-27).
  */
 export function mountNegotiationComposer(rootEl, options = {}) {
@@ -74,6 +95,7 @@ export function mountNegotiationComposer(rootEl, options = {}) {
     const storage = options.storage !== undefined ? options.storage : defaultStorage();
     const fetchImpl = options.fetchImpl || ((...args) => globalThis.fetch(...args));
     const unsavedGuard = options.unsavedGuard !== undefined ? options.unsavedGuard : (win?.AdasiUnsaved || null);
+    const nativeFieldSizing = supportsFieldSizingContent();
 
     let role = options.role || 'supplier';
     let userId = options.userId ?? null;
@@ -150,107 +172,13 @@ export function mountNegotiationComposer(rootEl, options = {}) {
     form.setAttribute('data-neg-composer-form', '');
     form.setAttribute('data-track-unsaved', 'false');
 
-    // Buyer-only two-channel radio selector (never rendered for supplier).
-    let channelFieldset = null;
-    let externalRadio = null;
-    let internalRadio = null;
-    let externalRadioLabelText = null;
-    let internalBanner = null;
-
-    const buildChannelMarkup = () => {
-        if (channelFieldset?.parentNode) {
-            channelFieldset.parentNode.replaceChildren();
-        }
-        channelFieldset = null;
-        externalRadio = null;
-        internalRadio = null;
-        internalBanner = null;
-
-        if (role !== 'purchasing' || !canNoteInternal) return;
-
-        channelFieldset = el(doc, 'fieldset', 'neg-channel-fieldset');
-        channelFieldset.setAttribute('data-negotiation-channel-switch', '');
-        channelFieldset.append(el(doc, 'legend', 'tw:sr-only', labels.channelLegend));
-
-        const extId = `neg-ch-ext-${uid}`;
-        const extLabel = el(doc, 'label', 'neg-channel-radio ui-focus-ring');
-        extLabel.setAttribute('for', extId);
-        externalRadio = el(doc, 'input', 'neg-channel-radio__input');
-        externalRadio.setAttribute('type', 'radio');
-        externalRadio.setAttribute('id', extId);
-        externalRadio.setAttribute('name', `neg_channel_${uid}`);
-        externalRadio.setAttribute('value', 'external');
-        externalRadio.setAttribute('data-channel-option', 'external');
-        externalRadio.checked = activeChannel === 'external';
-        externalRadioLabelText = el(doc, 'span', '', interpolate(labels.toPartner, { name: partnerName }));
-        extLabel.append(externalRadio, externalRadioLabelText);
-
-        const intId = `neg-ch-int-${uid}`;
-        const intLabel = el(doc, 'label', 'neg-channel-radio ui-focus-ring');
-        intLabel.setAttribute('for', intId);
-        internalRadio = el(doc, 'input', 'neg-channel-radio__input');
-        internalRadio.setAttribute('type', 'radio');
-        internalRadio.setAttribute('id', intId);
-        internalRadio.setAttribute('name', `neg_channel_${uid}`);
-        internalRadio.setAttribute('value', 'internal');
-        internalRadio.setAttribute('data-channel-option', 'internal');
-        internalRadio.checked = activeChannel === 'internal';
-        intLabel.append(internalRadio, el(doc, 'span', '', labels.internalOption));
-
-        externalRadio.addEventListener('change', () => {
-            if (externalRadio.checked) setChannel('external');
-        });
-        internalRadio.addEventListener('change', () => {
-            if (internalRadio.checked) setChannel('internal');
-        });
-
-        channelFieldset.append(extLabel, intLabel);
-
-        internalBanner = el(doc, 'p', 'neg-composer__internal-banner', labels.internalBanner);
-        internalBanner.setAttribute('data-neg-internal-banner', '');
-        internalBanner.setAttribute('role', 'status');
-        internalBanner.hidden = activeChannel !== 'internal';
-    };
-
-    const channelHost = el(doc, 'div', 'neg-composer__channel-host');
-    const filesList = el(doc, 'div', 'neg-composer__files');
-    filesList.setAttribute('data-neg-composer-files', '');
-    filesList.hidden = true;
-
-    const textareaId = `neg-composer-body-${uid}`;
-    const bodyLabel = el(doc, 'label', 'tw:sr-only', labels.messageLabel);
-    bodyLabel.setAttribute('for', textareaId);
-
-    const textarea = el(doc, 'textarea', 'ui-textarea neg-composer__textarea');
-    textarea.setAttribute('id', textareaId);
-    textarea.setAttribute('name', 'body');
-    textarea.setAttribute('rows', '2');
-    textarea.setAttribute('data-neg-composer-input', '');
-
-    const controlsRow = el(doc, 'div', 'neg-composer__controls');
-    const fileInputId = `neg-composer-file-${uid}`;
-    const fileLabel = el(doc, 'label', 'ui-button ui-button--outline ui-button--sm ui-focus-ring neg-composer__file-trigger', labels.attachFiles);
-    fileLabel.setAttribute('for', fileInputId);
-    const fileInput = el(doc, 'input', 'tw:sr-only');
-    fileInput.setAttribute('type', 'file');
-    fileInput.setAttribute('id', fileInputId);
-    fileInput.setAttribute('multiple', '');
-    fileInput.setAttribute('accept', '.jpg,.jpeg,.png,.pdf,.xlsx,.xls,.doc,.docx');
-    fileInput.setAttribute('data-neg-composer-file-input', '');
-
-    const submitBtn = el(doc, 'button', 'ui-button ui-button--primary ui-button--sm ui-focus-ring');
-    submitBtn.setAttribute('type', 'submit');
-    submitBtn.setAttribute('data-neg-composer-submit', '');
-
-    controlsRow.append(textarea, fileLabel, fileInput, submitBtn);
-
-    const progress = el(doc, 'progress', 'ui-progress neg-ws__progress');
-    progress.setAttribute('data-neg-composer-progress', '');
-    progress.hidden = true;
-
+    // Top meta strip: only visible when Internal Note banner, send status, or Retry is active.
+    const topStrip = el(doc, 'div', 'neg-composer__top-strip');
+    const bannerHost = el(doc, 'div', 'neg-composer__banner-host');
     const statusRow = el(doc, 'div', 'neg-composer__status-row');
     const statusText = el(doc, 'p', 'neg-composer__status');
     statusText.setAttribute('data-neg-composer-status', '');
+    statusText.setAttribute('data-status-tone', 'neutral');
     statusText.setAttribute('role', 'status');
     statusText.setAttribute('aria-live', 'polite');
     const retryBtn = el(doc, 'button', 'ui-button ui-button--outline ui-button--sm ui-focus-ring', labels.sendAgain);
@@ -258,9 +186,157 @@ export function mountNegotiationComposer(rootEl, options = {}) {
     retryBtn.setAttribute('data-neg-composer-retry', '');
     retryBtn.hidden = true;
     statusRow.append(statusText, retryBtn);
+    topStrip.append(bannerHost, statusRow);
 
-    form.append(channelHost, filesList, bodyLabel, controlsRow, progress, statusRow);
+    // Adaptive pill capsule container (full pill on 1 line, 20px radius when multiline or files attached).
+    const shell = el(doc, 'div', 'neg-composer__shell');
+
+    const filesList = el(doc, 'div', 'neg-composer__files');
+    filesList.setAttribute('data-neg-composer-files', '');
+    filesList.hidden = true;
+
+    const progress = el(doc, 'progress', 'ui-progress neg-ws__progress neg-composer__progress');
+    progress.setAttribute('data-neg-composer-progress', '');
+    progress.hidden = true;
+
+    const row = el(doc, 'div', 'neg-composer__row');
+
+    // Left paperclip trigger with attachment count badge.
+    const fileInputId = `neg-composer-file-${uid}`;
+    const fileLabel = el(doc, 'label', 'neg-composer__file-trigger ui-focus-ring');
+    fileLabel.setAttribute('for', fileInputId);
+    fileLabel.setAttribute('data-file-trigger', '');
+    fileLabel.setAttribute('data-ui-tooltip', labels.attachFiles);
+    fileLabel.setAttribute('aria-label', labels.attachFiles);
+    const clipIcon = createLucideIcon(doc, 'paperclip', 18);
+    if (clipIcon) fileLabel.append(clipIcon);
+    const fileCountBadge = el(doc, 'span', 'neg-composer__file-badge ui-tabular-nums');
+    fileCountBadge.setAttribute('data-neg-composer-file-count', '');
+    fileCountBadge.setAttribute('aria-hidden', 'true');
+    fileCountBadge.hidden = true;
+    fileLabel.append(fileCountBadge);
+
+    const fileInput = el(doc, 'input', 'tw:sr-only');
+    fileInput.setAttribute('type', 'file');
+    fileInput.setAttribute('id', fileInputId);
+    fileInput.setAttribute('multiple', '');
+    fileInput.setAttribute('accept', '.jpg,.jpeg,.png,.pdf,.xlsx,.xls,.doc,.docx');
+    fileInput.setAttribute('data-neg-composer-file-input', '');
+
+    // Center auto-grow textarea.
+    const textareaId = `neg-composer-body-${uid}`;
+    const bodyLabel = el(doc, 'label', 'tw:sr-only', labels.messageLabel);
+    bodyLabel.setAttribute('for', textareaId);
+
+    const textarea = el(doc, 'textarea', 'neg-composer__textarea');
+    textarea.setAttribute('id', textareaId);
+    textarea.setAttribute('name', 'body');
+    textarea.setAttribute('rows', '1');
+    textarea.setAttribute('data-neg-composer-input', '');
+
+    // Right actions cluster: optional buyer-only inline Internal note toggle + circular Send/Save button.
+    const actionsCluster = el(doc, 'div', 'neg-composer__actions');
+    const channelHost = el(doc, 'div', 'neg-composer__channel-host');
+
+    const submitBtn = el(doc, 'button', 'neg-composer__submit ui-focus-ring');
+    submitBtn.setAttribute('type', 'submit');
+    submitBtn.setAttribute('data-neg-composer-submit', '');
+    const submitIconSlot = el(doc, 'span', 'neg-composer__submit-icon');
+    submitIconSlot.setAttribute('aria-hidden', 'true');
+    const submitLabelEl = el(doc, 'span', 'tw:sr-only neg-composer__submit-label', '');
+    submitBtn.append(submitIconSlot, submitLabelEl);
+
+    actionsCluster.append(channelHost, submitBtn);
+    row.append(fileLabel, fileInput, bodyLabel, textarea, actionsCluster);
+    shell.append(filesList, progress, row);
+    form.append(topStrip, shell);
     rootEl.append(form);
+
+    // Buyer-only inline channel toggle button & warning banner (never created for supplier).
+    let channelToggleBtn = null;
+    let internalBanner = null;
+
+    const buildChannelMarkup = () => {
+        channelToggleBtn = null;
+        internalBanner = null;
+
+        if (role !== 'purchasing' || !canNoteInternal) return;
+
+        channelToggleBtn = el(doc, 'button', 'neg-channel-toggle ui-focus-ring');
+        channelToggleBtn.setAttribute('type', 'button');
+        channelToggleBtn.setAttribute('data-negotiation-channel-switch', '');
+        channelToggleBtn.setAttribute('data-channel-option', 'internal');
+        channelToggleBtn.setAttribute('aria-pressed', activeChannel === 'internal' ? 'true' : 'false');
+        const toggleIcon = createLucideIcon(doc, 'lock', 14);
+        if (toggleIcon) channelToggleBtn.append(toggleIcon);
+        channelToggleBtn.append(
+            el(doc, 'span', 'neg-channel-toggle__label-full', labels.internalOption),
+            el(doc, 'span', 'neg-channel-toggle__label-short', labels.internalShort),
+        );
+        channelToggleBtn.addEventListener('click', () => {
+            if (isSending || !canMessage || !sendUrl) return;
+            setChannel(activeChannel === 'internal' ? 'external' : 'internal');
+        });
+
+        internalBanner = el(doc, 'p', 'neg-composer__internal-banner');
+        const bannerLock = createLucideIcon(doc, 'lock', 12);
+        if (bannerLock) internalBanner.append(bannerLock);
+        internalBanner.append(el(doc, 'span', '', labels.internalBanner));
+        internalBanner.setAttribute('data-neg-internal-banner', '');
+        internalBanner.setAttribute('role', 'status');
+        internalBanner.hidden = activeChannel !== 'internal';
+    };
+
+    const hasSubmittableContent = () => {
+        const draft = getConversationDrafts()[activeChannel];
+        return textarea.value.trim() !== '' || draft.files.length > 0;
+    };
+
+    const syncReadyState = () => {
+        const baseDisabled = !canMessage || !sendUrl || isSending;
+        const ready = !baseDisabled && hasSubmittableContent();
+        submitBtn.disabled = !ready;
+        form.classList.toggle('neg-composer--ready', ready);
+        form.classList.toggle('neg-composer--disabled', !canMessage || !sendUrl);
+    };
+
+    const syncTextareaSizingAndShape = () => {
+        const hasValue = textarea.value !== '';
+        if (!nativeFieldSizing && textarea.style) {
+            textarea.style.height = 'auto';
+            if (hasValue && typeof textarea.scrollHeight === 'number' && textarea.scrollHeight > 0) {
+                textarea.style.height = `${Math.min(textarea.scrollHeight, TEXTAREA_MAX_HEIGHT_PX)}px`;
+            }
+        }
+        const filesCount = getConversationDrafts()[activeChannel].files.length;
+        const rectHeight = hasValue && typeof textarea.getBoundingClientRect === 'function'
+            ? textarea.getBoundingClientRect().height
+            : 0;
+        const isMultiline = hasValue && (
+            textarea.value.includes('\n')
+            || (typeof textarea.scrollHeight === 'number' && textarea.scrollHeight > MULTILINE_SCROLL_THRESHOLD_PX)
+            || rectHeight > MULTILINE_SCROLL_THRESHOLD_PX
+        );
+        shell.classList.toggle('neg-composer__shell--expanded', filesCount > 0 || isMultiline);
+    };
+
+    const syncFileBadge = () => {
+        const count = getConversationDrafts()[activeChannel].files.length;
+        fileCountBadge.textContent = count > 0 ? String(count) : '';
+        fileCountBadge.hidden = count === 0;
+        const labelText = count > 0
+            ? `${labels.attachFiles} (${interpolate(labels.filesAttached, { count })})`
+            : labels.attachFiles;
+        fileLabel.setAttribute('aria-label', labelText);
+        fileLabel.setAttribute('data-ui-tooltip', labelText);
+    };
+
+    const setStatus = (message = '', { tone = 'neutral', showRetry = false } = {}) => {
+        const text = String(message ?? '');
+        statusText.dataset.statusTone = text ? tone : 'neutral';
+        statusText.textContent = text;
+        retryBtn.hidden = !showRetry;
+    };
 
     const renderFiles = () => {
         const files = getConversationDrafts()[activeChannel].files;
@@ -269,8 +345,13 @@ export function mountNegotiationComposer(rootEl, options = {}) {
         for (let i = 0; i < files.length; i += 1) {
             const file = files[i];
             const chip = el(doc, 'span', 'neg-file-chip');
+            const chipClip = createLucideIcon(doc, 'paperclip', 12);
+            if (chipClip) chip.append(chipClip);
             chip.append(el(doc, 'span', 'neg-file-chip__name', `${file.name} (${formatBytes(file.size)})`));
-            const rm = el(doc, 'button', 'neg-file-chip__remove ui-focus-ring', '×');
+            const rm = el(doc, 'button', 'neg-file-chip__remove ui-focus-ring');
+            const rmIcon = createLucideIcon(doc, 'x', 12);
+            if (rmIcon) rm.append(rmIcon);
+            else rm.textContent = '×';
             rm.setAttribute('type', 'button');
             rm.setAttribute('aria-label', interpolate(labels.removeFile, { name: file.name }));
             const idx = i;
@@ -283,31 +364,66 @@ export function mountNegotiationComposer(rootEl, options = {}) {
             chip.append(rm);
             filesList.append(chip);
         }
+        syncFileBadge();
+        syncTextareaSizingAndShape();
+        syncReadyState();
+    };
+
+    const resolvePlaceholder = (isInternal) => {
+        if (!canMessage || !sendUrl) return labels.readOnly;
+        if (isInternal) return labels.placeholderInternal;
+        if (partnerName) return interpolate(labels.placeholderExternalPartner, { name: partnerName });
+        return labels.placeholderExternal;
     };
 
     const syncUiToChannel = () => {
         const isInternal = activeChannel === 'internal' && role === 'purchasing' && canNoteInternal;
+        const baseDisabled = !canMessage || !sendUrl || isSending;
+
         form.classList.toggle('neg-composer--internal', isInternal);
-        if (externalRadio) externalRadio.checked = !isInternal;
-        if (internalRadio) internalRadio.checked = isInternal;
-        if (internalBanner) internalBanner.hidden = !isInternal;
-        if (externalRadioLabelText) {
-            externalRadioLabelText.textContent = interpolate(labels.toPartner, { name: partnerName });
+        if (channelToggleBtn) {
+            channelToggleBtn.setAttribute('aria-pressed', isInternal ? 'true' : 'false');
+            channelToggleBtn.disabled = baseDisabled;
+            channelToggleBtn.setAttribute(
+                'data-ui-tooltip',
+                isInternal
+                    ? interpolate(labels.internalToggleActiveHint, { name: partnerName })
+                    : labels.internalToggleHint,
+            );
         }
+        if (internalBanner) internalBanner.hidden = !isInternal;
 
         const draft = getConversationDrafts()[isInternal ? 'internal' : 'external'];
         textarea.value = draft.text;
-        textarea.setAttribute('placeholder', isInternal ? labels.placeholderInternal : labels.placeholderExternal);
-        submitBtn.textContent = isInternal ? labels.saveInternal : interpolate(labels.sendExternal, { name: partnerName });
+        textarea.setAttribute('placeholder', resolvePlaceholder(isInternal));
 
-        const disabled = !canMessage || !sendUrl || isSending;
+        const submitText = isInternal ? labels.saveInternal : interpolate(labels.sendExternal, { name: partnerName });
+        submitLabelEl.textContent = submitText;
+        submitBtn.setAttribute('aria-label', submitText);
+        submitBtn.setAttribute('data-ui-tooltip', interpolate(labels.submitTooltip, {
+            action: submitText,
+            shortcut: labels.shortcutHint,
+        }));
+
+        submitIconSlot.replaceChildren();
+        if (isSending) {
+            const spinner = el(doc, 'span', 'ui-spinner');
+            spinner.setAttribute('aria-hidden', 'true');
+            submitIconSlot.append(spinner);
+            submitBtn.setAttribute('aria-busy', 'true');
+        } else {
+            const icon = createLucideIcon(doc, isInternal ? 'lock' : 'send', isInternal ? 15 : 16);
+            if (icon) submitIconSlot.append(icon);
+            submitBtn.removeAttribute('aria-busy');
+        }
+
         textarea.disabled = !canMessage || !sendUrl;
         textarea.readOnly = isSending;
-        fileInput.disabled = disabled;
-        submitBtn.disabled = disabled;
+        fileInput.disabled = baseDisabled;
+        fileLabel.setAttribute('aria-disabled', baseDisabled ? 'true' : 'false');
 
         if (!canMessage) {
-            statusText.textContent = labels.readOnly;
+            setStatus(labels.readOnly, { tone: 'neutral', showRetry: false });
         }
         renderFiles();
     };
@@ -320,8 +436,7 @@ export function mountNegotiationComposer(rootEl, options = {}) {
             if (activeChannel === 'external') persistExternalTextOnly();
             activeChannel = normalized;
             pendingRetryUuid = null;
-            retryBtn.hidden = true;
-            statusText.textContent = '';
+            setStatus('', { tone: 'neutral', showRetry: false });
         }
         syncUiToChannel();
         return activeChannel;
@@ -329,15 +444,15 @@ export function mountNegotiationComposer(rootEl, options = {}) {
 
     const rebuildChannelHeader = () => {
         channelHost.replaceChildren();
+        bannerHost.replaceChildren();
         buildChannelMarkup();
-        if (channelFieldset) channelHost.append(channelFieldset);
-        if (internalBanner) channelHost.append(internalBanner);
+        if (channelToggleBtn) channelHost.append(channelToggleBtn);
+        if (internalBanner) bannerHost.append(internalBanner);
         syncUiToChannel();
     };
 
     const setStatusError = (reason) => {
-        statusText.textContent = [labels.notSent, reason].filter(Boolean).join('. ');
-        retryBtn.hidden = false;
+        setStatus([labels.notSent, reason].filter(Boolean).join('. '), { tone: 'error', showRetry: true });
     };
 
     const submit = async () => {
@@ -353,8 +468,7 @@ export function mountNegotiationComposer(rootEl, options = {}) {
         }
 
         isSending = true;
-        retryBtn.hidden = true;
-        statusText.textContent = labels.sending;
+        setStatus(labels.sending, { tone: 'busy', showRetry: false });
         syncUiToChannel();
 
         const clientMessageId = pendingRetryUuid || generateUuidV4();
@@ -371,9 +485,8 @@ export function mountNegotiationComposer(rootEl, options = {}) {
                 persistExternalTextOnly();
                 // Preserve any error/auth-expired status written by sendQueue callbacks during flush.
                 if (statusText.textContent === labels.sending || statusText.textContent === hadStatusBefore) {
-                    statusText.textContent = typeof sendQueue.size === 'function' && sendQueue.size() > 0
-                        ? labels.notSent
-                        : '';
+                    const stillQueued = typeof sendQueue.size === 'function' && sendQueue.size() > 0;
+                    setStatus(stillQueued ? labels.notSent : '', { tone: stillQueued ? 'error' : 'neutral', showRetry: false });
                 }
                 options.onDraftStateChange?.(hasUnsavedDraft());
                 options.onMessageSent?.({ queued, channel: 'external' });
@@ -423,8 +536,7 @@ export function mountNegotiationComposer(rootEl, options = {}) {
             fileInput.value = '';
             pendingRetryUuid = null;
             if (channel === 'external') persistExternalTextOnly();
-            statusText.textContent = '';
-            retryBtn.hidden = true;
+            setStatus('', { tone: 'neutral', showRetry: false });
             options.onDraftStateChange?.(hasUnsavedDraft());
             options.onMessageSent?.(payload);
             return { ok: true, payload };
@@ -442,6 +554,8 @@ export function mountNegotiationComposer(rootEl, options = {}) {
         getConversationDrafts()[activeChannel].text = textarea.value;
         if (activeChannel === 'external') persistExternalTextOnly();
         pendingRetryUuid = null;
+        syncTextareaSizingAndShape();
+        syncReadyState();
         options.onDraftStateChange?.(hasUnsavedDraft());
     };
 
@@ -467,11 +581,11 @@ export function mountNegotiationComposer(rootEl, options = {}) {
         const bucket = getConversationDrafts()[activeChannel].files;
         for (const file of picked) {
             if (bucket.length >= MAX_FILES) {
-                statusText.textContent = labels.tooManyFiles;
+                setStatus(labels.tooManyFiles, { tone: 'error', showRetry: false });
                 break;
             }
             if (Number(file.size) > MAX_FILE_BYTES) {
-                statusText.textContent = interpolate(labels.fileTooLarge, { name: file.name });
+                setStatus(interpolate(labels.fileTooLarge, { name: file.name }), { tone: 'error', showRetry: false });
                 continue;
             }
             bucket.push(file);
@@ -496,6 +610,18 @@ export function mountNegotiationComposer(rootEl, options = {}) {
 
     rebuildChannelHeader();
 
+    let resizeObserver = null;
+    if (typeof ResizeObserver === 'function' && typeof textarea.getBoundingClientRect === 'function') {
+        try {
+            resizeObserver = new ResizeObserver(() => {
+                if (!destroyed) syncTextareaSizingAndShape();
+            });
+            resizeObserver.observe(textarea);
+        } catch {
+            resizeObserver = null;
+        }
+    }
+
     const controller = Object.freeze({
         root: rootEl,
         getChannel: () => activeChannel,
@@ -505,7 +631,11 @@ export function mountNegotiationComposer(rootEl, options = {}) {
             const target = ch === 'internal' && role === 'purchasing' && canNoteInternal ? 'internal' : 'external';
             getConversationDrafts()[target].text = String(text ?? '');
             if (target === 'external') persistExternalTextOnly();
-            if (target === activeChannel) textarea.value = getConversationDrafts()[target].text;
+            if (target === activeChannel) {
+                textarea.value = getConversationDrafts()[target].text;
+                syncTextareaSizingAndShape();
+                syncReadyState();
+            }
             options.onDraftStateChange?.(hasUnsavedDraft());
         },
         getFiles: (ch = activeChannel) => [...getConversationDrafts()[ch === 'internal' ? 'internal' : 'external'].files],
@@ -524,9 +654,10 @@ export function mountNegotiationComposer(rootEl, options = {}) {
             options.onDraftStateChange?.(hasUnsavedDraft());
         },
         hasUnsavedDraft,
-        showStatus(message, { showRetry = false } = {}) {
-            statusText.textContent = String(message ?? '');
-            retryBtn.hidden = !showRetry;
+        showStatus(message, { showRetry = false, tone = null } = {}) {
+            const text = String(message ?? '');
+            const resolvedTone = tone || (text ? 'error' : 'neutral');
+            setStatus(text, { tone: resolvedTone, showRetry });
         },
         submit,
         setConversation(next = {}) {
@@ -541,12 +672,12 @@ export function mountNegotiationComposer(rootEl, options = {}) {
             // Always reset to external channel when opening another conversation.
             activeChannel = 'external';
             pendingRetryUuid = null;
-            retryBtn.hidden = true;
-            statusText.textContent = '';
+            setStatus('', { tone: 'neutral', showRetry: false });
             rebuildChannelHeader();
         },
         destroy() {
             destroyed = true;
+            resizeObserver?.disconnect?.();
             unregisterDirty?.();
             textarea.removeEventListener('input', onInput);
             textarea.removeEventListener('compositionend', onCompositionEnd);

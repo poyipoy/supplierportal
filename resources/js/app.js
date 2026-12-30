@@ -22,6 +22,7 @@ import './preferences';
 import './locale-switcher';
 import './submit-guard';
 import './form-a11y';
+import { bootFormLabelGuard } from './form-label-guard.js';
 import { syncMobileSidebarDrawerModality } from './overlay-modality';
 import './async-form-submit';
 import './adasi-loader';
@@ -62,6 +63,7 @@ window.AdasiTabs = AdasiTabs;
 window.AdasiPortalLinks = Object.freeze({ toInternal: (url) => toInternalPortalUrl(url) });
 bootAdasiModals(document);
 bootDialogDrag(document, window);
+bootFormLabelGuard(document);
 bootAdasiDropdowns(document);
 bootAdasiTooltips(document);
 bootAdasiTabs(document);
@@ -832,6 +834,7 @@ const bootImports = () => {
         const poDetailImport = import('./po-detail').then(module => module.bootPoDetail(document));
         embedReadiness?.trackPromise?.(poDetailImport);
     }
+    if (hasMarker('[data-grouped-amount]')) import('./grouped-amount-input').then(module => module.bootGroupedAmountInputs(document));
     if (hasMarker('[data-po-document-upload]')) import('./po-document-upload').then(module => module.bootPoDocumentUploads());
     if (hasMarker('[data-invoice-pdf-reading]')) import('./invoice-pdf-suggestions').then(module => module.bootInvoicePdfSuggestions(document));
     if (hasMarker('[data-print-preview]')) import('./print-preview').then(module => module.bootPrintPreview(document));

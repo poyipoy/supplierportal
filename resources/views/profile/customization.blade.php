@@ -150,7 +150,7 @@
                 </x-slot:header>
                 <x-slot:actions>
                     <x-ui.button type="button" variant="ghost" size="sm" x-on:click="resetSection('appearance')">
-                        <x-ui.icon name="rotate-ccw" size="xs" />
+                        <x-ui.icon name="rotate-ccw" size="sm" />
                         <span>{{ __('customization.reset_section') }}</span>
                     </x-ui.button>
                 </x-slot:actions>
@@ -286,7 +286,7 @@
                 </x-slot:header>
                 <x-slot:actions>
                     <x-ui.button type="button" variant="ghost" size="sm" x-on:click="resetSection('workspace')">
-                        <x-ui.icon name="rotate-ccw" size="xs" />
+                        <x-ui.icon name="rotate-ccw" size="sm" />
                         <span>{{ __('customization.reset_section') }}</span>
                     </x-ui.button>
                 </x-slot:actions>
@@ -351,7 +351,7 @@
                 </x-slot:header>
                 <x-slot:actions>
                     <x-ui.button type="button" variant="ghost" size="sm" x-on:click="resetSection('region')">
-                        <x-ui.icon name="rotate-ccw" size="xs" />
+                        <x-ui.icon name="rotate-ccw" size="sm" />
                         <span>{{ __('customization.reset_section') }}</span>
                     </x-ui.button>
                 </x-slot:actions>
@@ -457,10 +457,10 @@
                 @if(count($dashboardRows))
                     <x-slot:actions>
                         @if($dashboardAudience !== null)
-                            <x-ui.button :href="route(config('dashboard_widgets.audiences')[$dashboardAudience]['route'], ['customize' => 1])" variant="outline" size="sm"><x-ui.icon name="square-pen" size="xs" />{{ __('customization.dashboard_edit_on_dashboard') }}</x-ui.button>
+                            <x-ui.button :href="route(config('dashboard_widgets.audiences')[$dashboardAudience]['route'], ['customize' => 1])" variant="outline" size="sm"><x-ui.icon name="square-pen" size="sm" />{{ __('customization.dashboard_edit_on_dashboard') }}</x-ui.button>
                         @endif
                         <x-ui.button type="button" variant="ghost" size="sm" x-on:click="resetSection('dashboard')">
-                            <x-ui.icon name="rotate-ccw" size="xs" />
+                            <x-ui.icon name="rotate-ccw" size="sm" />
                             <span>{{ __('customization.reset_section') }}</span>
                         </x-ui.button>
                     </x-slot:actions>
@@ -553,7 +553,7 @@
                 @if(count($quickAccessChoices))
                     <x-slot:actions>
                         <x-ui.button type="button" variant="ghost" size="sm" x-on:click="resetSection('quick_access')">
-                            <x-ui.icon name="rotate-ccw" size="xs" />
+                            <x-ui.icon name="rotate-ccw" size="sm" />
                             <span>{{ __('customization.reset_section') }}</span>
                         </x-ui.button>
                     </x-slot:actions>
@@ -584,8 +584,8 @@
 
             <x-ui.action-bar>
                 <x-slot:left>
-                    <x-ui.button type="button" variant="ghost" size="sm" x-on:click="openResetDialog()">
-                        <x-ui.icon name="rotate-ccw" size="xs" />
+                    <x-ui.button type="button" variant="ghost" x-on:click="openResetDialog()">
+                        <x-ui.icon name="rotate-ccw" size="sm" />
                         <span>{{ __('customization.reset_all') }}</span>
                     </x-ui.button>
                     <span class="tw:hidden tw:sm:inline-block tw:h-4 tw:w-px tw:bg-outline-variant" aria-hidden="true"></span>
@@ -622,7 +622,7 @@
                 <x-slot:actions>
                     <x-ui.button
                         type="button"
-                        variant="outline"
+                        variant="ghost"
                         x-on:click="closeResetDialog()"
                     >
                         {{ __('customization.keep') }}
@@ -675,7 +675,7 @@
                                         x-bind:data-view-id="view.id"
                                         x-on:click="askDeleteViewFromEl($el)"
                                     >
-                                        <x-slot:leading><x-ui.icon name="trash-2" size="xs" /></x-slot:leading>
+                                        <x-slot:leading><x-ui.icon name="trash-2" size="sm" /></x-slot:leading>
                                         {{ __('customization.saved_views.delete_view') }}
                                     </x-ui.button>
                                 </div>
@@ -703,7 +703,7 @@
                                         x-bind:data-print-key="item.key"
                                         x-on:click="askDeletePrintFromEl($el)"
                                     >
-                                        <x-slot:leading><x-ui.icon name="rotate-ccw" size="xs" /></x-slot:leading>
+                                        <x-slot:leading><x-ui.icon name="rotate-ccw" size="sm" /></x-slot:leading>
                                         {{ __('customization.saved_views.reset_print') }}
                                     </x-ui.button>
                                 </div>
@@ -721,7 +721,7 @@
                 <x-slot:actions>
                     <x-ui.button
                         type="button"
-                        variant="outline"
+                        variant="ghost"
                         x-on:click="cancelDelete()"
                     >
                         {{ __('common.actions.cancel') }}

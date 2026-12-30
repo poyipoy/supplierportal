@@ -227,4 +227,167 @@ test('G: WCAG 2.4.11 sticky action-bar height gate and forced-colors active metr
         forcedColorsMetricRules.length >= 1,
         'active flush metric card must provide a @media (forced-colors: active) border fallback',
     );
+
+    const recordToolbarHoverRules = rules.filter(
+        (r) => r.file === 'record.css' && r.prelude.includes('.ui-record-toolbar__process .ui-button:hover'),
+    );
+    assert.ok(recordToolbarHoverRules.length >= 1, 'expected hover rule for flush record toolbar buttons');
+    for (const rule of recordToolbarHoverRules) {
+        assert.match(
+            rule.prelude,
+            /\[aria-disabled="true"\]/,
+            'flush record toolbar button hover must exclude [aria-disabled="true"] link-buttons',
+        );
+        for (const semantic of ['.ui-button--primary', '.ui-button--danger', '.ui-button--danger-outline', '.ui-button--success', '.ui-button--warning']) {
+            assert.ok(
+                rule.prelude.includes(semantic),
+                `flush record toolbar hover rule must preserve semantic variant ${semantic}`,
+            );
+        }
+    }
+
+    const recordToolbarFlattenRules = rules.filter(
+        (r) => r.file === 'record.css'
+            && r.prelude.includes('.ui-record-toolbar__process .ui-button')
+            && /background-color:\s*transparent/.test(r.body),
+    );
+    assert.ok(recordToolbarFlattenRules.length >= 1, 'expected neutral flatten rule in record.css');
+    for (const rule of recordToolbarFlattenRules) {
+        for (const semantic of ['.ui-button--primary', '.ui-button--danger', '.ui-button--danger-outline', '.ui-button--success', '.ui-button--warning']) {
+            assert.ok(
+                rule.prelude.includes(semantic),
+                `flush record toolbar flatten rule must exclude semantic variant ${semantic}`,
+            );
+        }
+    }
+
+    const recordToolbarCoarseRules = rules.filter(
+        (r) => r.file === 'record.css'
+            && r.prelude.includes('.ui-record-toolbar__process .ui-button')
+            && /min-block-size:\s*44px/.test(r.body)
+            && r.atStack.some((at) => /pointer:\s*coarse/.test(at)),
+    );
+    assert.ok(recordToolbarCoarseRules.length >= 1, 'expected coarse-pointer 44px rule for flush record toolbar buttons');
+    for (const rule of recordToolbarCoarseRules) {
+        assert.doesNotMatch(
+            rule.prelude,
+            /:where\([^)]*\.ui-record-toolbar__process/,
+            'coarse-pointer record toolbar rule must use :is() so specificity beats the 34px desktop base rule',
+        );
+    }
+});
+
+test('H: flush AG Grids sit edge-to-edge against the sidebar without padded ancestor wrappers', () => {
+    const hasNonZeroInlinePadding = (body) => {
+        if (/padding-(?:inline|inline-start|inline-end|left|right)\s*:\s*(?!0(?:[a-z%]+)?\s*(?:;|$))/i.test(body)) {
+            return true;
+        }
+        const shorthand = body.match(/(?:^|;)\s*padding\s*:\s*([^;]+)/i);
+        if (!shorthand) return false;
+        const parts = shorthand[1].trim().split(/\s+/);
+        // 1 value -> all; 2 or 3 values -> parts[1] is inline; 4 values -> parts[1] right, parts[3] left.
+        const isZero = (v) => /^0(?:[a-z%]+)?$/i.test(v);
+        if (parts.length === 1) return !isZero(parts[0]);
+        if (parts.length === 2 || parts.length === 3) return !isZero(parts[1]);
+        if (parts.length >= 4) return !isZero(parts[1]) || !isZero(parts[3]);
+        return false;
+    };
+
+    // 1. Arrival schedule: outer filter/tab/content containers must not carry horizontal padding.
+    const arrivalRules = rules.filter((r) => r.file === 'arrival-schedule.css');
+    for (const rule of arrivalRules) {
+        if (
+            /\.ui-arrival__(?:filters|tabs|content)\b/.test(rule.prelude)
+            && !rule.prelude.includes('.ui-arrival__completed')
+            && !rule.prelude.includes(':not(.ui-ag-grid--flush')
+        ) {
+            assert.equal(
+                hasNonZeroInlinePadding(rule.body),
+                false,
+                `arrival-schedule.css: "${rule.prelude}" must not add horizontal padding around flush AG Grids, tabs, or filter bars`,
+            );
+        }
+    }
+
+    // 2. Comparison workbenches: grid-pane hosting .ui-ag-grid--flush must zero inline padding.
+    const comparisonZeroRule = rules.find(
+        (r) =>
+            r.file === 'comparison.css'
+            && r.prelude.includes('.ui-comparison-workbench .ui-workbench360__grid-pane:has(.ui-ag-grid--flush)')
+            && /padding-inline\s*:\s*0\b/.test(r.body),
+    );
+    assert.ok(comparisonZeroRule, 'comparison.css must zero padding-inline on .ui-workbench360__grid-pane:has(.ui-ag-grid--flush)');
+
+    // 3. Record workspace panes hosting .ui-ag-grid--flush (even without :fill) must zero inline padding.
+    const recordZeroRule = rules.find(
+        (r) =>
+            r.file === 'record.css'
+            && r.prelude.includes('.ui-record-ws__pane:has(> .ui-ag-grid--flush')
+            && /padding-inline\s*:\s*0\b/.test(r.body),
+    );
+    assert.ok(recordZeroRule, 'record.css must zero padding-inline on .ui-record-ws__pane hosting .ui-ag-grid--flush');
+
+    // 4. Static Blade guard: no active view may directly wrap <x-ui.ag-grid> in a padded utility container
+    //    or <x-ui.card> without padding="none" (dialogs excluded).
+    const viewsRoot = join(root, 'resources', 'views');
+    const collectBladeFiles = (currentDir) => {
+        const collected = [];
+        for (const entry of readdirSync(currentDir, { withFileTypes: true })) {
+            const fullPath = join(currentDir, entry.name);
+            if (entry.isDirectory()) {
+                collected.push(...collectBladeFiles(fullPath));
+            } else if (entry.name.endsWith('.blade.php')) {
+                const rel = fullPath.slice(viewsRoot.length + 1).replace(/\\/g, '/');
+                if (!rel.startsWith('components/')) {
+                    collected.push({ rel, fullPath });
+                }
+            }
+        }
+        return collected;
+    };
+
+    const horizontalPadClass = /\btw:(?:px|p|ps|pe|pl|pr)-(?:[1-9]|0\.5|1\.5|2\.5|3\.5|\[)/;
+    const violations = [];
+
+    for (const { rel, fullPath } of collectBladeFiles(viewsRoot)) {
+        const raw = readFileSync(fullPath, 'utf8');
+        if (!raw.includes('<x-ui.ag-grid')) continue;
+        const clean = raw.replace(/\{\{--[\s\S]*?--\}\}/g, '');
+        const tagRe = /<(\/?)(div|section|main|article|aside|form|dialog|x-ui\.[a-z0-9-]+)\b((?:"[^"]*"|'[^']*'|[^'">])*?)(\/?)>/gi;
+        const stack = [];
+        let m;
+        while ((m = tagRe.exec(clean)) !== null) {
+            const isClose = m[1] === '/';
+            const tag = m[2].toLowerCase();
+            const attrs = m[3] || '';
+            const isSelf = m[4] === '/';
+            if (isClose) {
+                for (let i = stack.length - 1; i >= 0; i--) {
+                    if (stack[i].tag === tag) { stack.splice(i); break; }
+                }
+                continue;
+            }
+            if (tag === 'x-ui.ag-grid') {
+                const inDialog = stack.some((s) => s.tag === 'dialog' || /modal|dialog/i.test(s.cls));
+                if (!inDialog) {
+                    const line = clean.slice(0, m.index).split('\n').length;
+                    const directParent = stack[stack.length - 1];
+                    if (directParent) {
+                        if (directParent.tag === 'x-ui.card' && directParent.padding !== 'none') {
+                            violations.push(`${rel}:${line} wrapped in <x-ui.card padding="${directParent.padding || 'md'}">`);
+                        } else if (horizontalPadClass.test(directParent.cls)) {
+                            violations.push(`${rel}:${line} directly wrapped in padded container "${directParent.cls}"`);
+                        }
+                    }
+                }
+            }
+            if (!isSelf) {
+                const cls = (attrs.match(/\bclass="([^"]*)"/) || [])[1] || '';
+                const padding = (attrs.match(/\bpadding="([^"]*)"/) || [])[1] || '';
+                stack.push({ tag, cls, padding });
+            }
+        }
+    }
+
+    assert.deepEqual(violations, [], 'active Blade views must not wrap <x-ui.ag-grid> directly inside padded containers');
 });

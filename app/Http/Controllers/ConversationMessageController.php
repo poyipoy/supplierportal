@@ -384,6 +384,8 @@ class ConversationMessageController extends Controller
         $hasMore = $page->count() > $limit;
         $page = $page->take($limit)->values();
 
+        $formatter = app(RegionalDisplayFormatter::class);
+
         return response()->json([
             'attachments' => $page->map(fn (Attachment $attachment) => [
                 'id' => $attachment->getRouteKey(),
@@ -392,6 +394,7 @@ class ConversationMessageController extends Controller
                 'size' => $attachment->fileInspection?->file_size,
                 'sender' => $attachment->uploader?->name,
                 'created_at' => $attachment->created_at?->toIso8601String(),
+                'created_at_display' => $attachment->created_at ? $formatter->chatTimestamp($attachment->created_at) : null,
                 'message_id' => $attachment->attachable_id,
                 'url' => route('attachments.show', $attachment, absolute: false),
                 'format_checked' => $attachment->fileInspection?->status === 'VALIDATED',
@@ -442,8 +445,13 @@ class ConversationMessageController extends Controller
             ? null
             : $message->sender->avatarUrlForPeer(auth()->user());
 
+        $senderKey = $message->type === 'system'
+            ? 'system'
+            : ($message->sender_id ? substr(hash('sha256', 'msg-sender:'.$message->sender_id), 0, 12) : 'unknown');
+
         return [
             'id' => $message->id,
+            'sender_key' => $senderKey,
             'sender_name' => $name,
             'sender_avatar_url' => $avatarUrl,
             'sender' => [
@@ -459,6 +467,7 @@ class ConversationMessageController extends Controller
             'business_date' => $message->created_at ? $formatter->chatDateKey($message->created_at) : null,
             'business_date_label' => $message->created_at ? $formatter->chatDateLabel($message->created_at) : null,
             'time' => $message->created_at ? $formatter->chatTimestamp($message->created_at) : null,
+            'time_short' => $message->created_at ? $formatter->chatTimeShort($message->created_at) : null,
             'is_me' => $message->type !== 'system' && $message->sender_id === auth()->id(),
             'is_read' => $message->type !== 'system' && $message->sender_id === auth()->id() && $message->read_at !== null,
             'read_at' => $message->read_at?->toIso8601String(),

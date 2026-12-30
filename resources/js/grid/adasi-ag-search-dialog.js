@@ -7,7 +7,7 @@
 
 import { resolveColumnFilterType, serializeGridQueryParams } from './adasi-ag-qbe.js';
 import { gridCriterionToAgModel } from './adasi-ag-filter-model.js';
-import { isSafeGridUrl } from './adasi-ag-dom.js';
+import { isSameOriginGridUrl } from './adasi-ag-dom.js';
 import { resolveCellPayload } from './adasi-ag-renderers.js';
 import { normalizeZoomCellText } from '../infor-search-zoom.js';
 
@@ -231,6 +231,7 @@ function resolveZoomFilterType(col, hasSelect) {
     if (colType === 'status' || declaredFilter === 'status') return hasSelect ? 'status' : 'text';
     if (hasSelect || declaredFilter === 'select') return 'select';
     if (colType === 'date' || colType === 'datetime' || declaredFilter === 'date') return 'date';
+    if (colType === 'number' || colType === 'money' || declaredFilter === 'number') return 'number';
     return 'text';
 }
 
@@ -281,8 +282,15 @@ export function buildAgGridZoomItemsFetcher({ controller, isLocalFind = false, w
 
         let rawRows = [];
         const dataUrl = String(meta.dataUrl || '').trim();
-        const fetchFn = meta.fetchFn || win?.fetch?.bind(win);
-        if (dataUrl && !isLocalFind && isSafeGridUrl(dataUrl) && typeof fetchFn === 'function') {
+        const resolvedWin = win ?? (typeof window !== 'undefined' ? window : null);
+        const fetchFn = meta.fetchFn || resolvedWin?.fetch?.bind(resolvedWin);
+        if (dataUrl && !isLocalFind) {
+            if (!isSameOriginGridUrl(dataUrl, resolvedWin)) {
+                throw new Error('Invalid grid URL');
+            }
+            if (typeof fetchFn !== 'function') {
+                throw new Error('Grid fetch unavailable');
+            }
             const serverFilters = {};
             const mergedFilters = zoomFilters && typeof zoomFilters === 'object' ? { ...zoomFilters } : {};
             const fallbackQ = normalizeZoomCellText(query);
@@ -388,12 +396,21 @@ export function buildAgGridZoomItemsFetcher({ controller, isLocalFind = false, w
                 signal,
             });
             if (res.status === 401 || res.status === 419) {
-                win?.AdasiSessionSync?.handleActionResponse?.(res);
+                resolvedWin?.AdasiSessionSync?.handleActionResponse?.(res);
                 throw Object.assign(new Error('session'), { name: 'AbortError' });
             }
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const payload = await res.json();
-            rawRows = Array.isArray(payload?.rows) ? payload.rows : [];
+            if (
+                !payload
+                || typeof payload !== 'object'
+                || Array.isArray(payload)
+                || !Array.isArray(payload.data)
+                || !payload.data.every((item) => item !== null && typeof item === 'object' && !Array.isArray(item))
+            ) {
+                throw new Error('Invalid grid response');
+            }
+            rawRows = payload.data;
         } else {
             controller?.api?.forEachNode?.((node) => {
                 if (node && !node.rowPinned && node.data) rawRows.push(node.data);

@@ -37,7 +37,7 @@
                             size="sm"
                             data-open-ui-dialog="{{ $sessionDialogName }}"
                         >
-                            <x-slot:leading><x-ui.icon name="log-out" size="xs" /></x-slot:leading>
+                            <x-slot:leading><x-ui.icon name="log-out" size="sm" /></x-slot:leading>
                             {{ __('security.sign_out') }}
                         </x-ui.button>
                     </form>
@@ -49,7 +49,7 @@
                             {{ __('security.confirm_sign_out_help', ['device' => $sessionDeviceLabel]) }}
                         </p>
                         <x-slot:actions>
-                            <x-ui.button type="button" variant="outline" data-close-ui-dialog="{{ $sessionDialogName }}">
+                            <x-ui.button type="button" variant="ghost" data-close-ui-dialog="{{ $sessionDialogName }}">
                                 {{ __('common.actions.cancel') }}
                             </x-ui.button>
                             <x-ui.button type="submit" form="revoke-session-form-{{ $loop->index }}" variant="danger">

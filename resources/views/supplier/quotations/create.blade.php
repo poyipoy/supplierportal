@@ -523,7 +523,7 @@
                                                         <span class="quotation-notes-popover__title">{{ __('supplier.copy.offer_notes') }}</span>
                                                         <span class="quotation-notes-popover__subtitle tw:truncate">{{ $item->material_name }}</span>
                                                     </div>
-                                                    <button type="button" class="quotation-notes-popover__close" data-notes-cancel data-matrix-note-cancel aria-label="{{ __('supplier.copy.close_notes_popover') }}">
+                                                    <button type="button" class="quotation-notes-popover__close ui-focus-ring" data-notes-cancel data-matrix-note-cancel aria-label="{{ __('supplier.copy.close_notes_popover') }}">
                                                         <x-ui.icon name="x" size="sm" />
                                                     </button>
                                                 </div>
@@ -540,7 +540,7 @@
                                                 <div class="quotation-notes-popover__footer">
                                                     <x-ui.button type="button" variant="ghost" size="sm" class="quotation-notes-btn-cancel" data-notes-cancel data-matrix-note-cancel>{{ __('supplier.copy.cancel') }}</x-ui.button>
                                                     <x-ui.button type="button" variant="primary" size="sm" class="quotation-notes-btn-save" data-notes-save data-matrix-note-save>
-                                                        <x-ui.icon name="check" size="sm" class="tw:me-1" /> {{ __('supplier.copy.save') }}
+                                                        <x-ui.icon name="check" size="sm" /> {{ __('supplier.copy.save') }}
                                                     </x-ui.button>
                                                 </div>
                                             </div>
@@ -598,12 +598,13 @@
                                                         <div class="dropdown tw:inline-block mtc-copy-dropdown">
                                                             <button
                                                                 type="button"
-                                                                class="mtc-file-action-btn"
+                                                                class="mtc-file-action-btn ui-focus-ring"
                                                                 data-ui-dropdown-trigger
                                                                 popovertarget="dd-qitem-{{ $item->id }}"
                                                                 aria-controls="dd-qitem-{{ $item->id }}"
                                                                 aria-expanded="false"
                                                                 title="{{ __('supplier.copy.copy_mtc_to_other_items') }}"
+                                                                aria-label="{{ __('supplier.copy.copy_mtc_to_other_items') }}"
                                                                 data-mtc-copy-trigger
                                                             >
                                                                 <x-ui.icon name="copy" size="sm" />
@@ -623,10 +624,16 @@
                                                                 </li>
                                                             </ul>
                                                         </div>
-                                                        <label for="mtcFile{{ $index }}" class="mtc-file-action-btn" title="{{ __('supplier.copy.change_file') }}" role="button">
+                                                        <button
+                                                            type="button"
+                                                            class="mtc-file-action-btn ui-focus-ring"
+                                                            title="{{ __('supplier.copy.change_file') }}"
+                                                            aria-label="{{ __('supplier.copy.change_file') }}"
+                                                            data-mtc-trigger-input="mtcFile{{ $index }}"
+                                                        >
                                                             <x-ui.icon name="refresh-cw" size="sm" />
-                                                        </label>
-                                                        <button type="button" class="mtc-file-action-btn tw:text-error" title="{{ __('supplier.copy.remove_file') }}" data-mtc-remove aria-label="{{ __('supplier.copy.remove_selected_mtc_file') }}">
+                                                        </button>
+                                                        <button type="button" class="mtc-file-action-btn ui-focus-ring tw:text-error" title="{{ __('supplier.copy.remove_file') }}" data-mtc-remove aria-label="{{ __('supplier.copy.remove_selected_mtc_file') }}">
                                                             <x-ui.icon name="x" size="sm" />
                                                         </button>
                                                     </div>
@@ -693,7 +700,7 @@
         {{-- Sticky Action Bar --}}
         <x-ui.action-bar class="tw:mt-6">
             <x-slot:left>
-                <x-ui.button :href="route('supplier.quotations.period', $pr->period_id)" variant="ghost" size="sm">
+                <x-ui.button :href="route('supplier.quotations.period', $pr->period_id)" variant="ghost">
                     <x-ui.icon name="arrow-left" size="sm" />
                     <span>{{ __('supplier.copy.cancel') }}</span>
                 </x-ui.button>
@@ -702,10 +709,10 @@
             </x-slot:left>
 
             <x-slot:right>
-                <x-ui.button type="button" variant="outline" size="sm" id="btnSaveDraft" data-quotation-submit="draft">
+                <x-ui.button type="button" variant="outline" id="btnSaveDraft" data-quotation-submit="draft">
                     <span>{{ $quotation?->status === 'revision_requested' ? __('supplier.copy.save_revision_draft') : __('supplier.copy.save_draft') }}</span>
                 </x-ui.button>
-                <x-ui.button type="button" size="sm" id="btnSubmitQuotation" data-quotation-submit="final">
+                <x-ui.button type="button" id="btnSubmitQuotation" data-quotation-submit="final">
                     <x-ui.icon name="send" size="sm" />
                     <span>{{ $quotation?->status === 'revision_requested' ? __('supplier.copy.resubmit_quotation') : __('supplier.copy.submit_final_quotation') }}</span>
                 </x-ui.button>
@@ -723,7 +730,7 @@
                     <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="quotationImportModalLabel">{{ __('supplier.copy.import_quotation_items_from_spreadsheet') }}</h2>
                     <div class="tw:text-on-surface-variant tw:text-ui-xs">{{ __('supplier.copy.imported_values_are_mapped_by_pr_item_id_and_are_not_committed_to_database_until_saved') }}</div>
                 </div>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('supplier.copy.close') }}"></button>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('supplier.copy.close')" data-ui-modal-close />
             </div>
             <div class="modal-body tw:p-4">
                 <div class="tw:grid tw:grid-cols-12 tw:gap-3">
@@ -780,14 +787,14 @@
                     </div>
                 </div>
             </div>
-            <div class="modal-footer tw:bg-surface-low tw:border-t tw:border-outline-variant">
+            <div class="modal-footer">
                 <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>{{ __('supplier.copy.cancel') }}</x-ui.button>
                 <x-ui.button type="button" variant="outline" size="sm" id="btnParseQuotationImport">
                     <span class="ui-spinner tw:me-1 tw:hidden" id="quotationImportSpinner" aria-hidden="true"></span>
                     {{ __('supplier.copy.parse_validate') }}
                 </x-ui.button>
                 <x-ui.button type="button" size="sm" id="btnApplyQuotationImport" disabled>
-                    <x-ui.icon name="circle-check" size="sm" class="tw:me-1" /> {{ __('supplier.copy.apply_to_form') }}
+                    <x-ui.icon name="circle-check" size="sm" /> {{ __('supplier.copy.apply_to_form') }}
                 </x-ui.button>
             </div>
         </div>

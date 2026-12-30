@@ -139,14 +139,14 @@
                             @csrf
                             <input type="hidden" name="context" value="{{ $otherSupplierScope }}">
                             <x-ui.button type="submit" variant="outline" size="sm">
-                                <x-slot:leading><x-ui.icon name="arrow-left-right" size="xs" /></x-slot:leading>
+                                <x-slot:leading><x-ui.icon name="arrow-left-right" size="sm" /></x-slot:leading>
                                 {{ __('navigation.switch_to_portal', ['portal' => $otherPortalLabel]) }}
                             </x-ui.button>
                         </form>
                     @endif
                     @foreach($supplierProfileLinks as $profileLink)
                         <x-ui.button :href="$profileLink['url']" variant="outline" size="sm">
-                            <x-slot:leading><x-ui.icon name="building-2" size="xs" /></x-slot:leading>
+                            <x-slot:leading><x-ui.icon name="building-2" size="sm" /></x-slot:leading>
                             {{ $profileLink['label'] }}
                         </x-ui.button>
                     @endforeach
@@ -189,7 +189,7 @@
                                         data-copy-error-msg="{{ __('profile.email_copy_failed') }}"
                                         data-ui-tooltip="{{ __('profile.copy_email') }}"
                                         aria-label="{{ __('profile.copy_email') }}"
-                                        class="ui-profile-copy-btn ui-focus-ring tw:inline-flex tw:h-7 tw:w-7 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:text-on-surface-variant tw:transition-colors tw:hover:bg-surface-container tw:hover:text-on-surface"
+                                        class="ui-profile-copy-btn ui-focus-ring tw:inline-flex tw:h-7 tw:w-7 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface-variant tw:transition-colors tw:hover:bg-surface-container tw:hover:text-on-surface"
                                     >
                                         <span data-copy-icon-default class="tw:inline-flex"><x-ui.icon name="copy" size="xs" /></span>
                                         <span data-copy-icon-done class="tw:hidden tw:text-success"><x-ui.icon name="check" size="xs" /></span>
@@ -439,9 +439,9 @@
                             data-account-top-level="true"
                             :data-ui-tooltip="__('navigation.account_nav.opens_full_page')"
                         >
-                            <x-slot:leading><x-ui.icon name="shield" size="xs" /></x-slot:leading>
+                            <x-slot:leading><x-ui.icon name="shield" size="sm" /></x-slot:leading>
                             <span>{{ __('profile.manage_security') }}</span>
-                            <x-slot:trailing><x-ui.icon name="arrow-up-right" size="xs" /></x-slot:trailing>
+                            <x-slot:trailing><x-ui.icon name="arrow-up-right" size="sm" /></x-slot:trailing>
                         </x-ui.button>
                     </div>
                 </div>

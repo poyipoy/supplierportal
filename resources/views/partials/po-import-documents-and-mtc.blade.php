@@ -74,7 +74,7 @@
         <x-slot:toolbar>
             @if($isPurchasing && $usesShipmentWorkflow && ! $poDocsReadOnly)
                 <x-ui.button type="button" variant="outline" size="sm" id="btnOpenBatchPoDocDialog">
-                    <x-ui.icon name="layers" size="sm" class="tw:me-1" />
+                    <x-ui.icon name="layers" size="sm" />
                     <span>{{ __('purchasing.copy.batch_update_po_docs') }}</span>
                 </x-ui.button>
             @endif
@@ -209,7 +209,7 @@
                             @if($isPurchasing)
                                 @if($poDocsReadOnly)
                                     <x-ui.button :href="$firstLinkedShipment ? route('purchasing.shipments.show', $firstLinkedShipment) : route('purchasing.shipments.index')" variant="outline" size="sm">
-                                        <x-ui.icon :name="$firstLinkedShipment ? 'external-link' : 'truck'" size="sm" class="tw:me-1" />
+                                        <x-ui.icon :name="$firstLinkedShipment ? 'external-link' : 'truck'" size="sm" />
                                         <span>{{ __('documents.sync.open_shipment_to_update') }}</span>
                                     </x-ui.button>
                                 @elseif($usesShipmentWorkflow)
@@ -224,7 +224,7 @@
                                             :aria-label="__('purchasing.copy.update_status').' - '.$docLabel"
                                             :title="__('documents.sync.waiting_for_shipment')"
                                         >
-                                            <x-ui.icon name="square-pen" size="sm" class="tw:me-1" />
+                                            <x-ui.icon name="square-pen" size="sm" />
                                             <span>{{ __('purchasing.copy.update_status') }}</span>
                                         </x-ui.button>
                                     @else
@@ -241,7 +241,7 @@
                                             :aria-label="__('purchasing.copy.update_status').' - '.$docLabel"
                                             :title="__('purchasing.copy.update_status')"
                                         >
-                                            <x-ui.icon name="square-pen" size="sm" class="tw:me-1" />
+                                            <x-ui.icon name="square-pen" size="sm" />
                                             <span>{{ __('purchasing.copy.update_status') }}</span>
                                         </x-ui.button>
                                     @endif
@@ -261,7 +261,7 @@
                                         :aria-label="__('purchasing.copy.update_status').' - '.$docLabel"
                                         :title="__('purchasing.copy.update_status')"
                                     >
-                                        <x-ui.icon name="square-pen" size="sm" class="tw:me-1" />
+                                        <x-ui.icon name="square-pen" size="sm" />
                                         <span>{{ __('purchasing.copy.update_status') }}</span>
                                     </x-ui.button>
                                 @else
@@ -269,7 +269,7 @@
                                 @endif
                             @elseif($firstLinkedShipment)
                                 <x-ui.button :href="route($shipmentShowRoute, $firstLinkedShipment)" variant="outline" size="sm">
-                                    <x-ui.icon name="external-link" size="sm" class="tw:me-1" />
+                                    <x-ui.icon name="external-link" size="sm" />
                                     <span>{{ __('documents.sync.open_shipment_to_update') }}</span>
                                 </x-ui.button>
                             @else

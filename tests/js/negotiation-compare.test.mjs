@@ -221,6 +221,9 @@ test('createOfferCardElement renders offer card metadata, baseline label, and co
     assert.match(counterCard.textContent, /2026-12-22/);
     const jumpBtn = counterCard.querySelector('[data-negotiation-compare-jump]');
     assert.ok(jumpBtn);
+    assert.equal(jumpBtn.classList.contains('ui-button'), true);
+    assert.equal(jumpBtn.classList.contains('ui-button--outline-primary'), true);
+    assert.equal(jumpBtn.classList.contains('ui-button--sm'), true);
     jumpBtn.click();
     assert.deepEqual(jumped, [1, 2]);
 });
@@ -327,6 +330,10 @@ test('mountNegotiationComparison loads paginated versions, defaults to only-chan
 
     await controller.refreshVersions();
     await controller.openComparison(1, 2);
+
+    const heading = mount.querySelector('h2.neg-pane-header__title');
+    assert.ok(heading, 'Comparison pane must preserve an H2 heading on mount');
+    assert.equal(heading.textContent, 'Offer Version Comparison');
 
     const onlyChanged = mount.querySelector('[data-compare-only-changed]');
     assert.equal(onlyChanged.checked, true, 'Only-changed filter must default to active');

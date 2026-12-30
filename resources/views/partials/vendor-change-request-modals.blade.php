@@ -13,7 +13,7 @@
                     <h2 id="reviewVendorChangeTitle" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('local_procurement.change_details.heading') }}</h2>
                     <p id="reviewVendorChangeSubtitle" class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant"></p>
                 </div>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
             </div>
             <div class="modal-body tw:grid tw:gap-3">
                 <div id="reviewVendorBankDocWrap" hidden>
@@ -49,7 +49,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2 id="approveVendorChangeTitle" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('local_procurement.vendor_ui.approve_title') }}</h2>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                    <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
                 </div>
                 <div class="modal-body tw:grid tw:gap-3">
                     <x-ui.alert tone="info">{{ __('finance_controls.bank_document_select_for_approval') }}</x-ui.alert>
@@ -82,7 +82,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2 id="rejectVendorChangeTitle" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('local_procurement.vendor_ui.reject_title') }}</h2>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                    <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
                 </div>
                 <div class="modal-body">
                     <div>

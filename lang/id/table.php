@@ -73,6 +73,11 @@ return [
         'autofit_done' => 'Lebar kolom disesuaikan otomatis.',
         'layout_reset' => 'Tata letak tabel dikembalikan ke bawaan.',
         'csv_exported' => 'Baris terlihat berhasil diekspor ke CSV.',
+        'copy_selected' => 'Salin Baris Tercentang',
+        'copied_cell' => 'Tersalin ke clipboard.',
+        'copied_rows' => 'Baris tersalin ke clipboard: :count.',
+        'copy_select_rows' => 'Centang minimal satu baris untuk disalin.',
+        'copy_failed' => 'Tidak dapat menyalin ke clipboard.',
     ],
     'qbe' => [
         'filter_column' => 'Filter :column',

@@ -59,13 +59,11 @@
                             @if($description)<p id="{{ $descriptionId }}" class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:text-on-surface-variant">{{ $description }}</p>@endif
                         @endisset
                     </div>
-                    <button type="button" class="ui-focus-ring tw:inline-flex tw:h-11 tw:w-11 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-ui-full tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container tw:hover:text-on-surface" @click="closeDialog()" aria-label="{{ __('common.dialog.close') }}">
-                        <x-ui.icon name="x" size="sm" />
-                    </button>
+                    <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('common.dialog.close')" @click="closeDialog()" />
                 </header>
             @endif
             <div class="tw:max-h-[min(70vh,42rem)] tw:overflow-y-auto tw:overscroll-contain tw:p-5">{{ $slot }}</div>
-            @isset($actions)<footer x-show="actionsVisible" class="tw:flex tw:flex-col-reverse tw:gap-2 tw:border-t tw:border-dialog-divider tw:p-4 tw:sm:flex-row tw:sm:justify-end">{{ $actions }}</footer>@endisset
+            @isset($actions)<footer x-show="actionsVisible" class="tw:flex tw:flex-col-reverse tw:gap-2 tw:border-t tw:border-dialog-divider tw:bg-dialog-footer tw:p-4 tw:sm:flex-row tw:sm:justify-end">{{ $actions }}</footer>@endisset
         </section>
     </div>
 </div>

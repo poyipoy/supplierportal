@@ -234,7 +234,7 @@ test('the grid component renders the zoom only for Infor Unified grids that opt 
     assert.match(dialog, /<dl class="ui-ag-record-dialog__fields"/);
 
     const commands = read('resources/js/grid/adasi-ag-row-commands.js');
-    assert.match(commands, /!openPrimaryForRow\(node\.data, rowEl\)\) recordZoom\?\.openNode\(node\)/);
+    assert.doesNotMatch(commands, /'dblclick'/, 'double-click selects cell text for copying instead of opening the row');
     assert.match(commands, /openPrimaryForRow\(node\.data, cell\) \|\| recordZoom\?\.openNode\(node\)/);
 
     const module = read('resources/js/grid/adasi-ag-record-dialog.js');

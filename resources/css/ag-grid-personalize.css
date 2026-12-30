@@ -33,7 +33,40 @@ dialog.ui-ag-personalize-dialog::backdrop {
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0.875rem 1rem;
-    border-bottom: 1px solid var(--md-outline-variant);
+    border-bottom: 1px solid var(--ui-dialog-divider, var(--md-outline-variant));
+}
+.ui-ag-personalize-dialog__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--md-shape-sm);
+    background-color: transparent;
+    color: var(--md-on-surface-variant);
+    cursor: pointer;
+}
+.ui-ag-personalize-dialog__close:hover:not(:disabled, [aria-disabled="true"]) {
+    background-color: var(--ui-dialog-ghost-hover-bg, var(--md-surface-container));
+    color: var(--md-on-surface);
+}
+.ui-ag-personalize-dialog__close:active:not(:disabled, [aria-disabled="true"]) {
+    background-color: var(--ui-dialog-ghost-active-bg, var(--md-surface-container-high));
+    color: var(--md-on-surface);
+}
+@media (pointer: coarse), (max-width: 991.98px) {
+    .ui-ag-personalize-dialog__close {
+        width: 2.75rem;
+        height: 2.75rem;
+    }
+    .ui-ag-personalize-btn--primary,
+    .ui-ag-personalize-btn--outline,
+    .ui-ag-personalize-btn--ghost {
+        min-height: 2.75rem;
+    }
 }
 .ui-ag-personalize-dialog__body {
     display: flex;
@@ -158,7 +191,7 @@ dialog.ui-ag-personalize-dialog::backdrop {
     min-width: 1.75rem;
     min-height: 1.75rem;
     padding: 0.25rem;
-    border: 1px solid var(--md-outline-variant);
+    border: 1px solid var(--md-outline-strong);
     border-radius: var(--ui-radius-control);
     background-color: var(--md-surface);
     color: var(--md-on-surface);
@@ -182,7 +215,7 @@ dialog.ui-ag-personalize-dialog::backdrop {
     border-color: var(--md-error);
 }
 .ui-ag-personalize-icon-btn:disabled {
-    opacity: 0.4;
+    opacity: var(--ui-button-disabled-opacity, 0.5);
     cursor: not-allowed;
 }
 .ui-ag-personalize-dialog__footer {
@@ -192,8 +225,8 @@ dialog.ui-ag-personalize-dialog::backdrop {
     justify-content: space-between;
     gap: 0.5rem;
     padding: 0.75rem 1rem;
-    border-top: 1px solid var(--md-outline-variant);
-    background-color: var(--md-surface-container-low);
+    border-top: 1px solid var(--ui-dialog-divider, var(--md-outline-variant));
+    background-color: var(--ui-dialog-footer-bg, var(--md-surface-container-low));
 }
 .ui-ag-personalize-btn--primary,
 .ui-ag-personalize-btn--outline,
@@ -210,16 +243,23 @@ dialog.ui-ag-personalize-dialog::backdrop {
     cursor: pointer;
 }
 .ui-ag-personalize-btn--primary {
-    border: 1px solid var(--md-primary);
-    background-color: var(--md-primary);
-    color: var(--md-on-primary);
+    border: 1px solid transparent;
+    background-color: var(--ui-button-primary-bg);
+    color: var(--ui-button-primary-fg);
+}
+.ui-ag-personalize-btn--primary:hover:not(:disabled, [aria-disabled="true"]) {
+    background-color: var(--ui-button-primary-hover);
+}
+.ui-ag-personalize-btn--primary:active:not(:disabled, [aria-disabled="true"]) {
+    background-color: var(--ui-button-primary-hover);
+    filter: brightness(0.95);
 }
 .ui-ag-personalize-btn--outline {
     border: 1px solid var(--md-outline-strong);
     background-color: var(--md-surface);
     color: var(--md-on-surface);
 }
-.ui-ag-personalize-btn--outline:hover:not(:disabled) {
+.ui-ag-personalize-btn--outline:hover:not(:disabled, [aria-disabled="true"]) {
     background-color: var(--md-surface-container);
 }
 .ui-ag-personalize-btn--ghost {
@@ -227,8 +267,12 @@ dialog.ui-ag-personalize-dialog::backdrop {
     background-color: transparent;
     color: var(--md-on-surface-variant);
 }
-.ui-ag-personalize-btn--ghost:hover:not(:disabled) {
+.ui-ag-personalize-btn--ghost:hover:not(:disabled, [aria-disabled="true"]) {
     background-color: var(--md-surface-container);
+    color: var(--md-on-surface);
+}
+.ui-ag-personalize-btn--ghost:active:not(:disabled, [aria-disabled="true"]) {
+    background-color: var(--md-surface-container-high);
     color: var(--md-on-surface);
 }
 

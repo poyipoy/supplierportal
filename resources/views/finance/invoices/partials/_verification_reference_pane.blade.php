@@ -124,7 +124,7 @@
             <h2 class="ui-invoice-verify__section-title">{{ __('finance.verify_ui.doc_inspector_title') }}</h2>
         </div>
         <x-ui.button type="button" variant="outline" size="sm" data-fv-doc-open-full hidden>
-            <x-ui.icon name="maximize-2" size="xs" />
+            <x-ui.icon name="maximize-2" size="sm" />
             <span>{{ __('finance.verify_ui.doc_open_frame') }}</span>
         </x-ui.button>
     </div>
@@ -168,7 +168,7 @@
             <x-ui.icon name="triangle-alert" size="md" class="tw:text-error" aria-hidden="true" />
             <span>{{ __('finance.verify_ui.doc_load_error') }}</span>
             <x-ui.button type="button" variant="outline" size="sm" data-fv-doc-retry>
-                <x-ui.icon name="rotate-cw" size="xs" />
+                <x-ui.icon name="rotate-cw" size="sm" />
                 <span>{{ __('finance.verify_ui.doc_retry') }}</span>
             </x-ui.button>
         </div>
@@ -177,7 +177,7 @@
             <x-ui.icon name="file-down" size="md" class="tw:text-on-surface-variant" aria-hidden="true" />
             <span>{{ __('finance.verify_ui.doc_unsupported_inline') }}</span>
             <x-ui.button href="#" variant="outline" size="sm" data-fv-doc-download download>
-                <x-ui.icon name="download" size="xs" />
+                <x-ui.icon name="download" size="sm" />
                 <span>{{ __('finance.verify_ui.doc_download_same_tab') }}</span>
             </x-ui.button>
         </div>

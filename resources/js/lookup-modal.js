@@ -458,11 +458,11 @@ function createLookupModalController(modalEl) {
     };
 
     // Page-based endpoint, offset-based window: fixed blocks are fetched once per query.
-    const fetchBlock = (page) => fetchLookupBlock(buildLookupQueryUrl(state.url, {
+    const fetchBlock = (page) => (isSafeLookupUrl(state.url) ? fetchLookupBlock(buildLookupQueryUrl(state.url, {
         search: state.search, filters: state.filters, exactCols: state.exactCols, sortCol: state.sortCol,
         sortDir: state.sortDir, page, perPage: LOOKUP_BLOCK_SIZE,
         context: state.context, valueKey: state.valueKey, exclude: state.exclude,
-    }), state.abortController?.signal);
+    }), state.abortController?.signal) : Promise.reject(new Error('Invalid lookup URL')));
     const recordWindow = createLookupRecordWindow({ fetchBlock, blockSize: LOOKUP_BLOCK_SIZE });
     // A 429 waits out Retry-After and re-runs the query (bounded) instead of failing the dialog.
     const rateRetry = createLookupRateLimitRetry({ retry: () => { if (modalEl.open) void reload(); } });
@@ -532,6 +532,7 @@ function createLookupModalController(modalEl) {
             if (err?.name === 'AbortError' || seq !== loadSeq) return;
             state.loading = false;
             state.rows = [];
+            state.total = 0; state.from = 0; state.to = 0; state.offset = 0; state.activeIndex = -1;
             renderBody();
             syncToolbarAndStatus();
             const wait = rateRetry.schedule(err);
@@ -554,7 +555,7 @@ function createLookupModalController(modalEl) {
 
     const closeModal = () => {
         closeOpenMenus();
-        rateRetry.cancel();
+        loadSeq += 1; recordWindow.reset(); rateRetry.cancel();
         state.abortController?.abort?.();
         if (modalEl.open) modalEl.close();
         const focusBack = state.returnFocusEl;
@@ -589,7 +590,7 @@ function createLookupModalController(modalEl) {
             exclude: fieldEl.dataset.lookupExclude || '',
             customTitle: fieldEl.dataset.lookupTitle || '',
             columns: [], rows: [], actions: { create_url: null }, filters: {},
-            search: '', sortCol: '', sortDir: 'asc', offset: 0, qbeVisible: true,
+            search: '', sortCol: '', sortDir: 'asc', offset: 0, total: 0, from: 0, to: 0, qbeVisible: true,
             activeIndex: -1, anchorIndex: -1, pendingShiftClick: false,
             lastSearchField: '__all__',
         });
@@ -598,6 +599,8 @@ function createLookupModalController(modalEl) {
         seedSelectionFromField(fieldEl, fieldMode, multiPick, state.selectedMap);
 
         theadEl?.replaceChildren(); colgroupEl?.replaceChildren(); tbodyEl?.replaceChildren();
+        if (titleEl) titleEl.textContent = state.customTitle || i18n.default_title || 'Browse';
+        renderSortMenu();
         if (colgroupEl?.dataset) delete colgroupEl.dataset.lookupLayoutKey;
         if (tableEl) { tableEl.style.width = ''; tableEl.style.minWidth = ''; }
         renderLookupContextBar(contextBarEl, null);

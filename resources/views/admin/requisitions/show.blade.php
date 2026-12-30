@@ -45,7 +45,7 @@
                 <x-status-badge type="pr" :status="$pr->status" size="lg" />
             </x-slot:status>
             <x-slot:actions>
-                <x-ui.button :href="route('admin.dashboard')" variant="outline" size="sm"><x-ui.icon name="arrow-left" /> {{ __('admin.copy.back_to_dashboard') }}</x-ui.button>
+                <x-ui.button :href="route('admin.dashboard')" variant="outline" size="sm"><x-ui.icon name="arrow-left" size="sm" /> {{ __('admin.copy.back_to_dashboard') }}</x-ui.button>
             </x-slot:actions>
         </x-ui.page-header>
     </x-slot:header>

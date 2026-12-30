@@ -50,38 +50,122 @@ BLADE);
     public function test_button_variants_render_expected_border_and_background_contracts(): void
     {
         $primary = Blade::render('<x-ui.button variant="primary">Submit</x-ui.button>');
+        $this->assertStringContainsString('ui-button--primary', $primary);
         $this->assertStringContainsString('tw:bg-button-primary', $primary);
         $this->assertStringContainsString('tw:text-button-primary-foreground', $primary);
         $this->assertStringContainsString('tw:border-transparent', $primary);
 
         $danger = Blade::render('<x-ui.button variant="danger">Delete</x-ui.button>');
+        $this->assertStringContainsString('ui-button--danger', $danger);
         $this->assertStringContainsString('tw:bg-button-danger', $danger);
         $this->assertStringContainsString('tw:text-button-danger-foreground', $danger);
         $this->assertStringContainsString('tw:border-transparent', $danger);
 
+        $success = Blade::render('<x-ui.button variant="success">Approve</x-ui.button>');
+        $this->assertStringContainsString('ui-button--success', $success);
+        $this->assertStringContainsString('tw:bg-button-success', $success);
+        $this->assertStringContainsString('tw:text-button-success-foreground', $success);
+        $this->assertStringContainsString('tw:border-transparent', $success);
+
+        $warning = Blade::render('<x-ui.button variant="warning">Caution</x-ui.button>');
+        $this->assertStringContainsString('ui-button--warning', $warning);
+        $this->assertStringContainsString('tw:bg-button-warning', $warning);
+        $this->assertStringContainsString('tw:text-button-warning-foreground', $warning);
+        $this->assertStringContainsString('tw:border-transparent', $warning);
+
         $secondary = Blade::render('<x-ui.button variant="secondary">Draft</x-ui.button>');
-        $this->assertStringContainsString('tw:border-outline-variant', $secondary);
+        $this->assertStringContainsString('ui-button--secondary', $secondary);
+        $this->assertStringContainsString('tw:border-outline-strong', $secondary);
         $this->assertStringContainsString('tw:bg-secondary-container', $secondary);
+        $this->assertStringContainsString('tw:not-disabled:not-aria-disabled:hover:bg-surface-high', $secondary);
+        $this->assertStringContainsString('tw:not-disabled:not-aria-disabled:active:bg-surface-container-highest', $secondary);
 
         $outline = Blade::render('<x-ui.button variant="outline">Action</x-ui.button>');
+        $this->assertStringContainsString('ui-button--outline', $outline);
         $this->assertStringContainsString('tw:border-outline-strong', $outline);
         $this->assertStringContainsString('tw:bg-surface', $outline);
         $this->assertStringContainsString('tw:text-on-surface', $outline);
 
         $outlinePrimary = Blade::render('<x-ui.button variant="outline-primary">Review</x-ui.button>');
+        $this->assertStringContainsString('ui-button--outline-primary', $outlinePrimary);
         $this->assertStringContainsString('tw:border-primary-text', $outlinePrimary);
         $this->assertStringContainsString('tw:bg-surface', $outlinePrimary);
         $this->assertStringContainsString('tw:text-primary-text', $outlinePrimary);
 
         $dangerOutline = Blade::render('<x-ui.button variant="danger-outline">Remove</x-ui.button>');
+        $this->assertStringContainsString('ui-button--danger-outline', $dangerOutline);
         $this->assertStringContainsString('tw:border-error', $dangerOutline);
         $this->assertStringContainsString('tw:bg-surface', $dangerOutline);
         $this->assertStringContainsString('tw:text-error', $dangerOutline);
 
         $ghost = Blade::render('<x-ui.button variant="ghost">Cancel</x-ui.button>');
+        $this->assertStringContainsString('ui-button--ghost', $ghost);
         $this->assertStringContainsString('tw:border-transparent', $ghost);
         $this->assertStringContainsString('tw:bg-transparent', $ghost);
         $this->assertStringContainsString('tw:text-on-surface-variant', $ghost);
+
+        $large = Blade::render('<x-ui.button variant="primary" size="lg">Sign in</x-ui.button>');
+        $this->assertStringContainsString('tw:min-h-[var(--ui-control-height-lg)]', $large);
+    }
+
+    public function test_disabled_and_loading_link_buttons_preserve_visual_state_and_keyboard_hint_access(): void
+    {
+        $plainDisabled = Blade::render('<x-ui.button href="/invoices/create" :disabled="true">Submit</x-ui.button>');
+        $this->assertStringNotContainsString('href="/invoices/create"', $plainDisabled);
+        $this->assertStringContainsString('role="link"', $plainDisabled);
+        $this->assertStringContainsString('aria-disabled="true"', $plainDisabled);
+        $this->assertStringContainsString('tabindex="-1"', $plainDisabled);
+        $this->assertStringContainsString('tw:aria-disabled:opacity-50', $plainDisabled);
+        $this->assertStringContainsString('tw:aria-disabled:cursor-not-allowed', $plainDisabled);
+        $this->assertStringContainsString('tw:not-disabled:not-aria-disabled:hover:bg-button-primary-hover', $plainDisabled);
+
+        $hintedDisabled = Blade::render('<x-ui.button href="/invoices/create" :disabled="true" title="Audit overdue" aria-describedby="supplierAuditInvoiceBlockMessage">Submit Invoice</x-ui.button>');
+        $this->assertStringNotContainsString('href="/invoices/create"', $hintedDisabled);
+        $this->assertStringContainsString('role="link"', $hintedDisabled);
+        $this->assertStringContainsString('aria-disabled="true"', $hintedDisabled);
+        $this->assertStringContainsString('tabindex="0"', $hintedDisabled);
+        $this->assertStringNotContainsString('tabindex="-1"', $hintedDisabled);
+
+        $loadingLink = Blade::render('<x-ui.button href="/invoices/create" :loading="true">Submit</x-ui.button>');
+        $this->assertStringNotContainsString('href="/invoices/create"', $loadingLink);
+        $this->assertStringContainsString('aria-disabled="true"', $loadingLink);
+        $this->assertStringContainsString('aria-busy="true"', $loadingLink);
+
+        $disabledIconPlain = Blade::render('<x-ui.icon-button href="/items/1" icon="eye" label="View" :disabled="true" />');
+        $this->assertStringNotContainsString('href="/items/1"', $disabledIconPlain);
+        $this->assertStringContainsString('role="link"', $disabledIconPlain);
+        $this->assertStringContainsString('aria-disabled="true"', $disabledIconPlain);
+        $this->assertStringContainsString('tabindex="-1"', $disabledIconPlain);
+        $this->assertStringContainsString('tw:aria-disabled:opacity-50', $disabledIconPlain);
+
+        $disabledIconHinted = Blade::render('<x-ui.icon-button href="/items/1" icon="eye" label="View" :disabled="true" aria-describedby="reason-1" />');
+        $this->assertStringContainsString('aria-disabled="true"', $disabledIconHinted);
+        $this->assertStringContainsString('tabindex="0"', $disabledIconHinted);
+
+        // Explicit aria-disabled="true" on href links must also suppress navigation without duplicating attributes.
+        $ariaDisabledLink = Blade::render('<x-ui.button href="/invoices/create" aria-disabled="true" title="Blocked">Submit</x-ui.button>');
+        $this->assertStringNotContainsString('href="/invoices/create"', $ariaDisabledLink);
+        $this->assertStringContainsString('role="link"', $ariaDisabledLink);
+        $this->assertStringContainsString('tabindex="0"', $ariaDisabledLink);
+        $this->assertSame(1, substr_count($ariaDisabledLink, 'aria-disabled="true"'));
+
+        $noDuplicateAria = Blade::render('<x-ui.button href="/invoices/create" :disabled="true" aria-disabled="false" :loading="true" aria-busy="true">Submit</x-ui.button>');
+        $this->assertSame(1, substr_count($noDuplicateAria, 'aria-disabled="true"'));
+        $this->assertStringNotContainsString('aria-disabled="false"', $noDuplicateAria);
+        $this->assertSame(1, substr_count($noDuplicateAria, 'aria-busy="true"'));
+
+        // A <button> using aria-disabled="true" without :disabled stays keyboard-focusable (no native disabled attr).
+        $ariaDisabledButton = Blade::render('<x-ui.button type="button" aria-disabled="true">Previous</x-ui.button>');
+        $this->assertStringContainsString('aria-disabled="true"', $ariaDisabledButton);
+        $this->assertDoesNotMatchRegularExpression('/<button\b[^>]*\sdisabled(?=[\s>])/', $ariaDisabledButton);
+
+        // Disabled icon-button with an explicit title hint must not have that title shadowed by data-ui-tooltip="$label".
+        $disabledIconTitled = Blade::render('<x-ui.icon-button href="/items/1" icon="eye" label="View" :disabled="true" title="Audit overdue" aria-disabled="true" />');
+        $this->assertStringNotContainsString('href="/items/1"', $disabledIconTitled);
+        $this->assertSame(1, substr_count($disabledIconTitled, 'aria-disabled="true"'));
+        $this->assertStringContainsString('tabindex="0"', $disabledIconTitled);
+        $this->assertStringContainsString('title="Audit overdue"', $disabledIconTitled);
+        $this->assertStringNotContainsString('data-ui-tooltip="View"', $disabledIconTitled);
     }
 
     public function test_icon_button_variants_render_expected_contracts(): void
@@ -96,10 +180,18 @@ BLADE);
         $this->assertStringContainsString('tw:bg-surface', $outlinePrimary);
 
         $secondary = Blade::render('<x-ui.icon-button icon="filter" label="Filter" variant="secondary" />');
-        $this->assertStringContainsString('tw:border-outline-variant', $secondary);
+        $this->assertStringContainsString('tw:border-outline-strong', $secondary);
         $this->assertStringContainsString('tw:bg-secondary-container', $secondary);
+        $this->assertStringContainsString('tw:not-disabled:not-aria-disabled:hover:bg-surface-high', $secondary);
+
+        $danger = Blade::render('<x-ui.icon-button icon="trash" label="Delete" variant="danger" />');
+        $this->assertStringContainsString('data-ui-icon-variant="danger"', $danger);
+        $this->assertStringContainsString('tw:border-transparent', $danger);
+        $this->assertStringContainsString('tw:bg-button-danger', $danger);
+        $this->assertStringContainsString('tw:text-button-danger-foreground', $danger);
 
         $ghost = Blade::render('<x-ui.icon-button icon="x" label="Close" variant="ghost" />');
+        $this->assertStringContainsString('data-ui-icon-variant="ghost"', $ghost);
         $this->assertStringContainsString('tw:border-transparent', $ghost);
         $this->assertStringContainsString('tw:bg-transparent', $ghost);
 

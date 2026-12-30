@@ -321,7 +321,7 @@ html[data-workspace-shell="true"] .top-navbar {
 }
 
 .workspace-sessionbar__scroll-btn:disabled {
-    opacity: 0.4;
+    opacity: var(--ui-button-disabled-opacity, 0.5);
     cursor: default;
 }
 

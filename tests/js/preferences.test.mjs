@@ -480,11 +480,15 @@ test('history restoration synchronizes appearance radios with saved preference v
 
 test('slate and dark primary hover tokens use contrast-safe palette without Bootstrap bridges', async () => {
     const css = readAppCss();
-    assert.match(css, /\.ui-button\.tw\\:bg-primary:hover:not\(:disabled\):not\(\[aria-disabled="true"\]\)\s*\{\s*background-color:\s*var\(--ui-primary-hover\);/s, 'primary button hover uses --ui-primary-hover token');
+    const buttonBlade = await readFile(new URL('../../resources/views/components/ui/button.blade.php', import.meta.url), 'utf8');
+    assert.match(buttonBlade, /'primary'\s*=>[^\n]*tw:bg-button-primary[^\n]*hover:bg-button-primary-hover/, 'primary button hover uses decoupled --ui-button-primary-hover token');
+    assert.doesNotMatch(css, /\.ui-button\.tw\\:bg-primary:hover/, 'orphan dead .ui-button.tw\\:bg-primary:hover selector is retired');
     const darkBrand = css.slice(css.indexOf(':root[data-theme="dark"] {'));
     assert.match(darkBrand.slice(0, darkBrand.indexOf('}')), /--ui-primary-hover: #96C3F2;/);
+    assert.match(darkBrand.slice(0, darkBrand.indexOf('}')), /--ui-button-primary-hover: #3376C2;/);
     const darkSlate = css.slice(css.indexOf(':root[data-theme="dark"][data-accent="slate"] {'));
     assert.match(darkSlate.slice(0, darkSlate.indexOf('}')), /--ui-primary-hover: #C2CAD7/);
+    assert.match(darkSlate.slice(0, darkSlate.indexOf('}')), /--ui-button-primary-hover:/);
 });
 
 test('charts initialized by page scripts receive saved-theme chrome when the module loads', async () => {

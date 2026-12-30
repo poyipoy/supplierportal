@@ -512,20 +512,12 @@
         </div>
     </div>
     <div class="tw:flex tw:items-center tw:gap-2 tw:shrink-0">
-        <button
-            type="button"
-            class="ui-motion ui-focus-ring tw:px-3 tw:py-1.5 tw:rounded-ui-xs tw:bg-button-primary tw:text-button-primary-foreground tw:text-ui-xs tw:font-semibold tw:hover:bg-button-primary-hover tw:active:scale-95"
-            @click="restoreDraft()"
-        >
+        <x-ui.button type="button" variant="primary" size="sm" @click="restoreDraft()">
             {{ __('registration.restore') }}
-        </button>
-        <button
-            type="button"
-            class="ui-motion ui-focus-ring tw:px-2.5 tw:py-1.5 tw:rounded-ui-xs tw:border tw:border-outline-variant tw:bg-surface tw:text-on-surface-variant tw:text-ui-xs tw:hover:bg-surface-container"
-            @click="discardDraft()"
-        >
+        </x-ui.button>
+        <x-ui.button type="button" variant="outline" size="sm" @click="discardDraft()">
             {{ __('registration.ignore') }}
-        </button>
+        </x-ui.button>
     </div>
 </div>
 
@@ -559,9 +551,7 @@
         <x-ui.icon name="alert-circle" size="sm" class="tw:text-error" />
         <span x-text="clientStepError"></span>
     </div>
-    <button type="button" @click="dismissClientStepError()" class="ui-focus-ring tw:inline-flex tw:min-h-7 tw:min-w-7 tw:items-center tw:justify-center tw:rounded-ui-xs tw:border-0 tw:bg-transparent tw:text-on-error-container tw:hover:bg-error/15" aria-label="{{ __('common.actions.close') }}">
-        <x-ui.icon name="x" size="xs" />
-    </button>
+    <x-ui.icon-button icon="x" variant="ghost" size="xs" :label="__('common.actions.close')" @click="dismissClientStepError()" class="tw:text-on-error-container" />
 </div>
 
 <form
@@ -1408,14 +1398,10 @@
                     <x-ui.icon name="building-2" size="sm" class="tw:text-primary" />
                     <span>{{ __('registration.company_account') }}</span>
                 </div>
-                <button
-                    type="button"
-                    class="ui-motion ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:px-2.5 tw:py-1 tw:rounded-ui-xs tw:border-0 tw:bg-transparent tw:text-ui-xs tw:font-semibold tw:text-primary tw:hover:bg-primary/10"
-                    @click="goToStep(1)"
-                >
-                    <x-ui.icon name="pencil" size="xs" />
+                <x-ui.button type="button" variant="outline-primary" size="sm" @click="goToStep(1)">
+                    <x-ui.icon name="pencil" size="sm" />
                     <span>{{ __('registration.edit_data') }}</span>
-                </button>
+                </x-ui.button>
             </div>
 
             <div class="tw:grid tw:gap-3 tw:sm:grid-cols-2 tw:text-ui-xs">
@@ -1449,14 +1435,10 @@
                     <x-ui.icon name="clipboard-check" size="sm" class="tw:text-primary" />
                     <span>{{ __('registration.questionnaire.summary') }}</span>
                 </div>
-                <button
-                    type="button"
-                    class="ui-motion ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:px-2.5 tw:py-1 tw:rounded-ui-xs tw:border-0 tw:bg-transparent tw:text-ui-xs tw:font-semibold tw:text-primary tw:hover:bg-primary/10"
-                    @click="goToStep(2)"
-                >
-                    <x-ui.icon name="pencil" size="xs" />
+                <x-ui.button type="button" variant="outline-primary" size="sm" @click="goToStep(2)">
+                    <x-ui.icon name="pencil" size="sm" />
                     <span>{{ __('registration.edit_data') }}</span>
-                </button>
+                </x-ui.button>
             </div>
 
             <dl class="tw:m-0 tw:grid tw:gap-1.5 tw:text-ui-xs">
@@ -1476,14 +1458,10 @@
                     <x-ui.icon name="credit-card" size="sm" class="tw:text-primary" />
                     <span>{{ __('registration.legal_pic_bank') }}</span>
                 </div>
-                <button
-                    type="button"
-                    class="ui-motion ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:px-2.5 tw:py-1 tw:rounded-ui-xs tw:border-0 tw:bg-transparent tw:text-ui-xs tw:font-semibold tw:text-primary tw:hover:bg-primary/10"
-                    @click="goToStep(3)"
-                >
-                    <x-ui.icon name="pencil" size="xs" />
+                <x-ui.button type="button" variant="outline-primary" size="sm" @click="goToStep(3)">
+                    <x-ui.icon name="pencil" size="sm" />
                     <span>{{ __('registration.edit_data') }}</span>
-                </button>
+                </x-ui.button>
             </div>
 
             <div class="tw:grid tw:gap-3 tw:sm:grid-cols-3 tw:text-ui-xs">
@@ -1529,14 +1507,10 @@
                     <x-ui.icon name="file-text" size="sm" class="tw:text-primary" />
                     <span>{{ __('registration.attached_documents') }}</span>
                 </div>
-                <button
-                    type="button"
-                    class="ui-motion ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:px-2.5 tw:py-1 tw:rounded-ui-xs tw:border-0 tw:bg-transparent tw:text-ui-xs tw:font-semibold tw:text-primary tw:hover:bg-primary/10"
-                    @click="goToStep(4)"
-                >
-                    <x-ui.icon name="pencil" size="xs" />
+                <x-ui.button type="button" variant="outline-primary" size="sm" @click="goToStep(4)">
+                    <x-ui.icon name="pencil" size="sm" />
                     <span>{{ __('registration.edit_documents') }}</span>
-                </button>
+                </x-ui.button>
             </div>
 
             <div class="tw:space-y-2 tw:text-ui-xs">
@@ -1599,15 +1573,10 @@
     <div class="tw:mt-8 tw:pt-5 tw:border-t tw:border-outline-variant tw:flex tw:items-center tw:justify-between tw:gap-4">
         {{-- Previous Button --}}
         <div>
-            <button
-                type="button"
-                x-show="hasPrevStep"
-                @click="prevStep()"
-                class="ui-motion ui-focus-ring tw:inline-flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:px-5 tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container tw:active:scale-95"
-            >
+            <x-ui.button type="button" variant="outline" size="lg" x-show="hasPrevStep" @click="prevStep()" class="tw:px-5">
                 <x-ui.icon name="arrow-left" size="sm" />
                 <span>{{ __('common.actions.back') }}</span>
-            </button>
+            </x-ui.button>
         </div>
 
         {{-- Step Indicator Center --}}
@@ -1618,36 +1587,26 @@
         {{-- Next or Submit Button --}}
         <div>
             {{-- Next Step Button --}}
-            <button
-                type="button"
-                x-show="hasNextStep"
-                @click="nextStep()"
-                class="ui-motion ui-focus-ring tw:inline-flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:px-6 tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:hover:bg-button-primary-hover tw:active:scale-95"
-            >
+            <x-ui.button type="button" variant="primary" size="lg" x-show="hasNextStep" @click="nextStep()" class="tw:px-6">
                 <span>{{ __('common.actions.continue') }}</span>
                 <x-ui.icon name="arrow-right" size="sm" />
-            </button>
+            </x-ui.button>
 
             {{-- Final Submit Button --}}
-            <button
-                type="submit"
-                x-show="isLastStep"
-                :disabled="submitDisabled"
-                class="ui-motion ui-focus-ring tw:inline-flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:px-6 tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:hover:bg-button-primary-hover tw:active:scale-95 tw:disabled:opacity-50 tw:disabled:pointer-events-none"
-            >
+            <x-ui.button type="submit" variant="primary" size="lg" x-show="isLastStep" x-bind:disabled="submitDisabled" class="tw:px-6">
                 <template x-if="isSubmitting">
-                    <div class="tw:flex tw:items-center tw:gap-2">
+                    <span class="tw:inline-flex tw:items-center tw:gap-2">
                         <span class="ui-spinner" role="status" aria-hidden="true"></span>
                         <span>{{ __('registration.submitting') }}</span>
-                    </div>
+                    </span>
                 </template>
                 <template x-if="isNotSubmitting">
-                    <div class="tw:flex tw:items-center tw:gap-2">
+                    <span class="tw:inline-flex tw:items-center tw:gap-2">
                         <x-ui.icon name="send" size="sm" />
                         <span>{{ __('registration.submit') }}</span>
-                    </div>
+                    </span>
                 </template>
-            </button>
+            </x-ui.button>
         </div>
     </div>
 </form>

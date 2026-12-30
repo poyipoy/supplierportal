@@ -3,7 +3,7 @@
 :root {
     --adasi-alert-surface: var(--ui-dialog-bg, var(--md-surface, #ffffff));
     --adasi-alert-header-surface: var(--md-surface-container, #eceff4);
-    --adasi-alert-footer-surface: var(--md-surface-container-low, #f6f8fb);
+    --adasi-alert-footer-surface: var(--ui-dialog-footer-bg, var(--md-surface-container-low, #f6f8fb));
     --adasi-alert-border: var(--md-outline, #b8c4d4);
     --adasi-alert-divider: var(--ui-dialog-divider, var(--md-outline-variant, #d8e0ea));
     --adasi-alert-text: var(--md-on-surface, #161d24);
@@ -18,20 +18,25 @@
     --adasi-alert-on-danger: var(--ui-button-danger-fg, var(--md-on-error, #ffffff));
     --adasi-alert-danger-container: var(--md-error-container, #fdf0ed);
     --adasi-alert-on-danger-container: var(--md-on-error-container, #7a1c15);
-    --adasi-alert-success: var(--md-success, #146c43);
-    --adasi-alert-on-success: var(--md-on-success, #ffffff);
+    --adasi-alert-success: var(--ui-button-success-bg, var(--md-success, #146c43));
+    --adasi-alert-success-hover: var(--ui-button-success-hover, var(--ui-success-hover, #0f5434));
+    --adasi-alert-on-success: var(--ui-button-success-fg, var(--md-on-success, #ffffff));
     --adasi-alert-success-container: var(--md-success-container, #edf7f1);
     --adasi-alert-on-success-container: var(--md-on-success-container, #0f5132);
-    --adasi-alert-warning: var(--md-warning, #8a5708);
-    --adasi-alert-on-warning: var(--md-on-warning, #ffffff);
+    --adasi-alert-warning: var(--ui-button-warning-bg, var(--md-warning, #8a5708));
+    --adasi-alert-warning-hover: var(--ui-button-warning-hover, var(--ui-warning-hover, #734806));
+    --adasi-alert-on-warning: var(--ui-button-warning-fg, var(--md-on-warning, #ffffff));
     --adasi-alert-warning-container: var(--md-warning-container, #fef8ec);
     --adasi-alert-on-warning-container: var(--md-on-warning-container, #5e3a05);
     --adasi-alert-info: var(--md-info, var(--md-primary, #1f5fa6));
     --adasi-alert-info-container: var(--md-info-container, var(--md-primary-container, #e6f0fc));
     --adasi-alert-on-info-container: var(--md-on-info-container, var(--md-on-primary-container, #123a68));
-    --adasi-alert-secondary-bg: var(--md-surface, #ffffff);
-    --adasi-alert-secondary-hover-bg: var(--md-surface-container, #eceff4);
-    --adasi-alert-secondary-text: var(--md-on-surface, #161d24);
+    --adasi-alert-cancel-hover-bg: var(--md-surface-container, #eceff4);
+    --adasi-alert-cancel-active-bg: var(--md-surface-container-high, #e1e6ee);
+    --adasi-alert-secondary-bg: var(--md-secondary-container, #eceff4);
+    --adasi-alert-secondary-hover-bg: var(--md-surface-container-high, #e1e6ee);
+    --adasi-alert-secondary-active-bg: var(--md-surface-container-highest, #dae0e9);
+    --adasi-alert-secondary-text: var(--md-on-secondary-container, #1e293b);
     --adasi-alert-secondary-border: var(--md-outline-strong, #5f6c7d);
     --adasi-alert-scrim: var(--ui-dialog-scrim, rgba(15, 23, 42, 0.52));
     --adasi-alert-focus: var(--md-focus-ring, var(--md-primary, #1f5fa6));
@@ -42,9 +47,10 @@
 
 :root[data-theme="dark"] {
     --adasi-alert-header-surface: var(--md-surface-container-highest);
-    --adasi-alert-footer-surface: var(--md-surface-container);
-    --adasi-alert-secondary-bg: var(--md-surface-container-high);
-    --adasi-alert-secondary-hover-bg: var(--md-surface-container-highest);
+    --adasi-alert-footer-surface: var(--ui-dialog-footer-bg, var(--md-surface));
+    --adasi-alert-secondary-bg: var(--md-secondary-container);
+    --adasi-alert-secondary-hover-bg: var(--md-surface-container-high);
+    --adasi-alert-secondary-active-bg: var(--md-surface-container-highest);
 }
 
 dialog.ui-native-dialog.ui-infor-dialog.adasi-alert-dialog {
@@ -131,17 +137,17 @@ dialog.ui-native-dialog.ui-infor-dialog.adasi-alert-dialog .adasi-alert-header-t
     appearance: none;
     background: transparent;
     border: 1px solid transparent;
-    border-radius: var(--adasi-alert-radius-sm);
+    border-radius: var(--md-shape-sm, var(--adasi-alert-radius-sm));
     color: var(--adasi-alert-muted);
     cursor: pointer;
     display: inline-flex;
     flex: 0 0 auto;
-    height: 1.75rem;
+    height: 2rem;
     justify-content: center;
     padding: 0;
     position: relative;
     transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1), color 150ms cubic-bezier(0.2, 0, 0, 1), border-color 150ms cubic-bezier(0.2, 0, 0, 1);
-    width: 1.75rem;
+    width: 2rem;
 }
 
 .adasi-alert-close::after {
@@ -150,15 +156,19 @@ dialog.ui-native-dialog.ui-infor-dialog.adasi-alert-dialog .adasi-alert-header-t
     position: absolute;
 }
 
-.adasi-alert-close:hover {
-    background-color: var(--ui-menu-item-hover-bg, var(--md-surface-container-high));
-    border-color: var(--adasi-alert-divider);
+.adasi-alert-close:hover:not(:disabled) {
+    background-color: var(--ui-dialog-ghost-hover-bg, var(--md-surface-container));
+    color: var(--adasi-alert-text);
+}
+
+.adasi-alert-close:active:not(:disabled) {
+    background-color: var(--ui-dialog-ghost-active-bg, var(--md-surface-container-high));
     color: var(--adasi-alert-text);
 }
 
 .adasi-alert-close:disabled {
     cursor: not-allowed;
-    opacity: 0.45;
+    opacity: var(--ui-button-disabled-opacity, 0.5);
 }
 
 dialog.ui-native-dialog.ui-infor-dialog.adasi-alert-dialog .adasi-alert-close:focus-visible {
@@ -362,7 +372,7 @@ dialog.ui-native-dialog.ui-infor-dialog.adasi-alert-dialog > .modal-dialog > .mo
 
 .adasi-alert-btn:disabled {
     cursor: not-allowed;
-    opacity: 0.6;
+    opacity: var(--ui-button-disabled-opacity, 0.5);
 }
 
 .adasi-alert-btn.is-loading {
@@ -371,13 +381,19 @@ dialog.ui-native-dialog.ui-infor-dialog.adasi-alert-dialog > .modal-dialog > .mo
 }
 
 .adasi-alert-btn--cancel {
-    background-color: var(--adasi-alert-secondary-bg);
-    border-color: var(--adasi-alert-secondary-border);
-    color: var(--adasi-alert-secondary-text);
+    background-color: transparent;
+    border-color: transparent;
+    color: var(--adasi-alert-muted);
 }
 
 .adasi-alert-btn--cancel:hover:not(:disabled) {
-    background-color: var(--adasi-alert-secondary-hover-bg);
+    background-color: var(--adasi-alert-cancel-hover-bg);
+    color: var(--adasi-alert-text);
+}
+
+.adasi-alert-btn--cancel:active:not(:disabled) {
+    background-color: var(--adasi-alert-cancel-active-bg);
+    color: var(--adasi-alert-text);
 }
 
 .adasi-alert-btn--primary {
@@ -409,13 +425,22 @@ dialog.ui-native-dialog.ui-infor-dialog.adasi-alert-dialog > .modal-dialog > .mo
 }
 
 .adasi-alert-btn--success:hover:not(:disabled) {
-    filter: brightness(0.95);
+    background-color: var(--adasi-alert-success-hover);
+    border-color: var(--adasi-alert-success-hover);
 }
 
 .adasi-alert-btn--secondary {
-    background-color: var(--md-secondary-container, var(--adasi-alert-header-surface));
-    border-color: var(--adasi-alert-border);
-    color: var(--md-on-secondary-container, var(--adasi-alert-text));
+    background-color: var(--adasi-alert-secondary-bg);
+    border-color: var(--adasi-alert-secondary-border);
+    color: var(--adasi-alert-secondary-text);
+}
+
+.adasi-alert-btn--secondary:hover:not(:disabled) {
+    background-color: var(--adasi-alert-secondary-hover-bg);
+}
+
+.adasi-alert-btn--secondary:active:not(:disabled) {
+    background-color: var(--adasi-alert-secondary-active-bg);
 }
 
 .adasi-alert-spinner {
@@ -446,7 +471,7 @@ dialog.ui-native-dialog.ui-infor-dialog.adasi-alert-dialog > .modal-dialog > .mo
     }
 }
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 991.98px) {
     .adasi-alert-close {
         height: 2.75rem;
         width: 2.75rem;

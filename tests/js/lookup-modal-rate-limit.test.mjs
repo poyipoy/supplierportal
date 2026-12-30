@@ -120,3 +120,119 @@ test('rate-limit retry cancels a pending timer when the user reloads or closes t
     retry.cancel();
     assert.deepEqual(cleared, [42], 'cancelled once, idempotent afterwards');
 });
+
+test('fetchLookupBlock accepts valid rows[] (empty, entity, export lookup) and rejects malformed HTTP 200 payloads', async () => {
+    // 1. Valid empty rows[] succeeds
+    const emptyRes = await fetchLookupBlock('/ui/lookups/suppliers', undefined, {
+        fetchImpl: async () => response({ body: { entity: 'suppliers', rows: [], pagination: { total: 0 } } }),
+        win: null,
+    });
+    assert.deepEqual(emptyRes.rows, []);
+    assert.equal(emptyRes.total, 0);
+
+    // 2. Valid export document lookup rows[] succeeds
+    const exportRes = await fetchLookupBlock('/exports/document-lookup?export_key=purchasing.po', undefined, {
+        fetchImpl: async () => response({
+            body: {
+                entity: 'export_documents',
+                rows: [{ value: 'PO/12/2026/001', label: 'PO/12/2026/001', cells: { po_number: 'PO/12/2026/001' } }],
+                pagination: { total: 1 },
+            },
+        }),
+        win: null,
+    });
+    assert.equal(exportRes.rows.length, 1);
+    assert.equal(exportRes.rows[0].value, 'PO/12/2026/001');
+    assert.equal(exportRes.total, 1);
+
+    // 3. Corrupted JSON rejects
+    await assert.rejects(
+        fetchLookupBlock('/ui/lookups/suppliers', undefined, {
+            fetchImpl: async () => ({
+                status: 200,
+                ok: true,
+                headers: { get: () => null },
+                json: async () => { throw new SyntaxError('Unexpected end of JSON'); },
+            }),
+            win: null,
+        }),
+        SyntaxError,
+    );
+
+    // 4. Malformed HTTP 200 payloads (missing rows, AG Grid data[], non-array rows, non-object row elements, null, array) MUST reject
+    const malformedBodies = [
+        {},
+        null,
+        [],
+        { data: [{ value: 'wrong-contract-key' }], pagination: { total: 1 } },
+        { rows: null, pagination: { total: 0 } },
+        { rows: 'not-an-array', pagination: { total: 1 } },
+        { rows: { 0: { value: 'a' } }, pagination: { total: 1 } },
+        { rows: [null], pagination: { total: 1 } },
+        { rows: ['bad-row'], pagination: { total: 1 } },
+    ];
+    for (const body of malformedBodies) {
+        await assert.rejects(
+            fetchLookupBlock('/ui/lookups/suppliers', undefined, {
+                fetchImpl: async () => response({ body }),
+                win: null,
+            }),
+            /Invalid lookup response/,
+            `Malformed payload ${JSON.stringify(body)} must reject instead of returning silent empty`,
+        );
+    }
+
+    // 5. Valid rows[] when pagination is omitted must NOT drop rows to total=0
+    const noPaginationWindow = createLookupRecordWindow({
+        blockSize: LOOKUP_BLOCK_SIZE,
+        fetchBlock: async () => fetchLookupBlock('/ui/lookups/suppliers', undefined, {
+            fetchImpl: async () => response({ body: { rows: [{ value: 's1' }, { value: 's2' }] } }),
+            win: null,
+        }),
+    });
+    const noPaginationRes = await noPaginationWindow.load(0, 20);
+    assert.deepEqual(noPaginationRes.rows.map((r) => r.value), ['s1', 's2']);
+    assert.equal(noPaginationRes.total, 2);
+
+    // 6. Unsafe or cross-origin lookup URLs must be rejected before invoking fetchImpl
+    let unsafeCalled = false;
+    const portalWin = { location: { origin: 'https://portal.test' } };
+    for (const badUrl of ['https://evil.test/ui/lookups/suppliers', '//evil.test/x', '/\\evil.test/x', 'javascript:alert(1)']) {
+        await assert.rejects(
+            fetchLookupBlock(badUrl, undefined, {
+                fetchImpl: async () => { unsafeCalled = true; return response({ body: { rows: [] } }); },
+                win: portalWin,
+            }),
+            /Invalid lookup URL/,
+            `fetchLookupBlock must refuse unsafe URL ${badUrl}`,
+        );
+    }
+    assert.equal(unsafeCalled, false);
+});
+
+test('createLookupRecordWindow does not cache failed malformed blocks and recovers cleanly on retry/reset', async () => {
+    let attempt = 0;
+    const win = createLookupRecordWindow({
+        blockSize: LOOKUP_BLOCK_SIZE,
+        fetchBlock: async (page) => {
+            attempt += 1;
+            if (attempt === 1) {
+                return fetchLookupBlock(`/ui/lookups/suppliers?page=${page}`, undefined, {
+                    fetchImpl: async () => response({ body: { data: [{ value: 'bad-key' }] } }),
+                    win: null,
+                });
+            }
+            return fetchLookupBlock(`/ui/lookups/suppliers?page=${page}`, undefined, {
+                fetchImpl: async () => response({ body: { rows: [{ value: 'sup1' }, { value: 'sup2' }], pagination: { total: 2 } } }),
+                win: null,
+            });
+        },
+    });
+
+    await assert.rejects(win.load(0, 20), /Invalid lookup response/);
+    assert.equal(win.total, null, 'failed fetch must not poison cached total');
+
+    const recovered = await win.load(0, 20);
+    assert.deepEqual(recovered.rows.map((r) => r.value), ['sup1', 'sup2']);
+    assert.equal(recovered.total, 2);
+});

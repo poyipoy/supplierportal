@@ -25,7 +25,7 @@
         >
             <x-slot:actions>
                 <x-ui.button :href="route('supplier.announcements.index')" variant="outline" size="sm">
-                    <x-ui.icon name="arrow-left" />
+                    <x-ui.icon name="arrow-left" size="sm" />
                     <span>{{ __('supplier.copy.back_to_announcements') }}</span>
                 </x-ui.button>
             </x-slot:actions>

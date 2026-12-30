@@ -512,7 +512,7 @@
                                 <h2 class="modal-title tw:text-ui-base tw:font-bold" id="updateProgressModalLabel{{ $p['award_id'] }}">
                                     {{ __('common.final_review.update_progress', ['material' => $p['material_name']]) }}
                                 </h2>
-                                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('supplier.copy.close') }}"></button>
+                                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('supplier.copy.close')" data-ui-modal-close />
                             </div>
                             <div class="modal-body">
                                 <div class="ui-alert tw:flex tw:items-start tw:gap-2 tw:rounded-ui-md tw:border tw:border-primary/40 tw:bg-primary-container tw:text-primary-container-foreground tw:py-2.5 tw:px-3 tw:text-ui-xs tw:mb-3 tw:text-pretty">
@@ -578,7 +578,7 @@
                         <h2 class="modal-title tw:text-ui-base tw:font-bold" id="bulkUpdateProgressModalLabel">
                             {{ __('supplier.copy.bulk_update_material_progress') }}
                         </h2>
-                        <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('supplier.copy.close') }}"></button>
+                        <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('supplier.copy.close')" data-ui-modal-close />
                     </div>
                     <div class="modal-body">
                         <div class="ui-alert tw:rounded-ui-md tw:border tw:border-primary/40 tw:bg-primary-container tw:text-primary-container-foreground tw:py-2.5 tw:px-3 tw:text-ui-xs tw:mb-3" role="status" aria-live="polite">
@@ -642,7 +642,7 @@
                 <h2 class="modal-title tw:text-ui-base tw:font-bold" id="progressHistoryModalLabel">
                     {{ __('supplier.copy.material_progress_history') }}
                 </h2>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('supplier.copy.close') }}"></button>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('supplier.copy.close')" data-ui-modal-close />
             </div>
             <div class="modal-body" id="progressHistoryModalBody">
                 <x-ui.inline-loader :label="__('supplier.copy.loading_history')" class="tw:py-6" />

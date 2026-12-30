@@ -28,7 +28,7 @@
 
     <div class="tw:grid tw:grid-cols-1 tw:gap-3 tw:sm:grid-cols-2">
         <button type="button" data-error-action="back" data-error-fallback="{{ url('/') }}"
-            class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:px-4 tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container">
+            class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-transparent tw:px-4 tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container">
             <x-ui.icon name="arrow-left" size="sm" />
             <span>{{ __('common.actions.back') }}</span>
         </button>

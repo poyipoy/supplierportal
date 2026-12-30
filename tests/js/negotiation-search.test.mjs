@@ -113,6 +113,7 @@ function createSearchDom() {
             return !event.defaultPrevented;
         }
         click() { this.dispatchEvent({ type: 'click' }); }
+        focus() { doc.activeElement = this; }
         matchesSimple(sel) {
             let rest = sel.trim();
             const tagMatch = rest.match(/^[a-zA-Z0-9_-]+/);
@@ -162,6 +163,7 @@ function createSearchDom() {
 
     const doc = {
         baseURI: 'https://portal.example.test/purchasing/conversations/conv1',
+        activeElement: null,
         createElement: (tag) => new MockNode(1, tag),
         createTextNode: (text) => {
             const n = new MockNode(3);
@@ -350,6 +352,7 @@ test('mountNegotiationAttachments renders safe download links, format-checked la
                         size: 20480,
                         sender: 'Supplier User',
                         created_at: '2026-12-18T02:00:00Z',
+                        created_at_display: 'Fri, 18/12/2026, 09:00 WIB',
                         message_id: 77,
                         url: '/attachments/att-1',
                         format_checked: true,
@@ -376,13 +379,170 @@ test('mountNegotiationAttachments renders safe download links, format-checked la
     const links = mount.querySelectorAll('a[data-neg-att-download]');
     assert.equal(links.length, 1, 'Unsafe javascript: URL must be rejected');
     assert.match(links[0].href, /\/attachments\/att-1$/);
+    assert.equal(links[0].classList.contains('ui-data-action'), true);
+    assert.equal(links[0].classList.contains('ui-data-action--primary'), true);
+    assert.equal(links[0].getAttribute('aria-label'), 'Download: quote-sheet.pdf');
     assert.match(mount.textContent, /File format inspected/i);
+    assert.match(mount.textContent, /Fri, 18\/12\/2026, 09:00 WIB/);
+    assert.doesNotMatch(mount.textContent, /2026-12-18T02:00:00Z/, 'Must render localized created_at_display instead of raw ISO');
     assert.doesNotMatch(mount.textContent, /virus[- ]?free/i);
+
+    const actionsTh = mount.querySelector('th.neg-att__actions-col');
+    assert.ok(actionsTh);
+    assert.equal(actionsTh.getAttribute('scope'), 'col');
+    assert.equal(actionsTh.classList.contains('tw:text-right'), true);
+
+    // <td> must remain a table-cell (.neg-att__actions-cell) wrapping an inner .neg-att__actions flex container.
+    const actionsTd = mount.querySelector('td.neg-att__actions-cell');
+    assert.ok(actionsTd);
+    assert.equal(actionsTd.classList.contains('neg-att__actions'), false, 'Do not apply display:flex .neg-att__actions directly to <td>');
+    assert.ok(actionsTd.querySelector('div.neg-att__actions'));
+
+    const jumpBtn = mount.querySelector('[data-neg-att-jump]');
+    assert.ok(jumpBtn);
+    assert.equal(jumpBtn.classList.contains('ui-data-action'), true);
+    assert.equal(jumpBtn.getAttribute('aria-label'), 'View in conversation: quote-sheet.pdf');
+    jumpBtn.click();
+    assert.equal(jumpedMessageId, 77);
+
+    ctrl.destroy();
+});
+
+test('search preserves input focus during debounce and stepping, handles IME-safe Enter/Shift+Enter/Escape, and clears highlights cleanly', async () => {
+    const doc = createSearchDom();
+    const mount = doc.createElement('div');
+    const timers = [];
+    const clock = {
+        now: () => 5000,
+        setTimeout: (fn, ms) => {
+            const entry = { fn, ms, cancelled: false };
+            timers.push(entry);
+            return entry;
+        },
+        clearTimeout: (entry) => { if (entry) entry.cancelled = true; },
+    };
+
+    const jumps = [];
+    const queries = [];
+    let fetchCount = 0;
+
+    const ctrl = mountNegotiationSearch(mount, {
+        searchUrl: '/conversations/conv1/messages/search',
+        clock,
+        documentObj: doc,
+        onQueryApplied: (q) => queries.push(q),
+        onJumpToMessage: async (msgId, _msg, _q, opts) => {
+            jumps.push({ msgId, focusMessage: opts?.focusMessage });
+        },
+        fetchImpl: async () => {
+            fetchCount += 1;
+            return {
+                ok: true,
+                status: 200,
+                headers: { get: () => null },
+                json: async () => ({
+                    messages: [{ id: 50, body: 'test one' }, { id: 40, body: 'test two' }],
+                    total: 2,
+                    has_more: false,
+                    next_cursor: null,
+                }),
+            };
+        },
+    });
+
+    const input = mount.querySelector('[data-neg-search-input]');
+    input.focus();
+    assert.equal(doc.activeElement, input);
+
+    input.value = 'test';
+    input.dispatchEvent({ type: 'input' });
+    await timers[timers.length - 1].fn();
+
+    assert.equal(fetchCount, 1);
+    assert.deepEqual(jumps, [{ msgId: 50, focusMessage: false }]);
+    assert.equal(doc.activeElement, input, 'Debounced search must never steal focus from search input');
+
+    // IME composition Enter must not trigger stepping or re-fetching.
+    input.dispatchEvent({ type: 'keydown', key: 'Enter', isComposing: true, keyCode: 13 });
+    input.dispatchEvent({ type: 'keydown', key: 'Enter', isComposing: false, keyCode: 229 });
+    assert.equal(jumps.length, 1);
+    assert.equal(fetchCount, 1);
+
+    // Enter with unchanged query advances to next hit without re-fetching.
+    input.dispatchEvent({ type: 'keydown', key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13 });
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(fetchCount, 1);
+    assert.deepEqual(jumps[1], { msgId: 40, focusMessage: false });
+    assert.equal(doc.activeElement, input);
+
+    // Shift+Enter steps back to previous hit without losing focus.
+    input.dispatchEvent({ type: 'keydown', key: 'Enter', shiftKey: true, isComposing: false, keyCode: 13 });
+    await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual(jumps[2], { msgId: 50, focusMessage: false });
+    assert.equal(doc.activeElement, input);
+
+    // Escape clears search query & highlights while retaining focus in the input.
+    input.dispatchEvent({ type: 'keydown', key: 'Escape' });
+    assert.equal(input.value, '');
+    assert.equal(mount.querySelector('[data-neg-search-count]').textContent, '');
+    assert.equal(queries[queries.length - 1], '');
+    assert.equal(doc.activeElement, input);
+
+    ctrl.destroy();
+});
+
+test('mountNegotiationAttachments displays error and retry state on failure and requests explicit focusMessage on jump', async () => {
+    const doc = createSearchDom();
+    const mount = doc.createElement('div');
+    const jumpCalls = [];
+    let failOnce = true;
+
+    const ctrl = mountNegotiationAttachments(mount, {
+        attachmentsUrl: '/conversations/conv1/attachments',
+        documentObj: doc,
+        onJumpToMessage: (id, opts) => { jumpCalls.push({ id, opts }); },
+        fetchImpl: async () => {
+            if (failOnce) {
+                failOnce = false;
+                return { ok: false, status: 500, json: async () => ({}) };
+            }
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    attachments: [{
+                        id: 'att-9',
+                        name: 'drawing.pdf',
+                        type: 'application/pdf',
+                        size: 4096,
+                        sender: 'Buyer',
+                        created_at: '2026-12-18T02:00:00Z',
+                        message_id: 91,
+                        url: '/attachments/att-9',
+                        format_checked: true,
+                    }],
+                    has_more: false,
+                    next_cursor: null,
+                }),
+            };
+        },
+    });
+
+    await ctrl.load();
+    const stateEl = mount.querySelector('[data-neg-att-state]');
+    assert.ok(stateEl && !stateEl.hidden);
+    assert.equal(stateEl.getAttribute('role'), 'alert');
+    const retryBtn = mount.querySelector('[data-neg-att-retry]');
+    assert.ok(retryBtn, 'Failed attachments load must expose an inline Retry button');
+
+    retryBtn.click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(stateEl.hidden, true);
 
     const jumpBtn = mount.querySelector('[data-neg-att-jump]');
     assert.ok(jumpBtn);
     jumpBtn.click();
-    assert.equal(jumpedMessageId, 77);
+    assert.deepEqual(jumpCalls, [{ id: 91, opts: { focusMessage: true } }]);
 
     ctrl.destroy();
 });

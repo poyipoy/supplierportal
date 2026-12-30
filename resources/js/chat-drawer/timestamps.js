@@ -71,3 +71,15 @@ export function formatChatFallback(date, { timezone, timezoneLabel }) {
         time: `${weekday('short')}, ${formattedDate}, ${clock} ${zoneLabel}`,
     };
 }
+
+/** Compact clock-and-zone label extracted from time_short or full regional chat timestamp. */
+export function extractShortChatTime(fullTime, shortTime = '') {
+    if (typeof shortTime === 'string' && shortTime.trim() !== '') {
+        return shortTime.trim();
+    }
+    const raw = String(fullTime ?? '').trim();
+    if (raw === '') return '';
+    const segments = raw.split(', ');
+    const last = segments[segments.length - 1] ?? raw;
+    return /\d{1,2}:\d{2}/.test(last) ? last.trim() : raw;
+}

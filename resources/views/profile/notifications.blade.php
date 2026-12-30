@@ -234,7 +234,7 @@
                                 @foreach($filterOptions as $filterValue => $filterLabel)
                                     <button
                                         type="button"
-                                        class="ui-focus-ring ui-motion tw:relative tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:shrink-0 tw:items-center tw:justify-center tw:gap-1.5 tw:whitespace-nowrap tw:max-sm:whitespace-normal tw:max-sm:px-2 tw:max-sm:py-1 tw:max-sm:text-center tw:border tw:border-outline tw:bg-surface tw:px-3 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container tw:first:rounded-l-ui-sm tw:last:rounded-r-ui-sm tw:[&:not(:first-child)]:-ml-px tw:aria-pressed:z-10 tw:aria-pressed:border-primary tw:aria-pressed:bg-primary tw:aria-pressed:text-on-primary"
+                                        class="ui-focus-ring ui-motion tw:relative tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:shrink-0 tw:items-center tw:justify-center tw:gap-1.5 tw:whitespace-nowrap tw:max-sm:whitespace-normal tw:max-sm:px-2 tw:max-sm:py-1 tw:max-sm:text-center tw:border tw:border-outline-strong tw:bg-surface tw:px-3 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container tw:first:rounded-l-ui-sm tw:last:rounded-r-ui-sm tw:[&:not(:first-child)]:-ml-px tw:aria-pressed:z-10 tw:aria-pressed:border-primary tw:aria-pressed:bg-primary tw:aria-pressed:text-on-primary"
                                         aria-pressed="{{ $loop->first ? 'true' : 'false' }}"
                                         :aria-pressed="filterPressedAttr('{{ $filterValue }}')"
                                         @click="setFilter('{{ $filterValue }}')"
@@ -253,7 +253,7 @@
                                     aria-controls="notificationQuickSetupPopover"
                                     aria-haspopup="menu"
                                     aria-expanded="false"
-                                    class="ui-focus-ring ui-motion tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:cursor-pointer tw:select-none tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container"
+                                    class="ui-focus-ring ui-motion tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:cursor-pointer tw:select-none tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container"
                                 >
                                     <x-ui.icon name="sliders-horizontal" size="xs" />
                                     <span>{{ __('notifications.preferences.quick_setup') }}</span>
@@ -465,10 +465,9 @@
                     <x-ui.button
                         type="button"
                         variant="ghost"
-                        size="sm"
                         x-on:click="openResetDialog()"
                     >
-                        <x-ui.icon name="rotate-ccw" size="xs" />
+                        <x-ui.icon name="rotate-ccw" size="sm" />
                         <span>{{ __('notifications.preferences.reset') }}</span>
                     </x-ui.button>
                     <span class="tw:hidden tw:sm:inline-block tw:h-4 tw:w-px tw:bg-outline-variant" aria-hidden="true"></span>
@@ -537,7 +536,7 @@
                             </div>
                             <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
                                 @if(\Illuminate\Support\Facades\Route::has($conversationRouteName))
-                                    <x-ui.button :href="route($conversationRouteName, $mutedConversation)" variant="ghost" size="sm">
+                                    <x-ui.button :href="route($conversationRouteName, $mutedConversation)" variant="outline-primary" size="sm">
                                         {{ __('notifications.preferences.open_conversation') }}
                                     </x-ui.button>
                                 @endif
@@ -545,7 +544,7 @@
                                     @csrf
                                     @method('DELETE')
                                     <x-ui.button type="submit" variant="outline" size="sm">
-                                        <x-slot:leading><x-ui.icon name="bell-ring" size="xs" /></x-slot:leading>
+                                        <x-slot:leading><x-ui.icon name="bell-ring" size="sm" /></x-slot:leading>
                                         {{ __('notifications.preferences.unmute') }}
                                     </x-ui.button>
                                 </form>
@@ -572,7 +571,7 @@
         <x-slot:actions>
             <x-ui.button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 data-close-ui-dialog="reset-notification-preferences"
             >
                 {{ __('common.actions.cancel') }}

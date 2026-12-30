@@ -94,34 +94,35 @@
                         </x-ui.button>
                     </form>
                 @elseif(! $isCancelled && $isOwner && $pr->status === 'rejected')
-                    <x-ui.button :href="\App\Support\PurchasingNavigation::toRoute('purchasing.requisitions.edit', $pr)" variant="danger" size="sm">
+                    <x-ui.button :href="\App\Support\PurchasingNavigation::toRoute('purchasing.requisitions.edit', $pr)" variant="primary" size="sm">
                         <x-ui.icon name="rotate-ccw" size="sm" />
                         <span>{{ __('purchasing.copy.revise_resubmit') }}</span>
                     </x-ui.button>
-                @endif
-                @if($canExtendDeadline)
-                    <x-ui.button variant="outline" size="sm" data-ui-modal-open="#extendDeadlineDialog">
-                        <x-ui.icon name="clock" size="sm" />
-                        <span>{{ __($pr->quotation_deadline_at ? 'purchasing.deadline.extend' : 'purchasing.deadline.set') }}</span>
-                    </x-ui.button>
-                @endif
-                @if($canCancelPr)
-                    <x-ui.button
-                        type="button"
-                        id="btn-cancel-pr"
-                        variant="danger-outline"
-                        size="sm"
-                        data-open-ui-dialog="cancel-pr-dialog"
-                    >
-                        <x-ui.icon name="x-circle" size="sm" />
-                        <span>{{ __('purchasing.copy.cancel_pr') }}</span>
-                    </x-ui.button>
-                @endif
-                @if($canOpenOffers)
-                    <x-ui.button size="sm" data-ui-modal-open="#openOffersDialog" aria-describedby="sealedOffersState" :disabled="! $pr->isQuotationClosed()">
-                        <x-ui.icon name="lock-open" size="sm" />
-                        <span>{{ __('purchasing.sealed.open_button') }}</span>
-                    </x-ui.button>
+                @else
+                    @if($canExtendDeadline)
+                        <x-ui.button variant="outline" size="sm" data-ui-modal-open="#extendDeadlineDialog">
+                            <x-ui.icon name="clock" size="sm" />
+                            <span>{{ __($pr->quotation_deadline_at ? 'purchasing.deadline.extend' : 'purchasing.deadline.set') }}</span>
+                        </x-ui.button>
+                    @endif
+                    @if($canCancelPr)
+                        <x-ui.button
+                            type="button"
+                            id="btn-cancel-pr"
+                            variant="danger-outline"
+                            size="sm"
+                            data-open-ui-dialog="cancel-pr-dialog"
+                        >
+                            <x-ui.icon name="x-circle" size="sm" />
+                            <span>{{ __('purchasing.copy.cancel_pr') }}</span>
+                        </x-ui.button>
+                    @endif
+                    @if($canOpenOffers)
+                        <x-ui.button size="sm" data-ui-modal-open="#openOffersDialog" aria-describedby="sealedOffersState" :disabled="! $pr->isQuotationClosed()">
+                            <x-ui.icon name="lock-open" size="sm" />
+                            <span>{{ __('purchasing.sealed.open_button') }}</span>
+                        </x-ui.button>
+                    @endif
                 @endif
             </x-slot:actions>
             <x-slot:references>
@@ -442,7 +443,7 @@
         </div>
 
         <x-slot:actions>
-            <x-ui.button type="button" variant="outline" data-dialog-initial-focus data-close-ui-dialog="manage-pr-suppliers">{{ __('purchasing.copy.cancel') }}</x-ui.button>
+            <x-ui.button type="button" variant="ghost" data-dialog-initial-focus data-close-ui-dialog="manage-pr-suppliers">{{ __('purchasing.copy.cancel') }}</x-ui.button>
             @if($invitableSuppliers->isNotEmpty())
                 <x-ui.button type="submit" form="add-pr-suppliers-form">
                     <x-ui.icon name="user-plus" size="sm" />
@@ -521,7 +522,7 @@
         </div>
 
         <x-slot:actions>
-            <x-ui.button type="button" variant="outline" data-dialog-initial-focus data-close-ui-dialog="cancel-pr-dialog">
+            <x-ui.button type="button" variant="ghost" data-dialog-initial-focus data-close-ui-dialog="cancel-pr-dialog">
                 {{ __('purchasing.copy.keep_pr') }}
             </x-ui.button>
             <x-ui.button type="submit" form="cancel-pr-form" variant="danger">

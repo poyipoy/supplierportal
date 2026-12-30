@@ -6,7 +6,7 @@
  * (same columns, order and text the user sees), so nothing is fetched and nothing new is exposed.
  *
  * - Opens from the toolbar "Record Details" command on the one checked row (else the last focused row,
- *   so grids without checkboxes can zoom too), or from a row double-click / Enter when the row has no
+ *   so grids without checkboxes can zoom too), or from Enter when the row has no
  *   primary action (wired in adasi-ag-row-commands.js).
  * - First / Previous / Next / Last (and PageUp / PageDown / Home / End) walk the displayed rows,
  *   skipping pinned and totals rows. When the zoomed row was checked, the check follows the record.
@@ -287,7 +287,7 @@ export function createRecordDialogController({
     }
 
     return Object.freeze({
-        /** Opens the zoom on a displayed row node (double-click / Enter fallback). */
+        /** Opens the zoom on a displayed row node (Enter fallback). */
         openNode: (node) => openNode(node, { fromGrid: true }),
         close: hide,
         isOpen,

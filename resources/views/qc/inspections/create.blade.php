@@ -62,7 +62,7 @@
     >
         <x-slot:actions>
             <x-ui.button :href="$listUrl" variant="outline" size="sm">
-                <x-ui.icon name="arrow-left" />
+                <x-ui.icon name="arrow-left" size="sm" />
                 <span>{{ __('qc.copy.back_to_list') }}</span>
             </x-ui.button>
         </x-slot:actions>
@@ -97,10 +97,10 @@
 
         <x-ui.action-bar>
             <x-slot:left>
-                <x-ui.button :href="$listUrl" variant="ghost" size="sm">{{ __('qc.copy.cancel') }}</x-ui.button>
+                <x-ui.button :href="$listUrl" variant="ghost">{{ __('qc.copy.cancel') }}</x-ui.button>
             </x-slot:left>
             <x-slot:right>
-                <x-ui.button type="button" size="sm" id="btnSubmit">
+                <x-ui.button type="button" id="btnSubmit">
                     <x-ui.icon name="save" size="sm" />
                     <span>{{ __('qc.entry.save') }}</span>
                 </x-ui.button>

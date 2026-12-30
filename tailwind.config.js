@@ -118,6 +118,9 @@ export default {
                 'primary-text': 'var(--ui-primary-text)',
                 dialog: 'var(--ui-dialog-bg)',
                 'dialog-divider': 'var(--ui-dialog-divider)',
+                'dialog-footer': 'var(--ui-dialog-footer-bg)',
+                'dialog-ghost-hover': 'var(--ui-dialog-ghost-hover-bg)',
+                'dialog-ghost-active': 'var(--ui-dialog-ghost-active-bg)',
                 'button-primary': {
                     DEFAULT: 'var(--ui-button-primary-bg)',
                     hover: 'var(--ui-button-primary-hover)',
@@ -127,6 +130,16 @@ export default {
                     DEFAULT: 'var(--ui-button-danger-bg)',
                     hover: 'var(--ui-button-danger-hover)',
                     foreground: 'var(--ui-button-danger-fg)',
+                },
+                'button-success': {
+                    DEFAULT: 'var(--ui-button-success-bg)',
+                    hover: 'var(--ui-button-success-hover)',
+                    foreground: 'var(--ui-button-success-fg)',
+                },
+                'button-warning': {
+                    DEFAULT: 'var(--ui-button-warning-bg)',
+                    hover: 'var(--ui-button-warning-hover)',
+                    foreground: 'var(--ui-button-warning-fg)',
                 },
                 'badge-danger': {
                     DEFAULT: 'var(--ui-badge-danger-bg)',

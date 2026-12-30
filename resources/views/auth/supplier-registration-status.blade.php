@@ -16,10 +16,10 @@
 
     <form method="POST" action="{{ route('supplier.registration.logout') }}">
         @csrf
-        <button type="submit" class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:px-3 tw:py-1.5 tw:rounded-ui-xs tw:border tw:border-outline-variant tw:bg-surface tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container">
-            <x-ui.icon name="log-out" size="xs" />
+        <x-ui.button type="submit" variant="outline" size="sm">
+            <x-ui.icon name="log-out" size="sm" />
             <span>{{ __('common.actions.exit') }}</span>
-        </button>
+        </x-ui.button>
     </form>
 </div>
 
@@ -69,10 +69,10 @@
                     <p class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:text-on-surface tw:whitespace-pre-line">{{ $latestAttempt?->reviewer_notes ?: __('registration.revision_fallback') }}</p>
                 </div>
                 <div class="tw:mt-3">
-                    <a href="{{ route('supplier.registration.edit') }}" class="ui-focus-ring ui-motion tw:inline-flex tw:items-center tw:gap-2 tw:px-4 tw:py-2 tw:rounded-ui-sm tw:bg-button-primary tw:text-button-primary-foreground tw:text-ui-sm tw:font-semibold tw:no-underline tw:hover:bg-button-primary-hover">
+                    <x-ui.button :href="route('supplier.registration.edit')" variant="primary" size="lg">
                         <x-ui.icon name="edit" size="sm" />
                         <span>{{ __('registration.update_resubmit') }}</span>
-                    </a>
+                    </x-ui.button>
                 </div>
             </div>
         </div>
@@ -92,10 +92,10 @@
                     {{ __('registration.congratulations', ['email' => $user->email]) }}
                 </p>
                 <div class="tw:mt-3">
-                    <a href="{{ route('login') }}" class="ui-focus-ring ui-motion tw:inline-flex tw:items-center tw:gap-2 tw:px-4 tw:py-2 tw:rounded-ui-sm tw:bg-button-primary tw:text-button-primary-foreground tw:text-ui-sm tw:font-semibold tw:no-underline tw:hover:bg-button-primary-hover">
+                    <x-ui.button :href="route('login')" variant="primary" size="lg">
                         <x-ui.icon name="log-in" size="sm" />
                         <span>{{ __('registration.proceed_login') }}</span>
-                    </a>
+                    </x-ui.button>
                 </div>
             </div>
         </div>
@@ -119,10 +119,10 @@
                     {{ __('registration.identifiers_released') }}
                 </p>
                 <div class="tw:mt-3">
-                    <a href="{{ route('supplier.register') }}" class="ui-focus-ring ui-motion tw:inline-flex tw:items-center tw:gap-2 tw:px-4 tw:py-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:text-on-surface tw:text-ui-sm tw:font-semibold tw:no-underline tw:hover:bg-surface-container">
+                    <x-ui.button :href="route('supplier.register')" variant="outline" size="lg">
                         <x-ui.icon name="refresh-cw" size="sm" />
                         <span>{{ __('registration.register_again') }}</span>
-                    </a>
+                    </x-ui.button>
                 </div>
             </div>
         </div>

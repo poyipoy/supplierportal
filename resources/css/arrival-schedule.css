@@ -263,7 +263,7 @@
     gap: 0.375rem;
     min-block-size: 1.875rem;
     padding: 0.25rem 0.625rem;
-    border: 1px solid var(--md-outline);
+    border: 1px solid var(--md-outline-strong);
     border-radius: var(--ui-radius-control);
     background: var(--md-surface);
     color: var(--md-on-surface);
@@ -718,7 +718,7 @@
 }
 .ui-arrival-inspector__nav [aria-disabled="true"] {
     cursor: not-allowed;
-    opacity: 0.45;
+    opacity: var(--ui-button-disabled-opacity, 0.5);
 }
 
 .ui-arrival-inspector__filter-notice {

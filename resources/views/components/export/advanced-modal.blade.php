@@ -38,7 +38,7 @@
     @unless($externalTriggers)
     <div class="tw:flex tw:items-center tw:gap-2">
         <x-ui.button type="button" :id="$triggerId" variant="outline" size="sm" data-ui-modal-open="#{{ $uid }}" data-export-open>
-            <x-ui.icon name="file-spreadsheet" />{{ __('exports.advanced.title') }}
+            <x-ui.icon name="file-spreadsheet" size="sm" />{{ __('exports.advanced.title') }}
         </x-ui.button>
         <x-ui.button type="button" variant="outline" size="sm" data-export-quick><x-ui.icon name="download" size="sm" />{{ __('exports.advanced.quick') }}</x-ui.button>
     </div>

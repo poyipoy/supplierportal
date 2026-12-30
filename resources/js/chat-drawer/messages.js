@@ -1,6 +1,6 @@
 import { avatarHtml, byId, escapeHtml, loadFailureHtml, renderInlineLoading } from './html.js';
 import { conversationUrl } from './requests.js';
-import { formatChatFallback } from './timestamps.js';
+import { extractShortChatTime, formatChatFallback } from './timestamps.js';
 
 const POLL_INTERVAL = 8000;
 const NEAR_BOTTOM = 72;
@@ -16,17 +16,24 @@ export function normalizeMessage(message, config) {
         fallback = formatChatFallback(Number.isNaN(createdAt.getTime()) ? new Date() : createdAt, config);
     }
 
+    const resolvedTime = hasTime ? message.time : fallback.time;
+    const isMe = Boolean(message.is_me);
+    const type = message.type || 'text';
+    const senderName = message.sender_name || (message.sender ? message.sender.name : config.copy.user);
+
     return {
         id: Number(message.id),
-        senderName: message.sender_name || (message.sender ? message.sender.name : config.copy.user),
+        senderKey: message.sender_key || (type === 'system' ? 'system' : `${isMe ? '1' : '0'}:${senderName}`),
+        senderName,
         senderAvatarUrl: message.sender?.avatar_url || message.sender_avatar_url || null,
-        type: message.type || 'text',
+        type,
         body: message.body || '',
-        isMe: Boolean(message.is_me),
+        isMe,
         createdAtIso: message.created_at || '',
         businessDate: hasBusinessDate ? message.business_date : fallback.dateKey,
         businessDateLabel: hasDateLabel ? message.business_date_label : fallback.dateLabel,
-        time: hasTime ? message.time : fallback.time,
+        time: resolvedTime,
+        timeShort: extractShortChatTime(resolvedTime, message.time_short),
     };
 }
 
@@ -98,29 +105,78 @@ export function createMessageList({ config, chat, panel }) {
     }
 
     function messageHtml(message, normalized) {
-        const { isMe, senderName } = normalized;
-        const side = isMe ? 'is-me' : 'is-partner';
-        const avatar = !isMe && normalized.type !== 'system'
-            ? avatarHtml(senderName, normalized.senderAvatarUrl, 'tw:h-6 tw:w-6 tw:text-ui-xs tw:mt-0.5')
+        const { isMe, senderName, senderKey, time, timeShort } = normalized;
+        const visibility = message.visibility === 'internal' ? 'internal' : 'external';
+        const isInternal = visibility === 'internal';
+        const isSystem = normalized.type === 'system';
+        const fullTimeAttr = time
+            ? ` data-ui-tooltip="${escapeHtml(time)}" aria-label="${escapeHtml(time)}"`
             : '';
 
-        return `
-            <div class="chat-message-row ${side} ${isMe ? 'tw:justify-end' : 'tw:justify-start'} tw:gap-2 tw:items-start" data-message-id="${normalized.id}">
-                ${avatar}
-                <div class="chat-message-stack ${isMe ? 'tw:items-end' : 'tw:items-start'}">
-                    <div class="chat-message-bubble ${side}">
-                        ${message.visibility === 'internal' ? `<div class="tw:text-ui-xs tw:font-semibold">${escapeHtml(copy.internal_note)}</div>` : ''}
+        if (isSystem) {
+            return `
+                <div class="chat-message-row chat-message-row--system" data-message-id="${normalized.id}" data-sender-key="system" data-side="system" data-visibility="${visibility}" data-msg-type="system">
+                    <div class="chat-system-pill">
+                        <span class="tw:sr-only">${escapeHtml(senderName)}</span>
                         ${normalized.body ? `<div class="chat-message-text">${escapeHtml(normalized.body)}</div>` : ''}
                         ${attachmentsHtml(message.attachments)}
+                        ${time ? `<time class="chat-message-meta__time ui-tabular-nums" datetime="${escapeHtml(normalized.createdAtIso)}"${fullTimeAttr}>${escapeHtml(timeShort)}</time>` : ''}
                     </div>
-                    <div class="chat-message-meta ${side} ${isMe ? 'tw:text-end' : 'tw:text-start'}">
-                        ${isMe ? '' : `<span class="chat-message-meta__sender">${escapeHtml(senderName)}</span><span aria-hidden="true"> &middot; </span>`}
-                        <time class="chat-message-meta__time ui-tabular-nums" datetime="${escapeHtml(normalized.createdAtIso)}">${escapeHtml(normalized.time)}</time>
-                        ${readReceiptHtml(message, icons.read)}
+                </div>
+            `;
+        }
+
+        const side = isMe ? 'is-me' : 'is-partner';
+        const sideKey = isMe ? 'own' : 'other';
+        const avatarCol = !isMe
+            ? `<div class="chat-message-avatar-col" aria-hidden="true"><span class="chat-message-avatar-visual">${avatarHtml(senderName, normalized.senderAvatarUrl, 'tw:h-6 tw:w-6 tw:text-ui-xs chat-message-avatar')}</span></div>`
+            : '';
+        const srSender = isMe && copy.you
+            ? `<span class="tw:sr-only">${escapeHtml(senderName)} (${escapeHtml(copy.you)})</span>`
+            : `<span class="tw:sr-only">${escapeHtml(senderName)}</span>`;
+        const internalBadge = isInternal
+            ? `<span class="chat-message-internal-badge">${icons.lock || ''}<span>${escapeHtml(copy.internal_note)}</span></span>`
+            : '';
+        const headerHtml = isMe
+            ? (isInternal ? `<div class="chat-message-head chat-message-header-visible">${internalBadge}</div>` : '')
+            : `<div class="chat-message-head chat-message-header-visible"><span class="chat-message-meta__sender">${escapeHtml(senderName)}</span>${internalBadge}</div>`;
+        const receipt = isMe && !isInternal ? readReceiptHtml(message, icons.read) : '';
+
+        return `
+            <div class="chat-message-row ${side}${isInternal ? ' chat-message-row--internal' : ''}" data-message-id="${normalized.id}" data-sender-key="${escapeHtml(senderKey)}" data-side="${sideKey}" data-visibility="${visibility}" data-msg-type="${escapeHtml(normalized.type)}">
+                ${avatarCol}
+                <div class="chat-message-bubble ${side}${isInternal ? ' chat-message-bubble--internal' : ''}">
+                    ${srSender}
+                    ${headerHtml}
+                    ${normalized.body ? `<div class="chat-message-text">${escapeHtml(normalized.body)}</div>` : ''}
+                    ${attachmentsHtml(message.attachments)}
+                    <div class="chat-message-footer">
+                        <time class="chat-message-meta__time ui-tabular-nums" datetime="${escapeHtml(normalized.createdAtIso)}"${fullTimeAttr}>${escapeHtml(timeShort)}</time>
+                        ${receipt}
                     </div>
                 </div>
             </div>
         `;
+    }
+
+    function syncDrawerDayGrouping(list) {
+        let prevSignature = null;
+        for (const row of list.children) {
+            if (!row.classList?.contains('chat-message-row')) continue;
+            const side = row.dataset.side || '';
+            const visibility = row.dataset.visibility || 'external';
+            const msgType = row.dataset.msgType || 'text';
+            const senderKey = row.dataset.senderKey || '';
+            const isSystem = side === 'system' || msgType === 'system';
+            const signature = isSystem ? null : `${senderKey}|${side}|${visibility}`;
+            const isGrouped = signature !== null && signature === prevSignature;
+            prevSignature = signature;
+            row.classList.toggle('chat-message-row--grouped', isGrouped);
+            const avatarVisual = row.querySelector?.('.chat-message-avatar-visual');
+            if (avatarVisual) avatarVisual.hidden = isGrouped;
+            const headerVisible = row.querySelector?.('.chat-message-header-visible');
+            if (headerVisible) headerVisible.hidden = isGrouped && visibility !== 'internal';
+        }
     }
 
     /** Adds a message in id order within its day; returns false when it was already there. */
@@ -138,6 +194,7 @@ export function createMessageList({ config, chat, panel }) {
         const html = messageHtml(message, normalized);
         if (nextMessage) nextMessage.insertAdjacentHTML('beforebegin', html);
         else list.insertAdjacentHTML('beforeend', html);
+        syncDrawerDayGrouping(list);
         return true;
     }
 

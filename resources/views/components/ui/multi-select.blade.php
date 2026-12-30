@@ -123,7 +123,7 @@
         'eventName' => $eventName ?? '',
     ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) !!}</script>
     @if($label)
-        <label id="{{ $resolvedId }}-label" for="{{ $resolvedId }}" class="{{ $labelClass }}" @mousedown.prevent @click.prevent="focusTrigger()">
+        <label id="{{ $resolvedId }}-label" for="{{ $resolvedId }}" class="{{ $labelClass }}" @mousedown.prevent @click.prevent>
             {{ $label }}
             @if($required)<span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>@endif
         </label>
@@ -389,7 +389,7 @@
                 @click="close(true)"
                 class="tw:shrink-0"
             >
-                <x-ui.icon name="check" size="sm" class="tw:me-1" /> {{ __('common.review.done') }}
+                <x-ui.icon name="check" size="sm" /> {{ __('common.review.done') }}
             </x-ui.button>
         </div>
     </div>

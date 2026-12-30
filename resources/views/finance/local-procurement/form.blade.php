@@ -193,7 +193,7 @@
                                 {{ __('local_procurement.surface.po_amount_cap') }} <span class="tw:text-error">*</span>
                             </label>
                             <div class="ui-input-group ui-input-group--sm">
-                                <span class="ui-input-group__text tw:font-semibold tw:text-on-surface-variant">Rp</span>
+                                <span class="ui-input-group-text tw:font-semibold">Rp</span>
                                 <input
                                     type="number"
                                     name="total_amount"
@@ -203,6 +203,8 @@
                                     class="ui-input ui-input--sm ui-tabular-nums @error('total_amount') is-invalid @enderror"
                                     value="{{ $initialAmount }}"
                                     placeholder="0.00"
+                                    data-grouped-amount
+                                    data-min-message="{{ $isLocked && $activeInvoicedTotal > 0 ? __('finance.closure.plafon_minimum', ['amount' => $regionalFormatter->money($activeInvoicedTotal, 2)]) : __('validation.gt.numeric', ['attribute' => __('local_procurement.surface.po_amount_cap'), 'value' => 0]) }}"
                                     required
                                 >
                             </div>
@@ -296,12 +298,12 @@
                         {{-- Tombol Aksi --}}
                         <div class="tw:space-y-2 tw:pt-1">
                             <x-ui.button type="submit" variant="primary" class="tw:w-full tw:justify-center">
-                                <x-ui.icon name="check" size="sm" class="tw:me-1" />
+                                <x-ui.icon name="check" size="sm" />
                                 <span>{{ $isEdit ? __('local_procurement.surface.po_update') : __('local_procurement.surface.po_save') }}</span>
                             </x-ui.button>
 
                             <x-ui.button :href="route($routePrefix.'.index')" variant="outline" class="tw:w-full tw:justify-center">
-                                <x-ui.icon name="x" size="sm" class="tw:me-1" />
+                                <x-ui.icon name="x" size="sm" />
                                 <span>{{ __('common.labels_review.cancel') }}</span>
                             </x-ui.button>
                         </div>

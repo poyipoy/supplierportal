@@ -641,7 +641,7 @@
                 <div class="modal-content">
                     <div class="modal-header">
                         <h2 id="gaApproveTitle" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('ga.ga_approval.modals.approve_title') }}</h2>
-                        <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                        <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
                     </div>
                     <div class="modal-body tw:space-y-4 tw:text-ui-xs">
                         <p class="tw:m-0 tw:text-on-surface">{{ $approveConsequence }}</p>
@@ -695,7 +695,7 @@
                         <h2 id="gaRejectTitle" class="modal-title tw:text-ui-lg tw:font-bold">
                             {{ $isSettlementSubject ? __('ga.ga_approval.modals.return_title') : __('ga.ga_approval.modals.reject_title') }}
                         </h2>
-                        <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                        <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
                     </div>
                     <div class="modal-body tw:space-y-4 tw:text-ui-xs">
                         <x-ui.alert :tone="$isSettlementSubject ? 'warning' : 'error'">{{ $rejectConsequence }}</x-ui.alert>

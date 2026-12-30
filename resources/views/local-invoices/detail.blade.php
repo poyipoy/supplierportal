@@ -111,10 +111,8 @@
                 <x-ui.button type="button" variant="primary" size="sm" data-ui-modal-open="#rescheduleDeliveryModal">
                     <x-ui.icon name="calendar" size="sm" /> {{ __('local_invoice.reschedule.action') }}
                 </x-ui.button>
-            @endif
-
-            {{-- Quick action for Supplier on Revision --}}
-            @if(($invoice->isRecoverable() || $invoice->status === 'NEED_REVISION') && auth()->user()->isSupplier())
+            @elseif(($invoice->isRecoverable() || $invoice->status === 'NEED_REVISION') && auth()->user()->isSupplier())
+                {{-- Quick action for Supplier on Revision --}}
                 @can('resubmit', $invoice)
                     <x-ui.button :href="route('local-supplier.invoices.revision', $invoice)" variant="primary" size="sm">
                         <x-ui.icon name="file-edit" size="sm" />
@@ -268,7 +266,7 @@
                             </span>
                             @if($adasiAccNo)
                                 <button type="button"
-                                    class="tw:inline-flex tw:items-center tw:gap-1.5 tw:px-2.5 tw:py-1 tw:rounded-ui-sm tw:text-ui-xs tw:font-semibold tw:bg-primary/10 tw:text-primary tw:hover:bg-primary/20 tw:transition-colors"
+                                    class="ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border-0 tw:bg-primary/10 tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:text-primary tw:hover:bg-primary/20 tw:transition-colors"
                                     data-copy-text="{{ $adasiAccNo }}"
                                     title="{{ __('local_invoice.detail.copy_account') }}">
                                     <x-ui.icon name="copy" size="xs" />
@@ -315,7 +313,7 @@
                                             <textarea id="email-draft-text-{{ $invoice->id }}" class="tw:hidden" aria-hidden="true">{{ $fullDraftText }}</textarea>
                                             <div class="dropdown tw:inline-block">
                                                 <button type="button"
-                                                    class="tw:inline-flex tw:items-center tw:gap-1.5 tw:px-2 tw:py-1 tw:rounded-ui-sm tw:text-ui-xs tw:font-semibold tw:bg-primary/10 tw:hover:bg-primary/20 tw:text-primary tw:transition-colors"
+                                                    class="ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border-0 tw:bg-primary/10 tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:text-primary tw:hover:bg-primary/20 tw:transition-colors"
                                                     data-ui-dropdown-trigger
                                                     popovertarget="dd-inv-email-{{ $invoice->id }}"
                                                     aria-controls="dd-inv-email-{{ $invoice->id }}"
@@ -470,7 +468,7 @@
                             <a href="{{ route('attachments.show', $proof) }}"
                                 data-download-pdf
                                 data-no-loader
-                                class="tw:inline-flex tw:items-center tw:gap-1.5 tw:px-2.5 tw:py-1 tw:rounded-ui-sm tw:text-ui-xs tw:font-semibold tw:bg-primary/10 tw:text-primary tw:hover:bg-primary/20 tw:transition-colors tw:shrink-0">
+                                class="ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:bg-primary/10 tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:text-primary tw:no-underline tw:hover:bg-primary/20 tw:transition-colors tw:shrink-0">
                                 <x-ui.icon name="download" size="xs" />
                                 <span>{{ __('local_invoice.actions.download_proof') }}</span>
                             </a>

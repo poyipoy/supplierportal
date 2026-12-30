@@ -79,13 +79,13 @@
 
                 <x-ui.action-bar class="tw:mt-2">
                     <x-slot:left>
-                        <x-ui.button :href="\App\Support\PurchasingNavigation::backUrl('purchasing.claims.index')" variant="ghost" size="sm">
+                        <x-ui.button :href="\App\Support\PurchasingNavigation::backUrl('purchasing.claims.index')" variant="ghost">
                             <x-ui.icon name="arrow-left" size="sm" />
                             <span>{{ __('claims.copy.cancel') }}</span>
                         </x-ui.button>
                     </x-slot:left>
                     <x-slot:right>
-                        <x-ui.button type="submit" variant="primary" size="sm">
+                        <x-ui.button type="submit" variant="primary">
                             <x-ui.icon name="send" size="sm" />
                             <span>{{ __('claims.copy.send_claim_to_supplier') }}</span>
                         </x-ui.button>

@@ -30,19 +30,24 @@ import {
     syncLookupWindowRail,
 } from './lookup-modal-window.js';
 import {
+    buildZoomStateRowEl,
     closePopoverSafely,
     extractDistinctZoomItems,
     filterAndSortZoomRows,
     filterZoomItems,
     formatZoomTitle,
+    hasDuplicateZoomValue,
     hideZoomDialog,
     normalizeZoomCellText,
     normalizeZoomPayload,
     parseZoomI18n,
     queryZoomRefs,
+    rehydrateZoomSelectedRow,
     replaceChildrenCompat,
     safeFocus,
     showZoomDialog,
+    syncZoomActiveRowDom,
+    syncZoomHeaderMetrics,
 } from './infor-search-zoom-model.js';
 import {
     createZoomOperatorMenuController,
@@ -208,15 +213,7 @@ export function openSearchZoomModal({
     const windowSize = () => state.windowSize || FALLBACK_WINDOW_SIZE;
     const maxOffset = () => Math.max(0, state.filteredRows.length - windowSize());
 
-    const syncHeaderMetrics = () => {
-        if (!refs.gridWrap || !refs.theadEl) return;
-        const headRowH = refs.theadEl.querySelector?.('.ui-lookup-modal__head-row')?.offsetHeight || 30;
-        const totalHeadH = refs.theadEl.offsetHeight || headRowH;
-        const hScrollH = refs.tableScroll ? Math.max(0, refs.tableScroll.offsetHeight - refs.tableScroll.clientHeight) : 0;
-        refs.gridWrap.style?.setProperty?.('--ui-lookup-head-row-h', `${headRowH}px`);
-        refs.gridWrap.style?.setProperty?.('--ui-ag-records-top', `${totalHeadH}px`);
-        refs.gridWrap.style?.setProperty?.('--ui-lookup-hscroll-h', `${hScrollH}px`);
-    };
+    const syncHeaderMetrics = () => syncZoomHeaderMetrics(refs);
 
     const syncRail = () => syncLookupWindowRail({
         railEl: refs.railEl,
@@ -244,7 +241,7 @@ export function openSearchZoomModal({
     };
 
     const syncToolbarAndStatus = () => {
-        if (refs.okBtn) refs.okBtn.setAttribute('aria-disabled', state.selectedRow ? 'false' : 'true');
+        if (refs.okBtn) refs.okBtn.setAttribute('aria-disabled', !state.loading && state.selectedRow?.value ? 'false' : 'true');
         const filtered = hasActiveFilters();
         if (refs.filterStatusEl) refs.filterStatusEl.hidden = !filtered;
         if (refs.cornerDot) refs.cornerDot.hidden = !filtered;
@@ -302,17 +299,16 @@ export function openSearchZoomModal({
         },
     });
 
-    const selectRow = (row, index) => {
+    const selectRow = (row, index, selected = true) => {
         state.activeIndex = index;
-        state.selectedRow = row || null;
+        state.selectedRow = selected && row?.value ? row : null;
         renderBody();
         syncToolbarAndStatus();
     };
 
     const commitSelection = (row = state.selectedRow) => {
-        const picked = row || state.windowRows[state.activeIndex] || null;
-        if (!picked?.value) return;
-        const val = picked.value;
+        if (!row?.value) return;
+        const val = row.value;
         teardown(false);
         hideZoomDialog(resolvedDialog, win, 'ok');
         try { resolvedDialog.returnValue = ''; } catch { /* ignore */ }
@@ -320,10 +316,23 @@ export function openSearchZoomModal({
         safeFocus(triggerEl);
     };
 
+    const setActiveRowIndex = (index) => {
+        state.activeIndex = index;
+        syncZoomActiveRowDom(refs.tbodyEl, index);
+    };
+
+    const focusRowAt = (index) => {
+        const rows = refs.tbodyEl?.children;
+        if (!rows || index < 0 || index >= rows.length) return;
+        const rowEl = rows[index];
+        if (!rowEl?.classList?.contains?.('ui-lookup-modal__row')) return;
+        setActiveRowIndex(index);
+        safeFocus(rowEl);
+    };
+
     const focusEdgeRow = (edge) => {
-        if (!refs.tbodyEl) return;
-        const rowEl = edge === 'last' ? refs.tbodyEl.lastElementChild : refs.tbodyEl.firstElementChild;
-        if (rowEl?.classList?.contains?.('ui-lookup-modal__row')) safeFocus(rowEl);
+        const len = refs.tbodyEl?.children?.length || 0;
+        if (len > 0) focusRowAt(edge === 'last' ? len - 1 : 0);
     };
 
     const goTo = (offset, focusEdge = null) => {
@@ -374,7 +383,6 @@ export function openSearchZoomModal({
             onKeyDown: (event) => {
                 if (event.key === 'ArrowDown' && state.windowRows.length > 0) {
                     event.preventDefault();
-                    selectRow(state.windowRows[0], 0);
                     focusEdgeRow('first');
                 }
             },
@@ -399,25 +407,7 @@ export function openSearchZoomModal({
             refs.colgroupEl?.children?.length || 0,
             refs.theadEl?.querySelector?.('tr')?.children?.length || 0,
         );
-        const tr = doc.createElement('tr');
-        const td = doc.createElement('td');
-        td.colSpan = colSpan;
-        td.className = `ui-lookup-modal__state${isError ? ' tw:text-error' : ''}`;
-        td.textContent = message;
-        if (actionLabel && typeof onAction === 'function') {
-            const wrap = doc.createElement('span');
-            wrap.className = 'ui-search-zoom__state-actions';
-            const btn = doc.createElement('button');
-            btn.type = 'button';
-            btn.className = 'ui-btn ui-btn--secondary ui-btn--sm ui-focus-ring';
-            btn.textContent = actionLabel;
-            btn.setAttribute('data-zoom-state-action', isError ? 'retry' : 'clear');
-            btn.addEventListener('click', onAction);
-            wrap.appendChild(btn);
-            td.appendChild(wrap);
-        }
-        tr.appendChild(td);
-        replaceChildrenCompat(refs.tbodyEl, [tr]);
+        replaceChildrenCompat(refs.tbodyEl, [buildZoomStateRowEl({ doc, colSpan, message, actionLabel, onAction, isError })]);
         syncHeaderMetrics();
         syncRail();
     };
@@ -445,7 +435,7 @@ export function openSearchZoomModal({
         }
 
         const rowNodes = state.windowRows.map((row, index) => {
-            const isSelected = Boolean(state.selectedRow && state.selectedRow.value.toLowerCase() === row.value.toLowerCase());
+            const isSelected = Boolean(state.selectedRow && row === state.selectedRow);
             const isActive = index === state.activeIndex;
             const tr = doc.createElement('tr');
             tr.className = `ui-lookup-modal__row${isSelected ? ' is-selected' : ''}${isActive ? ' is-active' : ''}`;
@@ -464,7 +454,6 @@ export function openSearchZoomModal({
             else pickBtn.textContent = '<';
             pickBtn.addEventListener('click', (event) => {
                 event.stopPropagation();
-                state.selectedRow = row;
                 commitSelection(row);
             });
             pickTd.appendChild(pickBtn);
@@ -478,14 +467,7 @@ export function openSearchZoomModal({
             cb.checked = isSelected;
             cb.setAttribute('aria-label', `${t.select_row || 'Select'} ${row.label || row.value}`);
             cb.addEventListener('click', (event) => event.stopPropagation());
-            cb.addEventListener('change', () => {
-                if (cb.checked) selectRow(row, index);
-                else {
-                    state.selectedRow = null;
-                    renderBody();
-                    syncToolbarAndStatus();
-                }
-            });
+            cb.addEventListener('change', () => selectRow(row, index, cb.checked));
             checkTd.appendChild(cb);
             tr.appendChild(checkTd);
 
@@ -495,7 +477,7 @@ export function openSearchZoomModal({
                 tr.appendChild(td);
             });
 
-            tr.addEventListener('click', () => selectRow(row, index));
+            tr.addEventListener('click', () => selectRow(row, index, true));
             tr.addEventListener('dblclick', () => commitSelection(row));
             tr.addEventListener('keydown', (event) => {
                 if (event.target !== tr && event.key === ' ') return;
@@ -508,23 +490,26 @@ export function openSearchZoomModal({
                 }
                 if (event.key === ' ') {
                     event.preventDefault();
-                    selectRow(row, index);
+                    selectRow(row, index, !isSelected);
                     return;
                 }
                 const keyNav = {
-                    ArrowDown: () => (tr.nextElementSibling ? safeFocus(tr.nextElementSibling) : step(1, 'last')),
+                    ArrowDown: () => (index + 1 < state.windowRows.length ? focusRowAt(index + 1) : step(1, 'last')),
                     ArrowUp: () => {
-                        if (tr.previousElementSibling) {
-                            safeFocus(tr.previousElementSibling);
+                        if (index > 0) {
+                            focusRowAt(index - 1);
                         } else if (!step(-1, 'first')) {
                             const firstQbe = refs.theadEl?.querySelector?.('[data-zoom-qbe-col]');
-                            if (firstQbe) safeFocus(firstQbe);
+                            if (firstQbe) {
+                                if (!state.selectedRow) setActiveRowIndex(-1);
+                                safeFocus(firstQbe);
+                            }
                         }
                     },
-                    PageDown: () => step(windowSize(), 'last') || safeFocus(refs.tbodyEl.lastElementChild),
-                    PageUp: () => step(-windowSize(), 'first') || safeFocus(refs.tbodyEl.firstElementChild),
-                    Home: () => goTo(0, 'first') || safeFocus(refs.tbodyEl.firstElementChild),
-                    End: () => goTo(maxOffset(), 'last') || safeFocus(refs.tbodyEl.lastElementChild),
+                    PageDown: () => step(windowSize(), 'last') || focusEdgeRow('last'),
+                    PageUp: () => step(-windowSize(), 'first') || focusEdgeRow('first'),
+                    Home: () => goTo(0, 'first') || focusEdgeRow('first'),
+                    End: () => goTo(maxOffset(), 'last') || focusEdgeRow('last'),
                 };
                 const fn = keyNav[event.key];
                 if (fn) {
@@ -556,13 +541,10 @@ export function openSearchZoomModal({
             state.activeIndex = -1;
             state.selectedRow = null;
         } else {
-            const matchedIdx = state.selectedRow
-                ? state.windowRows.findIndex((r) => r.value.toLowerCase() === state.selectedRow.value.toLowerCase())
-                : -1;
+            const matchedIdx = state.selectedRow ? state.windowRows.indexOf(state.selectedRow) : -1;
             if (focusEdge === 'last') state.activeIndex = state.windowRows.length - 1;
             else if (focusEdge === 'first') state.activeIndex = 0;
-            else state.activeIndex = matchedIdx >= 0 ? matchedIdx : 0;
-            state.selectedRow = state.windowRows[state.activeIndex] || null;
+            else state.activeIndex = matchedIdx;
         }
 
         renderBody();
@@ -578,7 +560,10 @@ export function openSearchZoomModal({
             const prefilled = isSpecificField
                 ? refs.theadEl?.querySelector?.(`[data-zoom-qbe-col="${fieldKey}"]`)
                 : null;
-            safeFocus(prefilled || refs.theadEl?.querySelector?.('[data-zoom-qbe-col]') || refs.okBtn);
+            const firstRow = refs.tbodyEl?.firstElementChild?.classList?.contains?.('ui-lookup-modal__row')
+                ? refs.tbodyEl.firstElementChild
+                : null;
+            safeFocus(prefilled || refs.theadEl?.querySelector?.('[data-zoom-qbe-col]') || firstRow || refs.cancelBtn || refs.closeBtn);
         };
         if (typeof win?.requestAnimationFrame === 'function') {
             win.requestAnimationFrame(focusNow);
@@ -587,7 +572,7 @@ export function openSearchZoomModal({
         }
     };
 
-    const applyRowsAndRender = ({ columnsChanged = false } = {}) => {
+    const applyRowsAndRender = ({ columnsChanged = false, rowsReplaced = false, hadDuplicateValue = false } = {}) => {
         state.filteredRows = filterAndSortZoomRows(state.rawRows, {
             columns: state.columns,
             fieldKey: state.fieldKey,
@@ -597,6 +582,12 @@ export function openSearchZoomModal({
             sortDir: state.sortDir,
             doc,
             win,
+        });
+        state.selectedRow = rehydrateZoomSelectedRow(state.selectedRow, state.filteredRows, {
+            rowsReplaced,
+            columns: state.columns,
+            fieldKey: state.fieldKey,
+            hadDuplicateValue,
         });
         const needsDerivedStatusUpgrade = state.qbeVisible
             && state.rawRows.length > 0
@@ -624,6 +615,7 @@ export function openSearchZoomModal({
         if (showLoading) {
             state.loading = true;
             renderBody();
+            syncToolbarAndStatus();
         }
 
         try {
@@ -646,17 +638,18 @@ export function openSearchZoomModal({
             });
             const prevKeys = state.columns.map((c) => c.key).join('|');
             const nextKeys = normalized.columns.map((c) => c.key).join('|');
+            const hadDuplicateValue = hasDuplicateZoomValue(state.rawRows, state.selectedRow);
             state.columns = normalized.columns;
             state.rawRows = normalized.rows;
             state.loading = false;
-            applyRowsAndRender({ columnsChanged: prevKeys !== nextKeys });
+            applyRowsAndRender({ columnsChanged: prevKeys !== nextKeys, rowsReplaced: true, hadDuplicateValue });
         } catch (err) {
             if (closed || seq !== loadSeq || err?.name === 'AbortError') return;
             state.loading = false;
             state.rawRows = [];
             state.filteredRows = [];
             state.windowRows = [];
-            state.selectedRow = null;
+            state.selectedRow = null; state.offset = 0; state.activeIndex = -1;
             state.error = t.error || 'Could not load values right now.';
             renderBody();
             syncToolbarAndStatus();
@@ -778,8 +771,8 @@ export function openSearchZoomModal({
     });
 
     activeSessionTeardown = teardown;
-    replaceChildrenCompat(refs.theadEl, []);
-    replaceChildrenCompat(refs.colgroupEl, []);
+    replaceChildrenCompat(refs.theadEl, []); replaceChildrenCompat(refs.colgroupEl, []);
+    replaceChildrenCompat(refs.sortMenu, []); if (refs.sortTrigger) refs.sortTrigger.hidden = true;
     if (refs.colgroupEl?.dataset) delete refs.colgroupEl.dataset.lookupLayoutKey;
     if (refs.tableEl?.style) { refs.tableEl.style.width = ''; refs.tableEl.style.minWidth = ''; }
     showZoomDialog(resolvedDialog, triggerEl, doc, win);

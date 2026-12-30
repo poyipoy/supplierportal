@@ -8,12 +8,12 @@
 <form method="POST" action="{{ route('passport.authorizations.approve') }}" class="tw:mt-4">
     @csrf
     <input type="hidden" name="auth_token" value="{{ $authToken }}">
-    <x-ui.button type="submit">{{ __('auth.sso.allow') }}</x-ui.button>
+    <x-ui.button type="submit" size="lg">{{ __('auth.sso.allow') }}</x-ui.button>
 </form>
 <form method="POST" action="{{ route('passport.authorizations.deny') }}" class="tw:mt-3">
     @csrf
     @method('DELETE')
     <input type="hidden" name="auth_token" value="{{ $authToken }}">
-    <x-ui.button type="submit" variant="secondary">{{ __('auth.sso.deny') }}</x-ui.button>
+    <x-ui.button type="submit" variant="secondary" size="lg">{{ __('auth.sso.deny') }}</x-ui.button>
 </form>
 @endsection

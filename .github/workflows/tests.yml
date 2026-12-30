@@ -85,6 +85,11 @@ jobs:
           tests/Feature/Department/DepartmentAccessTest.php
           tests/Feature/SupplierScopeMemoTest.php
           tests/Feature/Auth
+          tests/Feature/Security/DeviceRevocationAndReauthTest.php
+          tests/Feature/Security/LoginThrottleHashingRedirectHardeningTest.php
+          tests/Feature/Security/SessionReconnectHardeningTest.php
+          tests/Feature/Security/TwoFactorAndAdminStepUpHardeningTest.php
+          tests/Feature/Security/QuickWinsSecurityRegressionTest.php
           tests/Feature/SupplierRegistration
           tests/Feature/LocalInvoice/LocalProcurementCommitRevalidationTest.php
           tests/Feature/LocalInvoice/LocalProcurementCommitBudgetTest.php

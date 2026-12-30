@@ -20,7 +20,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2 id="global-search-title" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('global_search.title') }}</h2>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('global_search.close') }}"></button>
+                    <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('global_search.close')" data-ui-modal-close />
                 </div>
                 <div class="modal-body ui-global-search__body">
                     <label for="global-search-input" class="tw:sr-only">{{ __('global_search.input_label') }}</label>

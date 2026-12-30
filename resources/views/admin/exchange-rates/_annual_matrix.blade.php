@@ -14,7 +14,7 @@
     <x-slot:toolbar>
         @if($annualManagement)
             <x-ui.button :href="route($masterRoutePrefix.'.exchange-rates.index', [...$annualListQuery, 'annual_new' => 1])" data-exchange-rates-link :disabled="$annualEditing" :class="$annualEditing ? 'tw:opacity-50 tw:cursor-not-allowed' : ''" size="sm">
-                <x-ui.icon name="plus" /> {{ __('annual_rates.add_year') }}
+                <x-ui.icon name="plus" size="sm" /> {{ __('annual_rates.add_year') }}
             </x-ui.button>
         @else
             <x-ui.button :href="route($masterRoutePrefix.'.exchange-rates.index', ['tab' => 'annual'])" variant="primary" size="sm">
@@ -187,7 +187,7 @@
                                 <td @if($annualEditing && $annualEditYear === (int) $matrixYear) data-annual-edit-col @endif class="tw:text-end {{ $annualEditing && $annualEditYear === (int) $matrixYear ? 'tw:bg-primary-container tw:text-on-primary-container' : '' }}">
                                     @if($annualEditing && $annualEditYear === (int) $matrixYear)
                                         <div class="tw:flex tw:flex-wrap tw:justify-end tw:gap-2">
-                                            <x-ui.button type="submit" size="sm"><x-ui.icon name="save" /> {{ __('annual_rates.save_short') }}</x-ui.button>
+                                            <x-ui.button type="submit" size="sm"><x-ui.icon name="save" size="sm" /> {{ __('annual_rates.save_short') }}</x-ui.button>
                                             <x-ui.button :href="route($masterRoutePrefix.'.exchange-rates.index', $annualListQuery)" data-exchange-rates-link variant="outline" size="sm">{{ __('admin.copy.cancel') }}</x-ui.button>
                                         </div>
                                     @else

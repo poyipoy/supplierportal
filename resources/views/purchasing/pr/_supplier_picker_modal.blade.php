@@ -93,7 +93,7 @@
                         <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="{{ $modalId }}Label">{{ __('purchasing.copy.select_invited_suppliers') }}</h2>
                         <div class="tw:text-on-surface-variant tw:text-ui-xs tw:mt-0.5">{{ __('purchasing.copy.check_specific_suppliers_to_invite_for_this_pr_or_leave_empty_to_open_to_all_registered_suppliers') }}</div>
                     </div>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('purchasing.copy.close') }}"></button>
+                    <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('purchasing.copy.close')" data-ui-modal-close />
                 </div>
                 <div class="modal-body tw:p-3.5">
                     <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:mb-3">
@@ -134,7 +134,7 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer tw:bg-surface-low tw:border-t tw:border-outline-variant">
+                <div class="modal-footer">
                     <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>{{ __('purchasing.copy.cancel') }}</x-ui.button>
                     <x-ui.button type="button" size="sm" data-ui-modal-close>{{ __('purchasing.copy.apply_selection') }}</x-ui.button>
                 </div>

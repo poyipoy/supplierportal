@@ -359,17 +359,12 @@ function ensureLabelActivationGuard(doc, win) {
             event.preventDefault();
         }
         if (match.kind === 'custom-select') {
-            if (!match.control.disabled && !match.triggerBtn.disabled) {
-                safeFocus(match.triggerBtn);
-            }
             return;
         }
 
         const { inst } = match;
         if (inst.isOpen()) {
-            inst.close(true);
-        } else if (!inst.trigger.disabled && !inst.select.disabled && !inst.wrapper.hidden) {
-            safeFocus(inst.trigger);
+            inst.close(false);
         }
     }, true);
 }

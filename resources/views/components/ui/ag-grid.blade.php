@@ -22,7 +22,7 @@
     'filterBarSelector' => null,
     'filterChipsSelector' => null,
     'mmtWorkspaceSelector' => null,
-    // Infor LN record zoom (Flush / Infor Unified only): the checked or double-clicked row as a
+    // Infor LN record zoom (Flush / Infor Unified only): the checked or focused row as a
     // label / value form with First / Previous / Next / Last (x-ui.ag-grid-record-dialog).
     'recordDialog' => false,
     'height' => null,
@@ -570,6 +570,7 @@
                                 @endif
                                 <x-ui.grid-command-item icon="list-checks" data-adasi-grid-select-all>{{ __('table.toolbar.select_all_visible') }}</x-ui.grid-command-item>
                                 <x-ui.grid-command-item icon="square" data-adasi-grid-clear-selection>{{ __('table.toolbar.clear_selection') }}</x-ui.grid-command-item>
+                                <x-ui.grid-command-item icon="copy" data-adasi-grid-copy-selected>{{ __('table.toolbar.copy_selected') }}</x-ui.grid-command-item>
                                 <x-ui.grid-command-item icon="download" data-adasi-grid-csv-export>{{ __('table.toolbar.export_visible_csv') }}</x-ui.grid-command-item>
                             </x-ui.grid-command-menu>
                         </div>
@@ -679,9 +680,9 @@
 
             <div class="ui-ag-grid__toolbar-controls tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-2 tw:shell:justify-end">
                 @if($hasInlineEdit)
-                    <button type="button" class="ui-button ui-motion ui-focus-ring ui-ag-grid__toolbar-btn tw:inline-flex tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-primary tw:bg-primary tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-primary tw:hover:brightness-95 disabled:tw:opacity-55 disabled:tw:cursor-not-allowed" disabled aria-disabled="true" data-adasi-grid-save><x-ui.icon name="save" size="xs" aria-hidden="true" /><span>{{ __('table.toolbar.save') }}</span></button>
-                    <button type="button" class="ui-button ui-motion ui-focus-ring ui-ag-grid__toolbar-btn tw:inline-flex tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container disabled:tw:opacity-55 disabled:tw:cursor-not-allowed" disabled aria-disabled="true" data-adasi-grid-save-exit><x-ui.icon name="save-x" size="xs" aria-hidden="true" /><span>{{ __('table.toolbar.save_exit') }}</span></button>
-                    <button type="button" class="ui-button ui-motion ui-focus-ring ui-ag-grid__toolbar-btn tw:inline-flex tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container disabled:tw:opacity-55 disabled:tw:cursor-not-allowed" disabled aria-disabled="true" data-adasi-grid-revert><x-ui.icon name="undo-2" size="xs" aria-hidden="true" /><span>{{ __('table.toolbar.revert') }}</span></button>
+                    <button type="button" class="ui-button ui-motion ui-focus-ring ui-ag-grid__toolbar-btn tw:inline-flex tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-transparent tw:bg-button-primary tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-button-primary-foreground tw:not-disabled:not-aria-disabled:hover:bg-button-primary-hover tw:disabled:opacity-50 tw:disabled:cursor-not-allowed tw:aria-disabled:opacity-50 tw:aria-disabled:cursor-not-allowed" disabled aria-disabled="true" data-adasi-grid-save><x-ui.icon name="save" size="xs" aria-hidden="true" /><span>{{ __('table.toolbar.save') }}</span></button>
+                    <button type="button" class="ui-button ui-motion ui-focus-ring ui-ag-grid__toolbar-btn tw:inline-flex tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:not-disabled:not-aria-disabled:hover:bg-surface-container tw:disabled:opacity-50 tw:disabled:cursor-not-allowed tw:aria-disabled:opacity-50 tw:aria-disabled:cursor-not-allowed" disabled aria-disabled="true" data-adasi-grid-save-exit><x-ui.icon name="save-x" size="xs" aria-hidden="true" /><span>{{ __('table.toolbar.save_exit') }}</span></button>
+                    <button type="button" class="ui-button ui-motion ui-focus-ring ui-ag-grid__toolbar-btn tw:inline-flex tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:not-disabled:not-aria-disabled:hover:bg-surface-container tw:disabled:opacity-50 tw:disabled:cursor-not-allowed tw:aria-disabled:opacity-50 tw:aria-disabled:cursor-not-allowed" disabled aria-disabled="true" data-adasi-grid-revert><x-ui.icon name="undo-2" size="xs" aria-hidden="true" /><span>{{ __('table.toolbar.revert') }}</span></button>
                 @endif
                 @isset($tools)
                     {{ $tools }}

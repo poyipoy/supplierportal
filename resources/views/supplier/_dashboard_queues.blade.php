@@ -135,9 +135,9 @@
                                 <td class="tw:text-end">
                                     <div class="tw:inline-flex tw:gap-1 tw:justify-end tw:items-center">
                                         @if($pendingClaim)
-                                            <x-ui.icon-button :href="route('supplier.claims.show', $pendingClaim)" icon="reply" :label="__('supplier.copy.respond_to_ng_claim')" variant="danger" size="sm" />
+                                            <x-ui.icon-button :href="route('supplier.claims.show', $pendingClaim)" icon="reply" :label="__('supplier.copy.respond_to_ng_claim')" variant="danger-outline" size="sm" />
                                         @elseif($latestClaim)
-                                            <x-ui.icon-button :href="route('supplier.claims.show', $latestClaim)" icon="octagon-alert" :label="__('supplier.copy.view_claim')" variant="danger" size="sm" />
+                                            <x-ui.icon-button :href="route('supplier.claims.show', $latestClaim)" icon="octagon-alert" :label="__('supplier.copy.view_claim')" variant="danger-outline" size="sm" />
                                         @endif
                                         <x-ui.row-action :href="route('supplier.purchase-orders.show', $po)" :context="$po->po_number" />
                                     </div>

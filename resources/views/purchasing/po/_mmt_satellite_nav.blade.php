@@ -48,7 +48,7 @@
     </nav>
 
     <x-ui.button :href="\App\Support\PurchasingNavigation::toRoute('purchasing.purchase-orders.show', $po)" variant="outline" size="sm" class="tw:shrink-0">
-        <x-ui.icon name="external-link" size="xs" />
+        <x-ui.icon name="external-link" size="sm" />
         <span>{{ __('purchasing.mmt.open_detail') }}</span>
     </x-ui.button>
 </div>

@@ -18,7 +18,7 @@
         <p class="tw:m-0 tw:text-ui-sm tw:text-error" x-text="matrixError"></p>
         <button
             type="button"
-            class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:px-3 tw:py-1.5 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:text-ui-xs tw:font-semibold tw:cursor-pointer"
+            class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:px-3 tw:py-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-ui-xs tw:font-semibold tw:cursor-pointer"
             x-on:click="retryLoadMatrix"
         >
             <x-ui.icon name="refresh-cw" size="xs" />
@@ -163,7 +163,7 @@
             <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
                 <button
                     type="button"
-                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:text-on-surface-variant tw:hover:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer"
+                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface-variant tw:hover:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer"
                     x-on:click="expandAll"
                 >
                     <x-ui.icon name="chevrons-up-down" size="xs" />
@@ -171,7 +171,7 @@
                 </button>
                 <button
                     type="button"
-                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:text-on-surface-variant tw:hover:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer"
+                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface-variant tw:hover:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer"
                     x-on:click="collapseAll"
                 >
                     <x-ui.icon name="chevrons-down-up" size="xs" />
@@ -184,7 +184,7 @@
                     <div class="tw:inline-flex tw:items-center tw:gap-1.5">
                         <button
                             type="button"
-                            class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer"
+                            class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer"
                             x-on:click="selectAllRole"
                             data-menu-access-select-all
                         >
@@ -193,7 +193,7 @@
                         </button>
                         <button
                             type="button"
-                            class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer"
+                            class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer"
                             x-on:click="clearAllRole"
                             data-menu-access-clear-all
                         >
@@ -206,7 +206,7 @@
                 <template x-if="isMatrixUser">
                     <button
                         type="button"
-                        class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2.5 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer tw:disabled:opacity-50 tw:disabled:cursor-not-allowed"
+                        class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer tw:disabled:opacity-50 tw:disabled:cursor-not-allowed"
                         x-on:click="resetUserToRoleDefault"
                         x-bind:disabled="resetUserDisabled"
                         data-menu-access-reset-user

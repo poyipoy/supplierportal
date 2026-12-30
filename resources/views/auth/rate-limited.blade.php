@@ -22,12 +22,13 @@
     </x-ui.alert>
 
     <div class="tw:grid tw:grid-cols-1 tw:gap-3 tw:md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
-        <button type="button" id="go-back" class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:px-3 tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container">
-            <x-ui.icon name="arrow-left" size="sm" /> <span class="tw:whitespace-nowrap">{{ __('common.actions.back') }}</span>
-        </button>
-        <a href="{{ $returnUrl }}" class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:px-3 tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:no-underline tw:hover:bg-button-primary-hover">
-            <span class="tw:whitespace-nowrap">{{ $returnLabel }}</span>
-        </a>
+        <x-ui.button type="button" variant="outline" size="lg" id="go-back" class="tw:w-full">
+            <x-ui.icon name="arrow-left" size="sm" />
+            <span>{{ __('common.actions.back') }}</span>
+        </x-ui.button>
+        <x-ui.button :href="$returnUrl" variant="primary" size="lg" class="tw:w-full">
+            <span>{{ $returnLabel }}</span>
+        </x-ui.button>
     </div>
     <p class="tw:m-0 tw:mt-4 tw:text-center tw:text-ui-xs tw:text-on-surface-variant">{{ __('auth.rate_limit.support') }}</p>
 </div>

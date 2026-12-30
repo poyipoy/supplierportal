@@ -16,7 +16,7 @@
         <x-slot:actions>
             <form action="{{ route('notifications.mark-all-read') }}" method="POST">
                 @csrf
-                <button type="submit" class="ui-focus-ring ui-motion tw:inline-flex tw:h-9 tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-transparent tw:px-3 tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container">
+                <button type="submit" class="ui-focus-ring ui-motion tw:inline-flex tw:h-9 tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-transparent tw:px-3 tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container">
                     <x-ui.icon name="check-check" />{{ __('common.notification.mark_all') }}
                 </button>
             </form>

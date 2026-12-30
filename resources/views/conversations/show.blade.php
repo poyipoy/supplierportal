@@ -26,7 +26,7 @@
                     <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ $chatContext['subtitle'] }}</span>
                 </div>
                 @if($chatContext['url'])
-                    <a href="{{ $chatContext['url'] }}" class="ui-focus-ring tw:inline-flex tw:h-8 tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-primary tw:no-underline tw:hover:bg-surface-low">
+                    <a href="{{ $chatContext['url'] }}" class="ui-focus-ring tw:inline-flex tw:h-8 tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-primary tw:no-underline tw:hover:bg-surface-low">
                         <x-ui.icon name="external-link" /> {{ __('purchasing.copy.open_details') }}
                     </a>
                 @endif
@@ -48,12 +48,12 @@
                 <div class="chat-action-panel tw:border-t tw:border-outline-variant tw:px-4 tw:py-2 tw:flex tw:flex-nowrap tw:gap-2 tw:overflow-x-auto" id="chatQuickActions">
                     @foreach($quickActions as $action)
                         @if(($action['type'] ?? '') === 'link')
-                            <a href="{{ $action['url'] }}" data-chat-action-key="{{ $action['key'] }}" class="ui-focus-ring tw:inline-flex tw:h-7 tw:shrink-0 tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:no-underline tw:hover:bg-surface-low">
+                            <a href="{{ $action['url'] }}" data-chat-action-key="{{ $action['key'] }}" class="ui-focus-ring tw:inline-flex tw:h-7 tw:shrink-0 tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:no-underline tw:hover:bg-surface-low">
                                 <x-ui.icon :name="$action['icon'] ?? 'arrow-right'" /><span data-chat-action-text>{{ $action['label'] }}</span>
                             </a>
                         @else
                             <button type="button"
-                                class="ui-focus-ring tw:inline-flex tw:h-7 tw:shrink-0 tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-low"
+                                class="ui-focus-ring tw:inline-flex tw:h-7 tw:shrink-0 tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-low"
                                 data-chat-action-key="{{ $action['key'] }}"
                                 data-chat-action="{{ $action['key'] }}"
                                 data-chat-action-label="{{ $action['label'] }}"
@@ -97,7 +97,7 @@
                             @csrf
                             @method('DELETE')
                             <button type="submit"
-                                class="ui-focus-ring ui-motion tw:inline-flex tw:h-8 tw:w-8 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:text-on-surface tw:hover:bg-surface-container-high"
+                                class="ui-focus-ring ui-motion tw:inline-flex tw:h-8 tw:w-8 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface-container tw:text-on-surface tw:hover:bg-surface-container-high"
                                 aria-pressed="true"
                                 title="{{ __('purchasing.copy.notifications_are_currently_muted_click_to_unmute') }}"
                                 aria-label="{{ __('purchasing.copy.unmute_conversation_notifications') }}">
@@ -109,7 +109,7 @@
                         <form method="POST" action="{{ route('conversations.mute', $conversation) }}" class="tw:inline">
                             @csrf
                             <button type="submit"
-                                class="ui-focus-ring ui-motion tw:inline-flex tw:h-8 tw:w-8 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container tw:hover:text-on-surface"
+                                class="ui-focus-ring ui-motion tw:inline-flex tw:h-8 tw:w-8 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container tw:hover:text-on-surface"
                                 aria-pressed="false"
                                 title="{{ __('purchasing.copy.muting_silences_notification_popups_and_unread_badges_for_this_conversation_you_will_still_see_messa') }}"
                                 aria-label="{{ __('purchasing.copy.mute_conversation_notifications') }}">
@@ -133,7 +133,7 @@
         <div id="chat-messages" style="flex: 1; overflow-y: auto; padding: 1rem 1.25rem;">
             @if($hasMoreMessages ?? false)
                 <div class="tw:flex tw:justify-center tw:py-2" data-chat-older>
-                    <button type="button" id="chat-load-older" class="ui-focus-ring tw:inline-flex tw:h-7 tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-low">
+                    <button type="button" id="chat-load-older" class="ui-focus-ring tw:inline-flex tw:h-7 tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-low">
                         {{ __('common.chat.load_older') }}
                     </button>
                 </div>
@@ -219,7 +219,7 @@
             <form id="chat-form" data-managed-submit>
                 @if(!empty($messageTemplates))
                     <div class="dropdown tw:mb-2">
-                        <button class="ui-focus-ring tw:inline-flex tw:h-7 tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-low" type="button" data-ui-dropdown-trigger popovertarget="conversationTemplateMenu" aria-controls="conversationTemplateMenu" aria-expanded="false">
+                        <button class="ui-focus-ring tw:inline-flex tw:h-7 tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-low" type="button" data-ui-dropdown-trigger popovertarget="conversationTemplateMenu" aria-controls="conversationTemplateMenu" aria-expanded="false">
                             <x-ui.icon name="zap" />{{ __('purchasing.copy.template') }}
                         </button>
                         <div id="conversationTemplateMenu" popover="auto" data-ui-dropdown-menu class="dropdown-menu tw:p-2 chat-template-menu">
@@ -234,11 +234,11 @@
                 <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mb-1.5 tw:hidden" id="message-attachments-preview"></div>
                 <div class="tw:flex tw:gap-2 tw:items-end">
                     <textarea id="message-body" class="tw:flex-1 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-3 tw:py-2 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:resize-none" rows="2" placeholder="{{ __('purchasing.copy.type_a_message_enter_to_send_shift_enter_for_new_line') }}" aria-label="{{ __('purchasing.copy.message') }}" aria-describedby="chatSendStatus"></textarea>
-                    <label for="message-attachments" class="ui-focus-ring tw:inline-flex tw:h-10 tw:w-10 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container" title="{{ __('purchasing.copy.attach_files') }}" aria-label="{{ __('purchasing.copy.attach_files') }}">
+                    <label for="message-attachments" data-file-trigger class="ui-focus-ring tw:inline-flex tw:h-10 tw:w-10 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container" title="{{ __('purchasing.copy.attach_files') }}" aria-label="{{ __('purchasing.copy.attach_files') }}">
                         <x-ui.icon name="paperclip" />
                     </label>
                     <input type="file" id="message-attachments" class="tw:hidden" multiple accept=".jpg,.jpeg,.png,.pdf,.xlsx,.xls,.doc,.docx">
-                    <button type="submit" class="ui-focus-ring tw:inline-flex tw:h-10 tw:w-10 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border-0 tw:bg-primary tw:text-primary-foreground tw:hover:brightness-95" id="btn-send" aria-label="{{ __('purchasing.copy.send_message') }}">
+                    <button type="submit" class="ui-button ui-button--primary ui-motion ui-focus-ring tw:inline-flex tw:h-10 tw:w-10 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:text-button-primary-foreground tw:not-disabled:not-aria-disabled:hover:bg-button-primary-hover tw:disabled:opacity-50 tw:disabled:cursor-not-allowed" id="btn-send" aria-label="{{ __('purchasing.copy.send_message') }}">
                         <x-ui.icon name="send" />
                     </button>
                 </div>

@@ -19,7 +19,7 @@
                         <x-ui.icon name="badge-check" size="sm" class="tw:text-success" />
                         <span>{{ __('finance.drp_ui.mark_paid_title', ['number' => $batch->batch_number]) }}</span>
                     </h5>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                    <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
                 </div>
                 <div class="modal-body tw:space-y-2.5">
                     <div class="tw:rounded-lg tw:bg-surface-container tw:p-2.5 tw:text-ui-xs tw:grid tw:grid-cols-1 tw:sm:grid-cols-3 tw:gap-2">

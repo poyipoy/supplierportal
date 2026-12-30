@@ -56,10 +56,24 @@ test('cross-origin parent is not trusted as a shell', () => {
 
 test('unsafe or foreign URLs are refused', () => {
     const { win, assigned } = fakeWin();
-    for (const bad of ['javascript:alert(1)', '//evil.test/x', 'https://evil.test/x', '', null]) {
-        assert.equal(openLookupUrl(bad, { win }), false);
+    for (const bad of [
+        'javascript:alert(1)',
+        '//evil.test/x',
+        '/\\evil.test/x',
+        '/ui/lookups/suppliers\nX-Inject: 1',
+        'https://evil.test/x',
+        'https://user:pass@portal.test/x',
+        'http://localhost/evil',
+        '',
+        null,
+    ]) {
+        assert.equal(openLookupUrl(bad, { win }), false, `must refuse ${String(bad)}`);
     }
     assert.equal(assigned.length, 0);
+
+    // Same-origin absolute URL matching explicit win.location.origin is allowed
+    assert.equal(openLookupUrl('https://portal.test/purchasing/periods', { win }), true);
+    assert.deepEqual(assigned, ['https://portal.test/purchasing/periods']);
 });
 
 test('window size counts whole rows only, bounded 3..50', () => {
@@ -285,11 +299,13 @@ test('buildLookupQueryUrl forwards exact_cols[] and helpers extract Search field
         value: '',
         title: '',
         placeholder: '',
+        dataset: {},
         attrs: new Map(),
         children: [],
         listeners: new Map(),
         setAttribute(k, v) { this.attrs.set(k, String(v)); },
         append(...nodes) { this.children.push(...nodes); },
+        appendChild(node) { this.children.push(node); return node; },
         addEventListener(type, fn) { this.listeners.set(type, fn); },
         replaceChildren(...nodes) { this.children = nodes; },
     });

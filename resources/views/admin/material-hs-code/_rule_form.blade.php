@@ -1,4 +1,4 @@
-<dialog class="ui-native-dialog" id="ruleModal" aria-labelledby="ruleModalTitle" closedby="any">
+<dialog class="ui-native-dialog ui-infor-dialog ui-infor-dialog--xl ui-density-modal" id="ruleModal" aria-labelledby="ruleModalTitle" closedby="any">
     <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable modal-fullscreen-lg-down">
         <form id="ruleForm" method="POST" action="{{ route($masterRoutePrefix.'.hs-code-rules.store') }}" class="modal-content">
             @csrf
@@ -7,15 +7,26 @@
             <input type="hidden" name="record_id" id="ruleRecordId" value="{{ old('form_context') === 'rule' ? old('record_id') : '' }}">
             <input type="hidden" name="conditions_json" id="ruleConditionsJson" value="{{ old('form_context') === 'rule' ? old('conditions_json') : '' }}">
 
-            <div class="modal-header">
-                <div>
-                    <h2 class="modal-title tw:text-ui-base tw:font-bold tw:text-on-surface" id="ruleModalTitle">{{ __('admin.copy.add_hs_code_classification_rule') }}</h2>
-                    <p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">{{ __('admin.copy.deterministic_rule_configuration_matching_material_category_cross_section_shape_and_dimension_parame') }}</p>
-                </div>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('admin.copy.close') }}"></button>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface" id="ruleModalTitle">{{ __('admin.copy.add_hs_code_classification_rule') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('admin.copy.close')" data-ui-modal-close />
             </div>
 
-            <div class="modal-body tw:grid tw:gap-5 tw:p-5">
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" id="btnSaveRule" class="ui-ag-command ui-motion ui-focus-ring">
+                        <span class="ui-spinner tw:hidden" id="spinnerSaveRule" aria-hidden="true"></span>
+                        <x-ui.icon name="check" size="xs" aria-hidden="true" />
+                        <span class="ui-ag-command__label tw:font-bold">{{ __('admin.copy.save_rule') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __('admin.copy.cancel') }}</span>
+                    </button>
+                </div>
+            </div>
+            <p class="ui-infor-dialog__help">{{ __('admin.copy.deterministic_rule_configuration_matching_material_category_cross_section_shape_and_dimension_parame') }}</p>
+
+            <div class="modal-body tw:grid tw:gap-5">
                 {{-- Rule Primary Parameters --}}
                 <div class="tw:grid tw:gap-4 tw:sm:grid-cols-2 tw:lg:grid-cols-5">
                     <div>
@@ -172,13 +183,9 @@
                 </div>
             </div>
 
-            <div class="modal-footer tw:border-t tw:border-outline-variant tw:bg-surface-low tw:px-5 tw:py-3">
-                <x-ui.button type="button" variant="ghost" data-ui-modal-close>{{ __('admin.copy.cancel') }}</x-ui.button>
-                <x-ui.button type="submit" id="btnSaveRule">
-                    <span class="ui-spinner tw:hidden tw:me-1" id="spinnerSaveRule" aria-hidden="true"></span>
-                    <x-ui.icon name="check" size="sm" />
-                    {{ __('admin.copy.save_rule') }}
-                </x-ui.button>
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __('common.fields.hs_code') }}</span>
+                <span>{{ __('navigation.master_data') }}</span>
             </div>
         </form>
     </div>

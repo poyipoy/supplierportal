@@ -47,13 +47,11 @@
                     <h2 id="{{ $titleId }}" class="tw:m-0 tw:min-w-0 tw:text-ui-lg tw:font-bold tw:text-on-surface">{{ $title }}</h2>
                 @endif
             @endisset
-            <button type="button" class="ui-focus-ring tw:inline-flex tw:h-9 tw:w-9 tw:pointer-coarse:h-11 tw:pointer-coarse:w-11 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container tw:hover:text-on-surface" @click="closeDrawer()" aria-label="{{ __('common.panel.close') }}">
-                <x-ui.icon name="x" size="sm" />
-            </button>
+            <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('common.panel.close')" @click="closeDrawer()" />
         </header>
         <div class="tw:min-h-0 tw:flex-1 tw:overflow-y-auto tw:overscroll-contain tw:p-4 tw:md:p-5">{{ $slot }}</div>
         @isset($footer)
-            <footer class="tw:border-t tw:border-dialog-divider tw:p-4 tw:md:p-5 tw:bg-surface-low">{{ $footer }}</footer>
+            <footer class="tw:border-t tw:border-dialog-divider tw:bg-dialog-footer tw:p-4 tw:md:p-5">{{ $footer }}</footer>
         @endisset
     </aside>
 </div>

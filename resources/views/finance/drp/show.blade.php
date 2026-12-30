@@ -201,7 +201,7 @@
                         <div class="modal-content">
                             <div class="modal-header">
                                 <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="removeItemModalTitle-{{ $item->id }}">{{ __('finance.drp_ui.remove_title') }}</h2>
-                                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
                             </div>
                             <div class="modal-body">
                                 <p class="tw:text-ui-xs tw:text-on-surface-variant">
@@ -231,7 +231,7 @@
                     <div class="modal-content">
                         <div class="modal-header">
                             <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="voucherModalTitle-{{ $group->id }}">{{ __('finance.drp_ui.voucher_issue') }}</h2>
-                            <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                            <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
                         </div>
                         <div class="modal-body">
                             <div class="tw:mb-3">
@@ -266,7 +266,7 @@
                     <div class="modal-content">
                         <div class="modal-header">
                             <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="feeModalTitle-{{ $group->id }}">{{ __('finance.drp_ui.fee_adjustment') }}</h2>
-                            <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                            <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
                         </div>
                         <div class="modal-body">
                             <div class="tw:mb-3">
@@ -298,7 +298,7 @@
                 <div class="modal-content">
                     <div class="modal-header">
                         <h2 class="modal-title tw:text-ui-lg tw:font-bold tw:text-error" id="cancelBatchModalTitle">{{ __('finance.drp.cancel_full') }}</h2>
-                        <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                        <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
                     </div>
                     <div class="modal-body">
                         <p class="tw:text-ui-xs tw:text-on-surface-variant">

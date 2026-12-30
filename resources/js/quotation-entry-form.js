@@ -1452,6 +1452,18 @@ function createQuotationEntryForm(config, document) {
                 return;
             }
 
+            const mtcTriggerBtn = target.closest('[data-mtc-trigger-input]');
+            if (mtcTriggerBtn) {
+                e.preventDefault();
+                const inputId = mtcTriggerBtn.getAttribute('data-mtc-trigger-input');
+                const fileInput = (inputId ? document.getElementById(inputId) : null)
+                    || mtcTriggerBtn.closest('[data-mtc-container]')?.querySelector('.mtc-file-input');
+                if (fileInput && !fileInput.disabled) {
+                    fileInput.click();
+                }
+                return;
+            }
+
             const mtcRemoveBtn = target.closest('[data-mtc-remove]');
             if (mtcRemoveBtn) {
                 e.preventDefault();

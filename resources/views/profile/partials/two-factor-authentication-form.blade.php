@@ -22,7 +22,7 @@
                 @error('code', 'regenerateRecoveryCodes')<p id="regenerate_recovery_codes_code_error" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error" role="alert">{{ $message }}</p>@enderror
             </div>
             <x-ui.button type="submit" variant="outline" size="sm">
-                <x-slot:leading><x-ui.icon name="refresh-cw" size="xs" /></x-slot:leading>
+                <x-slot:leading><x-ui.icon name="refresh-cw" size="sm" /></x-slot:leading>
                 {{ __('security.regenerate_codes') }}
             </x-ui.button>
         </form>
@@ -49,7 +49,7 @@
                     x-data="adasiDisableTwoFactor"
                     x-on:click="confirmDisable()"
                 >
-                    <x-slot:leading><x-ui.icon name="shield-x" size="xs" /></x-slot:leading>
+                    <x-slot:leading><x-ui.icon name="shield-x" size="sm" /></x-slot:leading>
                     {{ __('security.disable') }}
                 </x-ui.button>
             </form>
@@ -60,7 +60,7 @@
             >
                 <p class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant">{{ __('security.confirm_disable_2fa_help') }}</p>
                 <x-slot:actions>
-                    <x-ui.button type="button" variant="outline" data-close-ui-dialog="confirm-disable-two-factor">
+                    <x-ui.button type="button" variant="ghost" data-close-ui-dialog="confirm-disable-two-factor">
                         {{ __('common.actions.cancel') }}
                     </x-ui.button>
                     <x-ui.button type="submit" form="disable-two-factor-form" variant="danger">

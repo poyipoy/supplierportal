@@ -41,7 +41,7 @@
                     name="locale"
                     value="id"
                     data-locale-option="id"
-                    class="lang-pill-btn ui-focus-ring tw:flex tw:items-center tw:justify-center tw:px-2 tw:py-0.5 tw:min-h-6 tw:rounded-ui-xs tw:text-ui-xs {{ app()->getLocale() === 'id' ? 'is-active tw:bg-surface tw:text-primary tw:font-bold tw:border tw:border-outline' : 'tw:border-transparent tw:text-on-surface-variant tw:font-semibold' }}"
+                    class="lang-pill-btn ui-focus-ring tw:flex tw:items-center tw:justify-center tw:px-2 tw:py-0.5 tw:min-h-6 tw:rounded-ui-xs tw:text-ui-xs {{ app()->getLocale() === 'id' ? 'is-active tw:bg-surface tw:text-primary tw:font-bold tw:border tw:border-outline-strong' : 'tw:border-transparent tw:text-on-surface-variant tw:font-semibold' }}"
                     aria-pressed="{{ app()->getLocale() === 'id' ? 'true' : 'false' }}"
                     aria-disabled="{{ app()->getLocale() === 'id' ? 'true' : 'false' }}"
                 >
@@ -53,7 +53,7 @@
                     name="locale"
                     value="en"
                     data-locale-option="en"
-                    class="lang-pill-btn ui-focus-ring tw:flex tw:items-center tw:justify-center tw:px-2 tw:py-0.5 tw:min-h-6 tw:rounded-ui-xs tw:text-ui-xs {{ app()->getLocale() === 'en' ? 'is-active tw:bg-surface tw:text-primary tw:font-bold tw:border tw:border-outline' : 'tw:border-transparent tw:text-on-surface-variant tw:font-semibold' }}"
+                    class="lang-pill-btn ui-focus-ring tw:flex tw:items-center tw:justify-center tw:px-2 tw:py-0.5 tw:min-h-6 tw:rounded-ui-xs tw:text-ui-xs {{ app()->getLocale() === 'en' ? 'is-active tw:bg-surface tw:text-primary tw:font-bold tw:border tw:border-outline-strong' : 'tw:border-transparent tw:text-on-surface-variant tw:font-semibold' }}"
                     aria-pressed="{{ app()->getLocale() === 'en' ? 'true' : 'false' }}"
                     aria-disabled="{{ app()->getLocale() === 'en' ? 'true' : 'false' }}"
                 >

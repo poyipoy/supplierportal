@@ -166,17 +166,22 @@ class CalendarController {
         this.installFormValidation();
     }
 
-    /** Retarget external `<label for="native-id">` to the visible enhanced trigger so label clicks focus it. */
+    /** Preserve screen-reader association without retargeting external `<label for>` onto the button trigger (which would open the calendar on label clicks). */
     syncExternalLabels() {
         const nativeId = this.native[0]?.id;
-        const triggerId = this.trigger?.id;
-        if (!nativeId || !triggerId) return;
+        if (!nativeId || !this.trigger) return;
+        if (this.trigger.hasAttribute('aria-label') || this.trigger.hasAttribute('aria-labelledby')) return;
         const scope = this.wrapper.closest('form') || document;
         const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(nativeId) : nativeId.replace(/["\\]/g, '\\$&');
-        scope.querySelectorAll(`label[for="${escaped}"]`).forEach((label) => {
+        const labelIds = [];
+        scope.querySelectorAll(`label[for="${escaped}"]`).forEach((label, index) => {
             if (this.nativeContainer && this.nativeContainer.contains(label)) return;
-            label.setAttribute('for', triggerId);
+            if (!label.id) label.id = `${nativeId}-external-label-${index}`;
+            labelIds.push(label.id);
         });
+        if (labelIds.length) {
+            this.trigger.setAttribute('aria-labelledby', labelIds.join(' '));
+        }
     }
 
     installListeners() {

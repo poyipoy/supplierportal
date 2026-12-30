@@ -318,8 +318,8 @@
         <div class="tw:flex tw:w-full tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
             <div class="tw:flex tw:min-w-0 tw:items-center tw:gap-2 tw:text-ui-xs" role="status" aria-live="polite" data-autosave-status>
                 <span class="tw:truncate" :class="saveStatusClass" x-text="saveStatusText">{{ $config['savedLabel'] ? __('supplier_audit.autosave.saved', ['time' => $config['savedLabel']]) : __('supplier_audit.autosave.idle') }}</span>
-                <x-ui.button type="button" variant="outline" size="sm" x-show="isSaveFailed" x-cloak x-on:click="retryNow">{{ __('supplier_audit.autosave.retry') }}</x-ui.button>
-                <x-ui.button type="button" variant="outline" size="sm" x-show="isSaveExpired" x-cloak x-on:click="reloadPage">{{ __('supplier_audit.autosave.reload') }}</x-ui.button>
+                <x-ui.button type="button" variant="outline" x-show="isSaveFailed" x-cloak x-on:click="retryNow">{{ __('supplier_audit.autosave.retry') }}</x-ui.button>
+                <x-ui.button type="button" variant="outline" x-show="isSaveExpired" x-cloak x-on:click="reloadPage">{{ __('supplier_audit.autosave.reload') }}</x-ui.button>
             </div>
             <div class="tw:flex tw:items-center tw:gap-2">
                 <span class="tw:hidden tw:text-ui-xs tw:text-on-surface-variant tw:sm:inline" style="font-variant-numeric: tabular-nums;" x-text="progressLabel">{{ __('supplier_audit.labels.progress', $progress) }}</span>

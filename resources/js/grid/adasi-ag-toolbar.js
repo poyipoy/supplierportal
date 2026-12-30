@@ -249,7 +249,7 @@ export function createGridNavigator({ mode, state, transport, records = null, ge
 export function createGridToolbar({
     container, viewportEl, doc, win, i18n = {}, mode, state, transport, records = null,
     getGridApi, setQbeVisible = () => {}, toggleQbe = () => {}, reload = () => {}, shortcutsDialog = null,
-    announce = () => {}, listen, rowCommandsActions = {}, onAutofit = null, onResetCols = null, onClearSelection = null, shouldYieldToInlineEdit = null,
+    announce = () => {}, listen, rowCommandsActions = {}, onAutofit = null, onResetCols = null, onClearSelection = null, onCopySelected = null, shouldYieldToInlineEdit = null,
 }) {
     const t = i18n?.toolbar || {};
     const keepVisible = container.dataset?.gridInforUnified === 'true';
@@ -366,6 +366,9 @@ export function createGridToolbar({
     });
     container.querySelectorAll?.('[data-adasi-grid-clear-selection]')?.forEach?.((btn) => {
         listen(btn, 'click', () => { onClearSelection?.(); });
+    });
+    container.querySelectorAll?.('[data-adasi-grid-copy-selected]')?.forEach?.((btn) => {
+        listen(btn, 'click', () => { void onCopySelected?.(); });
     });
     container.querySelectorAll?.('[data-adasi-grid-autofit]')?.forEach?.((btn) => {
         listen(btn, 'click', () => {

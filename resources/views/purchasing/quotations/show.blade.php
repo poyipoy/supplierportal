@@ -103,25 +103,29 @@
                     </form>
                 @endif
                 @if($canAccept)
+                    @if($poBranch === 'create')
+                        <x-ui.button type="button" variant="outline-primary" size="sm" data-ui-modal-open="#generatePoModal" :disabled="! $poGenerationEnabled">
+                            <x-ui.icon name="receipt" size="sm" />
+                            <span>{{ __('purchasing.copy.generate_purchase_order') }}</span>
+                        </x-ui.button>
+                    @endif
                     <form action="{{ route('purchasing.quotations.accept', $quotation) }}" method="POST">
                         @csrf
                         <input type="hidden" name="expected_offer_version" value="{{ $quotation->displayedOfferVersion() }}">
-                        <x-ui.button type="submit" size="sm">
+                        <x-ui.button type="submit" variant="primary" size="sm">
                             <x-ui.icon name="circle-check" size="sm" />
                             <span>{{ __('purchasing.copy.accept_quotation') }}</span>
                         </x-ui.button>
                     </form>
-                @endif
-                @if($poBranch === 'create')
-                    <x-ui.button type="button" size="sm" data-ui-modal-open="#generatePoModal" :disabled="! $poGenerationEnabled">
+                @elseif($poBranch === 'create')
+                    <x-ui.button type="button" variant="primary" size="sm" data-ui-modal-open="#generatePoModal" :disabled="! $poGenerationEnabled">
                         <x-ui.icon name="receipt" size="sm" />
                         <span>{{ __('purchasing.copy.generate_purchase_order') }}</span>
                     </x-ui.button>
                 @elseif($poBranch === 'none_available')
-                    <x-ui.button variant="secondary" size="sm" disabled :title="__('purchasing.copy.supplier_marked_all_items_as_not_available')">
-                        <x-ui.icon name="ban" size="sm" />
-                        <span>{{ __('purchasing.copy.cannot_create_po_not_available') }}</span>
-                    </x-ui.button>
+                    <x-ui.status-chip tone="neutral" icon="ban" :title="__('purchasing.copy.supplier_marked_all_items_as_not_available')">
+                        {{ __('purchasing.copy.cannot_create_po_not_available') }}
+                    </x-ui.status-chip>
                 @elseif($poBranch === 'expired')
                     @if($validityUpdate)
                         <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-open="#requestRevisionModal">
@@ -129,10 +133,9 @@
                             <span>{{ __('purchasing.copy.request_validity_update') }}</span>
                         </x-ui.button>
                     @else
-                        <x-ui.button variant="danger" size="sm" disabled>
-                            <x-ui.icon name="lock" size="sm" />
-                            <span>{{ __('purchasing.copy.quotation_expired') }}</span>
-                        </x-ui.button>
+                        <x-ui.status-chip tone="error" icon="lock">
+                            {{ __('purchasing.copy.quotation_expired') }}
+                        </x-ui.status-chip>
                     @endif
                 @endif
             </x-slot:actions>
@@ -310,7 +313,7 @@
                     <input type="hidden" name="return_url" value="{{ request('return_url') }}">
                     <div class="modal-header">
                         <h2 class="modal-title tw:text-ui-base tw:font-bold" id="requestRevisionModalTitle">{{ $validityUpdate ? __('purchasing.copy.request_validity_update') : __('purchasing.copy.request_revision') }}</h2>
-                        <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('purchasing.copy.close') }}"></button>
+                        <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('purchasing.copy.close')" data-ui-modal-close />
                     </div>
                     <div class="modal-body">
                         @if($validityUpdate)
@@ -321,7 +324,7 @@
                     </div>
                     <div class="modal-footer">
                         <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>{{ __('purchasing.copy.cancel') }}</x-ui.button>
-                        <x-ui.button type="submit" variant="outline" size="sm">
+                        <x-ui.button type="submit" variant="primary" size="sm">
                             <x-ui.icon name="rotate-ccw" size="sm" />
                             <span>{{ $validityUpdate ? __('purchasing.copy.request_validity_update') : __('purchasing.copy.request_revision') }}</span>
                         </x-ui.button>
@@ -341,7 +344,7 @@
                     <input type="hidden" name="expected_offer_version" value="{{ $quotation->displayedOfferVersion() }}">
                     <div class="modal-header">
                         <h2 class="modal-title tw:text-ui-base tw:font-bold" id="rejectQuotationModalTitle">{{ __('purchasing.copy.reject_quotation') }}</h2>
-                        <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('purchasing.copy.close') }}"></button>
+                        <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('purchasing.copy.close')" data-ui-modal-close />
                     </div>
                     <div class="modal-body">
                         <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1" for="reviewerNotes">{{ __('purchasing.copy.rejection_reason') }}</label>
@@ -374,7 +377,7 @@
                                 {{ $quotation->purchaseRequisition->pr_number ?? '-' }} &middot; {{ $supplierDisplayName }}
                             </div>
                         </div>
-                        <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('purchasing.copy.close') }}"></button>
+                        <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('purchasing.copy.close')" data-ui-modal-close />
                     </div>
 
                     <div class="modal-body tw:space-y-4">
@@ -549,7 +552,7 @@
                         </div>
                     </div>
 
-                    <div class="modal-footer tw:bg-surface-low">
+                    <div class="modal-footer">
                         <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>{{ __('purchasing.copy.cancel') }}</x-ui.button>
                         <x-ui.button type="submit" size="sm" id="generatePoSubmit" data-no-auto-spinner>
                             <span id="generatePoSpinner" class="ui-spinner" hidden aria-hidden="true"></span>

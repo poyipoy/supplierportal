@@ -85,7 +85,7 @@
                                 <span>{{ __('shipments.mtc.none') }}</span>
                                 @if($firstLinkedShipment)
                                     <x-ui.button :href="$manageShipmentUrl" variant="outline" size="sm">
-                                        <x-ui.icon name="external-link" size="xs" class="tw:me-1" />
+                                        <x-ui.icon name="external-link" size="sm" />
                                         <span>{{ __('documents.sync.open_shipment_to_update') }}</span>
                                     </x-ui.button>
                                 @endif

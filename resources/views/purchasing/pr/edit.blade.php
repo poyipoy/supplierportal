@@ -211,17 +211,17 @@
 
         <x-ui.action-bar class="tw:mt-6">
             <x-slot:left>
-                <x-ui.button :href="\App\Support\PurchasingNavigation::backUrl('purchasing.requisitions.index')" variant="ghost" size="sm">
+                <x-ui.button :href="\App\Support\PurchasingNavigation::backUrl('purchasing.requisitions.index')" variant="ghost">
                     <x-ui.icon name="arrow-left" size="sm" />
                     <span>{{ __('purchasing.copy.cancel') }}</span>
                 </x-ui.button>
             </x-slot:left>
 
             <x-slot:right>
-                <x-ui.button type="button" variant="outline" size="sm" id="btnSaveDraft">
+                <x-ui.button type="button" variant="outline" id="btnSaveDraft">
                     <span>{{ __('purchasing.copy.save_draft') }}</span>
                 </x-ui.button>
-                <x-ui.button type="button" size="sm" id="btnSubmitPr">
+                <x-ui.button type="button" id="btnSubmitPr">
                     <x-ui.icon name="send" size="sm" />
                     <span>{{ __('purchasing.copy.submit_requisition') }}</span>
                 </x-ui.button>

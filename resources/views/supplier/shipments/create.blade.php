@@ -280,7 +280,7 @@
                             </div>
                         </dl>
                     </div>
-                    <x-ui.button type="button" variant="outline" size="sm" data-open-ui-dialog="shipment-psi-form" class="tw:min-h-[44px] tw:sm:min-h-0">
+                    <x-ui.button type="button" variant="outline" size="sm" data-open-ui-dialog="shipment-psi-form">
                         <x-slot:leading><x-ui.icon name="pencil" size="sm" /></x-slot:leading>
                         <span>{{ __('shipments.preshipment.fill_psi') }}</span>
                     </x-ui.button>

@@ -144,13 +144,28 @@ for (const prefix of prefixes) {
         assert.equal(app.calls.requests[0].init.credentials, 'same-origin');
     });
 
+    test(`unmarked negotiation evidence form is intercepted and retains query flags with ${mode}`, async () => {
+        const app = boot(prefix);
+        const action = app.portalPath('/negotiations/negHash123/evidence');
+        const event = await app.dispatch('submit', new app.Form(action));
+        assert.equal(event.prevented, true);
+        assert.equal(event.stopped, true);
+        assert.equal(app.calls.confirmations.length, 1);
+        assert.equal(app.calls.requests.length, 1);
+        assert.equal(app.calls.requests[0].url, origin + action + '?status=active');
+        assert.equal(app.calls.requests[0].init.method, 'POST');
+    });
+
     test(`foreign exports, ordinary links and modified clicks are untouched with ${mode}`, async () => {
         const app = boot(prefix);
         for (const href of [
             'https://external.test' + app.portalPath('/purchasing/export/purchase-orders'),
+            'https://external.test' + app.portalPath('/negotiations/negHash123/evidence'),
             app.portalPath('/purchasing/purchase-orders'),
             app.portalPath('/supplier/price-history/exported'),
             app.portalPath('/purchasing/export'),
+            app.portalPath('/negotiations/negHash123/evidence/extra'),
+            app.portalPath('/negotiations/evidence'),
         ]) {
             const event = await app.dispatch('click', new app.Element(href));
             assert.equal(event.prevented, false, href);

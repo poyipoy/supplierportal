@@ -114,7 +114,7 @@
                     aria-expanded="false"
                     aria-controls="invoice-verify-reference-aside"
                 >
-                    <x-ui.icon name="file-text" size="xs" />
+                    <x-ui.icon name="file-text" size="sm" />
                     <span>{{ __('finance.verify_ui.doc_toggle_panel') }}</span>
                 </x-ui.button>
             </div>
@@ -126,7 +126,7 @@
                 data-fv-split-toggle
                 aria-pressed="false"
             >
-                <x-ui.icon name="maximize-2" size="xs" />
+                <x-ui.icon name="maximize-2" size="sm" />
                 <span data-fv-split-label>{{ __('finance.verify_ui.split_focus_btn') }}</span>
             </x-ui.button>
         </div>

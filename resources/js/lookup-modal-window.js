@@ -46,7 +46,7 @@ export function lookupOpensWorkspaceTab(win = typeof window !== 'undefined' ? wi
 
 /** Open a same-origin portal URL in the workspace (tab) or this window; returns false when refused. */
 export function openLookupUrl(rawUrl, { label = '', win = typeof window !== 'undefined' ? window : null } = {}) {
-    if (!win || !isSafeLookupUrl(rawUrl)) return false;
+    if (!win || !isSafeLookupUrl(rawUrl, win)) return false;
     const absUrl = new URL(String(rawUrl).trim(), win.location.origin).href;
     const shell = parentWorkspaceShell(win);
     if (shell) {
@@ -101,6 +101,9 @@ export function lookupRetryAfterSeconds(raw) {
  * `status` and `retryAfter` (seconds) so the dialog can wait instead of reporting a generic failure.
  */
 export async function fetchLookupBlock(url, signal, { fetchImpl = (...args) => globalThis.fetch(...args), win = globalThis.window } = {}) {
+    if (!isSafeLookupUrl(url, win)) {
+        throw new Error('Invalid lookup URL');
+    }
     const res = await fetchImpl(url, {
         headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'same-origin',
@@ -115,7 +118,19 @@ export async function fetchLookupBlock(url, signal, { fetchImpl = (...args) => g
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const payload = await res.json();
-    return { rows: Array.isArray(payload.rows) ? payload.rows : [], total: Number(payload.pagination?.total) || 0, payload };
+    if (
+        !payload
+        || typeof payload !== 'object'
+        || Array.isArray(payload)
+        || !Array.isArray(payload.rows)
+        || !payload.rows.every((item) => item !== null && typeof item === 'object' && !Array.isArray(item))
+    ) {
+        throw new Error('Invalid lookup response');
+    }
+    const rawTotal = payload.pagination?.total;
+    const parsedTotal = rawTotal === undefined || rawTotal === null ? payload.rows.length : Number(rawTotal);
+    const total = Number.isFinite(parsedTotal) && parsedTotal >= 0 ? Math.floor(parsedTotal) : payload.rows.length;
+    return { rows: payload.rows, total, payload };
 }
 
 /**

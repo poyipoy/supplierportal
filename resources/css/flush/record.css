@@ -52,6 +52,29 @@
         padding: 0;
     }
 
+    /* Record panes that host an AG Grid (even without :fill) keep the grid flush
+       against the sidebar while sibling metadata keeps the inline gutter. */
+    html[data-surface="flush"] .ui-record-ws__pane:has(> .ui-ag-grid--flush, > .ui-focus-ring > .ui-ag-grid--flush) {
+        padding-inline: 0;
+        padding-block: 0;
+    }
+
+    html[data-surface="flush"] .ui-record-ws__pane:has(> .ui-ag-grid--flush, > .ui-focus-ring > .ui-ag-grid--flush) > :where(:not(.ui-ag-grid--flush, .ui-focus-ring, .tw\:sr-only, script, template, [hidden])) {
+        padding-inline: var(--ui-flush-inline, 1rem);
+    }
+
+    html[data-surface="flush"] .ui-record-ws__pane:has(> .ui-ag-grid--flush, > .ui-focus-ring > .ui-ag-grid--flush) > :where(:not(.ui-ag-grid--flush, .ui-focus-ring, .tw\:sr-only, script, template, [hidden])):first-child {
+        padding-block-start: 0.875rem;
+    }
+
+    html[data-surface="flush"] .ui-record-ws__pane > :where(.tw\:sr-only) + .ui-ag-grid--flush {
+        margin-block-start: 0;
+    }
+
+    html[data-surface="flush"] .ui-record-ws__pane > :where(:not(.tw\:sr-only, script, template, [hidden])) ~ .ui-ag-grid--flush {
+        border-block-start: 1px solid var(--md-outline-variant);
+    }
+
     html[data-surface="flush"] .ui-record-ws__pane > * + * {
         margin-block-start: 1.25rem;
     }
@@ -348,25 +371,20 @@
 
     html[data-surface="flush"] .ui-record-toolbar__process .ui-button {
         min-block-size: var(--ui-control-height-sm);
-        padding-inline: .5rem;
-        border-color: transparent;
-        background-color: transparent;
-        color: var(--md-on-surface);
+        padding-inline: .625rem;
         font-size: var(--ui-font-size-xs);
         box-shadow: none;
     }
 
-    html[data-surface="flush"] .ui-record-toolbar__process .ui-button:hover:not(:disabled) {
-        background-color: var(--md-surface-container);
-    }
-
-    html[data-surface="flush"] .ui-record-toolbar .ui-ag-command[aria-disabled="true"] {
-        color: var(--md-on-surface-variant);
-        cursor: default;
-    }
-
-    html[data-surface="flush"] .ui-record-toolbar .ui-ag-command[aria-disabled="true"]:hover {
+    html[data-surface="flush"] .ui-record-toolbar__process .ui-button:not(.ui-button--primary, .ui-button--danger, .ui-button--danger-outline, .ui-button--success, .ui-button--warning) {
+        padding-inline: .5rem;
+        border-color: transparent;
         background-color: transparent;
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-record-toolbar__process .ui-button:hover:not(:disabled, [aria-disabled="true"], .ui-button--primary, .ui-button--danger, .ui-button--danger-outline, .ui-button--success, .ui-button--warning) {
+        background-color: var(--md-surface-container);
     }
 
     /* Record navigation reads as the grid's Navigate group: flat icon commands, not the boxed
@@ -418,8 +436,8 @@
         block-size: 1rem;
     }
 
-    @media (pointer: coarse) {
-        html[data-surface="flush"] .ui-record-toolbar :where(.ui-ag-command, .ui-record-toolbar__process .ui-button) {
+    @media (pointer: coarse), (max-width: 991.98px) {
+        html[data-surface="flush"] .ui-record-toolbar :is(.ui-ag-command, .ui-record-toolbar__process .ui-button) {
             min-block-size: 44px;
             min-inline-size: 44px;
         }

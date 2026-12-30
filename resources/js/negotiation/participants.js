@@ -107,8 +107,16 @@ export function mountNegotiationParticipants(mountEl, {
     const actionsHost = el(doc, 'div', 'neg-participants__actions');
 
     const setStatus = (msg = '') => {
-        status.textContent = msg;
-        status.hidden = !msg;
+        status.replaceChildren();
+        const text = String(msg ?? '').trim();
+        if (!text) {
+            status.hidden = true;
+            return;
+        }
+        const icon = createLucideIcon(doc, 'alert-triangle', 14);
+        if (icon) status.append(icon);
+        status.append(el(doc, 'span', '', text));
+        status.hidden = false;
     };
 
     const setBusy = (nextBusy) => {
@@ -265,15 +273,21 @@ export function mountNegotiationParticipants(mountEl, {
             const table = el(doc, 'table', 'ui-table neg-participants-table');
             const thead = el(doc, 'thead');
             const htr = el(doc, 'tr');
-            htr.append(
-                el(doc, 'th', '', l.colName),
-                el(doc, 'th', '', l.colSide),
-                el(doc, 'th', '', l.colRole),
-                el(doc, 'th', '', l.colAccess),
-                el(doc, 'th', 'tw:text-right', l.colJoined),
-            );
+            for (const [text, cls] of [
+                [l.colName, ''],
+                [l.colSide, ''],
+                [l.colRole, ''],
+                [l.colAccess, ''],
+                [l.colJoined, 'tw:text-right'],
+            ]) {
+                const th = el(doc, 'th', cls, text);
+                th.setAttribute('scope', 'col');
+                htr.append(th);
+            }
             if (canManageParticipants) {
-                htr.append(el(doc, 'th', 'tw:text-right', l.colActions));
+                const actTh = el(doc, 'th', 'tw:text-right neg-participants__actions-col', l.colActions);
+                actTh.setAttribute('scope', 'col');
+                htr.append(actTh);
             }
             thead.append(htr);
 
@@ -305,15 +319,21 @@ export function mountNegotiationParticipants(mountEl, {
                 );
 
                 if (canManageParticipants) {
-                    const actTd = el(doc, 'td', 'tw:text-right');
+                    const actTd = el(doc, 'td', 'neg-participants__actions-cell tw:text-right');
                     // Never render Remove on OWNER or SUPPLIER rows (protects last owner invariant).
                     if (member.side === 'BUYER' && member.role !== 'OWNER') {
-                        const rmBtn = el(doc, 'button', 'ui-button ui-button--danger-outline ui-button--sm ui-focus-ring', l.remove);
+                        const actGroup = el(doc, 'div', 'neg-participants__row-actions');
+                        const rmBtn = el(doc, 'button', 'ui-data-action ui-data-action--danger ui-motion ui-focus-ring');
                         rmBtn.setAttribute('type', 'button');
                         rmBtn.setAttribute('data-participant-remove', String(member.id));
+                        if (member.name) rmBtn.setAttribute('aria-label', `${l.remove}: ${member.name}`);
+                        const trashIcon = createLucideIcon(doc, 'trash-2', 14);
+                        if (trashIcon) rmBtn.append(trashIcon);
+                        rmBtn.append(el(doc, 'span', '', l.remove));
                         rmBtn.disabled = busy;
                         rmBtn.addEventListener('click', () => void removeParticipant(member));
-                        actTd.append(rmBtn);
+                        actGroup.append(rmBtn);
+                        actTd.append(actGroup);
                     }
                     tr.append(actTd);
                 }

@@ -49,7 +49,7 @@
                         @endif
                     </div>
                     <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-open="#kursModal">
-                        <x-ui.icon name="square-pen" size="xs" />
+                        <x-ui.icon name="square-pen" size="sm" />
                         <span>{{ __('purchasing.copy.update_rate') }}</span>
                     </x-ui.button>
                 </div>

@@ -9,7 +9,7 @@
 @section('content')
 <div class="tw:grid tw:gap-6">
     <x-ui.page-header :title="__('admin.copy.exchange_rates')" :description="__('annual_rates.workspace_description')" :eyebrow="$masterRoutePrefix === 'purchasing.master-data' ? __('navigation.master_data') : __('admin.copy.admin_finance')">
-        <x-slot:actions><span data-exchange-rates-effective-action @if($activeTab !== 'effective') hidden @endif><x-ui.button type="button" size="sm" data-ui-modal-open="#rateModal"><x-ui.icon name="plus" /> {{ __('admin.copy.add_effective_rate') }}</x-ui.button></span></x-slot:actions>
+        <x-slot:actions><span data-exchange-rates-effective-action @if($activeTab !== 'effective') hidden @endif><x-ui.button type="button" size="sm" data-ui-modal-open="#rateModal"><x-ui.icon name="plus" size="sm" /> {{ __('admin.copy.add_effective_rate') }}</x-ui.button></span></x-slot:actions>
     </x-ui.page-header>
 
     <div id="exchangeRatesWorkspace" class="tw:grid tw:min-w-0 tw:gap-6" data-server-tabs-container data-exchange-rates-workspace>
@@ -23,13 +23,35 @@
     </div>
 </div>
 
-<dialog class="ui-native-dialog" id="rateModal" aria-labelledby="rateModalTitle" closedby="any">
-    <div class="modal-dialog modal-dialog-centered">
+<dialog class="ui-native-dialog ui-infor-dialog ui-density-modal" id="rateModal" aria-labelledby="rateModalTitle" closedby="any">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form action="{{ route($masterRoutePrefix.'.exchange-rates.store') }}" method="POST" class="modal-content" data-exchange-rates-save data-async-files-hint="false">
             @csrf
-            <div class="modal-header"><div><h2 class="modal-title tw:text-ui-base tw:font-bold" id="rateModalTitle">{{ __('admin.copy.add_effective_rate') }}</h2><p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('admin.copy.a_new_record_is_appended_existing_values_remain_unchanged') }}</p></div><button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('admin.copy.close') }}"></button></div>
-            <div class="modal-body tw:grid tw:gap-4"><x-ui.select name="currency" :label="__('admin.copy.currency')" :options="\App\Models\ExchangeRate::currencyOptions()" :value="old('currency')" required /><x-ui.input name="rate_to_idr" type="number" :label="__('admin.copy.rate_to_idr')" step="0.01" min="1" :placeholder="__('admin.copy.example_15500')" required /><x-ui.date-picker name="valid_from" :label="__('admin.copy.effective_date')" :value="old('valid_from', date('Y-m-d'))" required /></div>
-            <div class="modal-footer"><x-ui.button type="button" variant="ghost" data-ui-modal-close>{{ __('admin.copy.cancel') }}</x-ui.button><x-ui.button type="submit"><x-ui.icon name="save" /> {{ __('admin.copy.save_rate') }}</x-ui.button></div>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface" id="rateModalTitle">{{ __('admin.copy.add_effective_rate') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('admin.copy.close')" data-ui-modal-close />
+            </div>
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                        <x-ui.icon name="save" size="xs" aria-hidden="true" />
+                        <span class="ui-ag-command__label tw:font-bold">{{ __('admin.copy.save_rate') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __('admin.copy.cancel') }}</span>
+                    </button>
+                </div>
+            </div>
+            <p class="ui-infor-dialog__help">{{ __('admin.copy.a_new_record_is_appended_existing_values_remain_unchanged') }}</p>
+            <div class="modal-body tw:grid tw:gap-4">
+                <x-ui.select name="currency" :label="__('admin.copy.currency')" :options="\App\Models\ExchangeRate::currencyOptions()" :value="old('currency')" required />
+                <x-ui.input name="rate_to_idr" type="number" :label="__('admin.copy.rate_to_idr')" step="0.01" min="1" :placeholder="__('admin.copy.example_15500')" required />
+                <x-ui.date-picker name="valid_from" :label="__('admin.copy.effective_date')" :value="old('valid_from', date('Y-m-d'))" required />
+            </div>
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __('admin.copy.exchange_rates') }}</span>
+                <span class="ui-tabular-nums">IDR</span>
+            </div>
         </form>
     </div>
 </dialog>

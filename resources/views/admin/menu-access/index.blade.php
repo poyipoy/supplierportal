@@ -33,20 +33,21 @@
 
         <x-slot:actions>
             <div class="ui-menu-access-cmdbar" role="toolbar" aria-label="{{ __('menu_access.page_title') }}">
-                <button
+                <x-ui.button
                     type="button"
-                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:h-8 tw:px-3 tw:rounded-ui-sm tw:border-0 tw:bg-primary tw:text-primary-foreground tw:text-ui-xs tw:font-semibold tw:cursor-pointer tw:disabled:opacity-50 tw:disabled:cursor-not-allowed"
+                    variant="primary"
+                    size="sm"
                     x-on:click="saveChanges"
                     x-bind:disabled="saveDisabled"
                     data-menu-access-save
                 >
-                    <x-ui.icon name="save" size="xs" />
+                    <x-slot:leading><x-ui.icon name="save" size="sm" /></x-slot:leading>
                     <span x-text="saveButtonLabel">{{ __('menu_access.actions.save') }}</span>
-                </button>
+                </x-ui.button>
 
                 <button
                     type="button"
-                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:h-8 tw:px-2.5 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:text-on-surface tw:text-ui-xs tw:font-semibold tw:cursor-pointer tw:hover:bg-surface-container tw:disabled:opacity-50 tw:disabled:cursor-not-allowed"
+                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:h-8 tw:px-2.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:text-ui-xs tw:font-semibold tw:cursor-pointer tw:hover:bg-surface-container tw:disabled:opacity-50 tw:disabled:cursor-not-allowed"
                     x-on:click="discardChanges"
                     x-bind:disabled="discardDisabled"
                     data-menu-access-discard
@@ -60,7 +61,7 @@
                 <button
                     type="button"
                     x-ref="historyTrigger"
-                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:h-8 tw:px-2.5 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:text-on-surface tw:text-ui-xs tw:font-semibold tw:cursor-pointer tw:hover:bg-surface-container"
+                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:h-8 tw:px-2.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:text-ui-xs tw:font-semibold tw:cursor-pointer tw:hover:bg-surface-container"
                     x-on:click="openCurrentAuditDialog"
                     data-menu-access-history
                 >

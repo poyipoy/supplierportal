@@ -42,14 +42,14 @@
                         <span id="smart-panel-status" class="ui-status-chip ui-status-chip--neutral tw:hidden" hidden></span>
                     </div>
                 </div>
-                <button
-                    type="button"
-                    class="ui-focus-ring ui-smart-panel-icon-btn tw:shrink-0 tw:inline-flex tw:h-11 tw:w-11 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container-high tw:hover:text-on-surface"
+                <x-ui.icon-button
+                    icon="x"
+                    variant="ghost"
+                    size="sm"
+                    :label="__('smart_panel.close')"
+                    class="ui-smart-panel-icon-btn"
                     data-smart-panel-close
-                    aria-label="{{ __('smart_panel.close') }}"
-                >
-                    <x-ui.icon name="x" size="sm" />
-                </button>
+                />
             </header>
 
             {{-- Tabs --}}
@@ -124,7 +124,7 @@
                                 size="sm"
                                 class="tw:min-h-[40px]"
                             >
-                                <x-slot:leading><x-ui.icon name="refresh-cw" size="xs" /></x-slot:leading>
+                                <x-slot:leading><x-ui.icon name="refresh-cw" size="sm" /></x-slot:leading>
                                 {{ __('smart_panel.retry') }}
                             </x-ui.button>
                         </div>
@@ -231,7 +231,7 @@
                     <div data-timeline-error role="alert" class="tw:hidden tw:p-4 tw:rounded-ui-md tw:border tw:border-error/40 tw:bg-error-container tw:text-error-container-foreground" hidden>
                         <p class="tw:m-0 tw:mb-3 tw:text-ui-sm tw:font-semibold">{{ __('timeline.error') }}</p>
                         <x-ui.button type="button" variant="outline" size="sm" class="tw:min-h-[40px]" data-timeline-retry>
-                            <x-slot:leading><x-ui.icon name="refresh-cw" size="xs" /></x-slot:leading>
+                            <x-slot:leading><x-ui.icon name="refresh-cw" size="sm" /></x-slot:leading>
                             {{ __('smart_panel.retry') }}
                         </x-ui.button>
                     </div>

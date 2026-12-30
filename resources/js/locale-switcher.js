@@ -19,7 +19,7 @@ const ACTIVE_PILL_CLASSES = [
     'tw:text-primary',
     'tw:font-bold',
     'tw:border',
-    'tw:border-outline',
+    'tw:border-outline-strong',
 ];
 
 const INACTIVE_PILL_CLASSES = [

@@ -12,7 +12,7 @@
 .mtc-empty-state .mtc-file-label {
     align-items: center;
     background: var(--md-surface);
-    border: 1px dashed var(--md-outline);
+    border: 1px dashed var(--md-outline-strong);
     border-radius: var(--md-shape-sm);
     color: var(--md-primary);
     cursor: pointer;
@@ -108,6 +108,14 @@
 .mtc-file-action-btn:hover {
     background: var(--md-surface-container);
     color: var(--md-on-surface);
+}
+.mtc-file-action-link:focus-visible,
+.mtc-file-action-btn:focus-visible {
+    box-shadow:
+        0 0 0 var(--ui-focus-ring-offset, 2px) var(--md-surface),
+        0 0 0 calc(var(--ui-focus-ring-offset, 2px) + var(--ui-focus-ring-width, 2px)) var(--md-focus-ring);
+    outline: 2px solid transparent;
+    outline-offset: var(--ui-focus-ring-offset, 2px);
 }
 .mtc-file-action-btn.tw\:text-error:hover {
     background: var(--md-error-container);

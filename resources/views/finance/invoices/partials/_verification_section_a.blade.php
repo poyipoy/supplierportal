@@ -106,7 +106,7 @@
 
             @unless($isLocked)
                 <x-ui.button type="button" variant="outline" size="sm" data-fv-mark-all-ok>
-                    <x-ui.icon name="check-check" size="xs" />
+                    <x-ui.icon name="check-check" size="sm" />
                     <span>{{ __('finance.verify_ui.mark_eligible_ok') }}</span>
                 </x-ui.button>
             @endunless

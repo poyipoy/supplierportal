@@ -64,7 +64,7 @@ export function createPersonalizeDialog({
 
     const closeBtn = doc.createElement('button');
     closeBtn.type = 'button';
-    closeBtn.className = 'ui-icon-button ui-icon-button--ghost ui-icon-button--sm ui-focus-ring';
+    closeBtn.className = 'ui-icon-button ui-ag-personalize-dialog__close ui-motion ui-focus-ring';
     closeBtn.setAttribute('aria-label', toolbarT.close || 'Close');
     const closeIcon = cloneGridIcon(container, 'x', doc);
     if (closeIcon) closeBtn.appendChild(closeIcon);
@@ -135,7 +135,7 @@ export function createPersonalizeDialog({
 
     const cancelBtn = doc.createElement('button');
     cancelBtn.type = 'button';
-    cancelBtn.className = 'ui-button ui-motion ui-focus-ring ui-ag-personalize-btn--outline';
+    cancelBtn.className = 'ui-button ui-motion ui-focus-ring ui-ag-personalize-btn--ghost';
     cancelBtn.textContent = t.cancel || 'Cancel';
     cancelBtn.setAttribute('data-personalize-cancel', '');
 

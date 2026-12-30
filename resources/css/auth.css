@@ -549,7 +549,7 @@ button:not(:disabled),
     background: var(--md-surface) !important;
     color: var(--md-primary) !important;
     font-weight: 700;
-    border-color: var(--md-outline) !important;
+    border-color: var(--md-outline-strong) !important;
     box-shadow: var(--ui-shadow-surface) !important;
     cursor: default;
 }
@@ -594,9 +594,9 @@ img,
 }
 
 .ui-skip-link {
-    background: var(--md-primary);
+    background: var(--ui-button-primary-bg);
     border-radius: var(--md-shape-sm);
-    color: var(--md-on-primary);
+    color: var(--ui-button-primary-fg);
     font-size: var(--ui-font-size-sm);
     font-weight: 700;
     inset-block-start: .75rem;
@@ -608,7 +608,7 @@ img,
     z-index: var(--ui-z-toast);
 }
 .ui-skip-link:focus {
-    color: var(--md-on-primary);
+    color: var(--ui-button-primary-fg);
     transform: translateY(0);
 }
 
@@ -669,6 +669,15 @@ img,
 .ui-button:is(:disabled, [aria-disabled="true"]),
 .ui-icon-button:is(:disabled, [aria-disabled="true"]) {
     cursor: not-allowed;
+    opacity: var(--ui-button-disabled-opacity, 0.5);
+}
+:is([data-ui-dialog], [data-ui-drawer], dialog.ui-native-dialog .modal-content, .adasi-alert-dialog__panel) :is(.ui-button.ui-button--ghost, .ui-icon-button[data-ui-icon-variant="ghost"]):not(:is(footer, .modal-footer) *):not(:disabled):not([aria-disabled="true"]):hover {
+    background-color: var(--ui-dialog-ghost-hover-bg);
+    color: var(--md-on-surface);
+}
+:is([data-ui-dialog], [data-ui-drawer], dialog.ui-native-dialog .modal-content, .adasi-alert-dialog__panel) :is(.ui-button.ui-button--ghost, .ui-icon-button[data-ui-icon-variant="ghost"]):not(:is(footer, .modal-footer) *):not(:disabled):not([aria-disabled="true"]):active {
+    background-color: var(--ui-dialog-ghost-active-bg);
+    color: var(--md-on-surface);
 }
 .ui-button.is-loading,
 .ui-button[aria-busy="true"] {
@@ -988,16 +997,26 @@ html[data-auth-splash-wait="1"] .ui-page-fade {
 }
 .adasi-toast__action:disabled {
     cursor: not-allowed;
-    opacity: .55;
+    opacity: var(--ui-button-disabled-opacity, 0.5);
 }
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 991.98px) {
     .adasi-toast__close {
         height: 2.75rem;
         width: 2.75rem;
     }
     .adasi-toast__action {
-        min-height: 2.5rem;
+        min-height: 2.75rem;
         padding: .5rem .75rem;
+    }
+    .ui-button,
+    .ui-icon-button,
+    [data-ui-dialog] :is(.ui-button, .ui-icon-button),
+    .adasi-alert-btn {
+        min-height: 2.75rem;
+    }
+    .ui-icon-button,
+    [data-ui-dialog] .ui-icon-button {
+        min-width: 2.75rem;
     }
 }
 .adasi-toast-enter {

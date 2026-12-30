@@ -4,6 +4,7 @@
  */
 
 import { applyProxySelection, seedProxySelection } from './lookup-proxy.js';
+import { isSameOriginGridUrl } from './grid/adasi-ag-dom.js';
 import { operatorWordLabel } from './grid/adasi-ag-qbe.js';
 import {
     appendLookupFilterParam,
@@ -33,18 +34,8 @@ export function fmt(template, vars = {}) {
     return String(template || '').replace(/:([a-zA-Z0-9_]+)/g, (_, k) => String(vars[k] ?? ''));
 }
 
-export function isSafeLookupUrl(raw) {
-    if (typeof raw !== 'string') return false;
-    const trimmed = raw.trim();
-    if (!trimmed) return false;
-    if (/^\/(?!\/)/.test(trimmed)) return true;
-    try {
-        const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'http://localhost';
-        const parsed = new URL(trimmed, origin);
-        return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.origin === origin;
-    } catch {
-        return false;
-    }
+export function isSafeLookupUrl(raw, win = (typeof window !== 'undefined' ? window : null)) {
+    return isSameOriginGridUrl(raw, win);
 }
 
 function csvCell(value) {

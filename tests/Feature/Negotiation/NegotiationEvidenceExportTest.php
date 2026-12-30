@@ -5,6 +5,8 @@ namespace Tests\Feature\Negotiation;
 use App\Exports\NegotiationEvidenceExport;
 use App\Models\ExportJob;
 use App\Models\User;
+use App\Services\ExportProgressService;
+use App\Support\PortalPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -67,5 +69,81 @@ class NegotiationEvidenceExportTest extends TestCase
         $this->actingAs($this->supplier)->postJson(route('negotiations.evidence.store', $thread))->assertOk();
         $book = (new NegotiationEvidenceExport(...ExportJob::sole()->export_args))->render();
         $this->assertSame(__('negotiation_workspace.evidence.audit_broken', ['seq' => 1]), $book->getSheet(0)->getCell('B2')->getValue());
+    }
+
+    public function test_evidence_dispatch_matches_async_export_contract_and_auto_downloads(): void
+    {
+        config(['negotiation.workspace_enabled' => true]);
+        ['thread' => $thread, 'conversation' => $chat] = $this->openThread();
+        Queue::fake();
+        Storage::fake('private');
+
+        $url = route('negotiations.evidence.store', $thread);
+
+        // Supplier cannot escalate include_internal via query parameter (how async-export.js serializes form inputs).
+        $this->actingAs($this->supplier)->postJson($url.'?include_internal=1')->assertForbidden();
+
+        // Purchasing external export returns full async-export.js payload while preserving legacy keys.
+        $externalResponse = $this->actingAs($this->purchasing)->postJson($url)
+            ->assertOk()
+            ->assertJsonStructure(['success', 'job_id', 'export_job_id', 'message', 'exports_url', 'status_url', 'cancel_url'])
+            ->assertJsonPath('success', true);
+        $externalJob = ExportJob::where('user_id', $this->purchasing->id)->latest('id')->firstOrFail();
+        $this->assertSame($externalJob->getRouteKey(), $externalResponse->json('export_job_id'));
+        $this->assertSame($externalJob->getRouteKey(), $externalResponse->json('job_id'));
+        $this->assertSame(PortalPath::routePath('exports.status', $externalJob), $externalResponse->json('status_url'));
+        $this->assertSame(PortalPath::routePath('exports.cancel', $externalJob), $externalResponse->json('cancel_url'));
+        $this->assertSame(PortalPath::routePath('exports.index'), $externalResponse->json('exports_url'));
+        $this->assertFalse($externalJob->export_args[3]);
+
+        // Purchasing internal export submitted via query string sets include_internal=true.
+        $this->actingAs($this->purchasing)->postJson($url.'?include_internal=1')->assertOk();
+        $internalJob = ExportJob::where('user_id', $this->purchasing->id)->latest('id')->firstOrFail();
+        $this->assertTrue($internalJob->export_args[3]);
+
+        // Non-JSON fallback redirects to export history with an info flash message.
+        $this->actingAs($this->supplier)->post($url)
+            ->assertRedirect(route('exports.index'))
+            ->assertSessionHas('info');
+
+        // Admin dispatch -> status polling -> authorized XLSX download works end-to-end.
+        $admin = User::factory()->create(['role' => 'admin']);
+        $adminDispatch = $this->actingAs($admin)->postJson($url)->assertOk();
+        $adminJob = ExportJob::where('user_id', $admin->id)->sole();
+        $this->assertTrue($adminJob->export_args[3]);
+
+        $path = 'exports/'.$adminJob->user_id.'/'.$adminJob->id.'/'.$adminJob->file_name;
+        (new NegotiationEvidenceExport(...$adminJob->export_args))->generateWorkbook($path, 'private');
+        $adminJob->update(['file_path' => $path, 'total_rows' => 5]);
+        app(ExportProgressService::class)->complete($adminJob->id);
+
+        $statusResponse = $this->actingAs($admin)->getJson($adminDispatch->json('status_url'))
+            ->assertOk()
+            ->assertJsonPath('status', ExportJob::STATUS_COMPLETED)
+            ->assertJsonPath('file_name', $adminJob->file_name);
+        $downloadUrl = $statusResponse->json('download_url');
+        $this->assertNotEmpty($downloadUrl);
+        $this->actingAs($admin)->get($downloadUrl)
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        // Workspace and Admin evidence views wire up async auto-download hooks.
+        $purchasingHtml = $this->actingAs($this->purchasing)->get(route('purchasing.conversations.show', $chat))
+            ->assertOk()
+            ->getContent();
+        $this->assertMatchesRegularExpression('/id="negEvidenceFormExternal"[^>]*data-async-export/', $purchasingHtml);
+        $this->assertMatchesRegularExpression('/id="negEvidenceFormInternal"[^>]*data-async-export/', $purchasingHtml);
+
+        $supplierHtml = $this->actingAs($this->supplier)->get(route('supplier.conversations.show', $chat))
+            ->assertOk()
+            ->getContent();
+        $this->assertMatchesRegularExpression('/id="negEvidenceFormExternal"[^>]*data-async-export/', $supplierHtml);
+        $this->assertStringNotContainsString('negEvidenceFormInternal', $supplierHtml);
+
+        $this->actingAs($admin)->get(route('admin.negotiations.index'))
+            ->assertOk()
+            ->assertSee('adminNegotiationEvidenceGrid', false)
+            ->assertSee('adasi:ag-grid:action', false)
+            ->assertSee('AdasiAsyncExport.startExport', false);
     }
 }

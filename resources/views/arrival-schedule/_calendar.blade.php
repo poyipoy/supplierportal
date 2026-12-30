@@ -534,7 +534,7 @@
                     <span class="ui-tabular-nums" data-undated-status data-undated-total="{{ $undatedTotal }}">
                         {{ __('arrival_schedule.calendar.without_estimate_status', ['shown' => $undatedRecords->count(), 'total' => $undatedTotal]) }}
                     </span>
-                    <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-close="#arrivalUndatedDialog">
+                    <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close="#arrivalUndatedDialog">
                         {{ __('common.dialog.close') }}
                     </x-ui.button>
                 </footer>

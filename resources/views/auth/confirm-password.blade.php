@@ -38,8 +38,8 @@
         @error('password')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error" role="alert">{{ $message }}</p>@enderror
     </div>
 
-    <button type="submit" class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:hover:bg-button-primary-hover tw:active:brightness-95">
+    <x-ui.button type="submit" variant="primary" size="lg" class="tw:w-full">
         {{ __('auth.confirm.action') }}
-    </button>
+    </x-ui.button>
 </form>
 @endsection

@@ -102,6 +102,17 @@ class RegionalDisplayFormatter
         return $this->localizedFormat($instant, 'D, '.$this->datePattern('d M Y').', '.$this->timePattern('H:i')).$this->zonedLabel($instant);
     }
 
+    /** Compact clock-and-zone chat timestamp (e.g., 14:30 WIB or 2:30 PM WIB) matching chatTimestamp(). */
+    public function chatTimeShort(DateTimeInterface|string|null $value): string
+    {
+        $instant = $this->zonedInstant($value);
+        if ($instant === null) {
+            return '';
+        }
+
+        return $this->localizedFormat($instant, $this->timePattern('H:i')).$this->zonedLabel($instant);
+    }
+
     /** Calendar date key (Y-m-d) in the same display zone used by chatTimestamp(). */
     public function chatDateKey(DateTimeInterface|string|null $value): ?string
     {

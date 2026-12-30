@@ -1,20 +1,31 @@
-<dialog class="ui-native-dialog" id="materialModal" aria-labelledby="materialModalTitle" closedby="any">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+<dialog class="ui-native-dialog ui-infor-dialog ui-density-modal" id="materialModal" aria-labelledby="materialModalTitle" closedby="any">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
         <form id="materialForm" method="POST" action="{{ route($masterRoutePrefix.'.material-masters.store') }}" class="modal-content">
             @csrf
             <input type="hidden" id="materialFormMethod">
             <input type="hidden" name="form_context" value="material">
             <input type="hidden" name="record_id" id="materialRecordId" value="{{ old('form_context') === 'material' ? old('record_id') : '' }}">
 
-            <div class="modal-header">
-                <div>
-                    <h2 class="modal-title tw:text-ui-base tw:font-bold tw:text-on-surface" id="materialModalTitle">{{ __('admin.copy.add_material_master') }}</h2>
-                    <p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">{{ __('admin.copy.configure_material_identity_hs_classification_category_density_profile_and_manufacturer_scope') }}</p>
-                </div>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('admin.copy.close') }}"></button>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface" id="materialModalTitle">{{ __('admin.copy.add_material_master') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('admin.copy.close')" data-ui-modal-close />
             </div>
 
-            <div class="modal-body tw:grid tw:gap-4 tw:p-5">
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" id="btnSaveMaterial" class="ui-ag-command ui-motion ui-focus-ring">
+                        <span class="ui-spinner tw:hidden" id="spinnerSaveMaterial" aria-hidden="true"></span>
+                        <x-ui.icon name="check" size="xs" aria-hidden="true" />
+                        <span class="ui-ag-command__label tw:font-bold">{{ __('admin.copy.save_material') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __('admin.copy.cancel') }}</span>
+                    </button>
+                </div>
+            </div>
+            <p class="ui-infor-dialog__help">{{ __('admin.copy.configure_material_identity_hs_classification_category_density_profile_and_manufacturer_scope') }}</p>
+
+            <div class="modal-body tw:grid tw:gap-4">
                 <div class="tw:grid tw:gap-4 tw:sm:grid-cols-2">
                     <div>
                         <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="materialCode">
@@ -93,13 +104,9 @@
                 </div>
             </div>
 
-            <div class="modal-footer tw:border-t tw:border-outline-variant tw:bg-surface-low tw:px-5 tw:py-3">
-                <x-ui.button type="button" variant="ghost" data-ui-modal-close>{{ __('admin.copy.cancel') }}</x-ui.button>
-                <x-ui.button type="submit" id="btnSaveMaterial">
-                    <span class="ui-spinner tw:hidden tw:me-1" id="spinnerSaveMaterial" aria-hidden="true"></span>
-                    <x-ui.icon name="check" size="sm" />
-                    {{ __('admin.copy.save_material') }}
-                </x-ui.button>
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __('admin.copy.material_code') }}</span>
+                <span>{{ __('navigation.master_data') }}</span>
             </div>
         </form>
     </div>

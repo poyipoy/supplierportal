@@ -185,11 +185,22 @@ class SupplierRegistrationSecurityTest extends TestCase
         return [[null, null], ['', ''], [' ', ' ']];
     }
 
+    private function expectPasswordCheck(bool $accepted): void
+    {
+        $this->mock(UncompromisedVerifier::class, function ($mock) use ($accepted): void {
+            $mock->shouldReceive('verify')->once()->with([
+                'value' => 'Password123!',
+                'threshold' => config('auth_security.password.uncompromised_threshold'),
+            ])->andReturn($accepted);
+        });
+    }
+
     #[DataProvider('disabledTurnstileKeys')]
     public function test_production_registration_works_without_captcha_when_both_keys_are_empty(?string $site, ?string $secret): void
     {
         $this->app->instance('env', 'production');
         config(['auth_security.turnstile.site_key' => $site, 'auth_security.turnstile.secret_key' => $secret]);
+        $this->expectPasswordCheck(true);
         Http::preventStrayRequests();
         $this->get(route('supplier.register'))->assertOk()->assertDontSee('class="cf-turnstile"', false);
         $this->withSession(['_token' => 'test-csrf'])->postJson(route('supplier.register.store'), $this->validPayload(['_token' => 'test-csrf']))
@@ -200,14 +211,15 @@ class SupplierRegistrationSecurityTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_production_registration_accepts_compliant_password_without_breach_lookup(): void
+    public function test_production_registration_accepts_password_after_breach_check(): void
     {
         $this->app->instance('env', 'production');
-        config(['auth_security.password.uncompromised_in_production' => true,
-            'auth_security.turnstile.site_key' => 'site', 'auth_security.turnstile.secret_key' => 'secret']);
-        $this->mock(UncompromisedVerifier::class, function ($mock): void {
-            $mock->shouldNotReceive('verify');
-        });
+        config([
+            'auth_security.password.uncompromised_threshold' => 7,
+            'auth_security.turnstile.site_key' => 'site',
+            'auth_security.turnstile.secret_key' => 'secret',
+        ]);
+        $this->expectPasswordCheck(true);
         Http::preventStrayRequests();
         Http::fake(['challenges.cloudflare.com/*' => Http::response(['success' => true])]);
 
@@ -216,6 +228,23 @@ class SupplierRegistrationSecurityTest extends TestCase
         ]))->assertOk()->assertExactJson(['redirect' => route('supplier.registration.success')]);
         $this->assertTrue(Hash::check('Password123!', User::where('email', 'procurement@bajabersama.com')->sole()->password));
         Http::assertSentCount(1);
+    }
+
+    public function test_production_registration_rejects_compromised_password_before_creating_account(): void
+    {
+        $this->app->instance('env', 'production');
+        config(['auth_security.turnstile.site_key' => null, 'auth_security.turnstile.secret_key' => null]);
+        $this->expectPasswordCheck(false);
+        Http::preventStrayRequests();
+
+        $this->withSession(['_token' => 'test-csrf'])
+            ->postJson(route('supplier.register.store'), $this->validPayload(['_token' => 'test-csrf']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('password');
+
+        $this->assertDatabaseMissing('users', ['email' => 'procurement@bajabersama.com']);
+        $this->assertDatabaseCount('supplier_registration_attempts', 0);
+        Http::assertNothingSent();
     }
 
     #[DataProvider('incompleteTurnstileKeys')]

@@ -47,6 +47,9 @@ const DEFAULT_SEARCH_LABELS = Object.freeze({
     viewInChat: 'View in conversation',
     noAttachments: 'No attachments match the current filters.',
     emptyTitle: 'No matching attachments',
+    loading: 'Loading attachments...',
+    attachmentsError: 'Unable to load attachments. Try again.',
+    retry: 'Retry',
     colName: 'File',
     colType: 'Type',
     colSize: 'Size',
@@ -161,6 +164,7 @@ export function mountNegotiationSearch(mountEl, {
     let hasMore = false;
     let nextCursor = null;
     let activeIndex = -1;
+    let lastCompositionEndAt = null;
 
     mountEl.replaceChildren();
 
@@ -168,38 +172,58 @@ export function mountNegotiationSearch(mountEl, {
     form.setAttribute('role', 'search');
     form.setAttribute('data-track-unsaved', 'false');
 
-    const input = el(doc, 'input', 'ui-input ui-input--sm neg-search-bar__input');
+    const fieldGroup = el(doc, 'div', 'neg-search-field');
+    const searchIconWrap = el(doc, 'span', 'neg-search-field__icon');
+    searchIconWrap.setAttribute('aria-hidden', 'true');
+    const searchIcon = createLucideIcon(doc, 'search', 14);
+    if (searchIcon) searchIconWrap.append(searchIcon);
+
+    const input = el(doc, 'input', 'neg-search-bar__input');
     input.setAttribute('type', 'search');
     input.setAttribute('placeholder', l.placeholder);
     input.setAttribute('aria-label', l.searchAriaLabel);
+    input.setAttribute('autocomplete', 'off');
     input.setAttribute('data-neg-search-input', '');
 
     const countBadge = el(doc, 'span', 'neg-search-bar__count ui-tabular-nums');
     countBadge.setAttribute('data-neg-search-count', '');
     countBadge.setAttribute('aria-live', 'polite');
 
-    const prevBtn = el(doc, 'button', 'ui-button ui-button--outline ui-button--sm neg-search-bar__nav-btn ui-focus-ring');
+    const controlsGroup = el(doc, 'span', 'neg-search-field__controls');
+    controlsGroup.setAttribute('data-neg-search-controls', '');
+
+    const prevBtn = el(doc, 'button', 'neg-search-bar__nav-btn ui-focus-ring');
     const prevIcon = createLucideIcon(doc, 'chevron-up', 14);
     if (prevIcon) prevBtn.append(prevIcon);
     else prevBtn.textContent = '↑';
     prevBtn.setAttribute('type', 'button');
     prevBtn.setAttribute('aria-label', l.prev);
+    prevBtn.setAttribute('data-ui-tooltip', l.prev);
     prevBtn.setAttribute('data-neg-search-prev', '');
     prevBtn.disabled = true;
 
-    const nextBtn = el(doc, 'button', 'ui-button ui-button--outline ui-button--sm neg-search-bar__nav-btn ui-focus-ring');
+    const nextBtn = el(doc, 'button', 'neg-search-bar__nav-btn ui-focus-ring');
     const nextIcon = createLucideIcon(doc, 'chevron-down', 14);
     if (nextIcon) nextBtn.append(nextIcon);
     else nextBtn.textContent = '↓';
     nextBtn.setAttribute('type', 'button');
     nextBtn.setAttribute('aria-label', l.next);
+    nextBtn.setAttribute('data-ui-tooltip', l.next);
     nextBtn.setAttribute('data-neg-search-next', '');
     nextBtn.disabled = true;
 
-    const clearBtn = el(doc, 'button', 'ui-button ui-button--ghost ui-button--sm ui-focus-ring', l.clear);
+    const clearBtn = el(doc, 'button', 'neg-search-bar__clear-btn ui-focus-ring');
+    const clearIcon = createLucideIcon(doc, 'x', 14);
+    if (clearIcon) clearBtn.append(clearIcon);
+    else clearBtn.textContent = '×';
     clearBtn.setAttribute('type', 'button');
+    clearBtn.setAttribute('aria-label', l.clear);
+    clearBtn.setAttribute('data-ui-tooltip', l.clear);
     clearBtn.setAttribute('data-neg-search-clear', '');
     clearBtn.hidden = true;
+
+    controlsGroup.append(prevBtn, nextBtn, clearBtn);
+    fieldGroup.append(searchIconWrap, input, countBadge, controlsGroup);
 
     const statusLine = el(doc, 'span', 'neg-search-bar__status');
     statusLine.setAttribute('data-neg-search-status', '');
@@ -207,7 +231,7 @@ export function mountNegotiationSearch(mountEl, {
     statusLine.setAttribute('aria-live', 'polite');
     statusLine.hidden = true;
 
-    form.append(input, countBadge, prevBtn, nextBtn, clearBtn, statusLine);
+    form.append(fieldGroup, statusLine);
     mountEl.append(form);
 
     const updateNavUi = () => {
@@ -310,7 +334,7 @@ export function mountNegotiationSearch(mountEl, {
         updateNavUi();
         onQueryApplied?.(q);
         if (activeIndex >= 0 && hits[activeIndex]) {
-            await onJumpToMessage?.(hits[activeIndex].id, hits[activeIndex], q);
+            await onJumpToMessage?.(hits[activeIndex].id, hits[activeIndex], q, { focusMessage: false });
         }
     };
 
@@ -334,7 +358,7 @@ export function mountNegotiationSearch(mountEl, {
         if (targetIndex < 0) targetIndex = hits.length - 1;
         activeIndex = targetIndex;
         updateNavUi();
-        await onJumpToMessage?.(hits[activeIndex].id, hits[activeIndex], currentQuery);
+        await onJumpToMessage?.(hits[activeIndex].id, hits[activeIndex], currentQuery, { focusMessage: false });
     };
 
     const onInput = () => {
@@ -347,30 +371,73 @@ export function mountNegotiationSearch(mountEl, {
         }, debounceMs);
     };
 
+    const onCompositionEnd = (event) => {
+        lastCompositionEndAt = typeof event?.timeStamp === 'number' ? event.timeStamp : null;
+    };
+
+    const onKeydown = (event) => {
+        if (event.key === 'Escape') {
+            if (input.value !== '' || currentQuery !== '') {
+                event.preventDefault();
+                onClear({ restoreFocus: true });
+            }
+            return;
+        }
+        if (event.key !== 'Enter') return;
+        const recentComp = lastCompositionEndAt !== null
+            && typeof event.timeStamp === 'number'
+            && Math.abs(event.timeStamp - lastCompositionEndAt) < 50;
+        if (event.isComposing || event.keyCode === 229 || recentComp) {
+            return;
+        }
+        event.preventDefault();
+        const trimmed = input.value.trim();
+        if (debounceTimer !== null) {
+            clock.clearTimeout(debounceTimer);
+            debounceTimer = null;
+        }
+        if (trimmed.length >= 2 && trimmed === currentQuery && totalHits > 0) {
+            void step(event.shiftKey ? -1 : 1);
+            return;
+        }
+        void executeSearch(input.value);
+    };
+
     const onSubmit = (event) => {
         event.preventDefault();
         if (debounceTimer !== null) {
             clock.clearTimeout(debounceTimer);
             debounceTimer = null;
         }
+        const trimmed = input.value.trim();
+        if (trimmed.length >= 2 && trimmed === currentQuery && totalHits > 0) {
+            void step(1);
+            return;
+        }
         void executeSearch(input.value);
     };
 
-    const onClear = () => {
+    const onClear = ({ restoreFocus = false } = {}) => {
         if (debounceTimer !== null) {
             clock.clearTimeout(debounceTimer);
             debounceTimer = null;
         }
         input.value = '';
         void executeSearch('');
+        if (restoreFocus) {
+            input.focus?.();
+        }
     };
 
+    const onClearClick = () => onClear({ restoreFocus: true });
     const onPrev = () => void step(-1);
     const onNext = () => void step(1);
 
     input.addEventListener('input', onInput);
+    input.addEventListener('compositionend', onCompositionEnd);
+    input.addEventListener('keydown', onKeydown);
     form.addEventListener('submit', onSubmit);
-    clearBtn.addEventListener('click', onClear);
+    clearBtn.addEventListener('click', onClearClick);
     prevBtn.addEventListener('click', onPrev);
     nextBtn.addEventListener('click', onNext);
 
@@ -382,8 +449,10 @@ export function mountNegotiationSearch(mountEl, {
             if (debounceTimer !== null) clock.clearTimeout(debounceTimer);
             activeAbort?.abort();
             input.removeEventListener('input', onInput);
+            input.removeEventListener('compositionend', onCompositionEnd);
+            input.removeEventListener('keydown', onKeydown);
             form.removeEventListener('submit', onSubmit);
-            clearBtn.removeEventListener('click', onClear);
+            clearBtn.removeEventListener('click', onClearClick);
             prevBtn.removeEventListener('click', onPrev);
             nextBtn.removeEventListener('click', onNext);
         },
@@ -508,6 +577,15 @@ export function mountNegotiationAttachments(mountEl, {
         return host;
     })();
 
+    const stateNotice = el(doc, 'div', 'neg-att__state');
+    stateNotice.setAttribute('data-neg-att-state', '');
+    stateNotice.hidden = true;
+    if (typeof mountEl.insertBefore === 'function' && listHost.parentNode === mountEl) {
+        mountEl.insertBefore(stateNotice, listHost);
+    } else {
+        mountEl.append(stateNotice);
+    }
+
     const moreWrap = el(doc, 'div', 'neg-att__more-wrap');
     moreWrap.hidden = true;
     const loadMoreBtn = el(doc, 'button', 'ui-button ui-button--outline ui-button--sm ui-focus-ring', l.loadMore);
@@ -516,6 +594,37 @@ export function mountNegotiationAttachments(mountEl, {
     loadMoreBtn.hidden = true;
     moreWrap.append(loadMoreBtn);
     mountEl.append(moreWrap);
+
+    const setStateNotice = (mode = 'idle', { onRetry = null } = {}) => {
+        stateNotice.replaceChildren();
+        if (mode === 'loading') {
+            stateNotice.className = 'neg-att__state neg-att__state--loading';
+            stateNotice.setAttribute('role', 'status');
+            stateNotice.setAttribute('aria-live', 'polite');
+            const spinner = el(doc, 'span', 'ui-spinner');
+            spinner.setAttribute('aria-hidden', 'true');
+            stateNotice.append(spinner, el(doc, 'span', '', l.loading));
+            stateNotice.hidden = false;
+            return;
+        }
+        if (mode === 'error') {
+            stateNotice.className = 'neg-att__state neg-att__state--error';
+            stateNotice.setAttribute('role', 'alert');
+            const icon = createLucideIcon(doc, 'alert-triangle', 14);
+            if (icon) stateNotice.append(icon);
+            stateNotice.append(el(doc, 'span', '', l.attachmentsError || l.error));
+            if (typeof onRetry === 'function') {
+                const retryBtn = el(doc, 'button', 'ui-button ui-button--outline ui-button--sm ui-focus-ring', l.retry);
+                retryBtn.setAttribute('type', 'button');
+                retryBtn.setAttribute('data-neg-att-retry', '');
+                retryBtn.addEventListener('click', onRetry);
+                stateNotice.append(retryBtn);
+            }
+            stateNotice.hidden = false;
+            return;
+        }
+        stateNotice.hidden = true;
+    };
 
     const readFilters = () => ({
         type: typeSelect?.value?.trim() || '',
@@ -571,15 +680,17 @@ export function mountNegotiationAttachments(mountEl, {
         const table = el(doc, 'table', 'ui-table neg-att-table');
         const thead = el(doc, 'thead');
         const htr = el(doc, 'tr');
-        for (const [text, num] of [
-            [l.colName, false],
-            [l.colType, false],
-            [l.colSize, true],
-            [l.colSender, false],
-            [l.colDate, true],
-            [l.colActions, false],
+        for (const [text, cls] of [
+            [l.colName, ''],
+            [l.colType, ''],
+            [l.colSize, 'tw:text-right'],
+            [l.colSender, ''],
+            [l.colDate, 'tw:text-right'],
+            [l.colActions, 'tw:text-right neg-att__actions-col'],
         ]) {
-            htr.append(el(doc, 'th', num ? 'tw:text-right' : '', text));
+            const th = el(doc, 'th', cls, text);
+            th.setAttribute('scope', 'col');
+            htr.append(th);
         }
         thead.append(htr);
 
@@ -602,25 +713,36 @@ export function mountNegotiationAttachments(mountEl, {
                 typeTd,
                 el(doc, 'td', 'tw:text-right ui-tabular-nums', formatBytes(att.size)),
                 el(doc, 'td', '', att.sender || '-'),
-                el(doc, 'td', 'tw:text-right ui-tabular-nums', att.created_at_display || att.created_at || ''),
+                el(doc, 'td', 'tw:text-right ui-tabular-nums', att.created_at_display || att.created_at || '-'),
             );
 
-            const actTd = el(doc, 'td', 'neg-att__actions');
+            // Keep <td> as display: table-cell so vertical-align: middle and row bottom hairline stay intact.
+            const actTd = el(doc, 'td', 'neg-att__actions-cell tw:text-right');
+            const actGroup = el(doc, 'div', 'neg-att__actions');
             const safeHref = resolveSafeSameOriginHref(att.url, doc.baseURI || 'http://localhost/');
             if (safeHref) {
-                const a = el(doc, 'a', 'ui-button ui-button--outline-primary ui-button--sm ui-focus-ring', l.download);
+                const a = el(doc, 'a', 'ui-data-action ui-data-action--primary ui-motion ui-focus-ring');
                 a.setAttribute('href', safeHref);
                 a.setAttribute('rel', 'noopener');
                 a.setAttribute('data-neg-att-download', '');
-                actTd.append(a);
+                if (att.name) a.setAttribute('aria-label', `${l.download}: ${att.name}`);
+                const dlIcon = createLucideIcon(doc, 'download', 14);
+                if (dlIcon) a.append(dlIcon);
+                a.append(el(doc, 'span', '', l.download));
+                actGroup.append(a);
             }
             if (att.message_id) {
-                const jump = el(doc, 'button', 'ui-button ui-button--outline ui-button--sm ui-focus-ring', l.viewInChat);
+                const jump = el(doc, 'button', 'ui-data-action ui-motion ui-focus-ring');
                 jump.setAttribute('type', 'button');
                 jump.setAttribute('data-neg-att-jump', String(att.message_id));
-                jump.addEventListener('click', () => onJumpToMessage?.(att.message_id));
-                actTd.append(jump);
+                if (att.name) jump.setAttribute('aria-label', `${l.viewInChat}: ${att.name}`);
+                const jumpIcon = createLucideIcon(doc, 'message-square', 14);
+                if (jumpIcon) jump.append(jumpIcon);
+                jump.append(el(doc, 'span', '', l.viewInChat));
+                jump.addEventListener('click', () => onJumpToMessage?.(att.message_id, { focusMessage: true }));
+                actGroup.append(jump);
             }
+            actTd.append(actGroup);
             tr.append(actTd);
             tbody.append(tr);
         }
@@ -646,23 +768,34 @@ export function mountNegotiationAttachments(mountEl, {
         if (filters.to) url.searchParams.set('to', filters.to);
         if (append && nextCursor) url.searchParams.set('cursor', String(nextCursor));
 
+        if (!append) setStateNotice('loading');
+        loadMoreBtn.disabled = true;
+
         try {
             const response = await fetchImpl(url.toString(), {
                 method: 'GET',
                 headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 signal: abort.signal,
             });
-            if (!response.ok || destroyed) return items;
+            if (destroyed) return items;
+            if (!response.ok) {
+                setStateNotice('error', { onRetry: () => void load({ append }) });
+                return items;
+            }
             const data = await response.json();
+            if (destroyed) return items;
             const batch = Array.isArray(data?.attachments) ? data.attachments : [];
             items = append ? [...items, ...batch] : batch;
             hasMore = Boolean(data?.has_more);
             nextCursor = data?.next_cursor ?? null;
+            setStateNotice('idle');
             renderList();
         } catch (err) {
-            if (err?.name !== 'AbortError') {
-                // Keep previous items visible.
+            if (err?.name !== 'AbortError' && !destroyed) {
+                setStateNotice('error', { onRetry: () => void load({ append }) });
             }
+        } finally {
+            loadMoreBtn.disabled = false;
         }
         return items;
     };

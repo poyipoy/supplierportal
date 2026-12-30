@@ -24,7 +24,7 @@
                 data-arrival-jump-day="{{ $nearestActiveDay }}"
             >
                 <span>{{ __('arrival_schedule.calendar.jump_to_nearest', ['date' => $dayLabels[$nearestActiveDay]['short'] ?? $nearestActiveDay]) }}</span>
-                <x-ui.icon name="arrow-right" size="xs" aria-hidden="true" />
+                <x-ui.icon name="arrow-right" size="sm" aria-hidden="true" />
             </x-ui.button>
         @endif
     </div>

@@ -46,7 +46,7 @@
 
                 <div class="tw:pt-2">
                     <x-ui.button type="submit" variant="primary" size="sm" class="tw:w-full">
-                        <x-slot:leading><x-ui.icon name="file-spreadsheet" /></x-slot:leading>
+                        <x-slot:leading><x-ui.icon name="file-spreadsheet" size="sm" /></x-slot:leading>
                         {{ __('purchasing.copy.generate_pr_excel') }}
                     </x-ui.button>
                 </div>
@@ -85,7 +85,7 @@
 
                 <div class="tw:pt-2">
                     <x-ui.button type="submit" variant="primary" size="sm" class="tw:w-full">
-                        <x-slot:leading><x-ui.icon name="file-spreadsheet" /></x-slot:leading>
+                        <x-slot:leading><x-ui.icon name="file-spreadsheet" size="sm" /></x-slot:leading>
                         {{ __('purchasing.copy.generate_po_excel') }}
                     </x-ui.button>
                 </div>

@@ -349,7 +349,7 @@
 
 .ui-menu-segmented__btn:disabled {
     cursor: not-allowed;
-    opacity: 0.55;
+    opacity: var(--ui-button-disabled-opacity, 0.5);
 }
 
 .ui-menu-segmented__btn.is-inherit {
@@ -358,13 +358,23 @@
 }
 
 .ui-menu-segmented__btn.is-allow {
-    background-color: var(--md-success);
-    color: var(--md-on-success);
+    background-color: var(--ui-button-success-bg);
+    color: var(--ui-button-success-fg);
+}
+
+.ui-menu-segmented__btn.is-allow:hover:not(:disabled) {
+    background-color: var(--ui-button-success-hover);
+    color: var(--ui-button-success-fg);
 }
 
 .ui-menu-segmented__btn.is-deny {
-    background-color: var(--md-error);
-    color: var(--md-on-error);
+    background-color: var(--ui-button-danger-bg);
+    color: var(--ui-button-danger-fg);
+}
+
+.ui-menu-segmented__btn.is-deny:hover:not(:disabled) {
+    background-color: var(--ui-button-danger-hover);
+    color: var(--ui-button-danger-fg);
 }
 
 .ui-menu-filter-pill {
@@ -563,8 +573,8 @@ dialog.ui-native-dialog.ui-menu-audit-dialog > .modal-dialog > .ui-menu-audit-di
     justify-content: flex-end;
     gap: 0.5rem;
     padding: 0.75rem 1.125rem;
-    border-block-start: 1px solid var(--md-outline-variant);
-    background-color: var(--md-surface-container-low);
+    border-block-start: 1px solid var(--ui-dialog-divider, var(--md-outline-variant));
+    background-color: var(--ui-dialog-footer-bg, var(--md-surface-container-low));
 }
 
 .ui-menu-audit-dialog__action-btn,
@@ -587,10 +597,20 @@ dialog.ui-native-dialog.ui-menu-audit-dialog > .modal-dialog > .ui-menu-audit-di
     transition-timing-function: ease-out;
 }
 
-.ui-menu-audit-dialog__action-btn:hover:not(:disabled),
+.ui-menu-audit-dialog__close-btn {
+    border-color: transparent;
+    background-color: transparent;
+    color: var(--md-on-surface-variant);
+}
+
+.ui-menu-audit-dialog__action-btn:hover:not(:disabled) {
+    background-color: var(--md-surface-container);
+    border-color: var(--ui-input-border, var(--md-outline-strong));
+}
+
 .ui-menu-audit-dialog__close-btn:hover:not(:disabled) {
     background-color: var(--md-surface-container);
-    border-color: var(--md-outline);
+    color: var(--md-on-surface);
 }
 
 .ui-menu-audit-dialog__action-btn:active:not(:disabled),
@@ -598,18 +618,28 @@ dialog.ui-native-dialog.ui-menu-audit-dialog > .modal-dialog > .ui-menu-audit-di
     transform: scale(0.97);
 }
 
+.ui-menu-audit-dialog__close-btn:active:not(:disabled) {
+    background-color: var(--md-surface-container-high);
+    color: var(--md-on-surface);
+}
+
 .ui-menu-audit-dialog__action-btn:disabled {
-    opacity: 0.55;
+    opacity: var(--ui-button-disabled-opacity, 0.5);
     cursor: not-allowed;
+}
+
+@media (pointer: coarse), (max-width: 991.98px) {
+    .ui-menu-audit-dialog__action-btn,
+    .ui-menu-audit-dialog__close-btn {
+        min-block-size: 2.75rem;
+    }
 }
 
 @media (pointer: coarse) {
     .ui-menu-access-tab,
     .ui-menu-segmented__btn,
     .ui-menu-filter-pill,
-    .ui-menu-tree__group-action,
-    .ui-menu-audit-dialog__action-btn,
-    .ui-menu-audit-dialog__close-btn {
+    .ui-menu-tree__group-action {
         min-block-size: 2.75rem;
     }
 

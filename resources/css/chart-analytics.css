@@ -158,7 +158,7 @@
     min-inline-size: 2rem;
     min-block-size: 2rem;
     padding: 0.25rem 0.5rem;
-    border: 1px solid var(--md-outline-variant);
+    border: 1px solid var(--md-outline-strong);
     border-radius: var(--md-shape-md);
     background-color: var(--md-surface);
     color: var(--md-on-surface);

@@ -508,11 +508,11 @@
                     </div>
                 </x-slot:left>
                 <x-slot:right>
-                    <x-ui.button type="submit" name="action" value="save" variant="outline" size="sm">
+                    <x-ui.button type="submit" name="action" value="save" variant="outline">
                         <x-slot:leading><x-ui.icon name="save" size="sm" /></x-slot:leading>
                         {{ __('purchasing.copy.save_selected_offers') }}
                     </x-ui.button>
-                    <x-ui.button type="submit" name="action" value="generate_pos" variant="primary" size="sm" id="btnGeneratePos" :disabled="! $poGenerationEnabled">
+                    <x-ui.button type="submit" name="action" value="generate_pos" variant="primary" id="btnGeneratePos" :disabled="! $poGenerationEnabled">
                         <x-slot:leading><x-ui.icon name="receipt" size="sm" /></x-slot:leading>
                         {{ __('purchasing.audit_ui.confirm_generation') }}
                     </x-ui.button>

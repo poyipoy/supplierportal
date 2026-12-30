@@ -397,6 +397,103 @@ export function filterAndSortZoomRows(rows = [], {
     return matched.slice(0, maxItems);
 }
 
+export function buildZoomRowSignature(row, columns = []) {
+    if (!row || typeof row !== 'object') return '';
+    const parts = [normalizeZoomCellText(row.value).toLowerCase()];
+    const cols = Array.isArray(columns) && columns.length > 0
+        ? columns.map((c) => c.key)
+        : Object.keys(row.cells || {}).sort();
+    for (const key of cols) {
+        const displayVal = normalizeZoomCellText(row.cells?.[key]).toLowerCase();
+        const rawVal = normalizeZoomCellText(row.rawCells?.[key]).toLowerCase();
+        parts.push(`${key}=${displayVal}|${rawVal}`);
+    }
+    return parts.join('\u001f');
+}
+
+export function rehydrateZoomSelectedRow(prevRow, nextRows = [], {
+    rowsReplaced = false,
+    columns = [],
+    fieldKey = '__all__',
+    hadDuplicateValue = false,
+} = {}) {
+    if (!prevRow || !Array.isArray(nextRows) || nextRows.length === 0) return null;
+    if (!rowsReplaced) {
+        return nextRows.includes(prevRow) ? prevRow : null;
+    }
+    const prevSig = buildZoomRowSignature(prevRow, columns);
+    if (prevSig) {
+        const sigMatches = nextRows.filter((r) => buildZoomRowSignature(r, columns) === prevSig);
+        if (sigMatches.length === 1) return sigMatches[0];
+        if (sigMatches.length > 1) return null;
+    }
+    const key = normalizeZoomCellText(prevRow.value).toLowerCase();
+    if (!key) return null;
+    if (fieldKey && fieldKey !== '__all__') {
+        return nextRows.find((r) => normalizeZoomCellText(r.value).toLowerCase() === key) || null;
+    }
+    if (hadDuplicateValue) return null;
+    const valueMatches = nextRows.filter((r) => normalizeZoomCellText(r.value).toLowerCase() === key);
+    return valueMatches.length === 1 ? valueMatches[0] : null;
+}
+
+export function hasDuplicateZoomValue(rows = [], selectedRow = null) {
+    const key = selectedRow ? normalizeZoomCellText(selectedRow.value).toLowerCase() : '';
+    if (!key || !Array.isArray(rows) || rows.length < 2) return false;
+    let count = 0;
+    for (const row of rows) {
+        if (normalizeZoomCellText(row?.value).toLowerCase() === key) {
+            count += 1;
+            if (count > 1) return true;
+        }
+    }
+    return false;
+}
+
+export function syncZoomActiveRowDom(tbodyEl, activeIndex) {
+    const rows = tbodyEl?.children;
+    if (!rows || !rows.length) return;
+    for (let i = 0; i < rows.length; i += 1) {
+        const tr = rows[i];
+        if (!tr?.classList?.contains?.('ui-lookup-modal__row')) continue;
+        const isAct = i === activeIndex;
+        tr.classList?.toggle?.('is-active', isAct);
+        tr.tabIndex = isAct || (activeIndex < 0 && i === 0) ? 0 : -1;
+    }
+}
+
+export function buildZoomStateRowEl({ doc, colSpan, message, actionLabel = '', onAction = null, isError = false }) {
+    const tr = doc.createElement('tr');
+    const td = doc.createElement('td');
+    td.colSpan = colSpan;
+    td.className = `ui-lookup-modal__state${isError ? ' tw:text-error' : ''}`;
+    td.textContent = message;
+    if (actionLabel && typeof onAction === 'function') {
+        const wrap = doc.createElement('span');
+        wrap.className = 'ui-search-zoom__state-actions';
+        const btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ui-button ui-motion ui-focus-ring tw:inline-flex tw:items-center tw:justify-center tw:gap-1.5 tw:whitespace-nowrap tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:not-disabled:not-aria-disabled:hover:bg-surface-container tw:not-disabled:not-aria-disabled:active:bg-surface-high tw:min-h-[var(--ui-control-height-sm)] tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold';
+        btn.textContent = actionLabel;
+        btn.setAttribute('data-zoom-state-action', isError ? 'retry' : 'clear');
+        btn.addEventListener('click', onAction);
+        wrap.appendChild(btn);
+        td.appendChild(wrap);
+    }
+    tr.appendChild(td);
+    return tr;
+}
+
+export function syncZoomHeaderMetrics(refs) {
+    if (!refs?.gridWrap || !refs?.theadEl) return;
+    const headRowH = refs.theadEl.querySelector?.('.ui-lookup-modal__head-row')?.offsetHeight || 30;
+    const totalHeadH = refs.theadEl.offsetHeight || headRowH;
+    const hScrollH = refs.tableScroll ? Math.max(0, refs.tableScroll.offsetHeight - refs.tableScroll.clientHeight) : 0;
+    refs.gridWrap.style?.setProperty?.('--ui-lookup-head-row-h', `${headRowH}px`);
+    refs.gridWrap.style?.setProperty?.('--ui-ag-records-top', `${totalHeadH}px`);
+    refs.gridWrap.style?.setProperty?.('--ui-lookup-hscroll-h', `${hScrollH}px`);
+}
+
 export function parseZoomI18n(dialogEl) {
     try {
         const raw = dialogEl?.querySelector?.('script[data-search-zoom-i18n]')?.textContent;

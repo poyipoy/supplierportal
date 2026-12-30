@@ -14,9 +14,6 @@
 @source "../../app";
 @source "../../public/assets/js";
 @import "./tokens.css";
-.ui-button.tw\:bg-primary:hover:not(:disabled):not([aria-disabled="true"]) {
-        background-color: var(--ui-primary-hover);
-    }
 
 /* Minimal ADASI document foundation without Bootstrap Reboot overhead */
 *, *::before, *::after {
@@ -424,45 +421,6 @@ th[aria-sort="ascending"] .ui-table-sort-icon {
         border: 0;
         border-radius: 0;
         background: transparent;
-    }
-.btn-close {
-        position: relative;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 2rem;
-        height: 2rem;
-        padding: 0.25rem;
-        border: 0;
-        border-radius: var(--ui-radius-control, var(--md-shape-sm));
-        background: transparent;
-        color: var(--md-on-surface-variant);
-        cursor: pointer;
-        flex-shrink: 0;
-        transition: background-color var(--ui-motion-fast) var(--ui-easing-standard), color var(--ui-motion-fast) var(--ui-easing-standard);
-    }
-.btn-close::before,
-.btn-close::after {
-        content: "";
-        position: absolute;
-        width: 1rem;
-        height: 0.125rem;
-        border-radius: var(--md-shape-full);
-        background-color: currentColor;
-    }
-.btn-close::before {
-        transform: rotate(45deg);
-    }
-.btn-close::after {
-        transform: rotate(-45deg);
-    }
-.btn-close:hover {
-        color: var(--md-on-surface);
-        background-color: var(--md-surface-container-high);
-    }
-.btn-close:focus-visible {
-        outline: var(--ui-focus-ring-width, 2px) solid var(--md-focus-ring, var(--md-primary));
-        outline-offset: 2px;
     }
 .modal-title {
         margin-bottom: 0;
@@ -874,9 +832,9 @@ body {
         display: none !important;
     }
 .ui-skip-link {
-        background: var(--md-primary);
+        background: var(--ui-button-primary-bg);
         border-radius: var(--md-shape-sm);
-        color: var(--md-on-primary);
+        color: var(--ui-button-primary-fg);
         font-size: var(--ui-font-size-sm);
         font-weight: 700;
         inset-block-start: .75rem;
@@ -888,7 +846,7 @@ body {
         z-index: var(--ui-z-toast);
     }
 .ui-skip-link:focus {
-        color: var(--md-on-primary);
+        color: var(--ui-button-primary-fg);
         transform: translateY(0);
     }
 .content-container {
@@ -3336,6 +3294,18 @@ html[data-sidebar-resizing="true"] .workspace-stage__frames::after {
 .ui-button:is(:disabled, [aria-disabled="true"]),
     .ui-icon-button:is(:disabled, [aria-disabled="true"]) {
         cursor: not-allowed;
+        opacity: var(--ui-button-disabled-opacity, 0.5);
+    }
+/* Ghost and close icon-buttons rendered directly on --ui-dialog-bg (header/body) step above the
+   dialog surface in Dark Mode instead of sinking or collapsing to 1.00:1. Footer buttons sit on
+   --ui-dialog-footer-bg (--md-surface in Dark) and keep standard surface-container hover steps. */
+:is([data-ui-dialog], [data-ui-drawer], #chatDrawer, dialog.ui-native-dialog .modal-content, .ui-smart-panel-dialog, .adasi-alert-dialog__panel) :is(.ui-button.ui-button--ghost, .ui-icon-button[data-ui-icon-variant="ghost"]):not(:is(footer, .modal-footer) *):not(:disabled):not([aria-disabled="true"]):hover {
+        background-color: var(--ui-dialog-ghost-hover-bg);
+        color: var(--md-on-surface);
+    }
+:is([data-ui-dialog], [data-ui-drawer], #chatDrawer, dialog.ui-native-dialog .modal-content, .ui-smart-panel-dialog, .adasi-alert-dialog__panel) :is(.ui-button.ui-button--ghost, .ui-icon-button[data-ui-icon-variant="ghost"]):not(:is(footer, .modal-footer) *):not(:disabled):not([aria-disabled="true"]):active {
+        background-color: var(--ui-dialog-ghost-active-bg);
+        color: var(--md-on-surface);
     }
 .ui-button.is-loading,
     .ui-button[aria-busy="true"] {
@@ -3404,7 +3374,7 @@ a.ui-record-nav__btn:active {
 .ui-record-nav__btn:disabled {
         background: var(--md-surface-container-low);
         color: var(--md-on-surface-variant);
-        opacity: 0.48;
+        opacity: var(--ui-button-disabled-opacity, 0.5);
         cursor: not-allowed;
     }
 .ui-record-nav__counter {
@@ -3912,7 +3882,7 @@ canvas[data-adasi-chart-focusable]:focus-visible {
     }
 .adasi-toast__action:disabled {
         cursor: not-allowed;
-        opacity: .55;
+        opacity: var(--ui-button-disabled-opacity, 0.5);
     }
 .adasi-toast-enter {
         transition: opacity var(--ui-motion-standard) var(--ui-easing-standard), transform var(--ui-motion-standard) var(--ui-easing-standard);
@@ -4020,7 +3990,7 @@ canvas[data-adasi-chart-focusable]:focus-visible {
 .pagination .page-item .page-link {
         align-items: center;
         background-color: var(--md-surface);
-        border: 1px solid var(--md-outline);
+        border: 1px solid var(--md-outline-strong);
         border-radius: var(--ui-radius-control);
         color: var(--md-on-surface);
         cursor: pointer;
@@ -4043,7 +4013,7 @@ canvas[data-adasi-chart-focusable]:focus-visible {
 .pagination .page-item .page-link:hover {
         color: var(--md-primary);
         background-color: var(--md-surface-container);
-        border-color: var(--md-outline);
+        border-color: var(--md-outline-strong);
         text-decoration: none;
     }
 .pagination .page-item .page-link:focus-visible {
@@ -4056,9 +4026,9 @@ canvas[data-adasi-chart-focusable]:focus-visible {
             0 0 0 calc(var(--ui-focus-ring-offset) + var(--ui-focus-ring-width)) var(--md-primary);
     }
 .pagination .page-item.active .page-link {
-        color: var(--md-on-primary);
-        background-color: var(--md-primary);
-        border-color: var(--md-primary);
+        color: var(--ui-button-primary-fg);
+        background-color: var(--ui-button-primary-bg);
+        border-color: var(--ui-button-primary-bg);
         font-weight: 700;
     }
 .pagination .page-item:is(.disabled) .page-link,
@@ -4732,8 +4702,8 @@ html.js [data-calendar-native-submit] {
         color: var(--md-primary);
     }
 .ui-calendar-year-btn.is-current {
-        background: var(--md-primary);
-        color: var(--md-on-primary);
+        background: var(--ui-button-primary-bg);
+        color: var(--ui-button-primary-fg);
     }
 /* Weekday header */
 .ui-calendar-weekdays {
@@ -4843,7 +4813,7 @@ html.js [data-calendar-native-submit] {
         color: var(--md-on-surface-variant);
         cursor: pointer;
         padding: 6px 10px;
-        border-radius: 7px;
+        border-radius: var(--md-shape-sm);
         transition: background var(--ui-motion-standard), color var(--ui-motion-standard);
     }
 .ui-calendar-footer-btn:hover {
@@ -4858,7 +4828,7 @@ html.js [data-calendar-native-submit] {
     }
 .ui-calendar-footer-btn:disabled,
     .ui-calendar-footer-btn.is-disabled {
-        opacity: 0.35;
+        opacity: var(--ui-button-disabled-opacity, 0.5);
         cursor: not-allowed;
         pointer-events: none;
     }
@@ -4930,7 +4900,7 @@ html.js [data-calendar-native-submit] {
         align-items: center;
         background: var(--md-surface-container);
         border: 1px solid transparent;
-        border-radius: 7px;
+        border-radius: var(--md-shape-sm);
         color: var(--md-on-surface-variant);
         cursor: pointer;
         display: inline-flex;
@@ -5086,7 +5056,7 @@ html.js [data-calendar-native-submit] {
 .ui-calendar-preset,
     .ui-calendar-text-action,
     .ui-calendar-apply-action {
-        border-radius: 6px;
+        border-radius: var(--md-shape-sm);
         font-size: var(--ui-font-size-xs, 0.75rem);
         font-weight: 600;
         min-height: 1.75rem;
@@ -5095,7 +5065,7 @@ html.js [data-calendar-native-submit] {
 .ui-calendar-preset,
     .ui-calendar-text-action {
         background: transparent;
-        border: 1px solid var(--md-outline);
+        border: 1px solid var(--md-outline-strong);
         color: var(--md-primary);
     }
 .ui-calendar-preset {
@@ -5116,23 +5086,22 @@ html.js [data-calendar-native-submit] {
         color: var(--md-on-primary-container);
     }
 .ui-calendar-preset.is-active {
-        background: var(--md-primary);
-        border-color: var(--md-primary);
-        color: var(--md-on-primary);
+        background: var(--ui-button-primary-bg);
+        border-color: var(--ui-button-primary-bg);
+        color: var(--ui-button-primary-fg);
     }
 .ui-calendar-apply-action {
-        background: var(--md-primary);
-        border: 1px solid var(--md-primary);
-        color: var(--md-on-primary);
-        box-shadow: 0 2px 6px -1px rgba(var(--md-primary-rgb), 0.35);
+        background: var(--ui-button-primary-bg);
+        border: 1px solid var(--ui-button-primary-bg);
+        color: var(--ui-button-primary-fg);
         height: 28px;
         min-height: 28px;
         padding-inline: 12px;
-        transition: background var(--ui-motion-standard), transform 80ms ease;
+        transition: background var(--ui-motion-standard), border-color var(--ui-motion-standard), transform 80ms ease;
     }
 .ui-calendar-apply-action:hover {
-        background: var(--ui-primary-hover);
-        border-color: var(--ui-primary-hover);
+        background: var(--ui-button-primary-hover);
+        border-color: var(--ui-button-primary-hover);
     }
 .ui-calendar-apply-action:active {
         transform: translateY(1px);
@@ -5773,7 +5742,6 @@ html.js [data-calendar-native-submit] {
 .gr-invoice-link__action { display: inline-flex; align-items: center; gap: 0.25rem; margin-top: 0.125rem; color: var(--ui-primary-text); font-size: var(--ui-font-size-xs, 0.75rem); line-height: 1.5; }
 .gr-invoice-link:hover .gr-invoice-link__number { color: var(--ui-primary-text); }
 .gr-invoice-link:hover .gr-invoice-link__action { text-decoration: underline; text-underline-offset: 0.2em; }
-.local-import-modal .btn-close, .local-po-gr-modal .btn-close { width: 2.5rem; height: 2.5rem; padding: 0; }
 .local-import-progress-track { height: 4px; overflow: hidden; border-radius: 2px; background: var(--md-surface-container-high); margin-top: 6px; }
 .local-import-progress-fill { display: block; height: 100%; background: var(--md-primary); transition: width 180ms linear; }
 .local-import-progress-fill.is-indeterminate { animation: local-import-progress 1.4s linear infinite; }
@@ -6923,9 +6891,6 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
     padding-bottom: 0.4rem !important;
     white-space: nowrap;
 }
-.chat-action-panel .btn {
-    flex: 0 0 auto;
-}
 .chat-template-menu {
     box-sizing: border-box;
     max-height: 220px;
@@ -6966,6 +6931,277 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
 }
 .chat-read-receipt.is-read {
     color: var(--md-primary);
+}
+/* Scoped two-sided bubble timeline inside #chatDrawer (legacy .chat-fullpage-card stays unchanged) */
+#chatDrawer {
+    --neg-stream-canvas: color-mix(in srgb, var(--md-background) 38%, var(--md-surface-container-low));
+}
+:root[data-theme="dark"] #chatDrawer {
+    --neg-stream-canvas: var(--md-background);
+}
+#chatDrawer .offcanvas-body {
+    background-color: var(--neg-stream-canvas);
+}
+#chatDrawer .chat-drawer-search__input::-webkit-search-cancel-button,
+#chatDrawer .chat-drawer-search__input::-webkit-search-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+}
+#chatDrawer #chatDrawerMessages {
+    padding: 0 0.75rem 1rem;
+    scroll-padding-top: 2.75rem;
+    background-color: var(--neg-stream-canvas);
+}
+#chatDrawer .chat-date-group + .chat-date-group {
+    margin-block-start: 0.625rem;
+}
+#chatDrawer .chat-date-group__messages {
+    margin-block-start: 0.5rem;
+}
+#chatDrawer .chat-date-divider {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    justify-content: center;
+    margin: 0;
+    padding: 0.5rem 0;
+    pointer-events: none;
+    background: linear-gradient(to bottom, var(--neg-stream-canvas) 62%, transparent);
+    text-align: center;
+}
+#chatDrawer .chat-date-divider::before,
+#chatDrawer .chat-date-divider::after {
+    display: none;
+}
+#chatDrawer .chat-date-divider time {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--md-outline-variant);
+    border-radius: var(--md-shape-full);
+    background-color: var(--md-surface);
+    box-shadow: var(--ui-shadow-1);
+    color: var(--md-on-surface-variant);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    line-height: 1.3;
+}
+:root[data-theme="dark"] #chatDrawer .chat-date-divider time {
+    background-color: var(--md-surface-container);
+    box-shadow: none;
+}
+#chatDrawer .chat-message-row {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 0.4375rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background-color: transparent;
+    color: var(--md-on-surface);
+}
+#chatDrawer .chat-message-row + .chat-message-row {
+    margin-block-start: 0.625rem;
+}
+#chatDrawer .chat-message-row + .chat-message-row--grouped {
+    margin-block-start: 0.25rem;
+}
+#chatDrawer .chat-message-row.is-me {
+    justify-content: flex-end;
+}
+#chatDrawer .chat-message-row.is-partner {
+    justify-content: flex-start;
+}
+#chatDrawer .chat-message-row--system {
+    justify-content: center;
+}
+#chatDrawer .chat-message-avatar-col {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    inline-size: 1.5rem;
+    min-inline-size: 1.5rem;
+    flex: none;
+    padding-block-start: 0.125rem;
+}
+#chatDrawer .chat-message-avatar-visual {
+    display: inline-flex;
+}
+#chatDrawer .chat-message-avatar-visual[hidden],
+#chatDrawer .chat-message-header-visible[hidden],
+#chatDrawer .chat-message-row--grouped .chat-message-avatar-visual {
+    display: none;
+}
+#chatDrawer .chat-message-bubble {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1875rem;
+    min-inline-size: 5.5rem;
+    width: fit-content;
+    max-inline-size: 84%;
+    padding: 0.4375rem 0.75rem 0.375rem;
+    border: 1px solid var(--md-outline-variant);
+    border-radius: 0.875rem;
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    box-shadow: var(--ui-shadow-1);
+    line-height: 1.45;
+    font-size: var(--ui-font-size-sm);
+    overflow-wrap: anywhere;
+}
+:root[data-theme="dark"] #chatDrawer .chat-message-bubble.is-partner {
+    background-color: var(--md-surface-container-low);
+    box-shadow: none;
+}
+#chatDrawer .chat-message-row.is-partner:not(.chat-message-row--grouped) .chat-message-bubble {
+    border-start-start-radius: 0.25rem;
+}
+#chatDrawer .chat-message-row.is-me:not(.chat-message-row--grouped) .chat-message-bubble {
+    border-start-end-radius: 0.25rem;
+}
+#chatDrawer .chat-message-bubble.is-me:not(.chat-message-bubble--internal) {
+    background-color: var(--md-primary-container);
+    border-color: color-mix(in srgb, var(--md-primary) 28%, var(--md-outline-variant));
+    color: var(--md-on-primary-container);
+}
+#chatDrawer .chat-message-bubble--internal {
+    background-color: var(--md-warning-container);
+    border-color: color-mix(in srgb, var(--md-warning) 54%, var(--md-outline-variant));
+    color: var(--md-on-surface);
+}
+:root[data-theme="dark"] #chatDrawer .chat-message-bubble--internal {
+    background-color: color-mix(in srgb, var(--md-warning-container) 84%, var(--md-surface-container-low));
+    border-color: color-mix(in srgb, var(--md-warning) 62%, var(--md-outline-variant));
+    color: var(--md-on-surface);
+}
+#chatDrawer .chat-system-pill {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0.1875rem 0.5rem;
+    max-inline-size: 92%;
+    padding: 0.3125rem 0.75rem;
+    border: 1px solid var(--md-outline-variant);
+    border-radius: var(--md-shape-full);
+    background-color: var(--md-surface-container);
+    color: var(--md-on-surface-variant);
+    font-size: var(--ui-font-size-xs);
+    text-align: center;
+}
+#chatDrawer .chat-system-pill .chat-message-text {
+    font-size: var(--ui-font-size-xs);
+    line-height: 1.35;
+    color: var(--md-on-surface-variant);
+}
+#chatDrawer .chat-message-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.4375rem;
+}
+#chatDrawer .chat-message-meta__sender {
+    font-size: var(--ui-font-size-xs);
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--md-on-surface);
+}
+#chatDrawer .chat-message-internal-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.0625rem 0.4375rem;
+    border: 1px solid color-mix(in srgb, var(--md-warning) 50%, var(--md-outline-variant));
+    border-radius: var(--md-shape-full);
+    background-color: color-mix(in srgb, var(--md-warning) 14%, var(--md-warning-container));
+    color: var(--md-on-warning-container);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.3;
+}
+#chatDrawer .chat-message-internal-badge svg {
+    width: 0.75rem;
+    height: 0.75rem;
+    flex: none;
+}
+#chatDrawer .chat-message-text {
+    font-size: var(--ui-font-size-sm);
+    line-height: 1.45;
+    color: inherit;
+    overflow-wrap: anywhere;
+}
+#chatDrawer .chat-message-footer {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.25rem;
+    align-self: flex-end;
+    margin-block-start: 0.0625rem;
+}
+#chatDrawer .chat-message-meta__time {
+    font-size: 0.6875rem;
+    line-height: 1.25;
+    color: var(--md-on-surface-variant);
+    white-space: nowrap;
+}
+#chatDrawer .chat-message-bubble.is-me:not(.chat-message-bubble--internal) .chat-message-meta__time {
+    color: color-mix(in srgb, var(--md-on-primary-container) 82%, var(--md-primary-container));
+}
+#chatDrawer .chat-message-bubble--internal .chat-message-meta__time {
+    color: var(--md-on-warning-container);
+}
+#chatDrawer .chat-read-receipt {
+    color: var(--md-on-surface-variant);
+}
+#chatDrawer .chat-read-receipt.is-read {
+    color: var(--md-primary);
+}
+#chatDrawer .chat-attachment-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3125rem;
+    margin-block-start: 0.1875rem;
+}
+#chatDrawer .chat-attachment-link {
+    background-color: var(--md-surface-container-low);
+    border: 1px solid var(--md-outline-variant);
+    border-radius: 0.5rem;
+    color: var(--ui-primary-text);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    gap: 0.375rem;
+    min-block-size: 2rem;
+    overflow: hidden;
+    padding: 0.25rem 0.5625rem;
+}
+#chatDrawer .chat-attachment-link svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex: none;
+    margin-inline-end: 0 !important;
+}
+#chatDrawer .chat-message-bubble.is-me .chat-attachment-link,
+#chatDrawer .chat-message-bubble--internal .chat-attachment-link {
+    background-color: var(--md-surface);
+}
+:root[data-theme="dark"] #chatDrawer .chat-attachment-link {
+    background-color: var(--md-surface-container);
+}
+#chatDrawer .chat-attachment-link:hover {
+    border-color: var(--md-primary);
+    background-color: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+}
+@media (forced-colors: active) {
+    #chatDrawer .chat-message-bubble,
+    #chatDrawer .chat-system-pill,
+    #chatDrawer .chat-date-divider time,
+    #chatDrawer .chat-message-internal-badge {
+        border: 1px solid ButtonBorder;
+    }
 }
 .chat-fullpage-shell {
     display: flex;
@@ -7639,7 +7875,7 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
     background: var(--md-surface);
     color: var(--md-primary);
     font-weight: 700;
-    border-color: var(--md-outline);
+    border-color: var(--md-outline-strong);
     box-shadow: var(--ui-shadow-surface);
     cursor: default;
 }
@@ -7886,8 +8122,6 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
 .ui-column-ribbon { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
 .ui-column-ribbon__group { display: flex; flex-wrap: wrap; align-items: center; gap: .125rem; }
 .ui-column-ribbon__label { padding-inline: .25rem; font-size: var(--ui-font-size-xs); color: var(--md-on-surface-variant); }
-.ui-column-ribbon .ui-ag-command:disabled { color: var(--md-on-surface-variant); opacity: .55; cursor: not-allowed; }
-.ui-column-ribbon .ui-ag-command:disabled:hover { background-color: transparent; }
 .ui-column-help { margin: .5rem 0; color: var(--md-on-surface-variant); font-size: var(--ui-font-size-xs); line-height: 1.5; }
 .ui-column-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; margin: .375rem 0 0; color: var(--md-on-surface-variant); font-size: var(--ui-font-size-xs); }
 .ui-column-summary [data-column-selected-label] { overflow-wrap: anywhere; }
@@ -8504,10 +8738,27 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
             [role="combobox"][id$="-trigger"]
         ):not(:is(table, .ui-table, .ui-export-designer-modal) *, .ui-ag-grid *),
         #customizationForm .ui-button,
-        .ui-density-modal .ui-button, .local-import-modal .ui-button { min-height: 44px; }
-        .content-area:not(:has(.ui-account-shell)) .ui-icon-button:not(:is(table, .ui-table, .ui-export-designer-modal) *) { min-width: 44px; }
+        .ui-account-shell :is(.ui-button, .ui-icon-button):not(:is(table, .ui-table) *, .ui-ag-grid *),
+        [data-ui-dialog] :is(.ui-button, .ui-icon-button),
+        [data-ui-drawer] :is(.ui-button, .ui-icon-button),
+        #chatDrawer :is(.ui-button, .ui-icon-button),
+        .ui-smart-panel-dialog :is(.ui-button, .ui-icon-button),
+        dialog.ui-native-dialog:not(.ui-export-designer-modal) :is(.ui-button, .ui-icon-button),
+        dialog.ui-native-dialog.ui-export-designer-modal .modal-header .ui-icon-button,
+        .ui-density-modal :is(.ui-button, .ui-icon-button),
+        .local-import-modal :is(.ui-button, .ui-icon-button),
+        .adasi-alert-btn { min-height: 44px; }
+        .content-area:not(:has(.ui-account-shell)) .ui-icon-button:not(:is(table, .ui-table, .ui-export-designer-modal) *),
+        .ui-account-shell .ui-icon-button:not(:is(table, .ui-table) *, .ui-ag-grid *),
+        [data-ui-dialog] .ui-icon-button,
+        [data-ui-drawer] .ui-icon-button,
+        #chatDrawer .ui-icon-button,
+        .ui-smart-panel-dialog .ui-icon-button,
+        dialog.ui-native-dialog:not(.ui-export-designer-modal) .ui-icon-button,
+        dialog.ui-native-dialog.ui-export-designer-modal .modal-header .ui-icon-button,
+        .ui-density-modal .ui-icon-button,
+        .local-import-modal .ui-icon-button { min-width: 44px; }
         .content-area:not(:has(.ui-account-shell)) .ui-calendar-trigger:not(:is(table, .ui-table, .ui-export-designer-modal) *) { height: auto; }
-        .ui-density-modal .btn-close, .local-import-modal .btn-close { min-width: 44px; min-height: 44px; box-sizing: border-box; }
         .ui-form-section__body, .ui-density-form-grid { gap: max(.5rem, var(--ui-density-form-gap)); }
         .ui-toolbar, .ui-toolbar__left, .ui-toolbar__right,
         .ui-filter-bar__primary, .ui-filter-bar__controls, .ui-filter-bar__actions { gap: max(.5rem, var(--ui-density-toolbar-gap)); }
@@ -8772,7 +9023,7 @@ dialog.ui-native-dialog > .modal-dialog-scrollable .modal-body {
     justify-content: space-between;
     gap: var(--ui-space-3);
     padding: var(--ui-space-4) var(--ui-space-5);
-    border-bottom: 1px solid var(--md-outline-variant);
+    border-bottom: 1px solid var(--ui-dialog-divider, var(--md-outline-variant));
 }
 
 :where(dialog.ui-native-dialog) :where(.modal-body) {
@@ -8788,7 +9039,8 @@ dialog.ui-native-dialog > .modal-dialog-scrollable .modal-body {
     justify-content: flex-end;
     gap: var(--ui-space-2);
     padding: var(--ui-space-3) var(--ui-space-5);
-    border-top: 1px solid var(--md-outline-variant);
+    border-top: 1px solid var(--ui-dialog-divider, var(--md-outline-variant));
+    background-color: var(--ui-dialog-footer-bg);
 }
 
 /* Profile avatar interactive crop dialog — token-only, card & flush surfaces, light & dark. */
@@ -9049,7 +9301,7 @@ dialog.ui-native-dialog.ui-avatar-lightbox-dialog .modal-header {
 }
 
 .ui-avatar-lightbox-edit-btn:disabled {
-    opacity: 0.6;
+    opacity: var(--ui-button-disabled-opacity, 0.5);
     cursor: progress;
 }
 
@@ -9401,7 +9653,7 @@ dialog.ui-session-modal::backdrop {
     transition-duration: var(--ui-motion-fast);
     transition-timing-function: var(--ui-easing-standard);
 }
-.ui-ag-command:hover {
+.ui-ag-command:hover:not(:disabled, [aria-disabled="true"]) {
     background-color: var(--md-surface-container);
     color: var(--md-on-surface);
     text-decoration: none;
@@ -9423,11 +9675,14 @@ dialog.ui-session-modal::backdrop {
     background-color: var(--md-surface);
     color: var(--md-on-surface);
 }
-.ui-ag-command[aria-disabled="true"] {
+.ui-ag-command:is(:disabled, [aria-disabled="true"]) {
     background-color: transparent;
     color: var(--md-on-surface-variant);
-    opacity: 0.6;
-    cursor: default;
+    opacity: var(--ui-button-disabled-opacity, 0.5);
+    cursor: not-allowed;
+}
+.ui-ag-command:is(:disabled, [aria-disabled="true"]):hover {
+    background-color: transparent;
 }
 /* Infor LN toggle commands (Filter row, Bookmark, Favorite): "on" is a tonal fill plus a border, so the
    state never rests on color alone (WCAG 1.4.1). */
@@ -9844,7 +10099,7 @@ dialog.ui-session-modal::backdrop {
 .ui-ag-records-scroll__arrow[aria-disabled="true"],
 .ui-ag-records-scroll__arrow:disabled {
     color: var(--md-on-surface-variant);
-    opacity: 0.45;
+    opacity: var(--ui-button-disabled-opacity, 0.5);
     cursor: default;
 }
 .ui-ag-records-scroll__track {
@@ -10927,7 +11182,7 @@ dialog.ui-session-modal::backdrop {
     min-width: 1.75rem;
     height: var(--ui-density-ag-qbe-min, 1.625rem);
     padding-inline: 0.25rem;
-    border-color: var(--md-outline-variant);
+    border-color: var(--md-outline-strong);
     background-color: var(--md-surface-container);
     color: var(--md-on-surface-variant);
 }
@@ -10944,11 +11199,11 @@ dialog.ui-session-modal::backdrop {
     font-variant-numeric: tabular-nums;
 }
 .ui-ag-grid .ag-floating-filter-button-button[data-qbe-op-symbol]:hover {
-    border-color: var(--md-outline);
+    border-color: var(--md-outline-strong);
     color: var(--md-on-surface);
 }
 .ui-ag-grid .ag-floating-filter-button-button[data-qbe-op-symbol].ag-filter-active {
-    border-color: var(--md-outline-variant);
+    border-color: var(--md-outline-strong);
     background-color: var(--md-surface-container);
     background-image: none;
     color: var(--md-on-surface-variant);
@@ -11154,13 +11409,13 @@ dialog.ui-session-modal::backdrop {
     border-color: var(--md-outline-strong);
 }
 .ui-ag-operator-menu__btn--primary {
-    border-color: var(--md-primary);
-    background-color: var(--md-primary);
-    color: var(--md-on-primary);
+    border-color: transparent;
+    background-color: var(--ui-button-primary-bg);
+    color: var(--ui-button-primary-fg);
 }
 .ui-ag-operator-menu__btn--primary:hover {
-    background-color: color-mix(in srgb, var(--md-primary) 90%, var(--md-on-surface));
-    border-color: var(--md-primary);
+    background-color: var(--ui-button-primary-hover);
+    border-color: transparent;
 }
 .ui-ag-operator-menu__btn:focus-visible,
 .ui-ag-operator-menu__back:focus-visible {
@@ -12083,8 +12338,19 @@ table[data-adasi-matrix][data-matrix-editing] :is(input, select):focus {
     }
 }
 :is(.pr-remark-popover__close, .quotation-notes-popover__close):hover {
-    background: var(--md-surface-container);
+    background: var(--ui-dialog-ghost-hover-bg, var(--md-surface-container));
     color: var(--md-on-surface);
+}
+:is(.pr-remark-popover__close, .quotation-notes-popover__close):active {
+    background: var(--ui-dialog-ghost-active-bg, var(--md-surface-container-high));
+    color: var(--md-on-surface);
+}
+:is(.pr-remark-popover__close, .quotation-notes-popover__close):focus-visible {
+    box-shadow:
+        0 0 0 var(--ui-focus-ring-offset, 2px) var(--ui-dialog-bg, var(--md-surface)),
+        0 0 0 calc(var(--ui-focus-ring-offset, 2px) + var(--ui-focus-ring-width, 2px)) var(--md-focus-ring);
+    outline: 2px solid transparent;
+    outline-offset: var(--ui-focus-ring-offset, 2px);
 }
 :is(.pr-remark-draft, .quotation-notes-draft) {
     font-size: var(--ui-font-size-xs);
@@ -13010,17 +13276,32 @@ dialog.ui-lookup-modal[open] {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 1.75rem;
-    min-height: 1.75rem;
-    border: 0;
-    border-radius: var(--ui-radius-control, 0.25rem);
+    flex-shrink: 0;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--md-shape-sm);
     background: transparent;
     color: var(--md-on-surface-variant);
     cursor: pointer;
+    transition: background-color var(--ui-motion-fast) var(--ui-easing-standard), color var(--ui-motion-fast) var(--ui-easing-standard);
 }
-.ui-lookup-modal__close:hover {
-    background-color: var(--md-surface-container);
+.ui-lookup-modal__close:hover:not(:disabled) {
+    background-color: var(--ui-dialog-ghost-hover-bg, var(--md-surface-container));
     color: var(--md-on-surface);
+}
+.ui-lookup-modal__close:active:not(:disabled) {
+    background-color: var(--ui-dialog-ghost-active-bg, var(--md-surface-container-high));
+    color: var(--md-on-surface);
+}
+@media (pointer: coarse), (max-width: 991.98px) {
+    .ui-lookup-modal__close {
+        width: 2.75rem;
+        height: 2.75rem;
+        min-width: 2.75rem;
+        min-height: 2.75rem;
+    }
 }
 .ui-lookup-modal__toolbar {
     display: flex;
@@ -13070,13 +13351,6 @@ dialog.ui-lookup-modal[open] {
     flex-wrap: wrap;
     align-items: center;
     gap: 0.125rem;
-}
-.ui-lookup-modal__toolbar .ui-ag-command[aria-disabled="true"] {
-    cursor: not-allowed;
-    opacity: 0.52;
-}
-.ui-lookup-modal__toolbar .ui-ag-command[aria-disabled="true"]:hover {
-    background-color: transparent;
 }
 .ui-lookup-modal__cmd--strong {
     font-weight: 700;
@@ -13352,7 +13626,12 @@ dialog.ui-lookup-modal[open] {
         width: 2.75rem;
         height: 2.75rem;
     }
-    .ui-lookup-modal__close,
+    .ui-lookup-modal__close {
+        width: 2.75rem;
+        height: 2.75rem;
+        min-width: 2.75rem;
+        min-height: 2.75rem;
+    }
     .ui-lookup-modal__pick-btn {
         min-width: 2.75rem;
         min-height: 2.75rem;
@@ -13644,7 +13923,7 @@ dialog.ui-lookup-modal[open] {
     padding: 0;
     border: 1px solid var(--md-outline);
     border-radius: var(--md-shape-md);
-    background-color: var(--md-surface);
+    background-color: var(--ui-dialog-bg);
     color: var(--md-on-surface);
     width: min(92vw, 28rem);
     box-shadow: var(--ui-shadow-2);
@@ -13658,7 +13937,7 @@ dialog.ui-lookup-modal[open] {
     justify-content: space-between;
     gap: 0.5rem;
     padding: 0.75rem 1rem;
-    border-bottom: 1px solid var(--md-outline-variant);
+    border-bottom: 1px solid var(--ui-dialog-divider, var(--md-outline-variant));
 }
 .ui-ag-inline-guard-dialog__title-group {
     display: inline-flex;
@@ -13679,13 +13958,31 @@ dialog.ui-lookup-modal[open] {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.75rem;
-    height: 1.75rem;
-    border: 0;
-    border-radius: var(--md-shape-xs);
+    flex-shrink: 0;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--md-shape-sm);
     background: transparent;
     color: var(--md-on-surface-variant);
     cursor: pointer;
+    transition: background-color var(--ui-motion-fast) var(--ui-easing-standard), color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-ag-inline-guard-dialog__close:hover:not(:disabled) {
+    background-color: var(--ui-dialog-ghost-hover-bg);
+    color: var(--md-on-surface);
+}
+.ui-ag-inline-guard-dialog__close:active:not(:disabled) {
+    background-color: var(--ui-dialog-ghost-active-bg);
+    color: var(--md-on-surface);
+}
+.ui-ag-inline-guard-dialog__close:focus-visible {
+    box-shadow:
+        0 0 0 var(--ui-focus-ring-offset, 2px) var(--ui-dialog-bg),
+        0 0 0 calc(var(--ui-focus-ring-offset, 2px) + var(--ui-focus-ring-width, 2px)) var(--md-focus-ring);
+    outline: 2px solid transparent;
+    outline-offset: var(--ui-focus-ring-offset, 2px);
 }
 .ui-ag-inline-guard-dialog__body {
     padding: 0.875rem 1rem;
@@ -13701,8 +13998,8 @@ dialog.ui-lookup-modal[open] {
     justify-content: flex-end;
     gap: 0.5rem;
     padding: 0.75rem 1rem;
-    border-top: 1px solid var(--md-outline-variant);
-    background-color: var(--md-surface-container-low);
+    border-top: 1px solid var(--ui-dialog-divider, var(--md-outline-variant));
+    background-color: var(--ui-dialog-footer-bg);
 }
 .ui-ag-inline-guard-dialog__btn {
     display: inline-flex;
@@ -13711,27 +14008,45 @@ dialog.ui-lookup-modal[open] {
     min-height: 2rem;
     padding: 0.25rem 0.75rem;
     border: 1px solid var(--md-outline-strong);
-    border-radius: var(--md-shape-xs);
+    border-radius: var(--md-shape-sm);
     background-color: var(--md-surface);
     color: var(--md-on-surface);
     font-size: var(--ui-font-size-xs);
     font-weight: 600;
     cursor: pointer;
-    transition: background-color 140ms ease, border-color 140ms ease;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.ui-ag-inline-guard-dialog__btn:hover:not(:disabled) {
+    background-color: var(--md-surface-container);
 }
 .ui-ag-inline-guard-dialog__btn--primary {
-    border-color: var(--md-primary);
-    background-color: var(--md-primary);
-    color: var(--md-on-primary);
+    border-color: transparent;
+    background-color: var(--ui-button-primary-bg);
+    color: var(--ui-button-primary-fg);
+}
+.ui-ag-inline-guard-dialog__btn--primary:hover:not(:disabled) {
+    background-color: var(--ui-button-primary-hover);
 }
 .ui-ag-inline-guard-dialog__btn--danger {
-    border-color: var(--md-error);
-    background-color: var(--md-error);
-    color: var(--md-on-error);
+    border-color: transparent;
+    background-color: var(--ui-button-danger-bg);
+    color: var(--ui-button-danger-fg);
+}
+.ui-ag-inline-guard-dialog__btn--danger:hover:not(:disabled) {
+    background-color: var(--ui-button-danger-hover);
 }
 .ui-ag-inline-guard-dialog__btn--ghost {
     border-color: transparent;
     background: transparent;
+    color: var(--md-on-surface-variant);
+}
+.ui-ag-inline-guard-dialog__btn--ghost:hover:not(:disabled) {
+    background-color: var(--md-surface-container);
+    color: var(--md-on-surface);
+}
+.ui-ag-inline-guard-dialog__btn--ghost:active:not(:disabled) {
+    background-color: var(--md-surface-container-high);
+    color: var(--md-on-surface);
 }
 @media (prefers-reduced-motion: reduce) {
     .ui-ag-inline-banner__btn,
@@ -13747,13 +14062,21 @@ dialog.ui-lookup-modal[open] {
     .ui-ag-inline-editor__cal-btn,
     .ui-ag-inline-banner__btn,
     .ui-ag-inline-banner__close,
-    .ui-ag-inline-guard-dialog__close,
-    .ui-ag-inline-guard-dialog__btn,
     .ui-ag-inline-select-popover__option {
         min-height: 2.75rem;
     }
-    .ui-ag-inline-banner__close,
+    .ui-ag-inline-banner__close {
+        min-width: 2.75rem;
+    }
+}
+@media (pointer: coarse), (max-width: 991.98px) {
+    .ui-ag-inline-guard-dialog__close,
+    .ui-ag-inline-guard-dialog__btn {
+        min-height: 2.75rem;
+    }
     .ui-ag-inline-guard-dialog__close {
+        width: 2.75rem;
+        height: 2.75rem;
         min-width: 2.75rem;
     }
 }

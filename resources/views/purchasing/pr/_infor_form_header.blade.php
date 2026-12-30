@@ -749,7 +749,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h2 id="prFormShortcutsTitle" class="modal-title tw:text-ui-base tw:font-bold">{{ __('purchasing.infor.shortcuts_title') }}</h2>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('purchasing.copy.close') }}"></button>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('purchasing.copy.close')" data-ui-modal-close />
             </div>
             <div class="modal-body tw:p-4">
                 <dl class="tw:grid tw:grid-cols-[auto_1fr] tw:gap-x-4 tw:gap-y-2 tw:text-ui-xs tw:m-0">

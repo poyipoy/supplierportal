@@ -731,9 +731,9 @@
                     size="sm"
                     x-ref="manageBackBtn"
                     @click="closeManageLocationsFromEl($event)"
-                    class="tw:justify-self-start tw:min-h-[44px] tw:sm:min-h-0"
+                    class="tw:justify-self-start"
                 >
-                    <x-slot:leading><x-ui.icon name="arrow-left" size="xs" /></x-slot:leading>
+                    <x-slot:leading><x-ui.icon name="arrow-left" size="sm" /></x-slot:leading>
                     {{ __('shipments.preshipment.back_to_psi') }}
                 </x-ui.button>
                 <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:mt-1">
@@ -758,7 +758,6 @@
                     x-ref="manageAddBtn"
                     @click="startCreateLocationFromEl($event)"
                     x-bind:disabled="manageAddDisabled"
-                    class="tw:min-h-[44px] tw:sm:min-h-0"
                 >
                     <x-slot:leading><x-ui.icon name="plus" size="sm" /></x-slot:leading>
                     {{ __('shipments.preshipment.locations_add') }}
@@ -804,7 +803,6 @@
                     x-show="hasManageSearch"
                     x-cloak
                     @click="clearManageSearch"
-                    class="tw:min-h-[44px] tw:sm:min-h-0"
                 >
                     {{ __('shipments.copy.reset') }}
                 </x-ui.button>
@@ -821,7 +819,7 @@
                     size="sm"
                     x-show="canCreateLocation"
                     @click="startCreateLocationFromEl($event)"
-                    class="tw:mt-1 tw:min-h-[44px] tw:sm:min-h-0"
+                    class="tw:mt-1"
                 >
                     <x-slot:leading><x-ui.icon name="plus" size="sm" /></x-slot:leading>
                     {{ __('shipments.preshipment.locations_add') }}
@@ -837,7 +835,6 @@
                     variant="outline"
                     size="sm"
                     @click="clearManageSearch"
-                    class="tw:min-h-[44px] tw:sm:min-h-0"
                 >
                     {{ __('shipments.copy.reset') }}
                 </x-ui.button>
@@ -873,9 +870,8 @@
                                     size="sm"
                                     @click="useLocationFromEl(loc, $event)"
                                     x-bind:disabled="manageBusy"
-                                    class="tw:min-h-[44px] tw:sm:min-h-0"
                                 >
-                                    <x-slot:leading><x-ui.icon name="check" size="xs" /></x-slot:leading>
+                                    <x-slot:leading><x-ui.icon name="check" size="sm" /></x-slot:leading>
                                     {{ __('shipments.preshipment.use_location') }}
                                 </x-ui.button>
                                 <x-ui.button
@@ -885,7 +881,6 @@
                                     @click="startEditLocationFromEl(loc, $event)"
                                     x-bind:disabled="manageBusy"
                                     x-bind:aria-label="locEditAriaLabel(loc)"
-                                    class="tw:min-h-[44px] tw:sm:min-h-0"
                                 >
                                     {{ __('shipments.preshipment.locations_edit') }}
                                 </x-ui.button>
@@ -896,18 +891,16 @@
                                     x-show="isLocNotDefault(loc)"
                                     @click="setDefaultFromEl(loc)"
                                     x-bind:disabled="manageBusy"
-                                    class="tw:min-h-[44px] tw:sm:min-h-0"
                                 >
                                     {{ __('shipments.preshipment.locations_set_default') }}
                                 </x-ui.button>
                                 <x-ui.button
                                     type="button"
-                                    variant="outline"
+                                    variant="danger-outline"
                                     size="sm"
                                     @click="requestDeleteForLoc(loc)"
                                     x-bind:disabled="manageBusy"
                                     x-bind:aria-label="locDeleteAriaLabel(loc)"
-                                    class="tw:text-error tw:hover:bg-error-container/40 tw:min-h-[44px] tw:sm:min-h-0"
                                 >
                                     {{ __('shipments.mtc.remove') }}
                                 </x-ui.button>
@@ -933,7 +926,6 @@
                                     size="sm"
                                     @click="cancelDeleteLocation"
                                     x-bind:disabled="manageBusy"
-                                    class="tw:min-h-[44px] tw:sm:min-h-0"
                                 >
                                     {{ __('shipments.copy.cancel') }}
                                 </x-ui.button>
@@ -943,7 +935,6 @@
                                     size="sm"
                                     @click="confirmDeleteFromEl(loc)"
                                     x-bind:disabled="manageBusy"
-                                    class="tw:min-h-[44px] tw:sm:min-h-0"
                                 >
                                     <span x-show="isDeletingLoc(loc)" x-cloak class="ui-spinner" aria-hidden="true"></span>
                                     <span>{{ __('shipments.mtc.remove') }}</span>
@@ -1162,7 +1153,6 @@
                     size="sm"
                     @click="cancelLocationFormFromEl"
                     x-bind:disabled="manageBusy"
-                    class="tw:min-h-[44px] tw:sm:min-h-0"
                 >
                     {{ __('shipments.copy.cancel') }}
                 </x-ui.button>
@@ -1172,7 +1162,6 @@
                     size="sm"
                     @click="submitLocationFormFromEl"
                     x-bind:disabled="manageBusy"
-                    class="tw:min-h-[44px] tw:sm:min-h-0"
                 >
                     <span x-show="isSavingManage" x-cloak class="ui-spinner" aria-hidden="true"></span>
                     <span x-text="manageSubmitLabel"></span>

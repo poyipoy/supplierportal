@@ -40,7 +40,7 @@
                 <span>{{ trans_choice('supplier.audit_ui.quotation_opportunities', $belumDirespons, ['count' => $belumDirespons]) }}</span>
                 <x-ui.button :href="route('supplier.quotations.index')" size="sm">
                     <span>{{ __('supplier.copy.view_opportunities') }}</span>
-                    <x-slot:trailing><x-ui.icon name="arrow-right" /></x-slot:trailing>
+                    <x-slot:trailing><x-ui.icon name="arrow-right" size="sm" /></x-slot:trailing>
                 </x-ui.button>
             </div>
         </x-ui.alert>

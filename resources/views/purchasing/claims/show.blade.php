@@ -59,7 +59,7 @@
                     <form action="{{ route('purchasing.claims.resolve', $claim) }}" method="POST">
                         @csrf
                         <x-ui.button type="submit" size="sm">
-                            <x-slot:leading><x-ui.icon name="circle-check" /></x-slot:leading>
+                            <x-slot:leading><x-ui.icon name="circle-check" size="sm" /></x-slot:leading>
                             {{ __('claims.copy.mark_as_resolved') }}
                         </x-ui.button>
                     </form>

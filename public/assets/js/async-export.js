@@ -48,6 +48,7 @@
             return target.origin === window.location.origin && (
                 /^\/(purchasing|supplier|qc)\/export\//.test(path)
                 || path === '/supplier/price-history/export'
+                || /^\/negotiations\/[^/]+\/evidence$/.test(path)
             );
         } catch (error) {
             return false;

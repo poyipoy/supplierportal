@@ -149,9 +149,31 @@
     }
 
     /* No overflow on the pane: the matrix and grids scroll inside their own wrappers, and an overflowing
-       pane would become the scroll container of the sticky award action bar (it would stop sticking). */
+       pane would become the scroll container of the sticky award action bar (it would stop sticking).
+       AG Grids run flush edge-to-edge against the sidebar; non-grid panes and controls keep the gutter. */
     html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__grid-pane {
         padding: 0.5rem var(--ui-flush-gutter, 1rem) 0.75rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__grid-pane:has(.ui-ag-grid--flush) {
+        padding-inline: 0;
+        padding-block-end: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__grid-pane:has(> .ui-ag-grid--flush, > #historicalSupportingSection > .ui-ag-grid--flush) {
+        padding-block-start: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__grid-pane:has(.ui-ag-grid--flush) > #interSupplierMatrixPane {
+        padding-inline: var(--ui-flush-gutter, 1rem);
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__grid-pane:has(.ui-ag-grid--flush) .ui-comparison-pane-filter {
+        padding-inline: var(--ui-flush-gutter, 1rem);
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__grid-pane:has(.ui-ag-grid--flush) #interSupplierBenchmarkPane > .ui-comparison-pane-filter {
+        padding-block-start: 0.5rem;
     }
 
     html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__grid-pane:has(.ui-comparison-matrix-shell) {
@@ -304,17 +326,6 @@
         min-block-size: calc(var(--ui-control-height-sm, 2.125rem) + 0.75rem);
         padding: 0.375rem var(--ui-flush-gutter, 1rem);
         border-block-end: 1px solid var(--md-outline-variant);
-    }
-
-    html[data-surface="flush"] .ui-comparison-toolbar .ui-ag-command:disabled,
-    html[data-surface="flush"] .ui-comparison-toolbar .ui-ag-command[aria-disabled="true"] {
-        opacity: 0.48;
-        cursor: not-allowed;
-    }
-
-    html[data-surface="flush"] .ui-comparison-toolbar .ui-ag-command:disabled:hover,
-    html[data-surface="flush"] .ui-comparison-toolbar .ui-ag-command[aria-disabled="true"]:hover {
-        background-color: transparent;
     }
 
     /* Compact Historical top workbench: 3-row paired filter bar alongside a 2x2 KPI cluster
@@ -756,12 +767,6 @@
         border-block-end: 1px solid var(--md-outline-variant);
     }
 
-    html[data-surface="flush"] .ui-comparison-po-dialog__commands .ui-ag-command:disabled {
-        color: var(--md-on-surface-variant);
-        opacity: 0.6;
-        cursor: default;
-    }
-
     html[data-surface="flush"] .ui-comparison-po-dialog__body {
         display: grid;
         align-content: start;
@@ -939,15 +944,6 @@
         padding-inline: 0;
         border-inline-start: 0;
         gap: 0.125rem;
-    }
-
-    html[data-surface="flush"] .ui-comparison-matrix__toolbar .ui-ag-command[aria-disabled="true"] {
-        cursor: not-allowed;
-        opacity: 0.55;
-    }
-
-    html[data-surface="flush"] .ui-comparison-matrix__toolbar .ui-ag-command[aria-disabled="true"]:hover {
-        background-color: transparent;
     }
 
     html[data-surface="flush"] .ui-comparison-matrix__toolbar .ui-ag-command[aria-pressed="true"] {
@@ -1484,7 +1480,7 @@
         gap: 0.25rem;
         min-block-size: 1.5rem;
         padding: 0.125rem 0.5rem;
-        border: 1px solid var(--md-outline);
+        border: 1px solid var(--md-outline-strong);
         border-radius: var(--ui-radius-control, 0.25rem);
         background-color: var(--md-surface);
         color: var(--ui-primary-text);

@@ -642,7 +642,7 @@
 
     html[data-surface="flush"] .ui-infor-form__cmd-btn[aria-disabled="true"],
     html[data-surface="flush"] .ui-infor-form__cmd-btn:disabled {
-        opacity: 0.45;
+        opacity: var(--ui-button-disabled-opacity, 0.5);
         cursor: not-allowed;
     }
 

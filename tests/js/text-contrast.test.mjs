@@ -22,7 +22,7 @@ const luminance = (value) => channel(value).map(linear).reduce((sum, c, i) => su
 const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
 
 const SURFACES = ['--md-surface', '--md-background', '--md-surface-container-low', '--md-surface-container', '--md-surface-container-high', '--md-surface-container-highest', '--ui-workspace-bg'];
-const BUTTON_SURFACES = ['--md-surface', '--ui-workspace-bg', '--md-surface-container'];
+const BUTTON_SURFACES = ['--md-surface', '--ui-workspace-bg', '--md-surface-container', '--ui-dialog-footer-bg'];
 const ACCENTS = ['brand', 'slate', 'indigo', 'teal', 'violet'];
 
 const selectorBlock = (selector) => {
@@ -71,7 +71,7 @@ test('secondary text stays at 4.5:1 on every surface it sits on, light and dark'
     }
 });
 
-test('all action button and icon-button variants pass WCAG 2.2 AA across all 10 themes and 3 surfaces', () => {
+test('all action button and icon-button variants pass WCAG 2.2 AA across all 10 themes and 4 surfaces', () => {
     for (const mode of ['light', 'dark']) {
         for (const accent of ACCENTS) {
             const t = themeResolver(mode, accent);
@@ -81,19 +81,50 @@ test('all action button and icon-button variants pass WCAG 2.2 AA across all 10 
             const primaryRatio = contrast(t('--md-on-primary'), t('--md-primary'));
             assert.ok(primaryRatio >= 4.5, `${label} primary text contrast is ${primaryRatio.toFixed(2)}:1`);
 
-            const solidBtnRatio = contrast(t('--ui-button-primary-fg'), t('--ui-button-primary-bg'));
-            const solidBtnHoverRatio = contrast(t('--ui-button-primary-fg'), t('--ui-button-primary-hover'));
-            const solidBtnSurfaceRatio = contrast(t('--ui-button-primary-bg'), t('--md-surface'));
-            assert.ok(solidBtnRatio >= 4.5, `${label} decoupled solid button primary contrast is ${solidBtnRatio.toFixed(2)}:1`);
-            assert.ok(solidBtnHoverRatio >= 4.5, `${label} decoupled solid button primary hover contrast is ${solidBtnHoverRatio.toFixed(2)}:1`);
-            assert.ok(solidBtnSurfaceRatio >= 3.0, `${label} decoupled solid button primary vs surface is ${solidBtnSurfaceRatio.toFixed(2)}:1`);
+            for (const [role, bgTok, hoverTok, fgTok] of [
+                ['primary', '--ui-button-primary-bg', '--ui-button-primary-hover', '--ui-button-primary-fg'],
+                ['danger', '--ui-button-danger-bg', '--ui-button-danger-hover', '--ui-button-danger-fg'],
+                ['success', '--ui-button-success-bg', '--ui-button-success-hover', '--ui-button-success-fg'],
+                ['warning', '--ui-button-warning-bg', '--ui-button-warning-hover', '--ui-button-warning-fg'],
+            ]) {
+                const textRatio = contrast(t(fgTok), t(bgTok));
+                const hoverRatio = contrast(t(fgTok), t(hoverTok));
+                assert.ok(textRatio >= 4.5, `${label} decoupled solid button ${role} contrast is ${textRatio.toFixed(2)}:1`);
+                assert.ok(hoverRatio >= 4.5, `${label} decoupled solid button ${role} hover contrast is ${hoverRatio.toFixed(2)}:1`);
 
-            const solidDangerRatio = contrast(t('--ui-button-danger-fg'), t('--ui-button-danger-bg'));
-            const solidDangerHoverRatio = contrast(t('--ui-button-danger-fg'), t('--ui-button-danger-hover'));
-            const solidDangerSurfaceRatio = contrast(t('--ui-button-danger-bg'), t('--md-surface'));
-            assert.ok(solidDangerRatio >= 4.5, `${label} decoupled solid button danger contrast is ${solidDangerRatio.toFixed(2)}:1`);
-            assert.ok(solidDangerHoverRatio >= 4.5, `${label} decoupled solid button danger hover contrast is ${solidDangerHoverRatio.toFixed(2)}:1`);
-            assert.ok(solidDangerSurfaceRatio >= 3.0, `${label} decoupled solid button danger vs surface is ${solidDangerSurfaceRatio.toFixed(2)}:1`);
+                for (const solidSurface of ['--md-surface', '--ui-dialog-footer-bg']) {
+                    const bgVsSurface = contrast(t(bgTok), t(solidSurface));
+                    assert.ok(bgVsSurface >= 3.0, `${label} decoupled solid button ${role} vs ${solidSurface} is ${bgVsSurface.toFixed(2)}:1`);
+                }
+            }
+
+            // Secondary button & icon-button: --md-on-secondary-container across rest/hover/active + --md-outline-strong border >= 3:1
+            for (const secondaryBg of ['--md-secondary-container', '--md-surface-container-high', '--md-surface-container-highest']) {
+                const secondaryTextRatio = contrast(t('--md-on-secondary-container'), t(secondaryBg));
+                assert.ok(secondaryTextRatio >= 4.5, `${label} secondary text on ${secondaryBg} is ${secondaryTextRatio.toFixed(2)}:1`);
+            }
+            for (const secondaryBorderHost of ['--md-surface', '--md-secondary-container', '--ui-dialog-bg', '--ui-dialog-footer-bg']) {
+                const secondaryBorderRatio = contrast(t('--md-outline-strong'), t(secondaryBorderHost));
+                assert.ok(secondaryBorderRatio >= 3.0, `${label} secondary border on ${secondaryBorderHost} is ${secondaryBorderRatio.toFixed(2)}:1`);
+            }
+
+            // Dialog / overlay ghost & close hover/active states stay distinct from --ui-dialog-bg and readable
+            const dialogBg = t('--ui-dialog-bg');
+            const dialogGhostHover = t('--ui-dialog-ghost-hover-bg');
+            const dialogGhostActive = t('--ui-dialog-ghost-active-bg');
+            assert.ok(contrast(dialogGhostHover, dialogBg) > 1.05, `${label} --ui-dialog-ghost-hover-bg must be visually distinct from --ui-dialog-bg`);
+            assert.ok(contrast(dialogGhostActive, dialogBg) > 1.15, `${label} --ui-dialog-ghost-active-bg must be visually distinct from --ui-dialog-bg`);
+            if (mode === 'dark') {
+                assert.ok(luminance(dialogGhostHover) > luminance(dialogBg), `${label} dark ghost hover must step brighter than --ui-dialog-bg`);
+                assert.ok(luminance(dialogGhostActive) > luminance(dialogGhostHover), `${label} dark ghost active must step brighter than ghost hover`);
+            } else {
+                assert.ok(luminance(dialogGhostHover) < luminance(dialogBg), `${label} light ghost hover must step darker than --ui-dialog-bg`);
+                assert.ok(luminance(dialogGhostActive) < luminance(dialogGhostHover), `${label} light ghost active must step darker than ghost hover`);
+            }
+            for (const ghostBg of [dialogGhostHover, dialogGhostActive]) {
+                assert.ok(contrast(t('--md-on-surface'), ghostBg) >= 4.5, `${label} dialog ghost primary text on ${ghostBg} < 4.5`);
+                assert.ok(contrast(t('--md-on-surface-variant'), ghostBg) >= 4.5, `${label} dialog ghost muted text on ${ghostBg} < 4.5`);
+            }
 
             // Outline / .ui-data-action: --md-on-surface text + --ui-input-border (--md-outline-strong) on --md-surface
             const outlineTextRatio = contrast(t('--md-on-surface'), t('--md-surface'));
@@ -312,7 +343,43 @@ test('all 5 accents and semantic tokens pass WCAG 2.2 AA on highest surfaces, di
 
     const alertCss = readFileSync(path.join(root, 'public/assets/css/adasi-alert.css'), 'utf8');
     assert.match(alertCss, /--adasi-alert-surface:\s*var\(--ui-dialog-bg/);
+    assert.match(alertCss, /--adasi-alert-footer-surface:\s*var\(--ui-dialog-footer-bg/);
+    assert.match(alertCss, /--adasi-alert-success:\s*var\(--ui-button-success-bg/);
+    assert.match(alertCss, /--ui-button-disabled-opacity/);
+    assert.match(alertCss, /\.adasi-alert-close\s*\{[^}]*height:\s*2rem;[^}]*width:\s*2rem;/s);
+    assert.match(alertCss, /\.adasi-alert-close:hover:not\(:disabled\)\s*\{[^}]*var\(--ui-dialog-ghost-hover-bg/s);
     assert.match(alertCss, /@media\s*\(forced-colors:\s*active\)/);
+
+    // Unified JS dialog close button geometry (32px desktop, 44px coarse/mobile, --md-shape-sm, --ui-dialog-ghost-hover-bg)
+    assert.match(css, /--ui-button-disabled-opacity:\s*0\.5;/);
+    const personalizeCss = readFileSync(path.join(root, 'resources/css/ag-grid-personalize.css'), 'utf8');
+    const negotiationCss = readFileSync(path.join(root, 'resources/css/negotiation-workspace.css'), 'utf8');
+    const inforDialogsCss = readFileSync(path.join(root, 'resources/css/infor-record-dialogs.css'), 'utf8');
+    const menuAccessCss = readFileSync(path.join(root, 'resources/css/menu-access.css'), 'utf8');
+    for (const [source, selector] of [
+        [css, '\\.ui-lookup-modal__close'],
+        [css, '\\.ui-ag-inline-guard-dialog__close'],
+        [personalizeCss, '\\.ui-ag-personalize-dialog__close'],
+        [negotiationCss, '\\.neg-dialog__close'],
+    ]) {
+        assert.match(source, new RegExp(`${selector}\\s*\\{[^}]*width:\\s*2rem;[^}]*height:\\s*2rem;[^}]*border-radius:\\s*var\\(--md-shape-sm\\)`, 's'), `${selector} must match canonical 32px --md-shape-sm close geometry`);
+        assert.match(source, new RegExp(`${selector}:hover[^{]*\\{[^}]*var\\(--ui-dialog-ghost-hover-bg`, 's'), `${selector}:hover must use --ui-dialog-ghost-hover-bg`);
+        assert.match(source, new RegExp(`@media\\s*\\(pointer:\\s*coarse\\),\\s*\\(max-width:\\s*991\\.98px\\)\\s*\\{[\\s\\S]*?${selector}[\\s\\S]*?2\\.75rem`, 's'), `${selector} must scale to 44px on coarse pointers and mobile viewports`);
+    }
+    assert.match(inforDialogsCss, /\.ui-infor-dialog__commands\s*\{[^}]*var\(--ui-dialog-divider/s, 'ui-infor-dialog commands divider must use --ui-dialog-divider');
+    assert.match(inforDialogsCss, /\.ui-infor-dialog__statusbar\s*\{[^}]*var\(--ui-dialog-divider/s, 'ui-infor-dialog statusbar divider must use --ui-dialog-divider');
+    assert.match(inforDialogsCss, /@media\s*\(pointer:\s*coarse\),\s*\(max-width:\s*991\.98px\)\s*\{\s*\.ui-infor-dialog__commands\s+\.ui-ag-command\s*\{[^}]*min-height:\s*2\.75rem;/s, 'ui-infor-dialog commands must reach 44px on coarse pointers and mobile viewports');
+    assert.match(menuAccessCss, /\.ui-menu-audit-dialog__footer\s*\{[^}]*var\(--ui-dialog-footer-bg/s, 'menu audit dialog footer must use --ui-dialog-footer-bg');
+    assert.match(menuAccessCss, /\.ui-menu-audit-dialog__close-btn\s*\{[^}]*background-color:\s*transparent;/s, 'menu audit dialog footer close button must use ghost variant');
+
+    const iconButtonBlade = readFileSync(path.join(root, 'resources/views/components/ui/icon-button.blade.php'), 'utf8');
+    assert.match(iconButtonBlade, /'danger'\s*=>[^\n]*tw:bg-button-danger[^\n]*tw:text-button-danger-foreground/);
+    assert.match(iconButtonBlade, /'secondary'\s*=>[^\n]*tw:border-outline-strong/);
+
+    const buttonBlade = readFileSync(path.join(root, 'resources/views/components/ui/button.blade.php'), 'utf8');
+    assert.match(buttonBlade, /'secondary'\s*=>[^\n]*tw:border-outline-strong/);
+    assert.match(buttonBlade, /'success'\s*=>[^\n]*tw:bg-button-success[^\n]*tw:text-button-success-foreground/);
+    assert.match(buttonBlade, /'warning'\s*=>[^\n]*tw:bg-button-warning[^\n]*tw:text-button-warning-foreground/);
 
     // Cool Graphite surface neutrality guard: dark neutral surfaces must never drift back into saturated navy (OKLCH C <= 0.015).
     const oklabChroma = (value) => {
@@ -325,7 +392,7 @@ test('all 5 accents and semantic tokens pass WCAG 2.2 AA on highest surfaces, di
         return Math.hypot(a, ob);
     };
     const dt = themeResolver('dark', 'brand');
-    for (const surfaceKey of SURFACES) {
+    for (const surfaceKey of [...SURFACES, '--ui-dialog-footer-bg', '--ui-dialog-ghost-hover-bg', '--ui-dialog-ghost-active-bg']) {
         const chroma = oklabChroma(dt(surfaceKey));
         assert.ok(chroma <= 0.015, `dark ${surfaceKey} (${dt(surfaceKey)}) chroma ${chroma.toFixed(4)} exceeds Cool Graphite ceiling 0.015`);
     }

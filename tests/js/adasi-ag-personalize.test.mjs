@@ -382,6 +382,12 @@ test('attachGridPersonalization honors native dialog semantics, disclosure popov
     assert.ok(dialog);
     assert.equal(dialog.getAttribute('role'), null);
     assert.equal(dialog.getAttribute('aria-modal'), null);
+    const closeBtn = dialog.querySelector('[aria-label="Close"]');
+    assert.ok(closeBtn, 'Personalize dialog close button must exist');
+    const closeClasses = closeBtn.className.split(/\s+/).filter(Boolean);
+    assert.equal(closeClasses.includes('ui-ag-personalize-dialog__close'), true, 'Personalize dialog close button must use defined .ui-ag-personalize-dialog__close class');
+    assert.equal(closeClasses.includes('ui-icon-button--ghost'), false);
+    assert.equal(closeClasses.includes('ui-icon-button--sm'), false);
     colsBtn.dispatch('click');
     assert.equal(dialog.open, true);
     dialog.returnValue = 'stale';

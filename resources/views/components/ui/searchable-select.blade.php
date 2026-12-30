@@ -104,8 +104,8 @@
         'disabled' => (bool) $disabled,
     ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) !!}</script>
     @if($label)
-        {{-- The native select is visually hidden; clicking the label moves focus to the combobox trigger. --}}
-        <label id="{{ $resolvedId }}-label" for="{{ $resolvedId }}" class="{{ $labelClass }}" @mousedown.prevent @click.prevent="focusTrigger()">
+        {{-- The native select is visually hidden; ignore clicks outside the combobox trigger. --}}
+        <label id="{{ $resolvedId }}-label" for="{{ $resolvedId }}" class="{{ $labelClass }}" @mousedown.prevent @click.prevent>
             {{ $label }}
             @if($required)<span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>@endif
         </label>

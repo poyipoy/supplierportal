@@ -17,7 +17,7 @@
             id="btnTogglePrTableView"
             aria-expanded="false"
         >
-            <x-ui.icon name="table" size="xs" class="tw:me-1" />
+            <x-ui.icon name="table" size="sm" />
             <span id="btnTogglePrTableLabel">{{ __('purchasing.mobile_editor.view_full_table') }}</span>
         </x-ui.button>
     </div>
@@ -62,7 +62,7 @@
                         {{ __('purchasing.mobile_editor.add_title') }}
                     </h2>
                 </div>
-                <button type="button" class="btn-close ui-focus-ring" data-ui-modal-close aria-label="{{ __('purchasing.mobile_editor.close') }}"></button>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('purchasing.mobile_editor.close')" data-ui-modal-close />
             </div>
 
             {{-- Modal Body --}}
@@ -99,7 +99,7 @@
                                 class="tw:hidden tw:shrink-0"
                                 :title="__('purchasing.mobile_editor.clear_selection')"
                             >
-                                <x-ui.icon name="x" size="xs" />
+                                <x-ui.icon name="x" size="sm" />
                             </x-ui.button>
                         </div>
 
@@ -244,11 +244,11 @@
             </div>
 
             {{-- Modal Footer --}}
-            <div class="modal-footer tw:flex tw:flex-col-reverse tw:sm:flex-row tw:gap-2 tw:border-t tw:border-outline-variant tw:bg-surface-container tw:p-3">
-                <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-close class="tw:w-full tw:sm:w-auto tw:justify-center">
+            <div class="modal-footer tw:flex tw:flex-col-reverse tw:sm:flex-row tw:gap-2 tw:border-t tw:border-dialog-divider tw:bg-dialog-footer tw:p-3">
+                <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close class="tw:w-full tw:sm:w-auto tw:justify-center">
                     {{ __('purchasing.copy.cancel') }}
                 </x-ui.button>
-                <x-ui.button type="button" size="md" id="btnSaveMobileMaterialItem" class="tw:w-full tw:sm:w-auto tw:justify-center tw:min-h-11 tw:font-bold">
+                <x-ui.button type="button" variant="primary" size="sm" id="btnSaveMobileMaterialItem" class="tw:w-full tw:sm:w-auto tw:justify-center">
                     <x-ui.icon name="check" size="sm" />
                     <span>{{ __('purchasing.mobile_editor.save_to_pr') }}</span>
                 </x-ui.button>

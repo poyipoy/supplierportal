@@ -34,10 +34,10 @@
         <span data-receipt-copy-failed hidden>{{ __('registration.receipt.copy_failed') }}</span>
     </section>
     <div class="tw:flex tw:flex-wrap tw:gap-3">
-        <x-ui.button :href="route('supplier.registration.access-form')" variant="primary">
+        <x-ui.button :href="route('supplier.registration.access-form')" variant="primary" size="lg">
             {{ __('registration.check_status') }}
         </x-ui.button>
-        <x-ui.button :href="route('login')" variant="outline">
+        <x-ui.button :href="route('login')" variant="outline" size="lg">
             {{ __('registration.return_login') }}
         </x-ui.button>
     </div>

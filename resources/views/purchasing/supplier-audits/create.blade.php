@@ -223,12 +223,19 @@
         </x-ui.form-section>
 
         <x-ui.action-bar>
-            <span class="tw:me-auto tw:text-ui-xs tw:text-on-surface-variant" style="font-variant-numeric: tabular-nums;" role="status" aria-live="polite" x-text="summaryLabel"></span>
-            <x-ui.button :href="\App\Support\PurchasingNavigation::listUrl('purchasing.supplier-audits.index')" variant="ghost">{{ __('supplier_audit.actions.back') }}</x-ui.button>
-            <x-ui.button type="submit" variant="primary" :disabled="! $template || $supplierRows->isEmpty()">
-                <x-ui.icon name="send" size="sm" />
-                <span>{{ __('supplier_audit.actions.assign') }}</span>
-            </x-ui.button>
+            <x-slot:left>
+                <x-ui.button :href="\App\Support\PurchasingNavigation::listUrl('purchasing.supplier-audits.index')" variant="ghost">
+                    <x-ui.icon name="arrow-left" size="sm" />
+                    <span>{{ __('supplier_audit.actions.back') }}</span>
+                </x-ui.button>
+                <span class="tw:text-ui-xs tw:text-on-surface-variant" style="font-variant-numeric: tabular-nums;" role="status" aria-live="polite" x-text="summaryLabel"></span>
+            </x-slot:left>
+            <x-slot:right>
+                <x-ui.button type="submit" variant="primary" :disabled="! $template || $supplierRows->isEmpty()">
+                    <x-ui.icon name="send" size="sm" />
+                    <span>{{ __('supplier_audit.actions.assign') }}</span>
+                </x-ui.button>
+            </x-slot:right>
         </x-ui.action-bar>
     </form>
 </div>

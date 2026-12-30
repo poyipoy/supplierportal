@@ -42,5 +42,24 @@ class NegotiationReadContractTest extends TestCase
             ->assertJsonPath('negotiation.permissions.accept', true)
             ->assertJsonPath('negotiation.permissions.counter', true)
             ->assertJsonCount(2, 'participants');
+
+        $message = $chat->messages()->where('visibility', 'external')->firstOrFail();
+        $message->attachments()->create([
+            'file_name' => 'spec-sheet.pdf',
+            'file_path' => 'private/spec-sheet.pdf',
+            'file_type' => 'application/pdf',
+            'uploaded_by' => $this->purchasing->id,
+        ]);
+
+        $attPayload = $this->actingAs($this->purchasing)
+            ->getJson(route('conversations.attachments.index', $chat))
+            ->assertOk()
+            ->assertJsonCount(1, 'attachments')
+            ->assertJsonPath('attachments.0.name', 'spec-sheet.pdf')
+            ->json('attachments.0');
+
+        $this->assertNotEmpty($attPayload['created_at']);
+        $this->assertNotEmpty($attPayload['created_at_display']);
+        $this->assertNotSame($attPayload['created_at'], $attPayload['created_at_display']);
     }
 }

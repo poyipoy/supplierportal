@@ -196,7 +196,7 @@
                 <p class="tw:m-0 tw:text-ui-xs tw:text-error" x-text="usersError"></p>
                 <button
                     type="button"
-                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:min-h-7 tw:px-2.5 tw:py-1 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:text-ui-xs tw:font-semibold tw:cursor-pointer"
+                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:min-h-7 tw:px-2.5 tw:py-1 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-ui-xs tw:font-semibold tw:cursor-pointer"
                     x-on:click="fetchUsersCurrentPage"
                 >
                     <x-ui.icon name="refresh-cw" size="xs" />

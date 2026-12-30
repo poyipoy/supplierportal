@@ -134,12 +134,12 @@
                         @endphp
                         @if($canVerifyAll)
                             <x-ui.button type="button" variant="primary" size="sm" id="btnVerifyAllDocs">
-                                <x-ui.icon name="check-check" size="sm" class="tw:me-1" />
+                                <x-ui.icon name="check-check" size="sm" />
                                 <span>{{ __('shipments.copy.verify_all_documents') }}</span>
                             </x-ui.button>
                         @endif
                         <x-ui.button type="button" variant="outline" size="sm" id="btnSaveAllDocStatuses" disabled>
-                            <x-ui.icon name="save" size="sm" class="tw:me-1" />
+                            <x-ui.icon name="save" size="sm" />
                             <span>{{ __('shipments.copy.save_all_statuses') }}</span>
                         </x-ui.button>
                     </div>
@@ -310,7 +310,7 @@
                 @csrf
                 <div class="modal-header">
                     <h2 class="modal-title tw:text-ui-base tw:font-bold" id="confirmArrivalModalLabel">{{ __('shipments.copy.confirm_physical_material_arrival') }}</h2>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('shipments.copy.close') }}"></button>
+                    <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('shipments.copy.close')" data-ui-modal-close />
                 </div>
                 <div class="modal-body">
                     <p class="tw:text-ui-sm tw:text-on-surface-variant tw:mb-3">

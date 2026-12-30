@@ -1061,7 +1061,7 @@ test('prevents native <select> popup when clicking associated or wrapping <label
     const disabledInst = AdasiSelect.getInstance(disabledSel);
     assert.ok(extInst && wrapInst && disabledInst);
 
-    // 1. Clicking child inside external <label for="prImportMode"> blocks native popup and focuses trigger without opening
+    // 1. Clicking child inside external <label for="prImportMode"> blocks native popup and ignores click (no open, no focus)
     const extMd = Object.assign(new win.Event('mousedown', { bubbles: true, cancelable: true }), { button: 0 });
     labelHelpSpan.dispatchEvent(extMd);
     assert.equal(extMd.defaultPrevented, true, 'mousedown on associated label must prevent default');
@@ -1070,13 +1070,14 @@ test('prevents native <select> popup when clicking associated or wrapping <label
     labelHelpSpan.dispatchEvent(extClick);
     assert.equal(extClick.defaultPrevented, true, 'click on associated label must cancel native <select> activation');
     assert.equal(extInst.isOpen(), false, 'clicking label must NOT open custom dropdown');
-    assert.equal(doc.activeElement, extInst.trigger, 'clicking label moves focus to custom trigger');
+    assert.equal(doc.activeElement, null, 'clicking label must NOT focus custom trigger');
 
     // 2. Clicking the field trigger itself DOES open the custom dropdown
     extInst.trigger.dispatchEvent(new win.Event('click', { bubbles: true, cancelable: true }));
     assert.equal(extInst.isOpen(), true, 'clicking field trigger opens custom dropdown');
 
-    // 3. Clicking external label while popover is open (with Top-Layer light-dismiss) closes it and focuses trigger without reopening
+    // 3. Clicking external label while popover is open (with Top-Layer light-dismiss) closes it without reopening or focusing trigger
+    doc.activeElement = null;
     const pd = Object.assign(new win.Event('pointerdown', { bubbles: true, cancelable: true }), { button: 0 });
     externalLabel.dispatchEvent(pd);
     extInst.popover.hidePopover();
@@ -1085,7 +1086,7 @@ test('prevents native <select> popup when clicking associated or wrapping <label
     externalLabel.dispatchEvent(secondClick);
     assert.equal(secondClick.defaultPrevented, true);
     assert.equal(extInst.isOpen(), false);
-    assert.equal(doc.activeElement, extInst.trigger);
+    assert.equal(doc.activeElement, null);
 
     // 4. Direct native <select> click blocks native OS picker, focuses trigger, and keeps dropdown closed
     doc.activeElement = null;
@@ -1095,7 +1096,7 @@ test('prevents native <select> popup when clicking associated or wrapping <label
     assert.equal(extInst.isOpen(), false);
     assert.equal(doc.activeElement, extInst.trigger);
 
-    // 5. Wrapping <label>: nested interactive button is NOT hijacked, label text focuses trigger without opening, and field trigger opens/closes
+    // 5. Wrapping <label>: nested interactive button is NOT hijacked, label text is ignored (no open, no focus), and field trigger opens/closes
     const btnClick = new win.Event('click', { bubbles: true, cancelable: true });
     infoBtn.dispatchEvent(btnClick);
     assert.equal(btnClick.defaultPrevented, false);
@@ -1106,7 +1107,7 @@ test('prevents native <select> popup when clicking associated or wrapping <label
     wrapLabel.dispatchEvent(wrapLabelClick);
     assert.equal(wrapLabelClick.defaultPrevented, true);
     assert.equal(wrapInst.isOpen(), false);
-    assert.equal(doc.activeElement, wrapInst.trigger);
+    assert.equal(doc.activeElement, null);
 
     wrapInst.trigger.dispatchEvent(new win.Event('click', { bubbles: true, cancelable: true }));
     assert.equal(wrapInst.isOpen(), true, 'clicking field trigger inside wrapping label opens popover cleanly');
@@ -1121,11 +1122,12 @@ test('prevents native <select> popup when clicking associated or wrapping <label
     assert.equal(disabledInst.isOpen(), false);
     assert.equal(doc.activeElement, null);
 
-    // 7. External <label> pointing to SearchableSelect blocks native select and focuses trigger
+    // 7. External <label> pointing to SearchableSelect blocks native select without focusing trigger
+    doc.activeElement = null;
     const ssClick = new win.Event('click', { bubbles: true, cancelable: true });
     ssExtLabel.dispatchEvent(ssClick);
     assert.equal(ssClick.defaultPrevented, true);
-    assert.equal(doc.activeElement, ssTrigger);
+    assert.equal(doc.activeElement, null);
 
     // 8. After destroy(), native label clicks are no longer intercepted by AdasiSelect
     AdasiSelect.destroy(extSelect);
@@ -1154,6 +1156,7 @@ test('keeps closed in non-popover fallback mode when clicking <label> while drop
     inst.open();
     assert.equal(inst.isOpen(), true);
 
+    doc.activeElement = null;
     const pd = Object.assign(new win.Event('pointerdown', { bubbles: true, cancelable: true }), { button: 0 });
     label.dispatchEvent(pd);
     assert.equal(inst.isOpen(), false, 'fallback pointerdown light-dismiss closes popover');
@@ -1162,5 +1165,5 @@ test('keeps closed in non-popover fallback mode when clicking <label> while drop
     label.dispatchEvent(clk);
     assert.equal(clk.defaultPrevented, true);
     assert.equal(inst.isOpen(), false, 'subsequent click on label stays closed instead of reopening');
-    assert.equal(doc.activeElement, inst.trigger);
+    assert.equal(doc.activeElement, null);
 });

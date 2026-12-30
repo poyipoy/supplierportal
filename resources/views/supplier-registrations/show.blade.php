@@ -290,13 +290,10 @@
                         </div>
 
                         <div class="tw:flex tw:justify-end">
-                            <button
-                                type="submit"
-                                class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:px-5 tw:py-2 tw:rounded-ui-sm tw:bg-success tw:text-on-success tw:text-ui-sm tw:font-semibold tw:border-0 tw:hover:brightness-95 tw:disabled:opacity-50"
-                            >
-                                <x-ui.icon name="check-circle" size="xs" />
-                                <span>{{ __('local_procurement.registration.confirm_approval') }}</span>
-                            </button>
+                            <x-ui.button type="submit" variant="success">
+                                <x-slot:leading><x-ui.icon name="check-circle" size="xs" /></x-slot:leading>
+                                {{ __('local_procurement.registration.confirm_approval') }}
+                            </x-ui.button>
                         </div>
                     </form>
                 </section>
@@ -326,10 +323,10 @@
                                 ></textarea>
                             </div>
                             <div class="tw:flex tw:justify-end">
-                                <button type="submit" class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:px-5 tw:py-2 tw:rounded-ui-sm tw:bg-info tw:text-on-info tw:text-ui-sm tw:font-semibold tw:border-0 tw:hover:brightness-95">
-                                    <x-ui.icon name="edit" size="xs" />
-                                    <span>{{ __('local_procurement.registration.send_revision') }}</span>
-                                </button>
+                                <x-ui.button type="submit" variant="primary">
+                                    <x-slot:leading><x-ui.icon name="edit" size="xs" /></x-slot:leading>
+                                    {{ __('local_procurement.registration.send_revision') }}
+                                </x-ui.button>
                             </div>
                         </form>
                     </section>
@@ -358,10 +355,10 @@
                                 ></textarea>
                             </div>
                             <div class="tw:flex tw:justify-end">
-                                <button type="submit" class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:px-5 tw:py-2 tw:rounded-ui-sm tw:bg-error tw:text-on-error tw:text-ui-sm tw:font-semibold tw:border-0 tw:hover:brightness-95">
-                                    <x-ui.icon name="x-circle" size="xs" />
-                                    <span>{{ __('local_procurement.registration.confirm_rejection') }}</span>
-                                </button>
+                                <x-ui.button type="submit" variant="danger">
+                                    <x-slot:leading><x-ui.icon name="x-circle" size="xs" /></x-slot:leading>
+                                    {{ __('local_procurement.registration.confirm_rejection') }}
+                                </x-ui.button>
                             </div>
                         </form>
                     </section>

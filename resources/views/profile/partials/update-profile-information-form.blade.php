@@ -77,7 +77,7 @@
                         {{ __('profile.discard') }}
                     </x-ui.button>
                     <x-ui.button type="submit" size="sm" x-bind:disabled="saveDisabled">
-                        <x-slot:leading><x-ui.icon name="check" size="xs" /></x-slot:leading>
+                        <x-slot:leading><x-ui.icon name="check" size="sm" /></x-slot:leading>
                         {{ __('common.review.save_profile') }}
                     </x-ui.button>
                 </div>

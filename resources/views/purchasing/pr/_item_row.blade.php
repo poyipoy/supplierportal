@@ -292,7 +292,7 @@
                         <span class="pr-remark-popover__title">{{ __('purchasing.copy.material_remark_a0f2a7') }}</span>
                         <span class="pr-remark-popover__subtitle tw:truncate pr-remark-material-name">{{ $itemData['material_name'] ?? __('purchasing.copy.material') }}</span>
                     </div>
-                    <button type="button" class="pr-remark-popover__close" data-remark-cancel data-matrix-note-cancel aria-label="{{ __('purchasing.copy.close_remark_popover') }}">
+                    <button type="button" class="pr-remark-popover__close ui-focus-ring" data-remark-cancel data-matrix-note-cancel aria-label="{{ __('purchasing.copy.close_remark_popover') }}">
                         <x-ui.icon name="x" size="sm" />
                     </button>
                 </div>
@@ -310,7 +310,7 @@
                 <div class="pr-remark-popover__footer">
                     <x-ui.button type="button" variant="ghost" size="sm" class="pr-remark-btn-cancel" data-remark-cancel data-matrix-note-cancel>{{ __('purchasing.copy.cancel') }}</x-ui.button>
                     <x-ui.button type="button" variant="primary" size="sm" class="pr-remark-btn-save" data-remark-save data-matrix-note-save>
-                        <x-ui.icon name="check" size="sm" class="tw:me-1" /> {{ __('purchasing.copy.save') }}
+                        <x-ui.icon name="check" size="sm" /> {{ __('purchasing.copy.save') }}
                     </x-ui.button>
                 </div>
             </div>
@@ -320,7 +320,7 @@
         <td class="tw:text-center pr-sticky-action" data-matrix-sticky="end" data-matrix-col="action">
             <div class="pr-row-actions">
                 <x-ui.icon-button icon="copy" :label="__('purchasing.copy.duplicate_material_row')" variant="outline" size="sm" class="pr-duplicate-button" data-pr-row-action="duplicate" />
-                <x-ui.icon-button icon="trash" :label="__('purchasing.copy.delete_material_row')" variant="danger" size="sm" class="pr-delete-button" data-pr-row-action="remove" />
+                <x-ui.icon-button icon="trash" :label="__('purchasing.copy.delete_material_row')" variant="danger-outline" size="sm" class="pr-delete-button" data-pr-row-action="remove" />
             </div>
         </td>
     @endif

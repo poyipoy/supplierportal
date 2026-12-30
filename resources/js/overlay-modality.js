@@ -64,6 +64,7 @@ function collectBackgroundSiblings(overlayEl, doc) {
         for (const sibling of children) {
             if (sibling === cursor || sibling === overlayEl) continue;
             if (overlayEl.id === 'sidebar' && sibling.id === 'sidebarOverlay') continue;
+            if (overlayEl.id === 'chatDrawer' && sibling.id === 'chatDrawerScrim') continue;
             if (isExemptNode(sibling)) continue;
             targets.push(sibling);
         }
@@ -211,13 +212,14 @@ function isSessionExpiredOverlay(node) {
 function isDistinctOverlayRoot(node) {
     return Boolean(
         node && (
-            node.matches?.('[data-ui-dialog], [data-ui-drawer], [data-session-expired-modal], #adasi-smart-panel, #adasiImageLightbox, #sidebar')
+            node.matches?.('[data-ui-dialog], [data-ui-drawer], [data-session-expired-modal], #adasi-smart-panel, #adasiImageLightbox, #sidebar, #chatDrawer')
             || node.dataset?.uiDialog !== undefined
             || node.dataset?.uiDrawer !== undefined
             || node.hasAttribute?.('data-session-expired-modal')
             || node.id === 'adasi-smart-panel'
             || node.id === 'adasiImageLightbox'
             || node.id === 'sidebar'
+            || node.id === 'chatDrawer'
         ),
     );
 }

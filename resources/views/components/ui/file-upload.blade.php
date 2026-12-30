@@ -391,7 +391,7 @@
         {{-- Card Header: Title, Status Badge, and Helper Note --}}
         <div>
             <div class="tw:flex tw:items-start tw:justify-between tw:gap-2">
-                <label for="{{ $resolvedId }}" class="tw:text-ui-sm tw:font-bold tw:text-on-surface tw:cursor-pointer tw:mb-0 tw:leading-tight">
+                <label for="{{ $resolvedId }}" class="tw:text-ui-sm tw:font-bold tw:text-on-surface tw:mb-0 tw:leading-tight">
                     {{ $label }}
                     @if($requiredWhen !== null)
                         <span x-show="isRequiredWhenActive" @if(!$required) style="display: none" @endif>
@@ -462,7 +462,7 @@
                 @dragover.prevent="startDrag()"
                 @dragleave.prevent="stopDrag()"
                 @drop.prevent="handleDrop($event)"
-                class="group tw:relative tw:w-full tw:flex tw:flex-col tw:items-center tw:justify-center tw:text-center tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:bg-surface tw:p-4 tw:flex-1 tw:min-h-[110px] tw:transition-colors tw:cursor-pointer tw:hover:border-primary tw:hover:bg-primary/5 tw:focus:outline-hidden tw:focus:ring-2 tw:focus:ring-primary tw:focus:border-primary tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
+                class="group tw:relative tw:w-full tw:flex tw:flex-col tw:items-center tw:justify-center tw:text-center tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-strong tw:bg-surface tw:p-4 tw:flex-1 tw:min-h-[110px] tw:transition-colors tw:cursor-pointer tw:hover:border-primary tw:hover:bg-primary/5 tw:focus:outline-hidden tw:focus:ring-2 tw:focus:ring-primary tw:focus:border-primary tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
                 :class="dropzoneClass"
                 aria-label="{{ __('common.upload.label', ['label' => $label ?: __('common.upload.file')]) }}"
                 :aria-describedby="ariaDescribedByAttr"
@@ -575,7 +575,7 @@
                                 @drop.prevent="handleDrop($event)"
                                 aria-label="{{ __('common.upload.label', ['label' => $label ?: __('common.upload.file')]) }}"
                                 :aria-describedby="ariaDescribedByAttr"
-                                class="ui-focus-ring tw:w-full tw:flex tw:items-center tw:justify-center tw:gap-1.5 tw:py-1.5 tw:px-3 tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:bg-transparent tw:hover:border-primary tw:hover:bg-primary/5 tw:text-ui-xs tw:font-semibold tw:text-primary tw:cursor-pointer tw:transition-colors tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
+                                class="ui-focus-ring tw:w-full tw:flex tw:items-center tw:justify-center tw:gap-1.5 tw:py-1.5 tw:px-3 tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-strong tw:bg-transparent tw:hover:border-primary tw:hover:bg-primary/5 tw:text-ui-xs tw:font-semibold tw:text-primary tw:cursor-pointer tw:transition-colors tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
                                 :class="draggingPrimaryClass"
                             >
                                 <x-ui.icon name="plus" size="sm" />
@@ -601,7 +601,7 @@
                                 @drop.prevent="handleDrop($event)"
                                 aria-label="{{ __('common.upload.label', ['label' => $label ?: __('common.upload.file')]) }}"
                                 :aria-describedby="ariaDescribedByAttr"
-                                class="ui-focus-ring tw:w-full tw:flex tw:items-center tw:justify-center tw:gap-1.5 tw:py-1.5 tw:px-3 tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:bg-transparent tw:hover:border-primary tw:hover:bg-primary/5 tw:text-ui-xs tw:font-semibold tw:text-primary tw:cursor-pointer tw:transition-colors tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
+                                class="ui-focus-ring tw:w-full tw:flex tw:items-center tw:justify-center tw:gap-1.5 tw:py-1.5 tw:px-3 tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-strong tw:bg-transparent tw:hover:border-primary tw:hover:bg-primary/5 tw:text-ui-xs tw:font-semibold tw:text-primary tw:cursor-pointer tw:transition-colors tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
                                 :class="draggingPrimaryClass"
                                 title="{{ __('common.upload.replace_title') }}"
                             >

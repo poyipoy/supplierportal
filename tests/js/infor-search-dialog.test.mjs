@@ -364,6 +364,9 @@ test('createInforSearchDialog shows inline Zoom only on freetext fields, support
     await Promise.resolve();
 
     assert.equal(f.zoomTbodyEl.children.length, 1);
+    assert.equal(f.zoomOkBtn.getAttribute('aria-disabled'), 'true');
+    f.zoomTbodyEl.children[0].dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(f.zoomOkBtn.getAttribute('aria-disabled'), 'false');
     f.zoomOkBtn.dispatchEvent({ type: 'click', bubbles: true });
 
     assert.equal(f.zoomDialogEl.open, false);

@@ -2,6 +2,7 @@ import { createLucideIcon, el, formatDecimalString } from './format.js';
 
 const DEFAULT_COMPARE_LABELS = Object.freeze({
     locale: 'en',
+    title: 'Offer Version Comparison',
     unchanged: 'Unchanged',
     added: 'Added',
     removed: 'Removed',
@@ -263,7 +264,7 @@ export function createOfferCardElement(doc, { version, basisVersion = null, onCo
     const basisNum = Number(version?.basis_offer_version ?? basisVersion?.offer_version ?? 0);
     const verNum = Number(version?.offer_version ?? 0);
     if (basisNum > 0 && verNum > 0 && basisNum !== verNum) {
-        const btn = el(doc, 'button', 'neg-offer-card__compare-btn ui-focus-ring');
+        const btn = el(doc, 'button', 'ui-button ui-button--outline-primary ui-button--sm neg-offer-card__compare-btn ui-focus-ring');
         const cmpIcon = createLucideIcon(doc, 'git-compare-arrows', 14);
         if (cmpIcon) btn.append(cmpIcon);
         btn.append(el(doc, 'span', '', interpolate(l.compareWith, { version: basisNum })));
@@ -310,6 +311,9 @@ export function mountNegotiationComparison(mountEl, {
 
     mountEl.replaceChildren();
 
+    const header = el(doc, 'div', 'neg-pane-header');
+    header.append(el(doc, 'h2', 'neg-pane-header__title', l.title));
+
     const controls = el(doc, 'div', 'neg-compare__controls');
     const fromWrap = el(doc, 'label', 'neg-compare__field');
     fromWrap.append(el(doc, 'span', 'neg-compare__field-label', l.fromVersion));
@@ -334,7 +338,10 @@ export function mountNegotiationComparison(mountEl, {
 
     controls.append(fromWrap, toWrap, filterWrap);
 
-    const baselineBanner = el(doc, 'div', 'neg-compare__notice', l.baselineNote);
+    const baselineBanner = el(doc, 'div', 'neg-compare__notice');
+    const baselineIcon = createLucideIcon(doc, 'info', 14);
+    if (baselineIcon) baselineBanner.append(baselineIcon);
+    baselineBanner.append(el(doc, 'span', '', l.baselineNote));
     baselineBanner.setAttribute('data-compare-baseline-note', '');
     baselineBanner.setAttribute('role', 'note');
     baselineBanner.hidden = true;
@@ -346,7 +353,7 @@ export function mountNegotiationComparison(mountEl, {
     statusLine.hidden = true;
 
     const resultsContainer = el(doc, 'div', 'neg-compare__results');
-    mountEl.append(controls, baselineBanner, statusLine, resultsContainer);
+    mountEl.append(header, controls, baselineBanner, statusLine, resultsContainer);
 
     const findVersion = (verNum) => versions.find((v) => Number(v.offer_version) === Number(verNum)) || null;
 

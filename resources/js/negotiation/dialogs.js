@@ -2,6 +2,7 @@ import { AdasiModal } from '../adasi-modal.js';
 import { generateUuidV4 } from './send-queue.js';
 import {
     canonicalPayloadString,
+    createLucideIcon,
     el,
     extractErrorMessage,
     formatDecimalString,
@@ -10,10 +11,47 @@ import {
     readCsrfToken,
 } from './format.js';
 
+const SUBMIT_PRIMARY_TW = Object.freeze([
+    'tw:bg-button-primary',
+    'tw:text-button-primary-foreground',
+    'tw:not-disabled:not-aria-disabled:hover:bg-button-primary-hover',
+]);
+const SUBMIT_DANGER_TW = Object.freeze([
+    'tw:bg-button-danger',
+    'tw:text-button-danger-foreground',
+    'tw:not-disabled:not-aria-disabled:hover:bg-button-danger-hover',
+]);
+
+function syncDialogSubmitVariant(submitBtn, variant) {
+    if (!submitBtn?.classList) return;
+    const isDanger = variant === 'danger';
+    const hasTwClasses = SUBMIT_PRIMARY_TW.some((c) => submitBtn.classList.contains(c))
+        || SUBMIT_DANGER_TW.some((c) => submitBtn.classList.contains(c))
+        || submitBtn.classList.contains('tw:hover:bg-button-primary-hover')
+        || submitBtn.classList.contains('tw:hover:bg-button-danger-hover');
+    const hasBemClasses = submitBtn.classList.contains('ui-button--primary')
+        || submitBtn.classList.contains('ui-button--danger');
+
+    if (hasTwClasses) {
+        submitBtn.classList.remove(
+            ...SUBMIT_PRIMARY_TW,
+            ...SUBMIT_DANGER_TW,
+            'tw:hover:bg-button-primary-hover',
+            'tw:hover:bg-button-danger-hover',
+        );
+        submitBtn.classList.add(...(isDanger ? SUBMIT_DANGER_TW : SUBMIT_PRIMARY_TW));
+    }
+    if (hasBemClasses || !hasTwClasses) {
+        submitBtn.classList.remove('ui-button--primary', 'ui-button--danger');
+        submitBtn.classList.add(isDanger ? 'ui-button--danger' : 'ui-button--primary');
+    }
+}
+
 const DEFAULT_DIALOG_LABELS = Object.freeze({
     locale: 'en',
     cancel: 'Cancel',
     close: 'Close dialog',
+    offerContext: 'Based on Offer v:version',
     retry: 'Retry',
     submitting: 'Submitting...',
     actionRejected: 'Could not complete the action. Try again.',
@@ -155,7 +193,7 @@ export function computeEstimatedLineAmount(line, qtyValue, priceValue) {
     return Number.isFinite(fallbackWeight) && fallbackWeight > 0 ? fallbackWeight * price : Number(line.amount ?? 0);
 }
 
-function createFallbackDialog(doc, key, title, { autofocusCancel = true, closeLabel = 'Close dialog' } = {}) {
+function createFallbackDialog(doc, key, title, { autofocusCancel = true, closeLabel = 'Close dialog', cancelLabel = 'Cancel' } = {}) {
     const dialog = el(doc, 'dialog', 'ui-native-dialog ui-density-modal');
     dialog.setAttribute('data-neg-dialog', key);
     dialog.setAttribute('aria-labelledby', `neg-dialog-${key}-title`);
@@ -167,10 +205,16 @@ function createFallbackDialog(doc, key, title, { autofocusCancel = true, closeLa
     const h2 = el(doc, 'h2', 'modal-title tw:m-0 tw:text-ui-lg tw:font-semibold tw:text-on-surface', title);
     h2.setAttribute('id', `neg-dialog-${key}-title`);
     h2.setAttribute('data-neg-dialog-title', '');
-    const closeX = el(doc, 'button', 'ui-focus-ring tw:min-h-10 tw:min-w-10', '×');
+    const closeX = el(doc, 'button', 'ui-icon-button neg-dialog__close ui-motion ui-focus-ring');
     closeX.setAttribute('type', 'button');
     closeX.setAttribute('data-ui-modal-close', '');
     closeX.setAttribute('aria-label', closeLabel);
+    const closeIcon = createLucideIcon(doc, 'x', 16);
+    if (closeIcon) {
+        closeX.append(closeIcon);
+    } else {
+        closeX.textContent = '×';
+    }
     header.append(h2, closeX);
 
     const body = el(doc, 'div', 'modal-body tw:flex tw:flex-col tw:gap-3');
@@ -193,7 +237,7 @@ function createFallbackDialog(doc, key, title, { autofocusCancel = true, closeLa
     body.append(expectedInput, feedback, summary, fields);
 
     const footer = el(doc, 'div', 'modal-footer tw:flex tw:flex-wrap tw:justify-end tw:gap-2');
-    const cancelBtn = el(doc, 'button', 'ui-button ui-button--ghost tw:min-h-10 ui-focus-ring', 'Cancel');
+    const cancelBtn = el(doc, 'button', 'ui-button ui-button--ghost tw:min-h-10 ui-focus-ring', cancelLabel);
     cancelBtn.setAttribute('type', 'button');
     cancelBtn.setAttribute('data-neg-cancel', '');
     cancelBtn.setAttribute('data-ui-modal-close', '');
@@ -254,7 +298,7 @@ export function mountNegotiationDialogs(rootEl, {
         if (dialogs.has(key)) return dialogs.get(key);
         let dialog = rootEl.querySelector(`[data-neg-dialog="${key}"]`) || doc.querySelector?.(`[data-neg-dialog="${key}"]`);
         if (!dialog) {
-            dialog = createFallbackDialog(doc, key, defaultTitle, { ...opts, closeLabel: l.close });
+            dialog = createFallbackDialog(doc, key, defaultTitle, { ...opts, closeLabel: l.close, cancelLabel: l.cancel });
             rootEl.append(dialog);
         }
         dialogs.set(key, dialog);
@@ -492,7 +536,12 @@ export function mountNegotiationDialogs(rootEl, {
                 [l.summaryEstimatedDelivery, cur.estimated_delivery_display || cur.estimated_delivery || l.notSet],
                 [l.summaryValidUntil, cur.validity_period_display || cur.validity_period || l.notSet],
             ]) {
-                list.append(el(doc, 'dt', 'neg-dialog__kv-label', k), el(doc, 'dd', 'neg-dialog__kv-value ui-tabular-nums', v));
+                const pair = el(doc, 'div', 'neg-dialog__kv-item');
+                pair.append(
+                    el(doc, 'dt', 'neg-dialog__kv-label', k),
+                    el(doc, 'dd', 'neg-dialog__kv-value ui-tabular-nums', v),
+                );
+                list.append(pair);
             }
             summary.append(list);
         }
@@ -544,15 +593,15 @@ export function mountNegotiationDialogs(rootEl, {
         const table = el(doc, 'table', 'ui-table neg-compare-table');
         const thead = el(doc, 'thead');
         const htr = el(doc, 'tr');
-        for (const text of [
-            l.counterColMaterial,
-            l.counterColSupplierQty,
-            l.counterColCounterQty,
-            l.counterColSupplierPrice,
-            l.counterColCounterPrice,
-            l.counterColEstimatedAmount,
+        for (const [text, numeric] of [
+            [l.counterColMaterial, false],
+            [l.counterColSupplierQty, true],
+            [l.counterColCounterQty, true],
+            [l.counterColSupplierPrice, true],
+            [l.counterColCounterPrice, true],
+            [l.counterColEstimatedAmount, true],
         ]) {
-            htr.append(el(doc, 'th', '', text));
+            htr.append(el(doc, 'th', numeric ? 'tw:text-right' : '', text));
         }
         thead.append(htr);
 
@@ -643,7 +692,10 @@ export function mountNegotiationDialogs(rootEl, {
             const expectedEl = dialog.querySelector('[data-neg-expected-version]');
             if (expectedEl) expectedEl.value = String(version ?? '');
             const submitBtn = dialog.querySelector('[data-neg-submit]');
-            if (submitBtn) submitBtn.textContent = interpolate(l.confirmReject, { version });
+            if (submitBtn) {
+                submitBtn.textContent = interpolate(l.confirmReject, { version });
+                syncDialogSubmitVariant(submitBtn, 'danger');
+            }
             bindDialogActions('reject', () => endpoints.decisionsUrl, (exp) => {
                 const note = dialog.querySelector('[data-neg-note]')?.value?.trim() || '';
                 if (!note) {
@@ -663,6 +715,10 @@ export function mountNegotiationDialogs(rootEl, {
             resetConflictUi(dialog);
             const expectedEl = dialog.querySelector('[data-neg-expected-version]');
             if (expectedEl) expectedEl.value = String(version ?? '');
+            const versionStatus = dialog.querySelector('[data-neg-dialog-version]');
+            if (versionStatus && version !== null && version !== undefined) {
+                versionStatus.textContent = interpolate(l.offerContext, { version });
+            }
             const submitBtn = dialog.querySelector('[data-neg-submit]');
             if (submitBtn) submitBtn.textContent = l.confirmRevision;
             bindDialogActions('revision', () => endpoints.revisionRequestsUrl, (exp) => {
@@ -685,6 +741,10 @@ export function mountNegotiationDialogs(rootEl, {
             resetConflictUi(dialog);
             const expectedEl = dialog.querySelector('[data-neg-expected-version]');
             if (expectedEl) expectedEl.value = String(version ?? '');
+            const versionStatus = dialog.querySelector('[data-neg-dialog-version]');
+            if (versionStatus && version !== null && version !== undefined) {
+                versionStatus.textContent = interpolate(l.offerContext, { version });
+            }
             const submitBtn = dialog.querySelector('[data-neg-submit]');
             if (submitBtn) submitBtn.textContent = l.confirmCounter;
             void populateCounterFields(dialog, state);
@@ -737,6 +797,7 @@ export function mountNegotiationDialogs(rootEl, {
                 submitBtn.textContent = action === 'approve'
                     ? interpolate(l.confirmApprove, { version })
                     : action === 'return' ? l.confirmReturn : l.confirmWithdraw;
+                syncDialogSubmitVariant(submitBtn, action === 'withdraw' ? 'danger' : 'primary');
             }
             bindDialogActions('approval', () => endpoints.approvalsUrl, (exp) => {
                 const mode = activeDialogModes.get('approval') || 'approve';
@@ -809,7 +870,7 @@ export function mountNegotiationDialogs(rootEl, {
                 defs.push({ action: 'hold_offer', variant: 'outline', label: l.actions.hold_offer });
             }
             if (perms.respond && supplierQuotationUrl) {
-                const link = el(doc, 'a', 'ui-button ui-button--outline tw:min-h-10 ui-focus-ring', l.actions.new_offer_form);
+                const link = el(doc, 'a', 'ui-button ui-button--outline ui-button--sm ui-focus-ring', l.actions.new_offer_form);
                 link.setAttribute('href', supplierQuotationUrl);
                 link.setAttribute('data-neg-action', 'new_offer_form');
                 actionsMount.append(link);
@@ -820,7 +881,7 @@ export function mountNegotiationDialogs(rootEl, {
         }
 
         for (const def of defs) {
-            const btn = el(doc, 'button', `ui-button ui-button--${def.variant} tw:min-h-10 ui-focus-ring`, def.label);
+            const btn = el(doc, 'button', `ui-button ui-button--${def.variant} ui-button--sm ui-focus-ring`, def.label);
             btn.setAttribute('type', 'button');
             btn.setAttribute('data-neg-action', def.action);
             btn.addEventListener('click', () => openActionDialog(def.action, btn));

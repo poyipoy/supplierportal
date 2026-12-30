@@ -95,7 +95,7 @@
                     </x-ui.button>
                 </form>
                 <x-ui.button :href="route('shared.pdf.purchase-order', $po)" variant="outline" size="sm" :title="__('purchasing.copy.print_purchase_order')" data-pdf-preview>
-                    <x-ui.icon name="file-text" />
+                    <x-ui.icon name="file-text" size="sm" />
                     <span>{{ __('purchasing.copy.print_pdf') }}</span>
                 </x-ui.button>
             </x-slot:actions>
@@ -579,46 +579,63 @@
 </x-ui.record-workspace>
 
 {{-- Update Document Modal --}}
-<dialog class="ui-native-dialog" id="updateDocModal" aria-labelledby="modalDocTitle" closedby="any">
-    <div class="modal-dialog modal-dialog-centered">
+<dialog class="ui-native-dialog ui-infor-dialog ui-density-modal" id="updateDocModal" aria-labelledby="modalDocTitle" closedby="any">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
-            <div class="modal-header">
-                <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="modalDocTitle">{{ __('purchasing.copy.update_document_status') }}</h2>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('purchasing.copy.close') }}"></button>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface" id="modalDocTitle">{{ __('purchasing.copy.update_document_status') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('purchasing.copy.close')" data-ui-modal-close />
             </div>
-            <div class="modal-body tw:p-3.5">
-                <input type="hidden" id="modalDocId">
-                <div>
-                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="modalDocStatus">{{ __('purchasing.copy.select_new_status') }}</label>
-                    <select class="ui-select ui-select--sm" id="modalDocStatus"></select>
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="button" id="btnSaveDocStatus" class="ui-ag-command ui-motion ui-focus-ring">
+                        <span class="ui-spinner tw:hidden" id="docSpinner" aria-hidden="true"></span>
+                        <x-ui.icon name="check" size="xs" aria-hidden="true" />
+                        <span class="ui-ag-command__label tw:font-bold">{{ __('purchasing.copy.save_changes') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __('purchasing.copy.cancel') }}</span>
+                    </button>
                 </div>
             </div>
-            <div class="modal-footer tw:bg-surface-low tw:border-t tw:border-outline-variant">
-                <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>{{ __('purchasing.copy.cancel') }}</x-ui.button>
-                <x-ui.button type="button" size="sm" id="btnSaveDocStatus">
-                    <span class="ui-spinner tw:hidden tw:me-1" id="docSpinner" aria-hidden="true"></span>
-                    {{ __('purchasing.copy.save_changes') }}
-                </x-ui.button>
+            <div class="modal-body">
+                <input type="hidden" id="modalDocId">
+                <div class="ui-infor-dialog__fields">
+                    <label class="ui-infor-dialog__label" for="modalDocStatus">{{ __('purchasing.copy.select_new_status') }}</label>
+                    <div class="ui-infor-dialog__control">
+                        <select class="ui-select ui-select--sm" id="modalDocStatus"></select>
+                    </div>
+                </div>
+            </div>
+            <div class="ui-infor-dialog__statusbar">
+                <span class="ui-tabular-nums">{{ $po->po_number }}</span>
             </div>
         </div>
     </div>
 </dialog>
 
 {{-- Shared Progress History Modal --}}
-<dialog class="ui-native-dialog" id="progressHistoryModal" aria-labelledby="progressHistoryModalLabel" closedby="any">
-    <div class="modal-dialog modal-lg">
+<dialog class="ui-native-dialog ui-infor-dialog ui-density-modal" id="progressHistoryModal" aria-labelledby="progressHistoryModalLabel" closedby="any">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
-            <div class="modal-header">
-                <h2 class="modal-title tw:text-ui-base tw:font-bold" id="progressHistoryModalLabel">
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface" id="progressHistoryModalLabel">
                     {{ __('purchasing.copy.material_progress_history') }}
                 </h2>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('purchasing.copy.close') }}"></button>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('purchasing.copy.close')" data-ui-modal-close />
+            </div>
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __('purchasing.copy.close') }}</span>
+                    </button>
+                </div>
             </div>
             <div class="modal-body" id="progressHistoryModalBody">
                 <x-ui.inline-loader :label="__('purchasing.copy.loading_history')" class="tw:py-6" />
             </div>
-            <div class="modal-footer">
-                <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>{{ __('purchasing.copy.close') }}</x-ui.button>
+            <div class="ui-infor-dialog__statusbar">
+                <span class="ui-tabular-nums">{{ $po->po_number }}</span>
             </div>
         </div>
     </div>
@@ -720,7 +737,7 @@
                 </div>
                 <div class="tw:min-w-0 tw:sm:col-span-3">
                     <x-ui.button type="button" variant="outline" size="sm" class="tw:w-full" id="btnApplyGlobalToAllTabs">
-                        <x-ui.icon name="check-check" size="sm" class="tw:me-1" />
+                        <x-ui.icon name="check-check" size="sm" />
                         <span>{{ __('purchasing.copy.apply_to_all_tabs') }}</span>
                     </x-ui.button>
                 </div>
@@ -740,7 +757,7 @@
                 @endphp
                 @foreach($batchTabDefinitions as $docType => $def)
                     <li class="tw:shrink-0" role="presentation">
-                        <button class="tw:inline-flex tw:items-center tw:gap-1 tw:px-3 tw:py-1.5 tw:rounded-t-ui-sm tw:border tw:border-b-0 tw:border-outline-variant/80 tw:bg-surface-container-low tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:cursor-pointer tw:transition-colors tw:hover:bg-surface tw:aria-selected:bg-surface tw:aria-selected:text-primary ui-focus-ring {{ $loop->first ? 'active' : '' }}"
+                        <button class="tw:inline-flex tw:items-center tw:gap-1 tw:px-3 tw:py-1.5 tw:rounded-t-ui-sm tw:border tw:border-b-0 tw:border-outline-strong tw:bg-surface-container-low tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:cursor-pointer tw:transition-colors tw:hover:bg-surface tw:aria-selected:bg-surface tw:aria-selected:text-primary ui-focus-ring {{ $loop->first ? 'active' : '' }}"
                                 id="batch-tab-{{ $docType }}"
                                 data-ui-tab
                                 data-ui-tab-target="#batch-pane-{{ $docType }}"

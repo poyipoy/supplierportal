@@ -197,7 +197,7 @@ dialog.ui-native-dialog.ui-global-search .modal-body {
         font-size: 1rem;
     }
 
-    dialog.ui-native-dialog.ui-global-search .btn-close {
+    dialog.ui-native-dialog.ui-global-search .modal-header .ui-icon-button {
         width: 2.75rem;
         height: 2.75rem;
     }

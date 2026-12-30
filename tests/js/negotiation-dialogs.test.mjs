@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
     createDialogRequestSession,
     mountNegotiationDialogs,
 } from '../../resources/js/negotiation/dialogs.js';
 import { createNegotiationStateStore } from '../../resources/js/negotiation/state.js';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
 
 const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -456,4 +461,170 @@ test('counter dialog shows supplier baseline, computes estimated total, locks le
     assert.equal(dialog.querySelector('[data-neg-conflict-compare]').hidden, false);
 
     controller.destroy();
+});
+
+test('accept summary wraps dt/dd pairs inside neg-dialog__kv-item and counter numeric column headers right-align', async () => {
+    const doc = createDialogDom();
+    const root = doc.createElement('div');
+    const actionsMount = doc.createElement('div');
+    actionsMount.setAttribute('data-negotiation-actions-mount', '');
+    root.append(actionsMount);
+    doc.body.append(root);
+
+    const store = createNegotiationStateStore({
+        conversationId: 'conv-grid',
+        negotiationId: 'neg-grid',
+        offerVersion: 2,
+        status: 'SUBMITTED',
+        turn: 'BUYER',
+        current: {
+            currency: 'USD',
+            total_amount_display: '9,500.00',
+            total_amount_idr_display: '152,000,000.00',
+            payment_terms: 'TT 30',
+        },
+        permissions: { accept: true, counter: true },
+    });
+
+    const versions = [
+        {
+            offer_version: 2,
+            party: 'SUPPLIER',
+            kind: 'offer',
+            currency: 'USD',
+            total_amount: '9500.0000',
+            lines: [
+                { pr_item_id: 1, material_name: 'SKD11 Plate', is_available: true, requested_qty: 10, qty: 10, weight_per_unit: '20.0000', total_weight_kg: '200.0000', price_per_kg: '12.5000', amount: '2500.0000' },
+            ],
+        },
+    ];
+
+    const controller = mountNegotiationDialogs(root, {
+        role: 'purchasing',
+        store,
+        versions,
+        endpoints: { decisionsUrl: '/decisions', counterOffersUrl: '/counter' },
+        documentObj: doc,
+    });
+
+    // Accept summary pairs must be grouped in .neg-dialog__kv-item wrappers so grid columns keep label/value together.
+    actionsMount.querySelector('[data-neg-action="accept"]').click();
+    const acceptDialog = root.querySelector('[data-neg-dialog="accept"]');
+    const kvItems = acceptDialog.querySelectorAll('.neg-dialog__kv-item');
+    assert.ok(kvItems.length >= 4, 'Expected at least 4 wrapped kv items in accept summary');
+    for (const item of kvItems) {
+        assert.equal(item.querySelectorAll('dt').length, 1);
+        assert.equal(item.querySelectorAll('dd').length, 1);
+    }
+    acceptDialog.close();
+
+    // Counter dialog numeric column headers must carry tw:text-right while material column stays left-aligned.
+    actionsMount.querySelector('[data-neg-action="counter"]').click();
+    await new Promise((r) => setTimeout(r, 10));
+    const counterDialog = root.querySelector('[data-neg-dialog="counter"]');
+    const headers = counterDialog.querySelector('thead').querySelectorAll('th');
+    assert.equal(headers.length, 6);
+    assert.equal(headers[0].classList.contains('tw:text-right'), false);
+    for (let i = 1; i < headers.length; i += 1) {
+        assert.equal(headers[i].classList.contains('tw:text-right'), true, `Numeric header ${i} must align right`);
+    }
+
+    controller.destroy();
+});
+
+test('fallback close button uses standardized icon-button class, approval withdraw switches submit to danger, and CSS does not clobber Blade utilities', () => {
+    const doc = createDialogDom();
+    const rootEl = doc.createElement('div');
+    const actionsMount = doc.createElement('div');
+    actionsMount.setAttribute('data-negotiation-actions-mount', '');
+    rootEl.append(actionsMount);
+    doc.body.append(rootEl);
+
+    const store = createNegotiationStateStore({
+        conversationId: 'conv-approval',
+        negotiationId: 'neg-approval',
+        offerVersion: 3,
+        status: 'PENDING_APPROVAL',
+        turn: 'APPROVER',
+        permissions: { approve: true, return: true, withdraw: true },
+    });
+
+    const controller = mountNegotiationDialogs(rootEl, {
+        role: 'purchasing',
+        store,
+        labels: { close: 'Tutup dialog', cancel: 'Batal' },
+        endpoints: { approvalsUrl: '/approvals' },
+        documentObj: doc,
+    });
+
+    // Fallback approval dialog: withdraw mode must apply danger variant; approve mode restores primary.
+    actionsMount.querySelector('[data-neg-action="withdraw"]').click();
+    const approvalDialog = rootEl.querySelector('[data-neg-dialog="approval"]');
+    const closeBtn = approvalDialog.querySelector('[data-ui-modal-close]');
+    const cancelBtn = approvalDialog.querySelector('[data-neg-cancel]');
+    assert.equal(closeBtn.classList.contains('ui-icon-button'), true);
+    assert.equal(closeBtn.classList.contains('neg-dialog__close'), true);
+    assert.equal(closeBtn.classList.contains('ui-focus-ring'), true);
+    assert.equal(closeBtn.getAttribute('aria-label'), 'Tutup dialog');
+    assert.equal(cancelBtn.textContent, 'Batal');
+
+    const submitBtn = approvalDialog.querySelector('[data-neg-submit]');
+    assert.equal(submitBtn.classList.contains('ui-button--danger'), true);
+    assert.equal(submitBtn.classList.contains('ui-button--primary'), false);
+    approvalDialog.close();
+
+    actionsMount.querySelector('[data-neg-action="approve"]').click();
+    assert.equal(submitBtn.classList.contains('ui-button--primary'), true);
+    assert.equal(submitBtn.classList.contains('ui-button--danger'), false);
+    approvalDialog.close();
+
+    controller.destroy();
+
+    // Blade-rendered Tailwind submit button must also swap cleanly between primary and danger.
+    const doc2 = createDialogDom();
+    const root2 = doc2.createElement('div');
+    const mount2 = doc2.createElement('div');
+    mount2.setAttribute('data-negotiation-actions-mount', '');
+    const bladeDialog = doc2.createElement('dialog');
+    bladeDialog.setAttribute('data-neg-dialog', 'approval');
+    const bladeCancel = doc2.createElement('button');
+    bladeCancel.setAttribute('type', 'button');
+    bladeCancel.setAttribute('data-neg-cancel', '');
+    const bladeSubmit = doc2.createElement('button');
+    bladeSubmit.setAttribute('type', 'button');
+    bladeSubmit.setAttribute('data-neg-submit', '');
+    bladeSubmit.setAttribute(
+        'class',
+        'ui-button tw:bg-button-primary tw:text-button-primary-foreground tw:not-disabled:not-aria-disabled:hover:bg-button-primary-hover',
+    );
+    bladeDialog.append(bladeCancel, bladeSubmit);
+    root2.append(mount2, bladeDialog);
+    doc2.body.append(root2);
+
+    const ctrl2 = mountNegotiationDialogs(root2, {
+        role: 'purchasing',
+        store,
+        endpoints: { approvalsUrl: '/approvals' },
+        documentObj: doc2,
+    });
+    mount2.querySelector('[data-neg-action="withdraw"]').click();
+    assert.equal(bladeSubmit.classList.contains('tw:bg-button-danger'), true);
+    assert.equal(bladeSubmit.classList.contains('tw:bg-button-primary'), false);
+    bladeDialog.close();
+
+    mount2.querySelector('[data-neg-action="return"]').click();
+    assert.equal(bladeSubmit.classList.contains('tw:bg-button-primary'), true);
+    assert.equal(bladeSubmit.classList.contains('tw:bg-button-danger'), false);
+    bladeDialog.close();
+    ctrl2.destroy();
+
+    // CSS guard: base .ui-button uses :where() so Tailwind utilities on Blade <x-ui.button> win,
+    // .ui-button--danger exists, dead [aria-busy="true"]:disabled opacity override is removed,
+    // and flush/command hover rules exclude [aria-disabled="true"].
+    const negCss = readFileSync(path.join(root, 'resources/css/negotiation-workspace.css'), 'utf8');
+    assert.match(negCss, /:where\(\[data-negotiation-workspace\][^)]*\)\s*:where\(\.ui-button\)\s*\{/);
+    assert.match(negCss, /\.ui-button--danger\s*\{/);
+    assert.doesNotMatch(negCss, /\.ui-button\[aria-busy="true"\]:disabled\s*\{/);
+    assert.doesNotMatch(negCss, /\.ui-button--(?:primary|danger-outline):hover:not\(:disabled\)\s*\{/);
+    assert.doesNotMatch(negCss, /\.neg-infor-cmd--primary:hover:not\(:disabled\)\s*\{/);
 });

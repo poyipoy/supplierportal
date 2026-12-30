@@ -47,7 +47,7 @@
                 @csrf
                 <div class="modal-header">
                     <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="purchasingKursModalTitle">{{ __('purchasing.copy.update_exchange_rate') }}</h2>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('purchasing.copy.close') }}"></button>
+                    <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('purchasing.copy.close')" data-ui-modal-close />
                 </div>
                 <div class="modal-body">
                     <div class="tw:mb-3">
@@ -67,7 +67,8 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <x-ui.button type="submit" size="sm" class="tw:w-full">{{ __('purchasing.copy.save_rate') }}</x-ui.button>
+                    <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>{{ __('purchasing.copy.cancel') }}</x-ui.button>
+                    <x-ui.button type="submit" variant="primary" size="sm"><x-ui.icon name="save" size="sm" /> {{ __('purchasing.copy.save_rate') }}</x-ui.button>
                 </div>
             </form>
         </div>

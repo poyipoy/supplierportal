@@ -5,7 +5,7 @@
  */
 
 import { createInforSearchDialog } from './infor-search-dialog.js';
-import { buildLookupQueryUrl, buildLookupSearchFields, renderLookupSearchChip } from './lookup-modal-helpers.js';
+import { buildLookupQueryUrl, buildLookupSearchFields, isSafeLookupUrl, renderLookupSearchChip } from './lookup-modal-helpers.js';
 import { normalizeZoomCellText } from './infor-search-zoom.js';
 import { createZoomOperatorMenuController, isZoomCriterionActive, normalizeZoomCriterion } from './zoom-operator-menu.js';
 
@@ -91,57 +91,79 @@ export function createLookupSearchController({
             let rawRows = Array.isArray(state.rows) ? state.rows : [];
             const winObj = typeof window !== 'undefined' ? window : null;
             const fetchImpl = winObj?.fetch?.bind(winObj) || (typeof fetch === 'function' ? fetch : null);
-            if (state.url && fetchImpl) {
-                try {
-                    const cleanFilters = {};
-                    Object.entries(zoomFilters || {}).forEach(([k, v]) => {
-                        if (Array.isArray(v)) {
-                            const items = v.map((entry) => normalizeZoomCellText(entry)).filter(Boolean);
-                            if (items.length === 1) cleanFilters[k] = { op: 'eq', val: items[0] };
-                            else if (items.length > 1) cleanFilters[k] = { op: 'in', values: items };
-                            return;
-                        }
-                        if (v && typeof v === 'object') {
-                            const norm = normalizeZoomCriterion(v);
-                            if (norm) cleanFilters[k] = norm;
-                            return;
-                        }
-                        const txt = normalizeZoomCellText(v);
-                        if (txt) cleanFilters[k] = txt;
-                    });
-                    const qText = normalizeZoomCellText(query);
-                    const hasFieldZoomFilter = zoomFilters && typeof zoomFilters === 'object' && Object.prototype.hasOwnProperty.call(zoomFilters, field);
-                    if (field && field !== '__all__' && qText && !hasFieldZoomFilter) {
-                        cleanFilters[field] = qText;
+            if (state.url) {
+                if (!isSafeLookupUrl(state.url, winObj)) {
+                    throw new Error('Invalid lookup URL');
+                }
+                if (!fetchImpl) {
+                    throw new Error('Lookup fetch unavailable');
+                }
+                const cleanFilters = {};
+                Object.entries(zoomFilters || {}).forEach(([k, v]) => {
+                    if (Array.isArray(v)) {
+                        const items = v.map((entry) => normalizeZoomCellText(entry)).filter(Boolean);
+                        if (items.length === 1) cleanFilters[k] = { op: 'eq', val: items[0] };
+                        else if (items.length > 1) cleanFilters[k] = { op: 'in', values: items };
+                        return;
                     }
-                    const searchStr = field === '__all__' ? normalizeZoomCellText(zoomSearch || qText) : '';
-                    const reqUrl = buildLookupQueryUrl(state.url, {
-                        search: searchStr,
-                        filters: cleanFilters,
-                        exactCols: new Set(),
-                        sortCol: sortCol || state.sortCol,
-                        sortDir: sortCol ? sortDir : state.sortDir,
-                        page: 1,
-                        perPage: 50,
-                        context: state.context,
-                        valueKey: state.valueKey,
-                        exclude: state.exclude,
-                    });
-                    const res = await fetchImpl(reqUrl, {
+                    if (v && typeof v === 'object') {
+                        const norm = normalizeZoomCriterion(v);
+                        if (norm) cleanFilters[k] = norm;
+                        return;
+                    }
+                    const txt = normalizeZoomCellText(v);
+                    if (txt) cleanFilters[k] = txt;
+                });
+                const qText = normalizeZoomCellText(query);
+                const hasFieldZoomFilter = zoomFilters && typeof zoomFilters === 'object' && Object.prototype.hasOwnProperty.call(zoomFilters, field);
+                if (field && field !== '__all__' && qText && !hasFieldZoomFilter) {
+                    cleanFilters[field] = qText;
+                }
+                const searchStr = field === '__all__' ? normalizeZoomCellText(zoomSearch || qText) : '';
+                const reqUrl = buildLookupQueryUrl(state.url, {
+                    search: searchStr,
+                    filters: cleanFilters,
+                    exactCols: new Set(),
+                    sortCol: sortCol || state.sortCol,
+                    sortDir: sortCol ? sortDir : state.sortDir,
+                    page: 1,
+                    perPage: 50,
+                    context: state.context,
+                    valueKey: state.valueKey,
+                    exclude: state.exclude,
+                });
+                if (!isSafeLookupUrl(reqUrl, winObj)) {
+                    throw new Error('Invalid lookup URL');
+                }
+                let res;
+                try {
+                    res = await fetchImpl(reqUrl, {
                         headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                         credentials: 'same-origin',
                         signal,
                     });
+                } catch (err) {
+                    if (err?.name === 'AbortError') throw err;
+                    if (!rawRows.length) throw err;
+                    res = null;
+                }
+                if (res) {
                     if (res.status === 401 || res.status === 419) {
                         winObj?.AdasiSessionSync?.handleActionResponse?.(res);
                         throw Object.assign(new Error('session'), { name: 'AbortError' });
                     }
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);
                     const payload = await res.json();
-                    if (Array.isArray(payload?.rows)) rawRows = payload.rows;
-                } catch (err) {
-                    if (err?.name === 'AbortError') throw err;
-                    if (!rawRows.length) throw err;
+                    if (
+                        !payload
+                        || typeof payload !== 'object'
+                        || Array.isArray(payload)
+                        || !Array.isArray(payload.rows)
+                        || !payload.rows.every((item) => item !== null && typeof item === 'object' && !Array.isArray(item))
+                    ) {
+                        throw new Error('Invalid lookup response');
+                    }
+                    rawRows = payload.rows;
                 }
             }
             const rows = rawRows.map((row) => {

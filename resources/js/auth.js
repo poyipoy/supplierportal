@@ -9,6 +9,7 @@ import { bootAuthGuestSession } from './auth-guest-session';
 import { bootAuthLoginSplashForms } from './auth-login-splash';
 import './asset-protection';
 import './form-a11y';
+import { bootFormLabelGuard } from './form-label-guard.js';
 import './submit-guard';
 
 window.Alpine = Alpine;
@@ -29,6 +30,7 @@ if (gatedComponents.length) {
 }
 
 bootDialogDrag(document, window);
+bootFormLabelGuard(document);
 registerToastCenter(Alpine);
 registerUiPrimitives(Alpine);
 registerAuthProfileComponents(Alpine);

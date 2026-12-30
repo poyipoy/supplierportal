@@ -15,7 +15,7 @@
         </div>
 
         <div class="tw:flex tw:flex-wrap tw:justify-end tw:gap-2">
-            <x-ui.button type="button" variant="outline" data-close-ui-dialog="logout-other-devices">
+            <x-ui.button type="button" variant="ghost" data-close-ui-dialog="logout-other-devices">
                 {{ __('common.actions.cancel') }}
             </x-ui.button>
             <x-ui.button type="submit" variant="danger">

@@ -45,6 +45,7 @@
                 id="{{ $gridIdPrefix }}Categories_{{ $itemIdx }}"
                 variant="detail"
                 mode="local"
+                record-dialog
                 :title="__('purchasing.comparison_analytics.company_ref_categories_caption', ['material' => $materialLabel])"
                 :columns="$categoryGrid['columns']"
                 :initial-rows="$categoryGrid['rows']"

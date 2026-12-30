@@ -288,7 +288,7 @@
             </form>
         @endif
         <x-slot:actions>
-            <x-ui.button type="button" variant="outline" data-close-ui-dialog="supplier-audit-deadline">{{ __('supplier_audit.actions.close') }}</x-ui.button>
+            <x-ui.button type="button" variant="ghost" data-close-ui-dialog="supplier-audit-deadline">{{ __('supplier_audit.actions.close') }}</x-ui.button>
             @if($audit->due_date)
                 <x-ui.button type="submit" form="supplierAuditDeadlineRemoveForm" variant="danger-outline">{{ __('supplier_audit.deadline.remove') }}</x-ui.button>
             @endif
@@ -318,7 +318,7 @@
             </div>
         </form>
         <x-slot:actions>
-            <x-ui.button type="button" variant="outline" data-close-ui-dialog="supplier-audit-revision">{{ __('supplier_audit.actions.close') }}</x-ui.button>
+            <x-ui.button type="button" variant="ghost" data-close-ui-dialog="supplier-audit-revision">{{ __('supplier_audit.actions.close') }}</x-ui.button>
             <x-ui.button type="submit" form="supplierAuditRevisionForm" variant="primary">{{ __('supplier_audit.revision.submit') }}</x-ui.button>
         </x-slot:actions>
     </x-ui.dialog>
@@ -331,7 +331,7 @@
             <x-ui.textarea name="reason" id="supplier_audit_cancel_reason" :label="__('supplier_audit.fields.cancel_reason')" rows="3" required maxlength="2000" />
         </form>
         <x-slot:actions>
-            <x-ui.button type="button" variant="outline" data-close-ui-dialog="supplier-audit-cancel">{{ __('supplier_audit.actions.close') }}</x-ui.button>
+            <x-ui.button type="button" variant="ghost" data-close-ui-dialog="supplier-audit-cancel">{{ __('supplier_audit.actions.close') }}</x-ui.button>
             <x-ui.button type="submit" form="supplierAuditCancelForm" variant="danger">{{ __('supplier_audit.confirm.cancel_confirm') }}</x-ui.button>
         </x-slot:actions>
     </x-ui.dialog>

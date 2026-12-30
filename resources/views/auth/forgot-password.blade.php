@@ -20,11 +20,11 @@
 
     <div class="tw:grid tw:min-w-0 tw:gap-2.5">
         @if($mailto)
-            <x-ui.button :href="$mailto" class="tw:max-sm:min-h-11">{{ __('auth.password_assistance.open_app') }}</x-ui.button>
+            <x-ui.button :href="$mailto" size="lg">{{ __('auth.password_assistance.open_app') }}</x-ui.button>
         @endif
 
         @if($supportWhatsapp && $supportWhatsappUrl)
-            <x-ui.button variant="outline" :href="$supportWhatsappUrl" target="_blank" rel="noopener noreferrer" class="tw:border-solid tw:max-sm:min-h-11" data-password-assistance-whatsapp>
+            <x-ui.button variant="outline" size="lg" :href="$supportWhatsappUrl" target="_blank" rel="noopener noreferrer" class="tw:border-solid" data-password-assistance-whatsapp>
                 <x-slot:leading><x-ui.icon name="whatsapp" size="md" /></x-slot:leading>
                 {{ __('auth.password_assistance.whatsapp_cta') }}<span class="tw:sr-only"> {{ __('auth.password_assistance.opens_new_tab') }}</span>
                 <x-slot:trailing><x-ui.icon name="external-link" size="sm" class="tw:text-on-surface-variant" /></x-slot:trailing>
@@ -34,8 +34,8 @@
         {{-- Manual copy is the fallback: a ghost action beside the email and chat CTAs, the primary path when neither exists. --}}
         <x-ui.button
             type="button"
+            size="lg"
             :variant="$mailto ? 'ghost' : 'primary'"
-            class="tw:max-sm:min-h-11"
             aria-haspopup="dialog"
             data-open-ui-dialog="password-assistance-manual"
         >

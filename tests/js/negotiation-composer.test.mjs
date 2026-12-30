@@ -204,18 +204,29 @@ test('buyer dual-channel composer isolates drafts and files per channel, keeps i
         },
     });
 
-    const radios = mount.querySelectorAll('input[type="radio"]');
-    assert.equal(radios.length, 2, 'Buyer with noteInternal must see external and internal radio choices');
-    assert.equal(composer.getChannel(), 'external');
-    assert.match(mount.querySelector('[data-neg-composer-submit]').textContent, /PT Steelindo/);
-
-    // Switch to internal, type secret note & attach a file.
-    composer.setChannel('internal');
-    assert.equal(composer.getChannel(), 'internal');
-    assert.match(mount.textContent, /Only ADASI team can read this/i);
-    assert.match(mount.querySelector('[data-neg-composer-submit]').textContent, /Save internal note/i);
-
+    const toggleBtns = mount.querySelectorAll('[data-negotiation-channel-switch]');
+    assert.equal(toggleBtns.length, 1, 'Buyer with noteInternal must see one inline internal-note toggle button');
+    assert.equal(mount.querySelectorAll('input[type="radio"]').length, 0, 'Channel switch uses an inline toggle button, not radio tabs');
+    const toggleBtn = toggleBtns[0];
+    const banner = mount.querySelector('[data-neg-internal-banner]');
     const textarea = mount.querySelector('textarea');
+    const submitBtn = mount.querySelector('[data-neg-composer-submit]');
+
+    assert.equal(composer.getChannel(), 'external');
+    assert.equal(toggleBtn.getAttribute('aria-pressed'), 'false');
+    assert.equal(banner.hidden, true);
+    assert.equal(textarea.getAttribute('placeholder'), 'Message PT Steelindo...');
+    assert.match(submitBtn.textContent, /PT Steelindo/);
+
+    // Click inline toggle to enter Internal Note mode.
+    toggleBtn.click();
+    assert.equal(composer.getChannel(), 'internal');
+    assert.equal(toggleBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(banner.hidden, false);
+    assert.match(banner.textContent, /Only ADASI team can read this/i);
+    assert.match(textarea.getAttribute('placeholder'), /internal note/i);
+    assert.match(submitBtn.textContent, /Save internal note/i);
+
     textarea.value = 'CONFIDENTIAL-MARGIN-7%';
     textarea.dispatchEvent({ type: 'input' });
     composer.setFiles('internal', [{ name: 'cost-sheet.xlsx', size: 1024 }]);
@@ -224,10 +235,15 @@ test('buyer dual-channel composer isolates drafts and files per channel, keeps i
     assert.equal(storage.entries().some(([, v]) => v.includes('CONFIDENTIAL-MARGIN-7%')), false);
     assert.equal(dirtyFn(), true, 'Unsaved internal draft must register as dirty');
 
-    // Switch back to external: internal text and files MUST NOT leak into external composer.
-    composer.setChannel('external');
+    // Click inline toggle again to return to external: internal text and files MUST NOT leak.
+    toggleBtn.click();
+    assert.equal(composer.getChannel(), 'external');
+    assert.equal(toggleBtn.getAttribute('aria-pressed'), 'false');
+    assert.equal(banner.hidden, true);
+    assert.equal(textarea.getAttribute('placeholder'), 'Message PT Steelindo...');
     assert.equal(textarea.value, '');
     assert.equal(composer.getFiles('external').length, 0);
+    assert.equal(submitBtn.disabled, true, 'Empty external composer keeps circular Send button disabled');
 
     // Submitting while external is empty does NOT send the internal note.
     await composer.submit();
@@ -237,9 +253,11 @@ test('buyer dual-channel composer isolates drafts and files per channel, keeps i
     // External text goes through sendQueue; internal note goes directly via POST (never offline queue).
     textarea.value = 'Please confirm delivery date.';
     textarea.dispatchEvent({ type: 'input' });
+    assert.equal(submitBtn.disabled, false);
     await composer.submit();
     assert.equal(queuedCalls.length, 1);
     assert.equal(queuedCalls[0].body, 'Please confirm delivery date.');
+    assert.equal(submitBtn.disabled, true, 'Send button disables again after successful send');
 
     composer.setChannel('internal');
     assert.equal(textarea.value, 'CONFIDENTIAL-MARGIN-7%');
@@ -247,10 +265,13 @@ test('buyer dual-channel composer isolates drafts and files per channel, keeps i
     assert.equal(fetchCalls.length, 1);
     assert.equal(queuedCalls.length, 1, 'Internal note must never enter external offline sendQueue');
 
-    // Opening another conversation resets to external with clean draft.
+    // Opening another conversation resets to external with clean draft and updated recipient placeholder.
     composer.setConversation({ conversationId: 'conv-other', partnerName: 'PT Baru', sendUrl: '/conversations/conv-other/messages', canMessage: true, canNoteInternal: true });
     assert.equal(composer.getChannel(), 'external');
+    assert.equal(mount.querySelector('[data-negotiation-channel-switch]').getAttribute('aria-pressed'), 'false');
+    assert.equal(mount.querySelector('[data-neg-internal-banner]').hidden, true);
     assert.equal(textarea.value, '');
+    assert.equal(textarea.getAttribute('placeholder'), 'Message PT Baru...');
 
     composer.destroy();
     assert.equal(dirtyUnregistered, true);
@@ -278,6 +299,9 @@ test('supplier composer never renders internal channel markup and guards Enter d
     });
 
     assert.equal(mount.querySelectorAll('input[type="radio"]').length, 0, 'Supplier must not receive internal channel radio markup');
+    assert.equal(mount.querySelectorAll('[data-negotiation-channel-switch]').length, 0, 'Supplier must not receive inline internal toggle markup');
+    assert.equal(mount.querySelectorAll('[data-channel-option="internal"]').length, 0);
+    assert.equal(mount.querySelector('[data-neg-internal-banner]'), null);
     assert.doesNotMatch(mount.textContent, /Only ADASI team/i);
     composer.setChannel('internal');
     assert.equal(composer.getChannel(), 'external');
@@ -507,4 +531,143 @@ test('drawer uses the shared composer, retains drafts on pause, and discards onl
         drawer.destroy();
     }
     assert.equal(getNegotiationComposer(root), null);
+});
+
+test('composer sets neutral/busy/error semantic status tones and aria-busy during send instead of red Sending text', async () => {
+    const doc = createComposerDom();
+    const mount = doc.createElement('div');
+    doc.body.append(mount);
+    let resolveFetch;
+    const composer = mountNegotiationComposer(mount, {
+        role: 'purchasing',
+        userId: 9,
+        conversationId: 'conv-tone',
+        partnerName: 'PT Krakatau',
+        sendUrl: '/conversations/conv-tone/messages',
+        canMessage: true,
+        canNoteInternal: true,
+        storage: createMemoryStorage(),
+        documentObj: doc,
+        fetchImpl: () => new Promise((resolve) => { resolveFetch = resolve; }),
+    });
+
+    const statusEl = mount.querySelector('[data-neg-composer-status]');
+    const submitBtn = mount.querySelector('[data-neg-composer-submit]');
+
+    // Internal note send stays in-flight: must report busy tone (never error) & aria-busy="true".
+    composer.setChannel('internal');
+    composer.setDraft('internal', 'Checking margin');
+    const pendingSend = composer.submit();
+    assert.equal(statusEl.dataset.statusTone, 'busy');
+    assert.equal(submitBtn.getAttribute('aria-busy'), 'true');
+
+    // Failure switches tone to error and exposes Retry.
+    resolveFetch({ ok: false, status: 500, json: async () => ({ message: 'Server error' }) });
+    await pendingSend;
+    assert.equal(statusEl.dataset.statusTone, 'error');
+    assert.equal(submitBtn.getAttribute('aria-busy'), null);
+    assert.equal(mount.querySelector('[data-neg-composer-retry]').hidden, false);
+
+    // Read-only state sets neutral tone (never red error).
+    composer.setConversation({
+        conversationId: 'conv-tone',
+        partnerName: 'PT Krakatau',
+        sendUrl: '/conversations/conv-tone/messages',
+        canMessage: false,
+        canNoteInternal: false,
+    });
+    assert.equal(statusEl.dataset.statusTone, 'neutral');
+
+    composer.destroy();
+});
+
+test('adaptive pill composer toggles ready state, expanded shape, and attachment count badge accurately', async () => {
+    const doc = createComposerDom();
+    const mount = doc.createElement('div');
+    doc.body.append(mount);
+
+    const composer = mountNegotiationComposer(mount, {
+        role: 'purchasing',
+        userId: 21,
+        conversationId: 'conv-pill',
+        partnerName: 'PT. Nippon Steel Trading',
+        sendUrl: '/conversations/conv-pill/messages',
+        canMessage: true,
+        canNoteInternal: true,
+        storage: createMemoryStorage(),
+        documentObj: doc,
+        fetchImpl: async () => ({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, message: { id: 501 } }),
+        }),
+    });
+
+    const form = mount.querySelector('[data-neg-composer-form]');
+    const shell = mount.querySelector('.neg-composer__shell');
+    const textarea = mount.querySelector('textarea');
+    const submitBtn = mount.querySelector('[data-neg-composer-submit]');
+    const badge = mount.querySelector('[data-neg-composer-file-count]');
+
+    // Empty initial state: disabled button, compact single-line capsule, hidden badge.
+    assert.equal(submitBtn.disabled, true);
+    assert.equal(form.classList.contains('neg-composer--ready'), false);
+    assert.equal(shell.classList.contains('neg-composer__shell--expanded'), false);
+    assert.equal(badge.hidden, true);
+    assert.equal(badge.textContent, '');
+
+    // Whitespace-only input keeps button disabled.
+    textarea.value = '   ';
+    textarea.dispatchEvent({ type: 'input' });
+    assert.equal(submitBtn.disabled, true);
+    assert.equal(form.classList.contains('neg-composer--ready'), false);
+
+    // Single-line text enables Send without expanding the capsule radius.
+    textarea.value = 'Confirmed FOB price.';
+    textarea.dispatchEvent({ type: 'input' });
+    assert.equal(submitBtn.disabled, false);
+    assert.equal(form.classList.contains('neg-composer--ready'), true);
+    assert.equal(shell.classList.contains('neg-composer__shell--expanded'), false);
+
+    // Multiline text expands capsule radius.
+    textarea.value = 'Line 1\nLine 2';
+    textarea.dispatchEvent({ type: 'input' });
+    assert.equal(shell.classList.contains('neg-composer__shell--expanded'), true);
+
+    // Clearing back to empty collapses capsule and disables Send.
+    composer.clearDraft('external');
+    assert.equal(submitBtn.disabled, true);
+    assert.equal(shell.classList.contains('neg-composer__shell--expanded'), false);
+
+    // Attaching files enables Send (even with empty text), expands capsule, and updates badge count.
+    composer.setFiles('external', [{ name: 'quote.pdf', size: 2048 }]);
+    assert.equal(submitBtn.disabled, false);
+    assert.equal(shell.classList.contains('neg-composer__shell--expanded'), true);
+    assert.equal(badge.hidden, false);
+    assert.equal(badge.textContent, '1');
+
+    composer.setFiles('external', [
+        { name: 'quote.pdf', size: 2048 },
+        { name: 'mill-cert.pdf', size: 4096 },
+    ]);
+    assert.equal(badge.textContent, '2');
+
+    // Successful submit clears files, hides badge, collapses capsule, and disables Send.
+    const res = await composer.submit();
+    assert.equal(res.ok, true);
+    assert.equal(badge.hidden, true);
+    assert.equal(badge.textContent, '');
+    assert.equal(shell.classList.contains('neg-composer__shell--expanded'), false);
+    assert.equal(submitBtn.disabled, true);
+
+    // Internal toggle shortcut hint & tooltip update accurately.
+    const toggleBtn = mount.querySelector('[data-negotiation-channel-switch]');
+    assert.match(submitBtn.getAttribute('data-ui-tooltip'), /Send to PT\. Nippon Steel Trading/);
+    assert.match(submitBtn.getAttribute('data-ui-tooltip'), /Enter to send/);
+    assert.match(toggleBtn.getAttribute('data-ui-tooltip'), /Switch to internal note/);
+    toggleBtn.click();
+    assert.match(submitBtn.getAttribute('data-ui-tooltip'), /Save internal note/);
+    assert.match(toggleBtn.getAttribute('data-ui-tooltip'), /PT\. Nippon Steel Trading/);
+
+    composer.destroy();
 });

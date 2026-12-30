@@ -18,14 +18,14 @@
         </div>
     @endunless
 
-    <a href="{{ $approved ? route('login') : route('supplier.register') }}" class="ui-focus-ring tw:inline-flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:bg-button-primary tw:px-4 tw:py-2.5 tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:no-underline tw:hover:bg-button-primary-hover">
+    <x-ui.button :href="$approved ? route('login') : route('supplier.register')" variant="primary" size="lg" class="tw:w-full">
         <x-ui.icon :name="$approved ? 'log-in' : 'refresh-cw'" size="sm" />
-        {{ $approved ? __('registration.proceed_login') : __('registration.register_again') }}
-    </a>
+        <span>{{ $approved ? __('registration.proceed_login') : __('registration.register_again') }}</span>
+    </x-ui.button>
 
     <form method="POST" action="{{ route('supplier.registration.logout') }}">
         @csrf
-        <x-ui.button type="submit" variant="secondary" class="tw:w-full">{{ __('common.actions.exit') }}</x-ui.button>
+        <x-ui.button type="submit" variant="secondary" size="lg" class="tw:w-full">{{ __('common.actions.exit') }}</x-ui.button>
     </form>
 </div>
 @endsection

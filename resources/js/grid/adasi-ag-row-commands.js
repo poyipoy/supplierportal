@@ -11,7 +11,7 @@
  * - Toolbar Document Chain hierarchy icon (`network`, opens Smart Panel)
  * - Toolbar Text / Notes icon (`notebook-text`, opens PR Items Preview or notes popover)
  * - Toolbar Actions dropdown (dynamic top section for checked-row actions)
- * - Row double-click / Enter fallback (opens drill URL or executes row primary action; rows without one
+ * - Row Enter fallback (opens drill URL or executes row primary action; rows without one
  *   open the record zoom when the grid opts in with `record-dialog`)
  *
  * Strictly zero `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, or `eval`.
@@ -32,7 +32,6 @@ import { createRecordDialogController } from './adasi-ag-record-dialog.js';
 const DELETE_KEY_RE = /^(?:delete|remove|cancel|void)/i;
 const DUPLICATE_KEY_RE = /^duplicate/i;
 const PRINT_KEY_RE = /^(?:print|download|view_.*pdf|export_)/i;
-const INTERACTIVE_ROW_TARGET = 'a, button, input, select, textarea, label, [role="button"], .ag-selection-checkbox, .ag-checkbox-input-wrapper, [data-order-qty-control], [data-ag-drill]';
 
 let notesPopoverSeq = 0;
 
@@ -700,18 +699,9 @@ export function createRowCommandsController({
         recordZoom?.refresh();
     });
 
-    // Double-click or Enter on a row opens the drill URL or runs its primary server action; a row without
-    // one opens the record zoom when the grid has it.
-    listen(viewportEl, 'dblclick', (event) => {
-        if (event.target?.closest?.(INTERACTIVE_ROW_TARGET)) return;
-        if (shouldYieldToInlineEdit?.(event)) return;
-        const rowEl = event.target?.closest?.('.ag-row[row-index]:not(.ag-row-pinned)');
-        const idx = rowEl ? Number(rowEl.getAttribute('row-index')) : NaN;
-        if (!Number.isInteger(idx) || idx < 0) return;
-        const node = getGridApi?.()?.getDisplayedRowAtIndex?.(idx);
-        if (node?.data && !openPrimaryForRow(node.data, rowEl)) recordZoom?.openNode(node);
-    });
-
+    // Enter on a focused cell opens the drill URL or runs the row's primary server action; a row without
+    // one opens the record zoom when the grid has it. There is deliberately no double-click handler:
+    // double-clicking text in a cell selects the word so it can be copied.
     listen(viewportEl, 'keydown', (event) => {
         if (event.key !== 'Enter' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.defaultPrevented) return;
         if (shouldYieldToInlineEdit?.(event)) return;

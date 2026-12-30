@@ -45,10 +45,10 @@
             <p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-primary">{{ __('registration.onboarding') }}</p>
             <h2 class="tw:m-0 tw:mt-1 tw:text-ui-xl tw:font-bold tw:tracking-tight tw:text-on-surface">{{ __('registration.revise') }}</h2>
         </div>
-        <a href="{{ route('supplier.registration.status') }}" class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:px-3 tw:py-1.5 tw:rounded-ui-xs tw:border tw:border-outline-variant tw:bg-surface tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container tw:no-underline">
-            <x-ui.icon name="arrow-left" size="xs" />
+        <x-ui.button :href="route('supplier.registration.status')" variant="outline" size="sm">
+            <x-ui.icon name="arrow-left" size="sm" />
             <span>{{ __('registration.back_status') }}</span>
-        </a>
+        </x-ui.button>
     </div>
     <p class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:text-on-surface-variant">{{ __('registration.revise_help') }}</p>
 </header>
@@ -549,9 +549,9 @@
     </div>
 
     {{-- SUBMIT REVISED APPLICATION --}}
-    <button type="submit" class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:hover:bg-button-primary-hover tw:active:brightness-95">
+    <x-ui.button type="submit" variant="primary" size="lg" class="tw:w-full">
         <x-ui.icon name="send" size="sm" />
         <span>{{ __('registration.resubmit') }}</span>
-    </button>
+    </x-ui.button>
 </form>
 @endsection

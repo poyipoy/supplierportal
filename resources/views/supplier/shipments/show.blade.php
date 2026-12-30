@@ -234,7 +234,7 @@
                         {{ __('shipments.copy.clear_all_staged') }}
                     </x-ui.button>
                     <x-ui.button type="button" variant="primary" size="sm" id="btnUploadAllStaged">
-                        <x-ui.icon name="upload" size="sm" class="tw:me-1" />
+                        <x-ui.icon name="upload" size="sm" />
                         <span id="btnUploadAllStagedText">{{ __('shipments.copy.upload_all_staged', ['count' => 0]) }}</span>
                     </x-ui.button>
                 </div>

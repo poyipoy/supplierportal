@@ -187,7 +187,7 @@
                             type="button"
                             data-historical-axis-mode="material"
                             aria-pressed="{{ $defaultAxisMode === 'material' ? 'true' : 'false' }}"
-                            class="ui-chart-segmented__btn ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:border-0 tw:border-s tw:border-outline-variant tw:px-3 tw:text-ui-xs tw:font-semibold tw:cursor-pointer {{ $defaultAxisMode === 'material' ? $chartSwitchActiveClass : $chartSwitchInactiveClass }}"
+                            class="ui-chart-segmented__btn ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:border-0 tw:border-s tw:border-outline-strong tw:px-3 tw:text-ui-xs tw:font-semibold tw:cursor-pointer {{ $defaultAxisMode === 'material' ? $chartSwitchActiveClass : $chartSwitchInactiveClass }}"
                         >
                             <x-ui.icon name="package" size="xs" />
                             <span>{{ __($pca.'.chart_axis_material') }}</span>
@@ -212,7 +212,7 @@
                             type="button"
                             data-historical-chart-type="bar"
                             aria-pressed="{{ $defaultChartType === 'bar' ? 'true' : 'false' }}"
-                            class="ui-chart-segmented__btn ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:border-0 tw:border-s tw:border-outline-variant tw:px-3 tw:text-ui-xs tw:font-semibold tw:cursor-pointer {{ $defaultChartType === 'bar' ? $chartSwitchActiveClass : $chartSwitchInactiveClass }}"
+                            class="ui-chart-segmented__btn ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:border-0 tw:border-s tw:border-outline-strong tw:px-3 tw:text-ui-xs tw:font-semibold tw:cursor-pointer {{ $defaultChartType === 'bar' ? $chartSwitchActiveClass : $chartSwitchInactiveClass }}"
                         >
                             <x-ui.icon name="chart-column" size="xs" />
                             <span>{{ __($pca.'.chart_type_bar') }}</span>

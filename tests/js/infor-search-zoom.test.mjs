@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
     extractDistinctZoomItems,
     filterAndSortZoomRows,
@@ -139,6 +141,17 @@ function createZoomLookupFixture({ appendBeforeSibling = false } = {}) {
         matches(selector) {
             return String(selector).split(',').map((s) => s.trim()).some((part) => {
                 if (!part || part.includes(':popover-open')) return false;
+                const chain = part.split(/\s+/).filter(Boolean);
+                if (chain.length > 1) {
+                    if (!this.matches(chain[chain.length - 1])) return false;
+                    let ancestor = this.parentNode;
+                    for (let i = chain.length - 2; i >= 0; i -= 1) {
+                        while (ancestor && !ancestor.matches(chain[i])) ancestor = ancestor.parentNode;
+                        if (!ancestor) return false;
+                        ancestor = ancestor.parentNode;
+                    }
+                    return true;
+                }
                 if (part === 'dialog[open]') return this.tagName === 'DIALOG' && Boolean(this.open);
                 const attrEq = part.match(/^\[([^=\]]+)="([^"]*)"\]$/);
                 if (attrEq) return this.getAttribute(attrEq[1]) === attrEq[2];
@@ -448,11 +461,20 @@ test('openSearchZoomModal matches LookupModal Chrome (QBE [A] header, Corner Fil
     assert.equal(qbeSupplier.value, 'Adasi');
 
     // Deduplicated to 2 matching unique suppliers + status bar active filter cue.
+    // Lookup Modal parity: no row is auto-checked on load and OK stays disabled until selected.
     assert.equal(f.tbodyEl.children.length, 2);
     assert.equal(f.filterStatusEl.hidden, false);
     assert.equal(f.cornerDot.hidden, false);
     assert.equal(f.summaryEl.textContent, 'Records 1-2 of 2');
-    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'false');
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+    assert.equal(
+        f.tbodyEl.querySelectorAll('input[type="checkbox"]').every((cb) => cb.checked === false),
+        true,
+        'No checkbox should be auto-checked on initial load',
+    );
+    f.okBtn.dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(picked.length, 0, 'Clicking disabled OK before selection must not pick');
+    assert.equal(f.zoomDialogEl.open, true);
 
     // Corner Filter hides QBE filter row cleanly.
     f.cornerFilterBtn.dispatchEvent({ type: 'click', bubbles: true });
@@ -501,6 +523,9 @@ test('openSearchZoomModal handles Retry error recovery, Clear Filters empty reco
 
     const retryBtn = f.tbodyEl.querySelector('[data-zoom-state-action="retry"]');
     assert.ok(retryBtn);
+    assert.equal(retryBtn.classList.contains('ui-btn'), false, 'Retry button must not use undefined .ui-btn class');
+    assert.equal(retryBtn.classList.contains('ui-button'), true);
+    assert.equal(retryBtn.classList.contains('tw:border-outline-strong'), true);
 
     fail = false;
     retryBtn.dispatchEvent({ type: 'click', bubbles: true });
@@ -511,6 +536,8 @@ test('openSearchZoomModal handles Retry error recovery, Clear Filters empty reco
     assert.equal(f.chipsEl.hidden, false);
     const clearStateBtn = f.tbodyEl.querySelector('[data-zoom-state-action="clear"]');
     assert.ok(clearStateBtn);
+    assert.equal(clearStateBtn.classList.contains('ui-btn'), false, 'Clear button must not use undefined .ui-btn class');
+    assert.equal(clearStateBtn.classList.contains('ui-button'), true);
 
     clearStateBtn.dispatchEvent({ type: 'click', bubbles: true });
     assert.equal(f.chipsEl.hidden, true);
@@ -542,7 +569,7 @@ test('buildAgGridZoomItemsFetcher returns multi-column { columns, rows } with ra
                         ok: true,
                         status: 200,
                         json: async () => ({
-                            rows: [
+                            data: [
                                 { cells: { po_number: { raw: 'PO/01', formatted: 'PO/01' }, supplier_name: { raw: 'PT Baja', formatted: 'PT Baja' }, total_idr: { raw: 250000, formatted: 'Rp 250.000' } } },
                             ],
                         }),
@@ -783,7 +810,7 @@ test('buildAgGridZoomItemsFetcher serializes status multi-select arrays, dates, 
                         ok: true,
                         status: 200,
                         json: async () => ({
-                            rows: [
+                            data: [
                                 {
                                     cells: {
                                         remark: { raw: 'Done note', formatted: 'Done note' },
@@ -1058,4 +1085,934 @@ test('loading/empty/error state row clears stale columns on reopen and centers h
     assert.equal(emptyTd.colSpan, 7);
 
     ctrl.close();
+});
+
+const GRID_FIXTURE_SCRIPT = fileURLToPath(new URL('../Support/grid-response-zoom-fixture.php', import.meta.url));
+const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
+
+function serializePhpGridResponse(scenario, query = {}) {
+    const rawJson = execFileSync(
+        'php',
+        [GRID_FIXTURE_SCRIPT, String(scenario), JSON.stringify(query)],
+        { cwd: REPO_ROOT, encoding: 'utf8' },
+    );
+    return JSON.parse(rawJson);
+}
+
+function flushMicrotasks() {
+    return new Promise((resolveTick) => setTimeout(resolveTick, 0));
+}
+
+test('PHP GridResponse contract: Purchasing PO Search Zoom maps data[] to unique suppliers, PO numbers, All Fields, filter & Clear Filters', async () => {
+    const requestedUrls = [];
+    const poColumns = [
+        { field: 'po_number', headerName: 'PO Number', type: 'link', filter: 'text' },
+        { field: 'supplier_name', headerName: 'Supplier', type: 'text', filter: 'text' },
+        { field: 'total_idr', headerName: 'Total (IDR)', type: 'money', filter: 'number' },
+        { field: 'status', headerName: 'Status', type: 'status', filter: 'select', filterOptions: [
+            { value: 'active', label: 'Active' },
+            { value: 'waiting_qc', label: 'Waiting QC' },
+            { value: 'completed', label: 'Completed' },
+        ] },
+        { field: 'created_at', headerName: 'Created', type: 'date', filter: 'date' },
+    ];
+    const poColumnMetaMap = Object.fromEntries(poColumns.map((c) => [c.field, c]));
+
+    const fetcher = buildAgGridZoomItemsFetcher({
+        controller: {
+            getSearchMeta: () => ({
+                dataUrl: '/purchasing/purchase-orders/grid-data',
+                state: { sort: [], extraParams: { supplier_scope: 'import' } },
+                columns: poColumns,
+                columnMetaMap: poColumnMetaMap,
+                fetchFn: async (url) => {
+                    requestedUrls.push(url);
+                    const parsed = new URL(url, 'https://portal.test');
+                    const payload = serializePhpGridResponse('po', {
+                        po_number: parsed.searchParams.get('filters[po_number][val]') || '',
+                        supplier_name: parsed.searchParams.get('filters[supplier_name][val]') || '',
+                        search: parsed.searchParams.get('search') || '',
+                    });
+                    assert.equal(Array.isArray(payload.data), true, 'PHP GridResponse must serialize rows under data[]');
+                    assert.equal('rows' in payload, false, 'PHP GridResponse must not expose a rows alias');
+                    return { ok: true, status: 200, json: async () => payload };
+                },
+            }),
+        },
+        isLocalFind: false,
+    });
+
+    const f = createZoomLookupFixture();
+    const pickedSuppliers = [];
+
+    // 1. Supplier Zoom without filter -> 3 POs deduplicated to 2 unique suppliers; OK picks first
+    const supSession = openSearchZoomModal({
+        dialogEl: f.zoomDialogEl,
+        title: 'Supplier',
+        valueColumnLabel: 'Supplier',
+        fieldKey: 'supplier_name',
+        triggerEl: f.triggerEl,
+        doc: f.doc,
+        win: { setTimeout: (fn) => { fn(); return 1; }, clearTimeout: () => {} },
+        fetchItems: ({ fieldKey, query, filters, search, sortCol, sortDir, signal }) => fetcher({
+            field: fieldKey, query, filters, search, sortCol, sortDir, signal,
+        }),
+        onPick: (val) => pickedSuppliers.push(val),
+    });
+    await flushMicrotasks();
+
+    assert.equal(requestedUrls.length, 1);
+    const firstReq = new URL(requestedUrls[0], 'https://portal.test');
+    assert.equal(firstReq.searchParams.get('mode'), 'paginated');
+    assert.equal(firstReq.searchParams.get('per_page'), '100');
+    assert.equal(firstReq.searchParams.get('page'), '1');
+    assert.equal(firstReq.searchParams.get('supplier_scope'), 'import');
+
+    assert.equal(f.tbodyEl.children.length, 2);
+    assert.equal(f.summaryEl.textContent, 'Records 1-2 of 2');
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+    assert.equal(
+        f.tbodyEl.querySelectorAll('input[type="checkbox"]').every((cb) => cb.checked === false),
+        true,
+    );
+
+    // Selecting row 0 enables OK, then OK picks first unique supplier (PT Alfa)
+    f.tbodyEl.children[0].dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'false');
+    f.okBtn.dispatchEvent({ type: 'click', bubbles: true });
+    assert.deepEqual(pickedSuppliers, ['PT Alfa']);
+    supSession.close();
+
+    // 2. Reopen Supplier Zoom: filter by "Beta" -> 1 supplier, Clear Filters -> 2 suppliers, Enter on row 2 picks PT Beta
+    const supFilterSession = openSearchZoomModal({
+        dialogEl: f.zoomDialogEl,
+        title: 'Supplier',
+        valueColumnLabel: 'Supplier',
+        fieldKey: 'supplier_name',
+        triggerEl: f.triggerEl,
+        doc: f.doc,
+        win: { setTimeout: (fn) => { fn(); return 1; }, clearTimeout: () => {} },
+        fetchItems: ({ fieldKey, query, filters, search, sortCol, sortDir, signal }) => fetcher({
+            field: fieldKey, query, filters, search, sortCol, sortDir, signal,
+        }),
+        onPick: (val) => pickedSuppliers.push(val),
+    });
+    await flushMicrotasks();
+    assert.equal(f.tbodyEl.children.length, 2);
+
+    const supQbeInput = f.theadEl.querySelector('[data-zoom-qbe-col="supplier_name"]');
+    assert.ok(supQbeInput);
+    supQbeInput.value = 'Beta';
+    supQbeInput.dispatchEvent({ type: 'input', bubbles: true });
+    await flushMicrotasks();
+    assert.equal(f.tbodyEl.children.length, 1);
+    assert.equal(f.summaryEl.textContent, 'Records 1-1 of 1');
+
+    f.clearFiltersBtn.dispatchEvent({ type: 'click', bubbles: true });
+    await flushMicrotasks();
+    assert.equal(f.tbodyEl.children.length, 2);
+    assert.equal(f.summaryEl.textContent, 'Records 1-2 of 2');
+
+    f.tbodyEl.children[1].dispatchEvent({ type: 'keydown', key: 'Enter', isComposing: false, bubbles: true });
+    assert.deepEqual(pickedSuppliers, ['PT Alfa', 'PT Beta']);
+    supFilterSession.close();
+
+    // 3. PO Number Zoom -> 3 unique PO numbers
+    const pickedPos = [];
+    const poSession = openSearchZoomModal({
+        dialogEl: f.zoomDialogEl,
+        title: 'PO Number',
+        valueColumnLabel: 'PO Number',
+        fieldKey: 'po_number',
+        triggerEl: f.triggerEl,
+        doc: f.doc,
+        win: {},
+        fetchItems: ({ fieldKey, query, filters, search, sortCol, sortDir, signal }) => fetcher({
+            field: fieldKey, query, filters, search, sortCol, sortDir, signal,
+        }),
+        onPick: (val) => pickedPos.push(val),
+    });
+    await flushMicrotasks();
+    assert.equal(f.tbodyEl.children.length, 3);
+    assert.equal(f.summaryEl.textContent, 'Records 1-3 of 3');
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+    f.tbodyEl.children[0].dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'false');
+    f.okBtn.dispatchEvent({ type: 'click', bubbles: true });
+    assert.deepEqual(pickedPos, ['PO/12/2026/001']);
+    poSession.close();
+
+    // 4. All Fields Zoom -> keeps all 3 PO rows
+    const allSession = openSearchZoomModal({
+        dialogEl: f.zoomDialogEl,
+        title: 'Purchase Orders',
+        fieldKey: '__all__',
+        triggerEl: f.triggerEl,
+        doc: f.doc,
+        win: {},
+        fetchItems: ({ fieldKey, query, filters, search, sortCol, sortDir, signal }) => fetcher({
+            field: fieldKey, query, filters, search, sortCol, sortDir, signal,
+        }),
+        onPick: () => {},
+    });
+    await flushMicrotasks();
+    assert.equal(f.tbodyEl.children.length, 3);
+    assert.equal(f.summaryEl.textContent, 'Records 1-3 of 3');
+    allSession.close();
+});
+
+test('PHP GridResponse contract: Purchasing Shipments Search Zoom maps shipment_number and supplier_name via shared adapter', async () => {
+    const shipmentColumns = [
+        { field: 'shipment_number', headerName: 'Shipment No.', type: 'link', filter: 'text' },
+        { field: 'supplier_name', headerName: 'Supplier', type: 'text', filter: 'text' },
+        { field: 'shipment_date', headerName: 'Shipment Date', type: 'date', filter: 'date' },
+        { field: 'status', headerName: 'Status', type: 'status', filter: 'select' },
+    ];
+    const shipmentColumnMetaMap = Object.fromEntries(shipmentColumns.map((c) => [c.field, c]));
+
+    const fetcher = buildAgGridZoomItemsFetcher({
+        controller: {
+            getSearchMeta: () => ({
+                dataUrl: '/purchasing/shipments/grid-data',
+                state: { sort: [], extraParams: {} },
+                columns: shipmentColumns,
+                columnMetaMap: shipmentColumnMetaMap,
+                fetchFn: async (url) => {
+                    const parsed = new URL(url, 'https://portal.test');
+                    const payload = serializePhpGridResponse('shipments', {
+                        shipment_number: parsed.searchParams.get('filters[shipment_number][val]') || '',
+                        supplier_name: parsed.searchParams.get('filters[supplier_name][val]') || '',
+                        search: parsed.searchParams.get('search') || '',
+                    });
+                    return { ok: true, status: 200, json: async () => payload };
+                },
+            }),
+        },
+        isLocalFind: false,
+    });
+
+    const f = createZoomLookupFixture();
+    const picked = [];
+
+    const supSession = openSearchZoomModal({
+        dialogEl: f.zoomDialogEl,
+        title: 'Supplier',
+        valueColumnLabel: 'Supplier',
+        fieldKey: 'supplier_name',
+        triggerEl: f.triggerEl,
+        doc: f.doc,
+        win: {},
+        fetchItems: ({ fieldKey, query, filters, search, sortCol, sortDir, signal }) => fetcher({
+            field: fieldKey, query, filters, search, sortCol, sortDir, signal,
+        }),
+        onPick: (val) => picked.push(val),
+    });
+    await flushMicrotasks();
+    assert.equal(f.tbodyEl.children.length, 2);
+    assert.equal(f.summaryEl.textContent, 'Records 1-2 of 2');
+    f.tbodyEl.children[1].dispatchEvent({ type: 'keydown', key: 'Enter', isComposing: false, bubbles: true });
+    assert.deepEqual(picked, ['PT Gamma']);
+    supSession.close();
+
+    const shpSession = openSearchZoomModal({
+        dialogEl: f.zoomDialogEl,
+        title: 'Shipment No.',
+        valueColumnLabel: 'Shipment No.',
+        fieldKey: 'shipment_number',
+        triggerEl: f.triggerEl,
+        doc: f.doc,
+        win: {},
+        fetchItems: ({ fieldKey, query, filters, search, sortCol, sortDir, signal }) => fetcher({
+            field: fieldKey, query, filters, search, sortCol, sortDir, signal,
+        }),
+        onPick: (val) => picked.push(val),
+    });
+    await flushMicrotasks();
+    assert.equal(f.tbodyEl.children.length, 3);
+    assert.equal(f.summaryEl.textContent, 'Records 1-3 of 3');
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+    f.tbodyEl.children[0].dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'false');
+    f.okBtn.dispatchEvent({ type: 'click', bubbles: true });
+    assert.deepEqual(picked, ['PT Gamma', 'SHP/12/2026/001']);
+    shpSession.close();
+});
+
+test('Remote AG Grid Zoom distinguishes valid empty data[] from malformed payloads, never leaks local rows, and recovers on Retry', async () => {
+    const columns = [
+        { field: 'po_number', headerName: 'PO Number', type: 'link', filter: 'text' },
+        { field: 'supplier_name', headerName: 'Supplier', type: 'text', filter: 'text' },
+    ];
+    const columnMetaMap = Object.fromEntries(columns.map((c) => [c.field, c]));
+
+    const makeFetcher = (fetchFn) => buildAgGridZoomItemsFetcher({
+        controller: {
+            getSearchMeta: () => ({
+                dataUrl: '/purchasing/purchase-orders/grid-data',
+                state: { sort: [], extraParams: {} },
+                columns,
+                columnMetaMap,
+                fetchFn,
+            }),
+            api: {
+                forEachNode: (cb) => {
+                    cb({ rowPinned: false, data: { cells: { po_number: { raw: 'LOCAL-ONLY' }, supplier_name: { raw: 'Local Fallback Leak' } } } });
+                },
+            },
+        },
+        isLocalFind: false,
+    });
+
+    const f = createZoomLookupFixture();
+
+    // 1. Valid empty PHP GridResponse -> empty state, OK disabled, no Retry button
+    const emptyPayload = serializePhpGridResponse('po_empty');
+    const emptyFetcher = makeFetcher(async () => ({ ok: true, status: 200, json: async () => emptyPayload }));
+    const emptySession = openSearchZoomModal({
+        dialogEl: f.zoomDialogEl,
+        title: 'Supplier',
+        fieldKey: 'supplier_name',
+        triggerEl: f.triggerEl,
+        doc: f.doc,
+        win: {},
+        fetchItems: ({ fieldKey, query, filters, search, sortCol, sortDir, signal }) => emptyFetcher({
+            field: fieldKey, query, filters, search, sortCol, sortDir, signal,
+        }),
+        onPick: () => {},
+    });
+    await flushMicrotasks();
+    assert.equal(f.summaryEl.textContent, 'Records 0-0 of 0');
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+    assert.equal(f.tbodyEl.querySelector('[data-zoom-state-action="retry"]'), null);
+    assert.match(f.tbodyEl.querySelector('.ui-lookup-modal__state')?.textContent || '', /No matching records found\./);
+    emptySession.close();
+
+    // 2. Empty data[] with nonzero pagination.total must NOT fabricate rows
+    const zeroRowsNonzeroTotal = makeFetcher(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: [], pagination: { page: 1, per_page: 100, total: 9 } }),
+    }));
+    const zeroRes = await zeroRowsNonzeroTotal({ field: 'supplier_name' });
+    assert.equal(zeroRes.rows.length, 0);
+
+    // 3. Malformed HTTP 200 responses must throw and render localized error + Retry (never silent empty or local fallback)
+    const malformedCases = [
+        { name: 'corrupted JSON', responder: async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token'); } }) },
+        { name: 'empty object {}', responder: async () => ({ ok: true, status: 200, json: async () => ({}) }) },
+        { name: 'wrong key { rows: [...] }', responder: async () => ({ ok: true, status: 200, json: async () => ({ rows: [{ cells: { supplier_name: { raw: 'PT Wrong Key' } } }] }) }) },
+        { name: 'non-array data (null)', responder: async () => ({ ok: true, status: 200, json: async () => ({ data: null }) }) },
+        { name: 'non-array data (string)', responder: async () => ({ ok: true, status: 200, json: async () => ({ data: 'bad' }) }) },
+        { name: 'non-array data (object)', responder: async () => ({ ok: true, status: 200, json: async () => ({ data: { 0: {} } }) }) },
+    ];
+
+    const validPoPayload = serializePhpGridResponse('po');
+
+    for (const tc of malformedCases) {
+        let attempt = 0;
+        const fetcher = makeFetcher(async () => {
+            attempt += 1;
+            if (attempt === 1) return tc.responder();
+            return { ok: true, status: 200, json: async () => validPoPayload };
+        });
+
+        const session = openSearchZoomModal({
+            dialogEl: f.zoomDialogEl,
+            title: 'Supplier',
+            fieldKey: 'supplier_name',
+            triggerEl: f.triggerEl,
+            doc: f.doc,
+            win: {},
+            fetchItems: ({ fieldKey, query, filters, search, sortCol, sortDir, signal }) => fetcher({
+                field: fieldKey, query, filters, search, sortCol, sortDir, signal,
+            }),
+            onPick: () => {},
+        });
+        await flushMicrotasks();
+
+        const retryBtn = f.tbodyEl.querySelector('[data-zoom-state-action="retry"]');
+        assert.ok(retryBtn, `Malformed case "${tc.name}" must render a Retry button`);
+        assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true', `Malformed case "${tc.name}" must disable OK`);
+        const stateText = f.tbodyEl.querySelector('.ui-lookup-modal__state')?.textContent || '';
+        assert.match(stateText, /Could not load values right now\./, `Malformed case "${tc.name}" must show localized error`);
+        assert.doesNotMatch(stateText, /Local Fallback Leak|PT Wrong Key|Unexpected token/, `Malformed case "${tc.name}" must not leak internal or fallback data`);
+
+        // Retry with valid PHP GridResponse recovers cleanly (rows start unchecked until user selects)
+        retryBtn.dispatchEvent({ type: 'click', bubbles: true });
+        await flushMicrotasks();
+        assert.equal(f.tbodyEl.querySelector('[data-zoom-state-action="retry"]'), null, `Retry for "${tc.name}" should clear error`);
+        assert.equal(f.tbodyEl.children.length, 2, `Retry for "${tc.name}" should render 2 unique suppliers`);
+        assert.equal(f.summaryEl.textContent, 'Records 1-2 of 2');
+        assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+        assert.equal(
+            f.tbodyEl.querySelectorAll('input[type="checkbox"]').every((cb) => cb.checked === false),
+            true,
+            `Retry for "${tc.name}" must not auto-check any row`,
+        );
+        session.close();
+    }
+});
+
+test('Remote AG Grid Zoom enforces same-origin/safe URLs and 401/419 session handoff without falling back to local rows', async () => {
+    const handledStatuses = [];
+    const sessionWin = {
+        location: { origin: 'https://portal.test' },
+        AdasiSessionSync: { handleActionResponse: (res) => handledStatuses.push(res.status) },
+    };
+
+    const sessionFetcher = buildAgGridZoomItemsFetcher({
+        controller: {
+            getSearchMeta: () => ({
+                dataUrl: '/purchasing/purchase-orders/grid-data',
+                columns: [{ field: 'supplier_name', headerName: 'Supplier', type: 'text', filter: 'text' }],
+                columnMetaMap: {},
+                fetchFn: async () => ({ ok: false, status: 419, json: async () => ({}) }),
+            }),
+        },
+        isLocalFind: false,
+        win: sessionWin,
+    });
+    await assert.rejects(
+        sessionFetcher({ field: 'supplier_name' }),
+        (err) => err?.name === 'AbortError',
+    );
+    assert.deepEqual(handledStatuses, [419]);
+
+    let fetchCalled = false;
+    for (const badUrl of ['javascript:alert(1)', '//evil.test/grid', 'https://evil.test/grid']) {
+        const unsafeFetcher = buildAgGridZoomItemsFetcher({
+            controller: {
+                getSearchMeta: () => ({
+                    dataUrl: badUrl,
+                    columns: [{ field: 'supplier_name', headerName: 'Supplier', type: 'text', filter: 'text' }],
+                    columnMetaMap: {},
+                    fetchFn: async () => { fetchCalled = true; return { ok: true, status: 200, json: async () => ({ data: [] }) }; },
+                }),
+                api: {
+                    forEachNode: (cb) => cb({ rowPinned: false, data: { cells: { supplier_name: { raw: 'Local Leak' } } } }),
+                },
+            },
+            isLocalFind: false,
+            win: sessionWin,
+        });
+        await assert.rejects(unsafeFetcher({ field: 'supplier_name' }), /Invalid grid URL/);
+    }
+    assert.equal(fetchCalled, false, 'Unsafe/cross-origin URL must never invoke fetch');
+
+    // Cross-origin URL must ALSO be refused when win is null or only exposes location.href
+    for (const edgeWin of [null, {}, { location: { href: 'https://portal.test/purchasing/po' } }]) {
+        const edgeFetcher = buildAgGridZoomItemsFetcher({
+            controller: {
+                getSearchMeta: () => ({
+                    dataUrl: 'https://evil.test/grid',
+                    columns: [{ field: 'supplier_name', headerName: 'Supplier', type: 'text', filter: 'text' }],
+                    columnMetaMap: {},
+                    fetchFn: async () => { fetchCalled = true; return { ok: true, status: 200, json: async () => ({ data: [] }) }; },
+                }),
+            },
+            isLocalFind: false,
+            win: edgeWin,
+        });
+        await assert.rejects(edgeFetcher({ field: 'supplier_name' }), /Invalid grid URL/);
+    }
+    assert.equal(fetchCalled, false, 'Cross-origin URL without win.location.origin must never invoke fetch');
+
+    // Same-origin absolute URL with location.href (without explicit origin) succeeds
+    let sameOriginUrl = '';
+    const hrefOnlyFetcher = buildAgGridZoomItemsFetcher({
+        controller: {
+            getSearchMeta: () => ({
+                dataUrl: 'https://portal.test/purchasing/po/grid-data',
+                columns: [{ field: 'supplier_name', headerName: 'Supplier', type: 'text', filter: 'text' }],
+                columnMetaMap: {},
+                fetchFn: async (url) => { sameOriginUrl = url; return { ok: true, status: 200, json: async () => ({ data: [] }) }; },
+            }),
+        },
+        isLocalFind: false,
+        win: { location: { href: 'https://portal.test/purchasing/po' } },
+    });
+    await hrefOnlyFetcher({ field: 'supplier_name' });
+    assert.match(sameOriginUrl, /^https:\/\/portal\.test\/purchasing\/po\/grid-data\?/);
+
+    // Remote grid with missing fetchFn fails closed instead of reading local api.forEachNode()
+    const missingFetch = buildAgGridZoomItemsFetcher({
+        controller: {
+            getSearchMeta: () => ({
+                dataUrl: '/purchasing/po/grid-data',
+                columns: [{ field: 'supplier_name', headerName: 'Supplier', type: 'text', filter: 'text' }],
+                columnMetaMap: {},
+            }),
+            api: {
+                forEachNode: (cb) => cb({ rowPinned: false, data: { cells: { supplier_name: { raw: 'Local Leak' } } } }),
+            },
+        },
+        isLocalFind: false,
+        win: null,
+    });
+    await assert.rejects(missingFetch({ field: 'supplier_name' }), /Grid fetch unavailable/);
+
+    // Non-object elements inside payload.data are rejected as malformed
+    for (const badData of [[null], ['bad'], [123], [[]]]) {
+        const badRowFetcher = buildAgGridZoomItemsFetcher({
+            controller: {
+                getSearchMeta: () => ({
+                    dataUrl: '/purchasing/po/grid-data',
+                    columns: [{ field: 'supplier_name', headerName: 'Supplier', type: 'text', filter: 'text' }],
+                    columnMetaMap: {},
+                    fetchFn: async () => ({ ok: true, status: 200, json: async () => ({ data: badData }) }),
+                }),
+            },
+            isLocalFind: false,
+        });
+        await assert.rejects(badRowFetcher({ field: 'supplier_name' }), /Invalid grid response/);
+    }
+
+    // Numeric/money columns skip non-numeric QBE filter strings instead of forwarding broken server filters
+    const numericUrls = [];
+    const numFetcher = buildAgGridZoomItemsFetcher({
+        controller: {
+            getSearchMeta: () => ({
+                dataUrl: '/purchasing/po/grid-data',
+                columns: [{ field: 'total_idr', headerName: 'Total', type: 'money', filter: 'number' }],
+                columnMetaMap: { total_idr: { field: 'total_idr', type: 'money', filter: 'number' } },
+                fetchFn: async (u) => { numericUrls.push(u); return { ok: true, status: 200, json: async () => ({ data: [] }) }; },
+            }),
+        },
+        isLocalFind: false,
+    });
+    const numMetaRes = await numFetcher({ field: 'total_idr', filters: { total_idr: { op: 'gt', val: 'not-a-number' } } });
+    assert.equal(numMetaRes.columns[0].filter_type, 'number');
+    assert.equal(numericUrls[0].includes('not-a-number'), false);
+    await numFetcher({ field: 'total_idr', filters: { total_idr: { op: 'gt', val: '250000' } } });
+    assert.match(numericUrls[1], /filters%5Btotal_idr%5D%5Bop%5D=gt/);
+    assert.match(numericUrls[1], /filters%5Btotal_idr%5D%5Bval%5D=250000/);
+});
+
+test('openSearchZoomModal resets stale rail offset on error and clears stale sortMenu on reopen', async () => {
+    const f = createZoomLookupFixture();
+    let attempt = 0;
+    const rows = Array.from({ length: 30 }, (_, idx) => ({
+        value: `PO-${idx + 1}`,
+        cells: { po_number: `PO-${idx + 1}`, supplier_name: `Sup ${idx + 1}` },
+    }));
+
+    const firstSession = openSearchZoomModal({
+        dialogEl: f.zoomDialogEl,
+        title: 'PO Number',
+        fieldKey: 'po_number',
+        doc: f.doc,
+        win: {},
+        fetchItems: async () => {
+            attempt += 1;
+            if (attempt === 1) {
+                return {
+                    columns: [
+                        { key: 'po_number', label: 'PO Number', type: 'text', filter_type: 'text' },
+                        { key: 'supplier_name', label: 'Supplier', type: 'text', filter_type: 'text' },
+                    ],
+                    rows,
+                };
+            }
+            throw new Error('Invalid grid response');
+        },
+    });
+    await flushMicrotasks();
+
+    const sortMenu = f.zoomDialogEl.querySelector('[data-zoom-sort-menu]');
+    const sortTrigger = f.zoomDialogEl.querySelector('[data-zoom-sort-trigger]');
+    const railTrack = f.zoomDialogEl.querySelector('[data-zoom-rail-track]');
+    const railButtons = f.zoomDialogEl.querySelectorAll('[data-zoom-rail] [data-lookup-rail-nav]');
+    assert.ok(sortMenu.children.length > 0, 'first session populates sort menu');
+
+    // Move to the last window (offset > 0), then trigger refresh that fails
+    const lastBtn = railButtons.find((b) => b.getAttribute('data-lookup-rail-nav') === 'last');
+    lastBtn.dispatchEvent({ type: 'click', bubbles: true });
+    assert.notEqual(railTrack.getAttribute('aria-valuenow'), '0');
+
+    firstSession.refresh();
+    await flushMicrotasks();
+
+    assert.equal(railTrack.getAttribute('aria-valuenow'), '0', 'error state must reset rail offset to 0');
+    assert.equal(railTrack.getAttribute('aria-valuemax'), '0');
+    assert.equal(
+        railButtons.every((b) => b.getAttribute('aria-disabled') === 'true'),
+        true,
+        'all rail buttons must be disabled during error state',
+    );
+    firstSession.close();
+
+    // Reopening for a new entity whose initial fetch fails must NOT retain previous sortMenu options
+    const secondSession = openSearchZoomModal({
+        dialogEl: f.zoomDialogEl,
+        title: 'Shipments',
+        fieldKey: 'shipment_number',
+        doc: f.doc,
+        win: {},
+        fetchItems: async () => { throw new Error('Invalid grid response'); },
+    });
+    await flushMicrotasks();
+    assert.equal(sortMenu.children.length, 0, 'reopen must clear stale sortMenu options from prior session');
+    assert.equal(sortTrigger.hidden, true, 'sortTrigger must stay hidden when new session has no loaded columns');
+    secondSession.close();
+});
+
+test('openSearchZoomModal does not auto-check rows on load, scroll, sort, or QBE ArrowDown; OK enables only after explicit selection', async () => {
+    const f = createZoomLookupFixture();
+    const picked = [];
+    const rows = Array.from({ length: 24 }, (_, idx) => ({
+        value: `PO/12/2026/${String(idx + 1).padStart(3, '0')}`,
+        cells: {
+            po_number: `PO/12/2026/${String(idx + 1).padStart(3, '0')}`,
+            supplier: idx % 2 === 0 ? 'PT Alfa' : 'PT Beta',
+        },
+    }));
+    let pendingRefreshResolve = null;
+    let fetchCount = 0;
+
+    const session = openSearchZoomModal({
+        dialogEl: f.zoomDialogEl,
+        title: 'Purchase Orders',
+        fieldKey: '__all__',
+        triggerEl: f.triggerEl,
+        doc: f.doc,
+        win: {},
+        fetchItems: () => {
+            fetchCount += 1;
+            if (fetchCount === 2) {
+                return new Promise((res) => { pendingRefreshResolve = res; });
+            }
+            return Promise.resolve({
+                columns: [
+                    { key: 'po_number', label: 'PO Number', type: 'text', filter_type: 'text' },
+                    { key: 'supplier', label: 'Supplier', type: 'text', filter_type: 'text' },
+                ],
+                rows,
+            });
+        },
+        onPick: (val) => picked.push(val),
+    });
+    await flushMicrotasks();
+
+    const getCheckboxes = () => f.tbodyEl.querySelectorAll('input[type="checkbox"]');
+    const railButtons = f.zoomDialogEl.querySelectorAll('[data-zoom-rail] [data-lookup-rail-nav]');
+    const firstBtn = railButtons.find((b) => b.getAttribute('data-lookup-rail-nav') === 'first');
+    const lastBtn = railButtons.find((b) => b.getAttribute('data-lookup-rail-nav') === 'last');
+
+    // 1. Initial load: zero checkboxes checked, no row marked selected/active, OK disabled, row 0 tabbable
+    assert.ok(f.tbodyEl.children.length > 0);
+    assert.equal(getCheckboxes().every((cb) => cb.checked === false), true);
+    assert.equal(f.tbodyEl.children.every((tr) => !tr.classList.contains('is-selected') && !tr.classList.contains('is-active')), true);
+    assert.equal(f.tbodyEl.children[0].tabIndex, 0);
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+    f.okBtn.dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(picked.length, 0);
+
+    // 2. ArrowDown from QBE moves focus to row 0 without auto-checking or enabling OK
+    const qbePo = f.theadEl.querySelector('[data-zoom-qbe-col="po_number"]');
+    qbePo.dispatchEvent({ type: 'keydown', key: 'ArrowDown', bubbles: true });
+    assert.equal(f.doc.activeElement, f.tbodyEl.children[0]);
+    assert.equal(getCheckboxes().every((cb) => cb.checked === false), true);
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+
+    // 3. Rail navigation & keyboard PageDown/End without selection never auto-check any row
+    lastBtn.dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(getCheckboxes().every((cb) => cb.checked === false), true);
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+    f.tbodyEl.children[0].dispatchEvent({ type: 'keydown', key: 'Home', bubbles: true });
+    assert.equal(getCheckboxes().every((cb) => cb.checked === false), true);
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+
+    // 4. Sort without selection never auto-checks any row
+    const sortDescBtn = f.sortMenu.querySelectorAll('button')[1];
+    sortDescBtn.dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(getCheckboxes().every((cb) => cb.checked === false), true);
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+    const resetSortBtn = f.zoomDialogEl.querySelector('[data-zoom-reset-sort]');
+    resetSortBtn.dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(getCheckboxes().every((cb) => cb.checked === false), true);
+
+    // 5. Checkbox check enables OK; uncheck disables OK again
+    const cb1 = getCheckboxes()[1];
+    cb1.checked = true;
+    cb1.dispatchEvent({ type: 'change', bubbles: true });
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'false');
+    assert.equal(f.tbodyEl.children[1].classList.contains('is-selected'), true);
+    assert.equal(getCheckboxes()[1].checked, true);
+
+    const cb1After = getCheckboxes()[1];
+    cb1After.checked = false;
+    cb1After.dispatchEvent({ type: 'change', bubbles: true });
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+    assert.equal(getCheckboxes().every((cb) => cb.checked === false), true);
+
+    // 6. Space key selects focused row; scrolling off-window preserves selection & keeps other window unchecked; scrolling back shows checkbox checked
+    f.tbodyEl.children[0].dispatchEvent({ type: 'keydown', key: ' ', bubbles: true });
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'false');
+    assert.equal(getCheckboxes()[0].checked, true);
+
+    lastBtn.dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'false', 'Selection persists across window scrolling');
+    assert.equal(getCheckboxes().every((cb) => cb.checked === false), true, 'Off-window selection must not check any row in another window');
+
+    firstBtn.dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(getCheckboxes()[0].checked, true, 'Scrolling back restores visible check on selected row');
+
+    // 7. Filtering OUT the selected row clears selection & disables OK (prevents picking hidden filtered-out row)
+    const qbeSupplier = f.theadEl.querySelector('[data-zoom-qbe-col="supplier"]');
+    qbeSupplier.value = 'Beta';
+    qbeSupplier.dispatchEvent({ type: 'input', bubbles: true });
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+    assert.equal(getCheckboxes().every((cb) => cb.checked === false), true);
+    f.okBtn.dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(picked.length, 0);
+
+    // Clear filter back to full dataset -> still no auto-check
+    f.clearFiltersBtn.dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+    assert.equal(getCheckboxes().every((cb) => cb.checked === false), true);
+
+    // 8. Refresh disables OK while loading, then rehydrates still-present selection without auto-checking others
+    f.tbodyEl.children[2].dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'false');
+    fetchCount = 1; // Next call becomes fetch #2 (deferred)
+    session.refresh();
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true', 'OK disabled during refresh loading');
+    pendingRefreshResolve({
+        columns: [
+            { key: 'po_number', label: 'PO Number', type: 'text', filter_type: 'text' },
+            { key: 'supplier', label: 'Supplier', type: 'text', filter_type: 'text' },
+        ],
+        rows: rows.map((r) => ({ ...r, cells: { ...r.cells } })),
+    });
+    await flushMicrotasks();
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'false');
+    assert.equal(getCheckboxes()[2].checked, true);
+
+    // Click OK -> commits row 2
+    f.okBtn.dispatchEvent({ type: 'click', bubbles: true });
+    assert.deepEqual(picked, ['PO/12/2026/003']);
+    assert.equal(f.zoomDialogEl.open, false);
+
+    // 9. Quick-pick arrow (<) and dblclick work immediately even when nothing is checked
+    const pickedQuick = [];
+    const quickSession = openSearchZoomModal({
+        dialogEl: f.zoomDialogEl,
+        title: 'Purchase Orders',
+        fieldKey: '__all__',
+        doc: f.doc,
+        win: {},
+        fetchItems: async () => ({
+            columns: [{ key: 'po_number', label: 'PO Number', type: 'text', filter_type: 'text' }],
+            rows: [
+                { value: 'SAME', cells: { po_number: 'SAME', note: 'Row 1' } },
+                { value: 'SAME', cells: { po_number: 'SAME', note: 'Row 2' } },
+                { value: 'PO/99', cells: { po_number: 'PO/99', note: 'Row 3' } },
+            ],
+        }),
+        onPick: (val) => pickedQuick.push(val),
+    });
+    await flushMicrotasks();
+
+    // Duplicate value in __all__: selecting row 0 checks ONLY row 0, not row 1
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+    f.tbodyEl.children[0].dispatchEvent({ type: 'click', bubbles: true });
+    const dupChecks = f.tbodyEl.querySelectorAll('input[type="checkbox"]');
+    assert.equal(dupChecks[0].checked, true);
+    assert.equal(dupChecks[1].checked, false);
+
+    // Uncheck row 0, then click quick-pick arrow (<) on row 2 directly without checking it
+    dupChecks[0].checked = false;
+    dupChecks[0].dispatchEvent({ type: 'change', bubbles: true });
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+    f.tbodyEl.children[2].querySelector('.ui-lookup-modal__pick-btn').dispatchEvent({ type: 'click', bubbles: true });
+    assert.deepEqual(pickedQuick, ['PO/99']);
+    assert.equal(f.zoomDialogEl.open, false);
+    quickSession.close();
+});
+
+test('openSearchZoomModal prevents silent wrong-row selection on duplicate __all__ filter/refresh, preserves checkbox uncheck focus, toggles Space, and tracks keyboard active row cleanly', async () => {
+    const f = createZoomLookupFixture();
+    const cols = [
+        { key: 'material', label: 'Material', type: 'text', filter_type: 'text' },
+        { key: 'supplier', label: 'Supplier', type: 'text', filter_type: 'text' },
+        { key: 'status', label: 'Status', type: 'text', filter_type: 'text' },
+    ];
+    let serverRows = [
+        { value: 'S45C', cells: { material: 'S45C', supplier: 'PT Alfa', status: 'Active' } },
+        { value: 'S45C', cells: { material: 'S45C', supplier: 'PT Beta', status: 'Active' } },
+        { value: 'NAK80', cells: { material: 'NAK80', supplier: 'PT Gamma', status: 'Active' } },
+    ];
+
+    const session = openSearchZoomModal({
+        dialogEl: f.zoomDialogEl,
+        title: 'Requisition Lines',
+        fieldKey: '__all__',
+        doc: f.doc,
+        win: {},
+        fetchItems: async () => ({
+            columns: cols,
+            rows: serverRows.map((r) => ({ ...r, cells: { ...r.cells } })),
+        }),
+        onPick: () => {},
+    });
+    await flushMicrotasks();
+
+    const getCheckboxes = () => f.tbodyEl.querySelectorAll('input[type="checkbox"]');
+
+    // 1A. Select Row 0 (S45C / PT Alfa), then QBE filter supplier="Beta" -> Row 0 filtered out MUST NOT auto-check Row 1 (S45C / PT Beta)
+    f.tbodyEl.children[0].dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(getCheckboxes()[0].checked, true);
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'false');
+
+    const qbeSupplier = f.theadEl.querySelector('[data-zoom-qbe-col="supplier"]');
+    qbeSupplier.value = 'Beta';
+    qbeSupplier.dispatchEvent({ type: 'input', bubbles: true });
+    assert.equal(f.tbodyEl.children.length, 1);
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true', 'Filtering out Row 0 must clear selection, not silently select duplicate-value Row 1');
+    assert.equal(getCheckboxes()[0].checked, false, 'Duplicate-value Row 1 must remain unchecked');
+
+    // Clear filter back to all 3 rows
+    f.clearFiltersBtn.dispatchEvent({ type: 'click', bubbles: true });
+    await flushMicrotasks();
+    assert.equal(f.tbodyEl.children.length, 3);
+    assert.equal(getCheckboxes().every((cb) => cb.checked === false), true);
+
+    // 1B. Select Row 1 (S45C / PT Beta), then Refresh -> stays checked on Row 1 (PT Beta), NOT jumping to Row 0 (PT Alfa)
+    f.tbodyEl.children[1].dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(getCheckboxes()[1].checked, true);
+    session.refresh();
+    await flushMicrotasks();
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'false');
+    assert.equal(getCheckboxes()[0].checked, false, 'Refresh must not jump duplicate-value selection to Row 0');
+    assert.equal(getCheckboxes()[1].checked, true, 'Refresh must preserve exact Row 1 (PT Beta) selection');
+
+    // 1C. Server deletes Row 1 (PT Beta) while Row 0 (PT Alfa) remains -> Refresh clears selection instead of hijacking PT Alfa
+    serverRows = [
+        { value: 'S45C', cells: { material: 'S45C', supplier: 'PT Alfa', status: 'Active' } },
+        { value: 'NAK80', cells: { material: 'NAK80', supplier: 'PT Gamma', status: 'Active' } },
+    ];
+    session.refresh();
+    await flushMicrotasks();
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true', 'Deleted duplicate-value row must clear selection on Refresh');
+    assert.equal(getCheckboxes().every((cb) => cb.checked === false), true);
+
+    // 1D. Unique value row (NAK80) whose non-key status changes on Refresh stays selected
+    f.tbodyEl.children[1].dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(getCheckboxes()[1].checked, true);
+    serverRows = [
+        { value: 'S45C', cells: { material: 'S45C', supplier: 'PT Alfa', status: 'Active' } },
+        { value: 'NAK80', cells: { material: 'NAK80', supplier: 'PT Gamma', status: 'Completed' } },
+    ];
+    session.refresh();
+    await flushMicrotasks();
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'false');
+    assert.equal(getCheckboxes()[1].checked, true, 'Unique-value row keeps selection when a non-key column updates on Refresh');
+
+    // 1E. Keyboard Space toggles selection ON and OFF without requiring mouse or Tab to checkbox
+    f.tbodyEl.children[1].focus();
+    f.tbodyEl.children[1].dispatchEvent({ type: 'keydown', key: ' ', bubbles: true });
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true', 'Second Space on selected row must toggle selection off');
+    assert.equal(getCheckboxes()[1].checked, false);
+    assert.equal(f.doc.activeElement, f.tbodyEl.children[1], 'Space toggle off keeps focus on current row');
+    f.tbodyEl.children[1].dispatchEvent({ type: 'keydown', key: ' ', bubbles: true });
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'false', 'Space on unchecked row selects it');
+    assert.equal(getCheckboxes()[1].checked, true);
+    session.close();
+
+    // 2 & 3. Multi-window keyboard navigation (.is-active + roving tabIndex) and checkbox uncheck focus preservation after Home
+    const manyRows = Array.from({ length: 24 }, (_, idx) => ({
+        value: `PO-${idx + 1}`,
+        cells: { material: `PO-${idx + 1}`, supplier: `Sup ${idx + 1}`, status: 'Active' },
+    }));
+    const navSession = openSearchZoomModal({
+        dialogEl: f.zoomDialogEl,
+        title: 'Purchase Orders',
+        fieldKey: '__all__',
+        doc: f.doc,
+        win: {},
+        fetchItems: async () => ({ columns: cols, rows: manyRows }),
+        onPick: () => {},
+    });
+    await flushMicrotasks();
+
+    // QBE ArrowDown -> Row 0 focused & .is-active, zero checked, OK disabled
+    const qbeMat = f.theadEl.querySelector('[data-zoom-qbe-col="material"]');
+    qbeMat.focus();
+    qbeMat.dispatchEvent({ type: 'keydown', key: 'ArrowDown', bubbles: true });
+    assert.equal(f.doc.activeElement, f.tbodyEl.children[0]);
+    assert.equal(f.tbodyEl.children[0].classList.contains('is-active'), true);
+    assert.equal(f.tbodyEl.children[0].tabIndex, 0);
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+
+    // ArrowDown -> Row 1 gets .is-active & tabIndex=0, Row 0 loses .is-active & tabIndex=-1
+    f.tbodyEl.children[0].dispatchEvent({ type: 'keydown', key: 'ArrowDown', bubbles: true });
+    assert.equal(f.doc.activeElement, f.tbodyEl.children[1]);
+    assert.equal(f.tbodyEl.children[0].classList.contains('is-active'), false);
+    assert.equal(f.tbodyEl.children[0].tabIndex, -1);
+    assert.equal(f.tbodyEl.children[1].classList.contains('is-active'), true);
+    assert.equal(f.tbodyEl.children[1].tabIndex, 0);
+
+    // PageDown -> last row .is-active, then ArrowUp -> .is-active moves off last row to second-to-last row
+    f.tbodyEl.children[1].dispatchEvent({ type: 'keydown', key: 'PageDown', bubbles: true });
+    const lastIdx = f.tbodyEl.children.length - 1;
+    assert.equal(f.doc.activeElement, f.tbodyEl.children[lastIdx]);
+    assert.equal(f.tbodyEl.children[lastIdx].classList.contains('is-active'), true);
+
+    f.tbodyEl.children[lastIdx].dispatchEvent({ type: 'keydown', key: 'ArrowUp', bubbles: true });
+    assert.equal(f.doc.activeElement, f.tbodyEl.children[lastIdx - 1]);
+    assert.equal(f.tbodyEl.children[lastIdx].classList.contains('is-active'), false, 'ArrowUp must clear .is-active from previous row');
+    assert.equal(f.tbodyEl.children[lastIdx - 1].classList.contains('is-active'), true);
+    assert.equal(f.tbodyEl.children[lastIdx - 1].tabIndex, 0);
+
+    // Home -> Row 0 focused, ArrowUp -> back to QBE and clears .is-active from Row 0
+    f.tbodyEl.children[lastIdx - 1].dispatchEvent({ type: 'keydown', key: 'Home', bubbles: true });
+    assert.equal(f.doc.activeElement, f.tbodyEl.children[0]);
+    f.tbodyEl.children[0].dispatchEvent({ type: 'keydown', key: 'ArrowUp', bubbles: true });
+    assert.equal(f.doc.activeElement, qbeMat);
+    assert.equal(f.tbodyEl.children[0].classList.contains('is-active'), false, 'Returning to QBE clears .is-active from unselected row');
+    assert.equal(f.tbodyEl.children[0].tabIndex, 0, 'Row 0 remains tabbable entry point when no row is active');
+
+    // Select Row 2 -> go to Last window -> press Home (activeIndex=0, Row 2 checked) -> uncheck Row 2's checkbox -> focus MUST stay on Row 2's checkbox!
+    f.tbodyEl.children[2].dispatchEvent({ type: 'click', bubbles: true });
+    const railLast = f.zoomDialogEl.querySelector('[data-lookup-rail-nav="last"]');
+    railLast.dispatchEvent({ type: 'click', bubbles: true });
+    f.tbodyEl.children[0].focus();
+    f.tbodyEl.children[0].dispatchEvent({ type: 'keydown', key: 'Home', bubbles: true });
+    assert.equal(f.tbodyEl.children[0].classList.contains('is-active'), true);
+    assert.equal(f.tbodyEl.children[2].querySelector('input[type="checkbox"]').checked, true);
+
+    const row2Cb = f.tbodyEl.children[2].querySelector('input[type="checkbox"]');
+    row2Cb.focus();
+    row2Cb.checked = false;
+    row2Cb.dispatchEvent({ type: 'change', bubbles: true });
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+    assert.equal(
+        f.tbodyEl.children[2].contains(f.doc.activeElement),
+        true,
+        'Unchecking Row 2 checkbox after Home must preserve focus on Row 2 checkbox, not teleport to Row 0',
+    );
+    assert.equal(f.doc.activeElement, f.tbodyEl.children[2].querySelector('input[type="checkbox"]'));
+    navSession.close();
+
+    // 4. Non-filterable columns (no QBE inputs): initial focus lands on Row 0 (not disabled OK), with zero rows checked
+    const noQbeSession = openSearchZoomModal({
+        dialogEl: f.zoomDialogEl,
+        title: 'Static Codes',
+        fieldKey: 'code',
+        doc: f.doc,
+        win: {},
+        fetchItems: async () => ({
+            columns: [{ key: 'code', label: 'Code', filterable: false }],
+            rows: [
+                { value: 'A1', cells: { code: 'A1' } },
+                { value: 'B2', cells: { code: 'B2' } },
+            ],
+        }),
+        onPick: () => {},
+    });
+    await flushMicrotasks();
+    assert.equal(f.okBtn.getAttribute('aria-disabled'), 'true');
+    assert.equal(f.doc.activeElement, f.tbodyEl.children[0], 'Initial focus without QBE must land on first row, not disabled OK button');
+    assert.equal(f.tbodyEl.querySelectorAll('input[type="checkbox"]').every((cb) => cb.checked === false), true);
+    noQbeSession.close();
 });

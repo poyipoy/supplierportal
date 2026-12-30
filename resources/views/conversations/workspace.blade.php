@@ -142,16 +142,39 @@
                 'date_label' => $label,
                 'messages' => $items->map(function ($msg) use ($viewer, $regionalFormatter): array {
                     if (is_array($msg)) {
+                        $msgType = $msg['type'] ?? 'text';
+                        $msgSenderId = $msg['sender_id'] ?? null;
                         if (empty($msg['time']) && ! empty($msg['created_at'])) {
                             $msg['time'] = $regionalFormatter->chatTimestamp($msg['created_at']);
+                        }
+                        if (empty($msg['time_short']) && ! empty($msg['created_at'])) {
+                            $msg['time_short'] = $regionalFormatter->chatTimeShort($msg['created_at']);
+                        }
+                        if (empty($msg['sender_key'])) {
+                            $msg['sender_key'] = $msgType === 'system'
+                                ? 'system'
+                                : ($msgSenderId ? substr(hash('sha256', 'msg-sender:'.$msgSenderId), 0, 12) : 'unknown');
+                        }
+                        if (! array_key_exists('is_read', $msg)) {
+                            $msg['is_read'] = $msgType !== 'system'
+                                && (int) ($msgSenderId ?? 0) === (int) ($viewer?->id ?? -1)
+                                && ! empty($msg['read_at']);
+                        }
+                        if (empty($msg['read_at_display']) && ! empty($msg['read_at'])) {
+                            $msg['read_at_display'] = $regionalFormatter->chatTimestamp($msg['read_at']);
                         }
 
                         return $msg;
                     }
 
+                    $senderKey = $msg->type === 'system'
+                        ? 'system'
+                        : ($msg->sender_id ? substr(hash('sha256', 'msg-sender:'.$msg->sender_id), 0, 12) : 'unknown');
+
                     return [
                         'id' => $msg->id,
                         'sender_id' => $msg->sender_id,
+                        'sender_key' => $senderKey,
                         'sender_name' => $msg->type === 'system' ? __('negotiation_workspace.timeline.system_sender') : ($msg->sender?->name ?? __('negotiation_workspace.timeline.system_sender')),
                         'sender_avatar_url' => ($msg->type === 'system' || ! $msg->sender) ? null : $msg->sender->avatarUrlForPeer($viewer),
                         'body' => $msg->body,
@@ -161,6 +184,10 @@
                         'negotiation_offer_version_id' => $msg->negotiation_offer_version_id,
                         'created_at' => $msg->created_at?->toIso8601String(),
                         'time' => $msg->created_at ? $regionalFormatter->chatTimestamp($msg->created_at) : '',
+                        'time_short' => $msg->created_at ? $regionalFormatter->chatTimeShort($msg->created_at) : '',
+                        'is_read' => $msg->type !== 'system' && (int) ($msg->sender_id ?? 0) === (int) ($viewer?->id ?? -1) && $msg->read_at !== null,
+                        'read_at' => $msg->read_at?->toIso8601String(),
+                        'read_at_display' => $msg->read_at ? $regionalFormatter->chatTimestamp($msg->read_at) : null,
                         'attachments' => $msg->attachments->map(fn ($attachment) => [
                             'name' => $attachment->file_name,
                             'url' => route('attachments.show', $attachment, absolute: false),
@@ -286,6 +313,10 @@
         'labels' => [
             'internalNote' => __('negotiation_workspace.timeline.internal_badge'),
             'systemSender' => __('negotiation_workspace.timeline.system_sender'),
+            'youBadge' => __('negotiation_workspace.timeline.you_badge'),
+            'readReceiptSent' => __('js.chat.sent_unread'),
+            'readReceiptRead' => __('js.chat.read'),
+            'readReceiptReadAt' => __('js.chat.read_at'),
             'signal' => __('negotiation_workspace.states.sync_signal'),
             'poll' => __('negotiation_workspace.states.sync_poll'),
             'syncConnecting' => __('negotiation_workspace.states.sync_connecting'),
@@ -306,6 +337,7 @@
             ],
             'compare' => [
                 'locale' => app()->getLocale(),
+                'title' => __('negotiation_workspace.mounts.comparison_title'),
                 'unchanged' => __('negotiation_workspace.compare.unchanged'),
                 'added' => __('negotiation_workspace.compare.added'),
                 'removed' => __('negotiation_workspace.compare.removed'),
@@ -363,6 +395,7 @@
                 'close' => __('negotiation_workspace.dialogs.close'),
                 'retry' => __('negotiation_workspace.dialogs.retry'),
                 'submitting' => __('negotiation_workspace.dialogs.submitting'),
+                'offerContext' => __('negotiation_workspace.dialogs.offer_context'),
                 'actionRejected' => __('negotiation_workspace.dialogs.action_rejected'),
                 'summaryVersion' => __('negotiation_workspace.dialogs.summary_version'),
                 'summaryTotal' => __('negotiation_workspace.dialogs.summary_total'),
@@ -401,17 +434,25 @@
                 'confirmWithdraw' => __('negotiation_workspace.dialogs.confirm_withdraw'),
                 'titles' => __('negotiation_workspace.dialogs.titles'),
             ],
-            'composer' => [
+            'composer' => array_filter([
                 'channelLegend' => __('negotiation_workspace.mounts.channel_group_label'),
                 'toPartner' => __('negotiation_workspace.composer.to_partner'),
-                'internalOption' => __('negotiation_workspace.composer.internal_option'),
-                'internalBanner' => __('negotiation_workspace.composer.internal_banner'),
+                'internalOption' => $isBuyerSide ? __('negotiation_workspace.composer.internal_option') : null,
+                'internalShort' => $isBuyerSide ? __('negotiation_workspace.composer.internal_short') : null,
+                'internalBanner' => $isBuyerSide ? __('negotiation_workspace.composer.internal_banner') : null,
+                'internalToggleHint' => $isBuyerSide ? __('negotiation_workspace.composer.internal_toggle_hint') : null,
+                'internalToggleActiveHint' => $isBuyerSide ? __('negotiation_workspace.composer.internal_toggle_active_hint') : null,
                 'sendExternal' => __('negotiation_workspace.composer.send_external'),
-                'saveInternal' => __('negotiation_workspace.composer.save_internal'),
+                'saveInternal' => $isBuyerSide ? __('negotiation_workspace.composer.save_internal') : null,
                 'messageLabel' => __('negotiation_workspace.composer.message_label'),
                 'placeholderExternal' => __('negotiation_workspace.composer.placeholder_external'),
-                'placeholderInternal' => __('negotiation_workspace.composer.placeholder_internal'),
+                'placeholderExternalPartner' => __('negotiation_workspace.composer.placeholder_external_partner'),
+                'placeholderInternal' => $isBuyerSide ? __('negotiation_workspace.composer.placeholder_internal') : null,
                 'attachFiles' => __('negotiation_workspace.composer.attach_files'),
+                'attachShort' => __('negotiation_workspace.composer.attach_short'),
+                'filesAttached' => __('negotiation_workspace.composer.files_attached'),
+                'shortcutHint' => __('negotiation_workspace.composer.shortcut_hint'),
+                'submitTooltip' => __('negotiation_workspace.composer.submit_tooltip'),
                 'removeFile' => __('negotiation_workspace.composer.remove_file'),
                 'sending' => __('negotiation_workspace.composer.sending'),
                 'notSent' => __('negotiation_workspace.composer.not_sent'),
@@ -419,7 +460,7 @@
                 'fileTooLarge' => __('negotiation_workspace.composer.file_too_large'),
                 'tooManyFiles' => __('negotiation_workspace.composer.too_many_files'),
                 'readOnly' => __('negotiation_workspace.composer.read_only'),
-            ],
+            ], fn ($v) => $v !== null),
             'participants' => $isBuyerSide ? [
                 'title' => __('negotiation_workspace.mounts.participants_title'),
                 'empty' => __('negotiation_workspace.mounts.participants_empty'),
@@ -474,6 +515,9 @@
                 'viewInChat' => __('negotiation_workspace.attachments.view_in_chat'),
                 'noAttachments' => __('negotiation_workspace.attachments.empty'),
                 'emptyTitle' => __('negotiation_workspace.attachments.empty_title'),
+                'loading' => __('negotiation_workspace.attachments.loading'),
+                'attachmentsError' => __('negotiation_workspace.attachments.error'),
+                'retry' => __('negotiation_workspace.dialogs.retry'),
                 'colName' => __('negotiation_workspace.attachments.col_name'),
                 'colType' => __('negotiation_workspace.attachments.col_type'),
                 'colSize' => __('negotiation_workspace.attachments.col_size'),
@@ -492,6 +536,7 @@
 <x-ui.record-workspace
     id="negotiation-ws"
     :storage-key="'negotiation.'.$convKey"
+    :default-ratio="30"
     :bottom-tabs="$bottomTabs"
     :bottom-active="$bottomActive"
     :bottom-tabs-label="__('negotiation_workspace.tabs_label')"
@@ -501,14 +546,15 @@
 >
     <x-slot:header>
         <x-ui.page-header
-            variant="band"
+            variant="toolbar"
+            menu-id="neg-actions-menu"
             :title="$chatContext['title'] ?? $conversation->context_label ?? $convKey"
             :eyebrow="$isPurchaseOrder ? __('negotiation_workspace.eyebrow_po') : __('negotiation_workspace.eyebrow_pr')"
             :description="$chatContext['subtitle'] ?? __('negotiation_workspace.summary_fallback')"
         >
             <x-slot:status>
-                <span class="tw:inline-flex tw:flex-wrap tw:items-center tw:gap-2">
-                    <x-ui.status-chip :tone="$statusTone" size="md" data-negotiation-status-badge>
+                <span class="tw:inline-flex tw:flex-wrap tw:items-center tw:gap-1.5">
+                    <x-ui.status-chip :tone="$statusTone" size="sm" data-negotiation-status-badge>
                         {{ $statusLabel }}
                     </x-ui.status-chip>
                     @if($offerVersion !== null)
@@ -518,34 +564,48 @@
                     @endif
                 </span>
             </x-slot:status>
-            <x-slot:actions>
-                @if($thread && $viewer?->can('evidence', $thread))
-                    <form action="{{ route('negotiations.evidence.store', $thread) }}" method="POST" class="neg-evidence-form">
-                        @csrf
-                        @if($isBuyerSide)
-                            <label class="neg-evidence-toggle" for="negEvidenceInternal">
-                                <input id="negEvidenceInternal" type="checkbox" name="include_internal" value="1" class="ui-check">
-                                <span>{{ __('negotiation.include_internal') }}</span>
-                            </label>
-                        @endif
-                        <x-ui.button type="submit" variant="outline" size="sm" class="tw:shrink-0">
-                            <x-slot:leading><x-ui.icon name="download" size="sm" /></x-slot:leading>
-                            {{ __('negotiation.evidence') }}
-                        </x-ui.button>
-                    </form>
+            <x-slot:references>
+                @if(!empty($chatContext['url']))
+                    <x-ui.grid-command-item icon="external-link" :href="$chatContext['url']">
+                        {{ __('negotiation_workspace.summary.open_reference') }}
+                    </x-ui.grid-command-item>
                 @endif
+            </x-slot:references>
+            <x-slot:menu>
+                @if($thread && $viewer?->can('evidence', $thread))
+                    <li role="none">
+                        <button
+                            type="submit"
+                            form="negEvidenceFormExternal"
+                            role="menuitem"
+                            class="dropdown-item ui-ag-command-item"
+                        >
+                            <x-ui.icon name="download" size="xs" aria-hidden="true" />
+                            <span class="ui-ag-command-item__label">{{ __('negotiation_workspace.evidence.export_external') }}</span>
+                        </button>
+                    </li>
+                    @if($isBuyerSide)
+                        <li role="none">
+                            <button
+                                type="submit"
+                                form="negEvidenceFormInternal"
+                                role="menuitem"
+                                class="dropdown-item ui-ag-command-item"
+                            >
+                                <x-ui.icon name="lock" size="xs" aria-hidden="true" />
+                                <span class="ui-ag-command-item__label">{{ __('negotiation_workspace.evidence.export_with_internal') }}</span>
+                            </button>
+                        </li>
+                    @endif
+                @endif
+            </x-slot:menu>
+            <x-slot:actions>
                 <x-ui.button :href="$backUrl" variant="outline" size="sm">
                     <x-slot:leading><x-ui.icon name="arrow-left" size="sm" /></x-slot:leading>
                     {{ __('negotiation_workspace.back_to_list') }}
                 </x-ui.button>
-                @if(!empty($chatContext['url']))
-                    <x-ui.button :href="$chatContext['url']" variant="outline" size="sm">
-                        <x-slot:leading><x-ui.icon name="external-link" size="sm" /></x-slot:leading>
-                        {{ __('negotiation_workspace.summary.reference') }}
-                    </x-ui.button>
-                @endif
                 <div
-                    class="tw:inline-flex tw:flex-wrap tw:items-center tw:gap-2"
+                    class="tw:inline-flex tw:flex-wrap tw:items-center tw:gap-1.5"
                     role="region"
                     aria-label="{{ __('negotiation_workspace.mounts.actions_region') }}"
                     data-negotiation-actions-mount
@@ -575,24 +635,29 @@
                         <span data-negotiation-current-field="currency">{{ $state['current']['currency'] }}</span>
                     </x-ui.record-field>
                     <x-ui.record-field :label="__('purchasing.copy.total_quotation')" :numeric="true">
-                        <span class="ui-tabular-nums" data-negotiation-current-field="total_amount_display">{{ $state['current']['total_amount_display'] ?? $state['current']['total_amount'] ?? '—' }}</span>
+                        <span class="ui-tabular-nums" data-negotiation-current-field="total_amount_display">{{ $state['current']['total_amount_display'] ?? $state['current']['total_amount'] ?? '-' }}</span>
                     </x-ui.record-field>
                     <x-ui.record-field :label="__('purchasing.copy.total_idr')" :numeric="true">
-                        <span class="ui-tabular-nums" data-negotiation-current-field="total_amount_idr_display">{{ $state['current']['total_amount_idr_display'] ?? $state['current']['total_amount_idr'] ?? '—' }}</span>
+                        <span class="ui-tabular-nums" data-negotiation-current-field="total_amount_idr_display">{{ $state['current']['total_amount_idr_display'] ?? $state['current']['total_amount_idr'] ?? '-' }}</span>
                     </x-ui.record-field>
                     <x-ui.record-field :label="__('negotiation_workspace.summary.payment_terms')">
-                        <span data-negotiation-current-field="payment_terms">{{ $state['current']['payment_terms'] ?? '—' }}</span>
+                        <span data-negotiation-current-field="payment_terms">{{ $state['current']['payment_terms'] ?? '-' }}</span>
                     </x-ui.record-field>
                     <x-ui.record-field :label="__('purchasing.copy.estimated_delivery')">
-                        <span data-negotiation-current-field="estimated_delivery_display">{{ $state['current']['estimated_delivery_display'] ?? '—' }}</span>
+                        <span data-negotiation-current-field="estimated_delivery_display">{{ $state['current']['estimated_delivery_display'] ?? '-' }}</span>
                     </x-ui.record-field>
                     <x-ui.record-field :label="__('purchasing.copy.valid_until')">
-                        <span data-negotiation-current-field="validity_period_display">{{ $state['current']['validity_period_display'] ?? '—' }}</span>
+                        <span data-negotiation-current-field="validity_period_display">{{ $state['current']['validity_period_display'] ?? '-' }}</span>
                     </x-ui.record-field>
                 @endif
             </x-ui.record-fields>
 
             <x-ui.record-fields :title="__('common.record_workspace.group_control')">
+                <x-ui.record-field :label="__('negotiation_workspace.summary.status')">
+                    <x-ui.status-chip :tone="$statusTone" size="sm" data-negotiation-status-badge>
+                        {{ $statusLabel }}
+                    </x-ui.status-chip>
+                </x-ui.record-field>
                 <x-ui.record-field :label="__('negotiation_workspace.summary.turn')">
                     <span data-negotiation-turn>{{ $turnLabel }}</span>
                 </x-ui.record-field>
@@ -668,12 +733,25 @@
                         : __('negotiation_workspace.states.sync_poll');
                 @endphp
                 <div class="neg-ws__sync-group">
-                    <span class="neg-ws__sync-pill" data-negotiation-sync-status data-sync-state="{{ $initialSyncState }}" title="{{ $initialSyncLabel }}">
-                        <span class="neg-ws__sync-dot" aria-hidden="true"></span>
+                    <span
+                        class="neg-ws__sync-status"
+                        data-negotiation-sync-status
+                        data-sync-state="{{ $initialSyncState }}"
+                        data-ui-tooltip="{{ $initialSyncLabel }}"
+                    >
+                        <span class="neg-ws__sync-icon" data-negotiation-sync-icon data-sync-icon="clock" aria-hidden="true">
+                            <x-ui.icon name="clock" size="xs" />
+                        </span>
                         <span data-negotiation-sync-label>{{ $initialSyncLabel }}</span>
                     </span>
-                    <button type="button" class="neg-ws__sync-refresh ui-focus-ring" data-negotiation-sync-now aria-label="{{ __('negotiation_workspace.states.sync_now') }}" title="{{ __('negotiation_workspace.states.sync_now') }}">
-                        <x-ui.icon name="refresh-cw" size="xs" />
+                    <button
+                        type="button"
+                        class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring neg-ws__sync-refresh"
+                        data-negotiation-sync-now
+                        aria-label="{{ __('negotiation_workspace.states.sync_now') }}"
+                        data-ui-tooltip="{{ __('negotiation_workspace.states.sync_now') }}"
+                    >
+                        <x-ui.icon name="refresh-cw" size="xs" aria-hidden="true" />
                     </button>
                     <span class="tw:sr-only" role="status" aria-live="polite" aria-atomic="true" data-negotiation-sync-announce></span>
                 </div>
@@ -721,112 +799,207 @@
                                     <time datetime="{{ $group['date_key'] }}">{{ $group['date_label'] }}</time>
                                 </div>
                                 <ol class="neg-timeline-day-messages">
+                                    @php
+                                        $prevGroupSignature = null;
+                                    @endphp
                                     @foreach($group['messages'] as $msg)
                                         @php
                                             $msgVisibility = $msg['visibility'] ?? 'external';
                                         @endphp
                                         @continue($isSupplierSide && $msgVisibility === 'internal')
                                         @php
+                                            $msgType = $msg['type'] ?? 'text';
+                                            $isSystem = $msgType === 'system';
                                             $isInternalNote = $isBuyerSide && $msgVisibility === 'internal';
-                                            $isOwn = (int) ($msg['sender_id'] ?? 0) === (int) ($viewer?->id ?? -1);
+                                            $isOwn = ! $isSystem && (int) ($msg['sender_id'] ?? 0) === (int) ($viewer?->id ?? -1);
+                                            $senderName = $msg['sender_name'] ?? __('negotiation_workspace.timeline.system_sender');
+                                            $senderKey = $msg['sender_key'] ?? ($isSystem ? 'system' : $senderName);
                                             $linkedVersion = ! empty($msg['negotiation_offer_version_id'])
                                                 ? $versionsById->get((int) $msg['negotiation_offer_version_id'])
                                                 : null;
                                             $basisVer = $linkedVersion?->basis_offer_version
                                                 ? $versionsByNumber->get((int) $linkedVersion->basis_offer_version)
                                                 : null;
+                                            $isPureSystem = $isSystem && ! $linkedVersion;
+                                            $groupSignature = ($isSystem || $linkedVersion)
+                                                ? null
+                                                : ($senderKey.'|'.($isOwn ? 'own' : 'other').'|'.$msgVisibility);
+                                            $isGrouped = $groupSignature !== null && $groupSignature === $prevGroupSignature;
+                                            $prevGroupSignature = $groupSignature;
+                                            $fullTime = ! empty($msg['time'])
+                                                ? $msg['time']
+                                                : (! empty($msg['created_at']) ? $regionalFormatter->chatTimestamp($msg['created_at']) : '');
+                                            $shortTime = ! empty($msg['time_short'])
+                                                ? $msg['time_short']
+                                                : (! empty($msg['created_at']) ? $regionalFormatter->chatTimeShort($msg['created_at']) : $fullTime);
+                                            $isRead = ! empty($msg['is_read']);
+                                            $receiptTitle = $isRead
+                                                ? (! empty($msg['read_at_display'])
+                                                    ? __('js.chat.read_at', ['time' => $msg['read_at_display']])
+                                                    : __('js.chat.read'))
+                                                : __('js.chat.sent_unread');
                                         @endphp
                                         <li
                                             @class([
                                                 'neg-msg-card',
-                                                'neg-msg-card--own' => $isOwn && ! $isInternalNote,
+                                                'neg-msg-card--own' => $isOwn,
+                                                'neg-msg-card--other' => ! $isOwn && ! $isPureSystem,
+                                                'neg-msg-card--system' => $isPureSystem,
                                                 'neg-msg-card--internal' => $isInternalNote,
+                                                'neg-msg-card--grouped' => $isGrouped,
+                                                'neg-msg-card--has-offer' => (bool) $linkedVersion,
                                             ])
                                             data-message-id="{{ $msg['id'] ?? '' }}"
+                                            data-sender-key="{{ $senderKey }}"
+                                            data-side="{{ $isPureSystem ? 'system' : ($isOwn ? 'own' : 'other') }}"
+                                            data-visibility="{{ $msgVisibility }}"
+                                            data-msg-type="{{ $msgType }}"
+                                            @if($linkedVersion) data-has-offer="1" @endif
                                         >
-                                            <div class="neg-msg-card__meta">
-                                                <div class="neg-msg-card__sender-group">
-                                                    @if(($msg['type'] ?? 'text') !== 'system')
-                                                        <x-ui.avatar :name="$msg['sender_name'] ?? __('negotiation_workspace.timeline.system_sender')" :src="$msg['sender_avatar_url'] ?? null" size="xs" />
+                                            @if($isPureSystem)
+                                                <div class="neg-msg-system-pill">
+                                                    <span class="tw:sr-only">{{ __('negotiation_workspace.timeline.system_sender') }}</span>
+                                                    <p class="neg-msg-card__body">{{ $msg['body'] ?? '' }}</p>
+                                                    @if(!empty($msg['created_at']) || $fullTime !== '')
+                                                        <time
+                                                            class="neg-msg-card__time ui-tabular-nums"
+                                                            @if(!empty($msg['created_at'])) datetime="{{ $msg['created_at'] }}" @endif
+                                                            @if($fullTime !== '') data-ui-tooltip="{{ $fullTime }}" aria-label="{{ $fullTime }}" @endif
+                                                        >{{ $shortTime }}</time>
                                                     @endif
-                                                    <span class="neg-msg-card__sender">{{ $msg['sender_name'] ?? __('negotiation_workspace.timeline.system_sender') }}</span>
-                                                    @if($isInternalNote)
-                                                        <span class="neg-msg-card__internal-label">
-                                                            <x-ui.icon name="lock" size="xs" />
-                                                            <span>{{ __('negotiation_workspace.timeline.internal_badge') }}</span>
-                                                        </span>
+                                                    @if(!empty($msg['attachments']))
+                                                        <div class="neg-msg-attachments">
+                                                            @foreach($msg['attachments'] as $attachment)
+                                                                <a class="neg-msg-att-link ui-focus-ring" href="{{ $attachment['url'] }}">
+                                                                    <x-ui.icon name="paperclip" size="xs" />
+                                                                    <span class="neg-msg-att-link__name">{{ $attachment['name'] }}</span>
+                                                                </a>
+                                                            @endforeach
+                                                        </div>
                                                     @endif
                                                 </div>
-                                                @if(!empty($msg['created_at']) || !empty($msg['time']))
-                                                    <time class="neg-msg-card__time ui-tabular-nums" @if(!empty($msg['created_at'])) datetime="{{ $msg['created_at'] }}" @endif>
-                                                        {{ !empty($msg['time']) ? $msg['time'] : $regionalFormatter->chatTimestamp($msg['created_at']) }}
-                                                    </time>
-                                                @endif
-                                            </div>
-                                            <p class="neg-msg-card__body">{{ $msg['body'] ?? '' }}</p>
-
-                                            @if($linkedVersion)
-                                                <div class="neg-offer-card" data-negotiation-offer-card="{{ $linkedVersion->offer_version }}">
-                                                    <div class="neg-offer-card__head">
-                                                        <strong class="neg-offer-card__title">
-                                                            @if($linkedVersion->kind === 'counter')
-                                                                {{ __('negotiation_workspace.compare.counter_title', ['version' => $linkedVersion->offer_version]) }}
-                                                            @elseif($linkedVersion->kind === 'counter_accepted')
-                                                                {{ __('negotiation_workspace.compare.counter_accepted_title', ['version' => $linkedVersion->offer_version]) }}
-                                                            @elseif($linkedVersion->kind === 'offer_held')
-                                                                {{ __('negotiation_workspace.compare.offer_held_title', ['version' => $linkedVersion->offer_version]) }}
-                                                            @elseif($linkedVersion->kind === 'baseline')
-                                                                {{ __('negotiation_workspace.compare.baseline_title', ['version' => $linkedVersion->offer_version]) }}
-                                                            @else
-                                                                {{ __('negotiation_workspace.compare.offer_title', ['version' => $linkedVersion->offer_version]) }}
-                                                            @endif
-                                                        </strong>
-                                                        @if($linkedVersion->kind === 'baseline')
-                                                            <span class="neg-offer-card__badge">{{ __('negotiation.baseline') }}</span>
-                                                        @endif
+                                            @else
+                                                @if(! $isOwn)
+                                                    <div class="neg-msg-card__avatar-col" aria-hidden="true">
+                                                        <span class="neg-msg-card__avatar-visual" @if($isGrouped) hidden @endif>
+                                                            <x-ui.avatar :name="$senderName" :src="$msg['sender_avatar_url'] ?? null" size="xs" />
+                                                        </span>
                                                     </div>
-                                                    <dl class="neg-offer-card__metrics">
-                                                        @if($basisVer)
-                                                            <div class="neg-offer-card__metric">
-                                                                <dt class="neg-offer-card__metric-label">{{ __('negotiation_workspace.compare.previous_total') }}</dt>
-                                                                <dd class="neg-offer-card__metric-value ui-tabular-nums">{{ $basisVer->currency }} {{ $regionalFormatter->number($basisVer->total_amount) }}</dd>
+                                                @endif
+                                                <div class="neg-msg-card__bubble">
+                                                    @if($isOwn)
+                                                        <span class="tw:sr-only">{{ $senderName }} ({{ __('negotiation_workspace.timeline.you_badge') }})</span>
+                                                        @if($isInternalNote)
+                                                            <div class="neg-msg-card__meta neg-msg-card__header-visible" @if($isGrouped) hidden @endif>
+                                                                <span class="neg-msg-card__internal-label">
+                                                                    <x-ui.icon name="lock" size="xs" />
+                                                                    <span>{{ __('negotiation_workspace.timeline.internal_badge') }}</span>
+                                                                </span>
                                                             </div>
                                                         @endif
-                                                        <div class="neg-offer-card__metric">
-                                                            <dt class="neg-offer-card__metric-label">{{ __('negotiation_workspace.compare.new_total') }}</dt>
-                                                            <dd class="neg-offer-card__metric-value neg-offer-card__metric-value--new ui-tabular-nums">{{ $linkedVersion->currency }} {{ $regionalFormatter->number($linkedVersion->total_amount) }}</dd>
-                                                        </div>
-                                                    </dl>
-                                                    @if($basisVer && $basisVer->offer_version !== $linkedVersion->offer_version)
-                                                        <div class="neg-offer-card__footer">
-                                                            @if($linkedVersion->response_due_date)
-                                                                <span class="neg-offer-card__meta-text ui-tabular-nums">
-                                                                    {{ __('negotiation_workspace.compare.due_label', ['date' => $linkedVersion->response_due_date->toDateString()]) }}
+                                                    @else
+                                                        <span class="tw:sr-only">{{ $senderName }}</span>
+                                                        <div class="neg-msg-card__meta neg-msg-card__header-visible" @if($isGrouped && ! $isInternalNote) hidden @endif>
+                                                            <span class="neg-msg-card__sender">{{ $senderName }}</span>
+                                                            @if($isInternalNote)
+                                                                <span class="neg-msg-card__internal-label">
+                                                                    <x-ui.icon name="lock" size="xs" />
+                                                                    <span>{{ __('negotiation_workspace.timeline.internal_badge') }}</span>
                                                                 </span>
                                                             @endif
-                                                            <button
-                                                                type="button"
-                                                                class="neg-offer-card__compare-btn ui-focus-ring"
-                                                                data-negotiation-compare-jump
-                                                                data-compare-from="{{ $basisVer->offer_version }}"
-                                                                data-compare-to="{{ $linkedVersion->offer_version }}"
-                                                            >
-                                                                <x-ui.icon name="git-compare-arrows" size="xs" />
-                                                                <span>{{ __('negotiation_workspace.compare.compare_with', ['version' => $basisVer->offer_version]) }}</span>
-                                                            </button>
                                                         </div>
                                                     @endif
-                                                </div>
-                                            @endif
 
-                                            @if(!empty($msg['attachments']))
-                                                <div class="neg-msg-attachments">
-                                                    @foreach($msg['attachments'] as $attachment)
-                                                        <a class="neg-msg-att-link ui-focus-ring" href="{{ $attachment['url'] }}">
-                                                            <x-ui.icon name="paperclip" size="xs" />
-                                                            <span>{{ $attachment['name'] }}</span>
-                                                        </a>
-                                                    @endforeach
+                                                    @if(($msg['body'] ?? '') !== '')
+                                                        <p class="neg-msg-card__body">{{ $msg['body'] }}</p>
+                                                    @endif
+
+                                                    @if($linkedVersion)
+                                                        <div class="neg-offer-card" data-negotiation-offer-card="{{ $linkedVersion->offer_version }}">
+                                                            <div class="neg-offer-card__head">
+                                                                <strong class="neg-offer-card__title">
+                                                                    @if($linkedVersion->kind === 'counter')
+                                                                        {{ __('negotiation_workspace.compare.counter_title', ['version' => $linkedVersion->offer_version]) }}
+                                                                    @elseif($linkedVersion->kind === 'counter_accepted')
+                                                                        {{ __('negotiation_workspace.compare.counter_accepted_title', ['version' => $linkedVersion->offer_version]) }}
+                                                                    @elseif($linkedVersion->kind === 'offer_held')
+                                                                        {{ __('negotiation_workspace.compare.offer_held_title', ['version' => $linkedVersion->offer_version]) }}
+                                                                    @elseif($linkedVersion->kind === 'baseline')
+                                                                        {{ __('negotiation_workspace.compare.baseline_title', ['version' => $linkedVersion->offer_version]) }}
+                                                                    @else
+                                                                        {{ __('negotiation_workspace.compare.offer_title', ['version' => $linkedVersion->offer_version]) }}
+                                                                    @endif
+                                                                </strong>
+                                                                @if($linkedVersion->kind === 'baseline')
+                                                                    <span class="neg-offer-card__badge">{{ __('negotiation.baseline') }}</span>
+                                                                @endif
+                                                            </div>
+                                                            <dl class="neg-offer-card__metrics">
+                                                                @if($basisVer)
+                                                                    <div class="neg-offer-card__metric">
+                                                                        <dt class="neg-offer-card__metric-label">{{ __('negotiation_workspace.compare.previous_total') }}</dt>
+                                                                        <dd class="neg-offer-card__metric-value ui-tabular-nums">{{ $basisVer->currency }} {{ $regionalFormatter->number($basisVer->total_amount) }}</dd>
+                                                                    </div>
+                                                                @endif
+                                                                <div class="neg-offer-card__metric">
+                                                                    <dt class="neg-offer-card__metric-label">{{ __('negotiation_workspace.compare.new_total') }}</dt>
+                                                                    <dd class="neg-offer-card__metric-value neg-offer-card__metric-value--new ui-tabular-nums">{{ $linkedVersion->currency }} {{ $regionalFormatter->number($linkedVersion->total_amount) }}</dd>
+                                                                </div>
+                                                            </dl>
+                                                            @if($basisVer && $basisVer->offer_version !== $linkedVersion->offer_version)
+                                                                <div class="neg-offer-card__footer">
+                                                                    @if($linkedVersion->response_due_date)
+                                                                        <span class="neg-offer-card__meta-text ui-tabular-nums">
+                                                                            {{ __('negotiation_workspace.compare.due_label', ['date' => $regionalFormatter->date($linkedVersion->response_due_date, 'human')]) }}
+                                                                        </span>
+                                                                    @endif
+                                                                    <button
+                                                                        type="button"
+                                                                        class="ui-button ui-button--outline-primary ui-button--sm neg-offer-card__compare-btn ui-focus-ring"
+                                                                        data-negotiation-compare-jump
+                                                                        data-compare-from="{{ $basisVer->offer_version }}"
+                                                                        data-compare-to="{{ $linkedVersion->offer_version }}"
+                                                                    >
+                                                                        <x-ui.icon name="git-compare-arrows" size="xs" />
+                                                                        <span>{{ __('negotiation_workspace.compare.compare_with', ['version' => $basisVer->offer_version]) }}</span>
+                                                                    </button>
+                                                                </div>
+                                                            @endif
+                                                        </div>
+                                                    @endif
+
+                                                    @if(!empty($msg['attachments']))
+                                                        <div class="neg-msg-attachments">
+                                                            @foreach($msg['attachments'] as $attachment)
+                                                                <a class="neg-msg-att-link ui-focus-ring" href="{{ $attachment['url'] }}">
+                                                                    <x-ui.icon name="paperclip" size="xs" />
+                                                                    <span class="neg-msg-att-link__name">{{ $attachment['name'] }}</span>
+                                                                </a>
+                                                            @endforeach
+                                                        </div>
+                                                    @endif
+
+                                                    @if(!empty($msg['created_at']) || $fullTime !== '' || ($isOwn && ! $isInternalNote && ! $isSystem))
+                                                        <div class="neg-msg-card__footer">
+                                                            @if(!empty($msg['created_at']) || $fullTime !== '')
+                                                                <time
+                                                                    class="neg-msg-card__time ui-tabular-nums"
+                                                                    @if(!empty($msg['created_at'])) datetime="{{ $msg['created_at'] }}" @endif
+                                                                    @if($fullTime !== '') data-ui-tooltip="{{ $fullTime }}" aria-label="{{ $fullTime }}" @endif
+                                                                >{{ $shortTime }}</time>
+                                                            @endif
+                                                            @if($isOwn && ! $isInternalNote && ! $isSystem)
+                                                                <span
+                                                                    @class(['neg-msg-card__receipt', 'is-read' => $isRead])
+                                                                    data-read-receipt-id="{{ $msg['id'] ?? '' }}"
+                                                                    data-ui-tooltip="{{ $receiptTitle }}"
+                                                                    aria-label="{{ $receiptTitle }}"
+                                                                >
+                                                                    <x-ui.icon name="check-check" size="xs" />
+                                                                </span>
+                                                            @endif
+                                                        </div>
+                                                    @endif
                                                 </div>
                                             @endif
                                         </li>
@@ -860,22 +1033,39 @@
                 data-send-url="{{ $workspaceConfig['sendUrl'] ?? '' }}"
                 data-conversation-id="{{ $convKey }}"
             >
-                @if($isBuyerSide && $canNoteInternal)
-                    <fieldset
-                        class="neg-channel-fieldset"
-                        data-negotiation-channel-switch
-                    >
-                        <legend class="tw:sr-only">{{ __('negotiation_workspace.mounts.channel_group_label') }}</legend>
-                        <label class="neg-channel-radio">
-                            <input type="radio" name="neg_ssr_channel" value="external" data-channel-option="external" checked>
-                            <span>{{ __('negotiation_workspace.composer.to_partner', ['name' => $partnerName]) }}</span>
-                        </label>
-                        <label class="neg-channel-radio">
-                            <input type="radio" name="neg_ssr_channel" value="internal" data-channel-option="internal">
-                            <span>{{ __('negotiation_workspace.composer.internal_option') }}</span>
-                        </label>
-                    </fieldset>
-                @endif
+                <div class="neg-composer">
+                    <div class="neg-composer__shell">
+                        <div class="neg-composer__row">
+                            <span class="neg-composer__file-trigger" aria-hidden="true">
+                                <x-ui.icon name="paperclip" size="md" />
+                            </span>
+                            <span class="neg-composer__textarea neg-composer__textarea--ssr" aria-hidden="true">
+                                {{ $canMessage ? __('negotiation_workspace.composer.placeholder_external_partner', ['name' => $partnerName]) : __('negotiation_workspace.composer.read_only') }}
+                            </span>
+                            <div class="neg-composer__actions">
+                                @if($isBuyerSide && $canNoteInternal)
+                                    <button
+                                        type="button"
+                                        class="neg-channel-toggle ui-focus-ring"
+                                        data-negotiation-channel-switch
+                                        data-channel-option="internal"
+                                        aria-pressed="false"
+                                        disabled
+                                    >
+                                        <x-ui.icon name="lock" size="xs" aria-hidden="true" />
+                                        <span class="neg-channel-toggle__label-full">{{ __('negotiation_workspace.composer.internal_option') }}</span>
+                                        <span class="neg-channel-toggle__label-short">{{ __('negotiation_workspace.composer.internal_short') }}</span>
+                                    </button>
+                                @endif
+                                <button type="button" class="neg-composer__submit ui-focus-ring" disabled aria-label="{{ __('negotiation_workspace.composer.send_external', ['name' => $partnerName]) }}">
+                                    <span class="neg-composer__submit-icon" aria-hidden="true">
+                                        <x-ui.icon name="send" size="sm" />
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
         </x-ui.record-pane>
 
@@ -955,6 +1145,7 @@
                             name="att_from"
                             id="neg-att-filter-from"
                             size="sm"
+                            label-class="neg-att__field-label"
                             :label="__('negotiation_workspace.attachments.filter_from')"
                             :value="request('att_from')"
                         />
@@ -964,6 +1155,7 @@
                             name="att_to"
                             id="neg-att-filter-to"
                             size="sm"
+                            label-class="neg-att__field-label"
                             :label="__('negotiation_workspace.attachments.filter_to')"
                             :value="request('att_to')"
                         />
@@ -1045,6 +1237,44 @@
         @if($threadKey) data-negotiation-id="{{ $threadKey }}" @endif
         hidden
     ></aside>
+
+    @if($thread && $viewer?->can('evidence', $thread))
+        <form
+            id="negEvidenceFormExternal"
+            action="{{ route('negotiations.evidence.store', $thread) }}"
+            method="POST"
+            data-async-export
+            data-track-unsaved="false"
+            data-export-source-count="1"
+            data-export-filtered="false"
+            data-export-source-singular="{{ __('negotiation.evidence') }}"
+            data-export-source-plural="{{ __('negotiation.evidence') }}"
+            data-export-row-label="{{ __('js.export.rows') }}"
+            data-export-row-explanation="{{ __('exports.confirmation.rows_help') }}"
+            hidden
+        >
+            @csrf
+        </form>
+        @if($isBuyerSide)
+            <form
+                id="negEvidenceFormInternal"
+                action="{{ route('negotiations.evidence.store', $thread) }}"
+                method="POST"
+                data-async-export
+                data-track-unsaved="false"
+                data-export-source-count="1"
+                data-export-filtered="false"
+                data-export-source-singular="{{ __('negotiation.evidence') }}"
+                data-export-source-plural="{{ __('negotiation.evidence') }}"
+                data-export-row-label="{{ __('js.export.rows') }}"
+                data-export-row-explanation="{{ __('exports.confirmation.rows_help') }}"
+                hidden
+            >
+                @csrf
+                <input type="hidden" name="include_internal" value="1">
+            </form>
+        @endif
+    @endif
 
     <script type="application/json" data-negotiation-workspace-config>@json($workspaceConfig)</script>
 </x-ui.record-workspace>

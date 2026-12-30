@@ -249,7 +249,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="lineRemoveItemModalTitle">{{ __('finance.drp_ui.remove_title') }}</h2>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                    <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
                 </div>
                 <div class="modal-body">
                     <p class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('finance.drp_ui.remove_help', ['reference' => $item->item_reference]) }}</p>
@@ -276,7 +276,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="lineVoucherModalTitle">{{ __('finance.drp_ui.voucher_issue') }}</h2>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                    <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
                 </div>
                 <div class="modal-body">
                     <div class="tw:mb-3">
@@ -311,7 +311,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="lineFeeModalTitle">{{ __('finance.drp_ui.fee_adjustment') }}</h2>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                    <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
                 </div>
                 <div class="modal-body">
                     <div class="tw:mb-3">

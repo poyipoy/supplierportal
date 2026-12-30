@@ -21,7 +21,7 @@
                 <p id="openOffersEffect" class="tw:m-0 tw:text-ui-sm tw:text-on-surface">{{ __('purchasing.sealed.open_effect', ['count' => $offerCount]) }}</p>
             </div>
             <div class="modal-footer tw:flex tw:flex-wrap tw:justify-end tw:gap-2">
-                <x-ui.button variant="outline" size="sm" data-ui-modal-close autofocus>{{ __('purchasing.copy.cancel') }}</x-ui.button>
+                <x-ui.button variant="ghost" size="sm" data-ui-modal-close autofocus>{{ __('purchasing.copy.cancel') }}</x-ui.button>
                 <x-ui.button type="submit" size="sm">{{ __('purchasing.sealed.open_button') }}</x-ui.button>
             </div>
         </form>

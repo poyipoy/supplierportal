@@ -50,7 +50,7 @@
                     data-profile-avatar-lightbox-trigger
                     aria-label="{{ __('profile.avatar_view_enlarged') }}"
                     data-ui-tooltip="{{ __('profile.avatar_view_enlarged') }}"
-                    class="ui-avatar-trigger ui-focus-ring tw:inline-flex tw:h-16 tw:w-16 tw:shrink-0 tw:items-center tw:justify-center tw:overflow-hidden tw:rounded-ui-full tw:border tw:border-outline-variant tw:bg-secondary-container"
+                    class="ui-avatar-trigger ui-focus-ring tw:inline-flex tw:h-16 tw:w-16 tw:shrink-0 tw:items-center tw:justify-center tw:overflow-hidden tw:rounded-ui-full tw:border tw:border-outline-strong tw:bg-secondary-container"
                     x-on:click="openLightboxFromEvent($event)"
                 >
                     <img x-bind:src="activeAvatarUrl" alt="" class="tw:h-full tw:w-full tw:object-cover">
@@ -100,7 +100,7 @@
                             x-on:change="onFileChange($event)"
                         >
                         <x-ui.button type="button" variant="outline" size="sm" aria-describedby="profile-avatar-help" x-on:click="openPickerFromEvent($event)">
-                            <x-slot:leading><x-ui.icon name="camera" size="xs" /></x-slot:leading>
+                            <x-slot:leading><x-ui.icon name="camera" size="sm" /></x-slot:leading>
                             <span x-text="avatarButtonLabel">{{ $user->hasAvatar() ? __('profile.avatar_change') : __('profile.avatar_choose') }}</span>
                         </x-ui.button>
                     </form>
@@ -116,7 +116,7 @@
                             @csrf
                             @method('DELETE')
                             <x-ui.button type="submit" variant="danger-outline" size="sm">
-                                <x-slot:leading><x-ui.icon name="trash-2" size="xs" /></x-slot:leading>
+                                <x-slot:leading><x-ui.icon name="trash-2" size="sm" /></x-slot:leading>
                                 {{ __('profile.avatar_remove') }}
                             </x-ui.button>
                         </form>
@@ -143,15 +143,13 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2 id="profile-avatar-lightbox-title" class="tw:m-0 tw:text-ui-base tw:font-semibold tw:text-on-surface">{{ __('profile.avatar_title') }}</h2>
-                    <button
-                        type="button"
+                    <x-ui.icon-button
+                        icon="x"
+                        variant="ghost"
+                        size="sm"
+                        :label="__('common.dialog.close')"
                         data-ui-modal-close
-                        class="ui-focus-ring tw:inline-flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-ui-full tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container tw:hover:text-on-surface"
-                        aria-label="{{ __('common.dialog.close') }}"
-                        data-ui-tooltip="{{ __('common.dialog.close') }}"
-                    >
-                        <x-ui.icon name="x" size="sm" />
-                    </button>
+                    />
                 </div>
 
                 <div class="modal-body ui-avatar-lightbox-body">
@@ -199,16 +197,14 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2 id="profile-avatar-crop-title" class="tw:m-0 tw:text-ui-lg tw:font-semibold tw:text-on-surface">{{ __('profile.avatar_crop_title') }}</h2>
-                    <button
-                        type="button"
+                    <x-ui.icon-button
+                        icon="x"
+                        variant="ghost"
+                        size="sm"
+                        :label="__('common.dialog.close')"
                         data-ui-modal-close
-                        class="ui-focus-ring tw:inline-flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-ui-full tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container tw:hover:text-on-surface"
-                        aria-label="{{ __('common.dialog.close') }}"
-                        data-ui-tooltip="{{ __('common.dialog.close') }}"
                         x-bind:disabled="isApplyingCrop"
-                    >
-                        <x-ui.icon name="x" size="sm" />
-                    </button>
+                    />
                 </div>
 
                 <div class="modal-body ui-avatar-crop-body">
@@ -333,7 +329,7 @@
                                 x-bind:disabled="isApplyingCrop"
                             />
                             <x-ui.button type="button" variant="outline" size="sm" x-on:click="resetCrop()" x-bind:disabled="resetDisabled">
-                                <x-slot:leading><x-ui.icon name="refresh-cw" size="xs" /></x-slot:leading>
+                                <x-slot:leading><x-ui.icon name="refresh-cw" size="sm" /></x-slot:leading>
                                 <span>{{ __('profile.avatar_crop_reset') }}</span>
                             </x-ui.button>
                         </div>
@@ -350,7 +346,7 @@
                         <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('profile.avatar_crop_preview') }}</span>
                     </div>
                     <div class="ui-avatar-crop-footer-actions">
-                        <x-ui.button type="button" variant="outline" size="sm" x-on:click="cancelCrop()" x-bind:disabled="isApplyingCrop">
+                        <x-ui.button type="button" variant="ghost" size="sm" x-on:click="cancelCrop()" x-bind:disabled="isApplyingCrop">
                             {{ __('profile.avatar_crop_cancel') }}
                         </x-ui.button>
                         <x-ui.button
@@ -361,7 +357,7 @@
                             x-bind:disabled="isApplyingCrop"
                             x-bind:aria-busy="applyingBusyAttr"
                         >
-                            <x-slot:leading><x-ui.icon name="check" size="xs" /></x-slot:leading>
+                            <x-slot:leading><x-ui.icon name="check" size="sm" /></x-slot:leading>
                             <span x-text="applyButtonLabel">{{ __('profile.avatar_crop_apply') }}</span>
                         </x-ui.button>
                     </div>

@@ -73,6 +73,11 @@ return [
         'autofit_done' => 'Columns auto-fitted.',
         'layout_reset' => 'Table layout reset to default.',
         'csv_exported' => 'Visible rows exported to CSV.',
+        'copy_selected' => 'Copy Checked Rows',
+        'copied_cell' => 'Copied to the clipboard.',
+        'copied_rows' => 'Rows copied to the clipboard: :count.',
+        'copy_select_rows' => 'Check at least one row to copy.',
+        'copy_failed' => 'Could not copy to the clipboard.',
     ],
     'qbe' => [
         'filter_column' => 'Filter :column',
