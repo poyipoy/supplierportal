@@ -31,10 +31,11 @@ export function createMuteToggle({ config, chat }) {
     }
 
     buttonEl.addEventListener('click', async () => {
-        if (!chat.id) return;
+        const conversationId = chat.id;
+        if (!conversationId) return;
         buttonEl.disabled = true;
         try {
-            const response = await fetch(conversationUrl(urls.mute, chat.id), {
+            const response = await fetch(conversationUrl(urls.mute, conversationId), {
                 method: muted ? 'DELETE' : 'POST',
                 headers: {
                     'X-CSRF-TOKEN': csrfToken(),
@@ -42,7 +43,9 @@ export function createMuteToggle({ config, chat }) {
                     'Content-Type': 'application/json',
                 },
             });
-            if (response.ok) render(Boolean((await response.json()).muted));
+            if (!response.ok) return;
+            const { muted: isMuted } = await response.json();
+            if (chat.id === conversationId) render(Boolean(isMuted));
         } catch (error) {
             window.AdasiDebug?.error('Failed to toggle mute state', error);
         } finally {

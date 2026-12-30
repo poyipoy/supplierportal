@@ -408,6 +408,20 @@ test('muting asks for the opposite of the current state', async (t) => {
     assert.deepEqual(chat.requested('mute').map(({ method }) => method), ['POST', 'DELETE']);
 });
 
+test('a late mute answer does not change the conversation opened after it', async (t) => {
+    const chat = setup(t);
+    await chat.open(5);
+    let answerMute;
+    chat.routes.mute = () => new Promise((resolve) => { answerMute = () => resolve(answer({ muted: true })); });
+    const toggle = chat.byId('chatDrawerMuteToggle');
+    toggle.click();
+    await settle();
+    await chat.open(6);
+    answerMute();
+    await settle();
+    assert.deepEqual([toggle.getAttribute('aria-pressed'), toggle.disabled], ['false', false]);
+});
+
 test('a quick action sends the note and the offer version the user saw', async (t) => {
     const chat = setup(t);
     const action = { key: 'accept', label: 'Accept', variant: 'success', requires_note: true, type: 'prompt', offer_version: 3 };
