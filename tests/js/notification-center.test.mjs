@@ -419,3 +419,25 @@ test('the counts signature ignores key order and missing data', () => {
     assert.equal(countsSignature({ b: { unread: 1 }, a: { total: 2 } }), 'a:0/2|b:1/0');
     assert.equal(countsSignature(null), '');
 });
+
+test('mark all stays enabled when server unread count is positive even without unread DOM items', async (t) => {
+    const page = setup(t);
+    page.routes['/notifications/summary'] = html(`
+        <div class="notification-panel">
+            <div class="notification-menu" role="tablist">
+                <button data-ui-tab class="notification-tab" data-notification-category="all" data-notification-category-title="Title all" data-notification-mark-label="Mark all" aria-selected="true">
+                    <span data-notification-category-count="all" data-notification-unread-count="4" data-notification-total="34">4</span>
+                </button>
+            </div>
+            <h2 data-notification-active-title></h2><p data-notification-unread-summary></p>
+            <input type="checkbox" data-notification-unread-filter><button type="button" data-notification-close></button>
+            <div class="notification-list"><div class="tab-pane" id="notif-pane-all"></div></div>
+            <form action="/notifications/mark-all-read" data-notification-mark-form>
+                <input name="category" value="all" data-notification-category-input>
+                <button type="submit" data-notification-mark-button><span>Mark all</span></button>
+            </form>
+        </div>
+    `);
+    await page.open();
+    assert.equal(page.one('[data-notification-mark-button]').disabled, false);
+});

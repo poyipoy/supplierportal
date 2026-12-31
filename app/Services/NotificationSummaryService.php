@@ -26,14 +26,15 @@ class NotificationSummaryService
         $categories = NotificationCategory::optionsForUser($user);
         $allowedDomains = NotificationDomain::allowedDomainsForUser($user);
 
-        $notifications = $this->filterByDomains(
+        $latest = $this->filterByDomains(
             $user->notifications()->latest()->take($limit)->get(['id', 'data', 'read_at', 'created_at']),
             $allowedDomains,
         );
         $unreadNotifications = $this->excludeSilent($this->filterByDomains(
-            $user->unreadNotifications()->get(['id', 'data', 'read_at', 'created_at']),
+            $user->unreadNotifications()->latest()->get(['id', 'data', 'read_at', 'created_at']),
             $allowedDomains,
         ));
+        $notifications = $this->mergeVisibleNotifications($latest, $unreadNotifications, $limit);
 
         return $this->summary($categories, $notifications, $unreadNotifications);
     }
@@ -46,14 +47,15 @@ class NotificationSummaryService
         $cacheKey = 'user_notif_counts:'.$user->id.':v'.$version.':'.md5(implode(',', array_keys($categories)).'|'.implode(',', $allowedDomains).'|'.$limit);
 
         return Cache::remember($cacheKey, 60, function () use ($user, $limit, $categories, $allowedDomains): array {
-            $notifications = $this->filterByDomains(
-                $user->notifications()->latest()->take($limit)->get(['id', 'data', 'read_at']),
+            $latest = $this->filterByDomains(
+                $user->notifications()->latest()->take($limit)->get(['id', 'data', 'read_at', 'created_at']),
                 $allowedDomains,
             );
             $unreadNotifications = $this->excludeSilent($this->filterByDomains(
-                $user->unreadNotifications()->get(['id', 'data', 'read_at']),
+                $user->unreadNotifications()->latest()->get(['id', 'data', 'read_at', 'created_at']),
                 $allowedDomains,
             ));
+            $notifications = $this->mergeVisibleNotifications($latest, $unreadNotifications, $limit);
 
             $summary = $this->summary($categories, $notifications, $unreadNotifications);
 
@@ -62,6 +64,27 @@ class NotificationSummaryService
                 'category_counts' => $summary['category_counts'],
             ];
         });
+    }
+
+    /**
+     * Keep the latest `$limit` notifications and also surface older non-silent unread items
+     * so unread badges never point at an empty pane with no actionable rows.
+     */
+    private function mergeVisibleNotifications(Collection $latest, Collection $unreadNotifications, int $limit): Collection
+    {
+        $latestIds = array_flip($latest->pluck('id')->all());
+        $olderUnread = $unreadNotifications
+            ->reject(fn ($notification) => isset($latestIds[$notification->id]))
+            ->take($limit);
+
+        if ($olderUnread->isEmpty()) {
+            return $latest;
+        }
+
+        return $latest
+            ->concat($olderUnread)
+            ->sortByDesc('created_at')
+            ->values();
     }
 
     private function excludeSilent(Collection $notifications): Collection

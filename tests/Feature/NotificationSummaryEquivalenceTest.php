@@ -54,15 +54,64 @@ class NotificationSummaryEquivalenceTest extends TestCase
         }
     }
 
-    /** Per-category filtering exactly as the service did before the change. */
+    public function test_older_unread_notifications_beyond_limit_are_included_in_panel_and_match_counts(): void
+    {
+        $finance = User::factory()->create(['role' => 'finance', 'is_active' => true]);
+        $rows = [];
+
+        // 30 newer read "other" notifications push older unread invoices beyond the top-30 window.
+        for ($i = 0; $i < 30; $i++) {
+            $rows[] = [
+                'id' => (string) Str::uuid(),
+                'type' => 'App\\Notifications\\SystemNotification',
+                'notifiable_type' => User::class,
+                'notifiable_id' => $finance->id,
+                'data' => json_encode(['event' => 'ga_claim.drp_ready', 'category' => 'other', 'domain' => 'global', 'title' => "Read other {$i}"]),
+                'read_at' => now(),
+                'created_at' => now()->subMinutes($i),
+                'updated_at' => now(),
+            ];
+        }
+
+        // 4 older unread invoice notifications.
+        for ($i = 0; $i < 4; $i++) {
+            $rows[] = [
+                'id' => (string) Str::uuid(),
+                'type' => 'App\\Notifications\\SystemNotification',
+                'notifiable_type' => User::class,
+                'notifiable_id' => $finance->id,
+                'data' => json_encode(['event' => 'local_invoice.submitted', 'category' => 'invoice', 'domain' => 'local', 'title' => "Unread invoice {$i}"]),
+                'read_at' => null,
+                'created_at' => now()->subHours(2 + $i),
+                'updated_at' => now(),
+            ];
+        }
+
+        DB::table('notifications')->insert($rows);
+
+        $service = app(NotificationSummaryService::class);
+        $summary = $service->forUser($finance);
+        $counts = $service->countsForUser($finance);
+
+        $this->assertSame(4, $summary['count']);
+        $this->assertSame(4, $summary['category_counts']['invoice']['unread']);
+        $this->assertCount(4, $summary['groups']['invoice']);
+        $this->assertCount(4, $summary['groups']['all']->whereNull('read_at'));
+        $this->assertSame($summary['category_counts'], $counts['category_counts']);
+    }
+
+    /** Per-category filtering with older non-silent unread items surfaced alongside the latest 30. */
     private function reference(User $user): array
     {
         $categories = NotificationCategory::optionsForUser($user);
         $domains = NotificationDomain::allowedDomainsForUser($user);
         $inDomain = fn ($n) => in_array(NotificationDomain::forNotification($n), $domains, true);
-        $loaded = $user->notifications()->latest()->take(30)->get(['id', 'data', 'read_at', 'created_at'])->filter($inDomain)->values();
-        $unread = $user->unreadNotifications()->get(['id', 'data', 'read_at', 'created_at'])->filter($inDomain)->values()
+        $latest = $user->notifications()->latest()->take(30)->get(['id', 'data', 'read_at', 'created_at'])->filter($inDomain)->values();
+        $unread = $user->unreadNotifications()->latest()->get(['id', 'data', 'read_at', 'created_at'])->filter($inDomain)->values()
             ->reject(fn ($n) => ($n->data['silent'] ?? false) === true)->values();
+        $latestIds = array_flip($latest->pluck('id')->all());
+        $olderUnread = $unread->reject(fn ($n) => isset($latestIds[$n->id]))->take(30);
+        $loaded = $olderUnread->isEmpty() ? $latest : $latest->concat($olderUnread)->sortByDesc('created_at')->values();
         $byCategory = fn ($collection, string $key) => $key === NotificationCategory::ALL
             ? $collection
             : $collection->filter(fn ($n) => NotificationCategory::key($n) === $key);

@@ -181,19 +181,19 @@
                             @endif
                         </td>
                         <td>
-                            <div class="tw:flex tw:flex-col tw:gap-1">
+                            <div class="tw:flex tw:flex-col tw:items-start tw:gap-1">
                                 <x-ui.status-chip :tone="\App\Support\StatusHelper::localInvoiceTone($row->status)">
                                     {{ \App\Support\StatusHelper::localInvoiceLabel($row->status) }}
                                 </x-ui.status-chip>
                                 @if($row->overpaymentRefund)
                                     @if($row->overpaymentRefund->status === \App\Models\SupplierOverpaymentRefund::STATUS_OPEN)
                                         <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-warning-container tw:text-warning-container-foreground tw:w-fit tw:max-w-full">
-                                            <x-ui.icon name="alert-circle" size="xs" />
+                                            <x-ui.icon name="alert-circle" size="xs" class="tw:shrink-0" />
                                             {{ __('local_invoice.closure.overpayment_refund', ['amount' => $regionalFormatter->number(number_format((float) $row->overpaymentRefund->overpayment_amount, 0, ',', '.'), 'indonesian')]) }}
                                         </span>
                                     @elseif($row->overpaymentRefund->status === \App\Models\SupplierOverpaymentRefund::STATUS_SETTLED)
                                         <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-success-container tw:text-success-container-foreground tw:w-fit tw:max-w-full">
-                                            <x-ui.icon name="check-circle" size="xs" />
+                                            <x-ui.icon name="check-circle" size="xs" class="tw:shrink-0" />
                                             {{ __('finance.refund.completed') }}
                                         </span>
                                     @endif

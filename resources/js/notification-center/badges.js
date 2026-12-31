@@ -46,6 +46,13 @@ export function syncNotificationMarkButton(dropdown) {
     const button = dropdown?.querySelector('[data-notification-mark-button]');
     if (!button || button.getAttribute('aria-busy') === 'true') return;
 
+    const activeTab = activeTabOf(dropdown);
+    const countBadge = activeTab?.querySelector('[data-notification-category-count]');
+    if (countBadge && countBadge.dataset.notificationUnreadCount !== undefined) {
+        button.disabled = Number(countBadge.dataset.notificationUnreadCount || 0) <= 0;
+        return;
+    }
+
     const pane = dropdown.querySelector('.notification-list > .tab-pane:not([hidden])');
     button.disabled = !pane?.querySelector('[data-notification-item][data-notification-unread="1"]');
 }
