@@ -1,0 +1,1071 @@
+/*
+ * Infor LN-style Outer Shell Chrome:
+ * - Right Side Utility Rail (#shellRightRail)
+ * - Bottom Operational Status Bar (#shellStatusBar)
+ * - Slide-Over Utility Drawer (#shellUtilityDrawer)
+ *
+ * Strictly token-driven (zero raw hex), harmonized across Light/Dark,
+ * Classic/Slate shell styles, 5 density tiers, forced-colors, and print.
+ */
+
+:root {
+    --ui-right-rail-width: 2.5rem;
+    --ui-statusbar-height: 1.75rem;
+}
+
+@media screen {
+    :root[data-density="compact"],
+    :root[data-density="dense"] {
+        --ui-statusbar-height: 1.5rem;
+    }
+}
+
+html[data-shell-chrome="true"] {
+    scrollbar-gutter: auto;
+}
+
+/* Middle horizontal row pairing Workspace Tabs + Main Content with the Right Side Utility Rail */
+.shell-workspace-body {
+    display: flex;
+    flex: 1 1 auto;
+    gap: 0;
+    min-height: 0;
+    min-width: 0;
+    position: relative;
+}
+
+.shell-workspace-main {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+html[data-workspace-shell="true"] .shell-workspace-body,
+html[data-workspace-shell="true"] .shell-workspace-main {
+    overflow: hidden;
+}
+
+.shell-workspace-body > #main-content,
+.shell-workspace-main > #main-content {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+}
+
+/* Unified Topbar expand/collapse toggle right of user account */
+.shell-rail-topbar-toggle {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 2rem;
+    min-block-size: 2rem;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--md-shape-sm);
+    background-color: transparent;
+    color: var(--md-on-surface-variant);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color var(--ui-motion-fast) var(--ui-easing-standard),
+        color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+
+@media (hover: hover) {
+    .shell-rail-topbar-toggle:hover {
+        background-color: var(--md-surface-container);
+        color: var(--md-on-surface);
+    }
+}
+
+.shell-rail-topbar-toggle__icon-collapse {
+    display: inline-flex;
+}
+
+.shell-rail-topbar-toggle__icon-expand {
+    display: none;
+}
+
+html[data-right-rail-collapsed="true"] .shell-rail-topbar-toggle__icon-collapse {
+    display: none;
+}
+
+html[data-right-rail-collapsed="true"] .shell-rail-topbar-toggle__icon-expand {
+    display: inline-flex;
+}
+
+:root[data-shell="slate"] .shell-rail-topbar-toggle,
+:root[data-theme="dark"][data-shell="classic"] .shell-rail-topbar-toggle {
+    color: var(--ui-shell-topbar-fg-muted);
+}
+
+@media (hover: hover) {
+    :root[data-shell="slate"] .shell-rail-topbar-toggle:hover,
+    :root[data-theme="dark"][data-shell="classic"] .shell-rail-topbar-toggle:hover {
+        background-color: var(--ui-shell-topbar-hover-bg);
+        color: var(--ui-shell-topbar-fg);
+    }
+}
+
+/* -------------------------------------------------------------------------
+ * Right Side Utility Rail (Context Apps + Utility Apps)
+ * ------------------------------------------------------------------------- */
+.shell-right-rail {
+    --shell-rail-bg: var(--md-surface-container-low);
+    --shell-rail-border: var(--md-outline);
+    --shell-rail-divider: var(--md-outline-variant);
+    --shell-rail-fg: var(--md-on-surface-variant);
+    --shell-rail-fg-hover: var(--md-on-surface);
+    --shell-rail-hover-bg: var(--md-surface-container);
+    --shell-rail-active-bg: var(--md-primary-container);
+    --shell-rail-active-fg: var(--md-on-primary-container);
+    --shell-rail-accent: var(--md-primary);
+    --shell-rail-focus: var(--md-focus-ring);
+
+    display: flex;
+    flex: 0 0 var(--ui-right-rail-width);
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    inline-size: var(--ui-right-rail-width);
+    background-color: var(--shell-rail-bg);
+    border-inline-start: 1px solid var(--shell-rail-border);
+    padding-block: 0.375rem;
+    z-index: calc(var(--ui-z-sticky) - 2);
+    transition: inline-size var(--ui-motion-fast) var(--ui-easing-standard),
+        flex-basis var(--ui-motion-fast) var(--ui-easing-standard);
+}
+
+html:not([data-workspace-shell="true"]) .shell-right-rail {
+    position: sticky;
+    top: var(--topbar-height);
+    block-size: calc(100dvh - var(--topbar-height) - var(--ui-statusbar-height));
+    align-self: flex-start;
+}
+
+html[data-right-rail-collapsed="true"] .shell-right-rail {
+    display: none;
+}
+
+.shell-right-rail__toolbar {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.375rem;
+    inline-size: 100%;
+    padding-inline: 0.25rem;
+}
+
+.shell-right-rail__group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    inline-size: 100%;
+}
+
+.shell-right-rail__sep {
+    display: block;
+    inline-size: 1.25rem;
+    block-size: 0;
+    border-block-start: 1px solid var(--shell-rail-divider);
+    margin-block: 0.125rem;
+}
+
+.shell-rail-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 2rem;
+    min-block-size: 2rem;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--md-shape-sm);
+    background-color: transparent;
+    color: var(--shell-rail-fg);
+    cursor: pointer;
+    transition: background-color var(--ui-motion-fast) var(--ui-easing-standard),
+        color var(--ui-motion-fast) var(--ui-easing-standard),
+        border-color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+
+@media (hover: hover) {
+    .shell-rail-btn:hover {
+        background-color: var(--shell-rail-hover-bg);
+        color: var(--shell-rail-fg-hover);
+    }
+}
+
+.shell-rail-btn:active {
+    background-color: var(--shell-rail-hover-bg);
+}
+
+.shell-rail-btn[aria-pressed="true"] {
+    background-color: var(--shell-rail-active-bg);
+    color: var(--shell-rail-active-fg);
+    border-color: var(--shell-rail-accent);
+}
+
+.shell-rail-btn[aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    inset-block: 0.25rem;
+    inset-inline-end: -0.25rem;
+    inline-size: 2px;
+    border-radius: var(--md-shape-xs);
+    background-color: var(--shell-rail-accent);
+    pointer-events: none;
+}
+
+.shell-rail-btn[data-shell-context-state="ready"] {
+    color: var(--shell-rail-accent);
+}
+
+.shell-rail-btn__context-dot {
+    position: absolute;
+    inset-block-start: 0.25rem;
+    inset-inline-end: 0.25rem;
+    inline-size: 0.375rem;
+    block-size: 0.375rem;
+    border-radius: var(--md-shape-full);
+    background-color: var(--shell-rail-accent);
+    pointer-events: none;
+}
+
+.shell-rail-btn__badge {
+    position: absolute;
+    inset-block-start: -0.125rem;
+    inset-inline-end: -0.125rem;
+    min-inline-size: 1rem;
+    block-size: 1rem;
+    padding-inline: 0.25rem;
+    border-radius: var(--md-shape-full);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1;
+    background-color: var(--ui-badge-danger-bg);
+    color: var(--ui-badge-danger-fg);
+    pointer-events: none;
+}
+
+.shell-rail-btn__badge[data-shell-jobs-badge] {
+    background-color: var(--ui-button-primary-bg);
+    color: var(--ui-button-primary-fg);
+}
+
+/* -------------------------------------------------------------------------
+ * Bottom Operational Status Bar (Infor LN 1-row footer)
+ * ------------------------------------------------------------------------- */
+.shell-statusbar {
+    --shell-sb-bg: var(--md-surface-container-low);
+    --shell-sb-border: var(--md-outline);
+    --shell-sb-divider: var(--md-outline-variant);
+    --shell-sb-fg: var(--md-on-surface);
+    --shell-sb-fg-muted: var(--md-on-surface-variant);
+    --shell-sb-hover-bg: var(--md-surface-container);
+    --shell-sb-focus: var(--md-focus-ring);
+
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-block-size: var(--ui-statusbar-height);
+    padding-inline: 0.75rem;
+    padding-block: 0.125rem;
+    background-color: var(--shell-sb-bg);
+    border-block-start: 1px solid var(--shell-sb-border);
+    color: var(--shell-sb-fg-muted);
+    font-size: var(--ui-font-size-xs);
+    line-height: 1.25;
+    min-width: 0;
+    z-index: calc(var(--ui-z-sticky) - 2);
+}
+
+html:not([data-workspace-shell="true"]) .shell-statusbar {
+    position: sticky;
+    inset-block-end: 0;
+}
+
+.shell-statusbar__group {
+    display: flex;
+    align-items: center;
+    gap: 0.4375rem;
+    min-width: 0;
+}
+
+.shell-statusbar__group--start {
+    flex: 1 1 auto;
+    overflow: hidden;
+}
+
+.shell-statusbar__group--center {
+    flex: 0 1 auto;
+    justify-content: center;
+    min-width: 0;
+}
+
+.shell-statusbar__group--end {
+    flex: 0 0 auto;
+    justify-content: flex-end;
+}
+
+.shell-statusbar__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    white-space: nowrap;
+    color: var(--shell-sb-fg-muted);
+}
+
+.shell-statusbar__role {
+    font-weight: 600;
+    color: var(--shell-sb-fg);
+}
+
+.shell-statusbar__sep {
+    display: inline-block;
+    inline-size: 0;
+    block-size: 0.75rem;
+    border-inline-start: 1px solid var(--shell-sb-divider);
+    flex: 0 0 auto;
+}
+
+.shell-statusbar__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-block-size: 1.5rem;
+    padding: 0 0.375rem;
+    border: 1px solid transparent;
+    border-radius: var(--md-shape-xs);
+    background-color: transparent;
+    color: var(--shell-sb-fg);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color var(--ui-motion-fast) var(--ui-easing-standard),
+        border-color var(--ui-motion-fast) var(--ui-easing-standard),
+        color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+
+@media (hover: hover) {
+    .shell-statusbar__btn:hover {
+        background-color: var(--shell-sb-hover-bg);
+    }
+}
+
+.shell-statusbar__session-code {
+    letter-spacing: 0.01em;
+    color: var(--shell-sb-fg);
+}
+
+.shell-statusbar__copy-icon {
+    color: var(--shell-sb-fg-muted);
+    opacity: 0.75;
+}
+
+.shell-statusbar__pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-block-size: 1.375rem;
+    padding: 0 0.4375rem;
+    border-radius: var(--md-shape-xs);
+    border: 1px solid transparent;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.shell-statusbar__pill[hidden] {
+    display: none;
+}
+
+.shell-statusbar__pill--warning {
+    background-color: var(--md-warning-container);
+    border-color: color-mix(in srgb, var(--md-warning) 35%, transparent);
+    color: var(--md-on-warning-container);
+}
+
+.shell-statusbar__pill--info {
+    background-color: var(--md-primary-container);
+    border-color: color-mix(in srgb, var(--md-primary) 35%, transparent);
+    color: var(--md-on-primary-container);
+}
+
+.shell-statusbar__connection[data-statusbar-connection="live"] {
+    color: var(--md-success);
+    font-weight: 600;
+}
+
+.shell-statusbar__connection[data-statusbar-connection="offline"] {
+    color: var(--md-error);
+    font-weight: 700;
+}
+
+.shell-statusbar__clock {
+    color: var(--shell-sb-fg);
+    font-weight: 600;
+}
+
+.shell-statusbar .ui-environment-tag--statusbar {
+    padding-block: 0.0625rem;
+    padding-inline: 0.375rem;
+    font-size: 0.6875rem;
+    line-height: 1.25;
+}
+
+/* Maintenance Popover anchored from Status Bar */
+.shell-maintenance-popover {
+    inline-size: min(22rem, calc(100vw - 1.5rem));
+    padding: 0;
+    background-color: var(--ui-menu-bg);
+    border: 1px solid var(--md-outline);
+    border-radius: var(--md-shape-md);
+    box-shadow: var(--ui-shadow-2);
+    color: var(--md-on-surface);
+}
+
+.shell-maintenance-popover__header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.625rem 0.875rem;
+    border-block-end: 1px solid var(--ui-dialog-divider);
+}
+
+.shell-maintenance-popover__body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem 0.875rem;
+}
+
+.shell-maintenance-popover__meta {
+    display: grid;
+    gap: 0.375rem;
+    margin: 0;
+    padding-block-start: 0.5rem;
+    border-block-start: 1px solid var(--ui-dialog-divider);
+}
+
+.shell-maintenance-popover__meta > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.shell-maintenance-popover__meta dt {
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    color: var(--md-on-surface-variant);
+}
+
+.shell-maintenance-popover__meta dd {
+    margin: 0;
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    color: var(--md-on-surface);
+    text-align: end;
+}
+
+/* -------------------------------------------------------------------------
+ * Slide-Over Utility Drawer (#shellUtilityDrawer) & Topbar-Aligned Drawers
+ * ------------------------------------------------------------------------- */
+.shell-utility-drawer-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--ui-z-modal) - 1);
+    background-color: var(--ui-dialog-scrim);
+}
+
+.shell-utility-drawer-scrim[hidden],
+.shell-utility-drawer[hidden] {
+    display: none;
+}
+
+.shell-utility-drawer {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: var(--ui-z-modal);
+    display: flex;
+    flex-direction: column;
+    inline-size: min(26rem, 100vw);
+    max-inline-size: 100vw;
+    block-size: 100dvh;
+    background-color: var(--ui-dialog-bg);
+    border-inline-start: 1px solid var(--md-outline);
+    box-shadow: var(--ui-shadow-2);
+    color: var(--md-on-surface);
+    overscroll-behavior: contain;
+}
+
+/* Desktop (shell chrome active): align slide-over drawers right below Topbar
+ * (flush with Workspace Tab Bar and Right Rail) down to Status Bar, keeping
+ * Topbar visually un-dimmed while outside clicks still close the modal. */
+@media (min-width: 992px) {
+    html[data-shell-chrome="true"] .shell-utility-drawer-scrim,
+    html[data-shell-chrome="true"] .chat-drawer-scrim,
+    html[data-shell-chrome="true"] #adasi-smart-panel > .ui-scrim {
+        background-color: transparent;
+        background-image: linear-gradient(
+            to bottom,
+            transparent 0,
+            transparent var(--topbar-height),
+            var(--ui-dialog-scrim) var(--topbar-height),
+            var(--ui-dialog-scrim) 100%
+        );
+    }
+
+    html[data-shell-chrome="true"] .shell-utility-drawer,
+    html[data-shell-chrome="true"] .chat-drawer {
+        inset-block-start: var(--topbar-height);
+        inset-block-end: var(--ui-statusbar-height);
+        block-size: auto;
+        border-block-start: 1px solid var(--md-outline);
+    }
+
+    html[data-shell-chrome="true"] #adasi-smart-panel > .tw\:fixed.tw\:inset-y-0 {
+        top: var(--topbar-height);
+        bottom: var(--ui-statusbar-height);
+    }
+
+    html[data-shell-chrome="true"] #adasi-smart-panel .ui-smart-panel-dialog {
+        border-block-start: 1px solid var(--md-outline);
+    }
+}
+
+.shell-utility-drawer__header {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.875rem 1rem;
+    border-block-end: 1px solid var(--ui-dialog-divider);
+}
+
+.shell-utility-drawer__title {
+    margin: 0;
+    font-size: var(--ui-font-size-base);
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--md-on-surface);
+}
+
+.shell-utility-drawer__subtitle {
+    margin: 0.125rem 0 0;
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface-variant);
+}
+
+.shell-utility-drawer__body {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.875rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+}
+
+.shell-utility-drawer__footer {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.625rem 1rem;
+    background-color: var(--ui-dialog-footer-bg);
+    border-block-start: 1px solid var(--ui-dialog-divider);
+}
+
+.shell-utility-drawer__footer[hidden] {
+    display: none;
+}
+
+/* Shared drawer primitives (states, lists, sections, shortcut keycaps) */
+.shell-drawer-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+}
+
+.shell-drawer-section__heading {
+    margin: 0;
+    font-size: var(--ui-font-size-xs);
+    font-weight: 700;
+    color: var(--md-on-surface-variant);
+    padding-block-end: 0.25rem;
+    border-block-end: 1px solid var(--ui-dialog-divider);
+}
+
+.shell-drawer-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.shell-drawer-row {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    border: 1px solid var(--ui-dialog-divider);
+    border-radius: var(--md-shape-sm);
+    background-color: var(--md-surface);
+    padding: 0.375rem 0.5rem;
+}
+
+.shell-drawer-row__main {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.125rem;
+    text-align: start;
+    padding: 0.125rem 0.25rem;
+    border-radius: var(--md-shape-xs);
+    color: var(--md-on-surface);
+    text-decoration: none;
+    cursor: pointer;
+}
+
+@media (hover: hover) {
+    .shell-drawer-row__main:hover {
+        background-color: var(--md-surface-container-low);
+        color: var(--ui-primary-text);
+    }
+}
+
+.shell-drawer-row__title {
+    font-size: var(--ui-font-size-sm);
+    font-weight: 600;
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.shell-drawer-row__meta {
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface-variant);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.shell-drawer-row__excerpt {
+    margin: 0.125rem 0 0;
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface-variant);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.shell-drawer-row__action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 1.75rem;
+    min-block-size: 1.75rem;
+    padding: 0 0.375rem;
+    border: 1px solid transparent;
+    border-radius: var(--md-shape-xs);
+    background-color: transparent;
+    color: var(--md-on-surface-variant);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+
+@media (hover: hover) {
+    .shell-drawer-row__action:hover {
+        background-color: var(--ui-dialog-ghost-hover-bg);
+        color: var(--md-on-surface);
+    }
+}
+
+.shell-drawer-row__action--primary {
+    border-color: var(--ui-primary-text);
+    background-color: var(--md-surface);
+    color: var(--ui-primary-text);
+}
+
+.shell-drawer-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 1.5rem 1rem;
+    border: 1px solid var(--ui-dialog-divider);
+    border-radius: var(--md-shape-md);
+    background-color: var(--md-surface);
+    text-align: center;
+    color: var(--md-on-surface-variant);
+}
+
+.shell-drawer-empty__title {
+    margin: 0;
+    font-size: var(--ui-font-size-sm);
+    font-weight: 700;
+    color: var(--md-on-surface);
+}
+
+.shell-drawer-empty__body {
+    margin: 0;
+    max-inline-size: 22rem;
+    font-size: var(--ui-font-size-xs);
+    line-height: 1.45;
+}
+
+.shell-drawer-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    padding: 0.75rem;
+    border: 1px solid color-mix(in srgb, var(--md-error) 40%, transparent);
+    border-radius: var(--md-shape-md);
+    background-color: var(--md-error-container);
+    color: var(--md-on-error-container);
+    font-size: var(--ui-font-size-xs);
+}
+
+.shell-drawer-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.shell-drawer-skeleton__row {
+    block-size: 3.25rem;
+    border-radius: var(--md-shape-sm);
+}
+
+.shell-drawer-search {
+    position: relative;
+}
+
+.shell-drawer-search__icon {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0.625rem;
+    display: inline-flex;
+    align-items: center;
+    color: var(--md-on-surface-variant);
+    pointer-events: none;
+}
+
+.shell-drawer-search__input {
+    inline-size: 100%;
+    padding-inline-start: 2rem;
+}
+
+.shell-drawer-footer-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-block-size: 2rem;
+    padding: 0.25rem 0.625rem;
+    border: 1px solid var(--ui-input-border);
+    border-radius: var(--md-shape-sm);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+@media (hover: hover) {
+    .shell-drawer-footer-link:hover {
+        background-color: var(--md-surface-container);
+        color: var(--ui-primary-text);
+    }
+}
+
+/* Session Help well & keyboard shortcuts table */
+.shell-help-well {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    border: 1px solid var(--ui-dialog-divider);
+    border-radius: var(--md-shape-md);
+    background-color: var(--md-surface);
+}
+
+.shell-help-well__grid {
+    display: grid;
+    gap: 0.375rem;
+    margin: 0;
+}
+
+.shell-help-well__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: var(--ui-font-size-xs);
+}
+
+.shell-help-well__row dt {
+    color: var(--md-on-surface-variant);
+    font-weight: 600;
+}
+
+.shell-help-well__row dd {
+    margin: 0;
+    color: var(--md-on-surface);
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.shell-help-desc {
+    margin: 0;
+    padding-block-start: 0.5rem;
+    border-block-start: 1px solid var(--ui-dialog-divider);
+    font-size: var(--ui-font-size-xs);
+    line-height: 1.5;
+    color: var(--md-on-surface-variant);
+}
+
+.shell-kbd-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+}
+
+.shell-kbd-list__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.375rem 0.5rem;
+    border: 1px solid var(--ui-dialog-divider);
+    border-radius: var(--md-shape-sm);
+    background-color: var(--md-surface);
+    font-size: var(--ui-font-size-xs);
+}
+
+.shell-kbd-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+}
+
+.shell-kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 1.5rem;
+    padding: 0.125rem 0.375rem;
+    border: 1px solid var(--ui-kbd-border, var(--md-outline-strong));
+    border-radius: var(--md-shape-xs);
+    background-color: var(--md-surface-container-low);
+    color: var(--md-on-surface);
+    font-family: var(--ui-font-sans);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+/* Mobile Tools launcher list inside drawer */
+.shell-mobile-tools-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+}
+
+.shell-mobile-tool-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    inline-size: 100%;
+    min-block-size: 2.75rem;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--ui-dialog-divider);
+    border-radius: var(--md-shape-sm);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    font-size: var(--ui-font-size-sm);
+    font-weight: 600;
+    text-align: start;
+    cursor: pointer;
+}
+
+@media (hover: hover) {
+    .shell-mobile-tool-btn:hover {
+        background-color: var(--md-surface-container-low);
+        border-color: var(--md-outline-strong);
+    }
+}
+
+.shell-mobile-tool-btn__badge {
+    margin-inline-start: auto;
+    min-inline-size: 1.25rem;
+    block-size: 1.25rem;
+    padding-inline: 0.375rem;
+    border-radius: var(--md-shape-full);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--ui-font-size-xs);
+    font-weight: 700;
+    background-color: var(--ui-button-primary-bg);
+    color: var(--ui-button-primary-fg);
+}
+
+/* -------------------------------------------------------------------------
+ * Shell Style Overrides (Slate & Dark Classic)
+ * ------------------------------------------------------------------------- */
+:root[data-shell="slate"] .shell-right-rail,
+:root[data-theme="dark"][data-shell="classic"] .shell-right-rail {
+    --shell-rail-bg: var(--ui-shell-sidebar-bg);
+    --shell-rail-border: var(--ui-shell-sidebar-border);
+    --shell-rail-divider: var(--ui-shell-sidebar-divider);
+    --shell-rail-fg: var(--ui-shell-sidebar-fg-muted);
+    --shell-rail-fg-hover: var(--ui-shell-sidebar-active-fg);
+    --shell-rail-hover-bg: var(--ui-shell-sidebar-hover-bg);
+    --shell-rail-active-bg: var(--ui-shell-sidebar-active-bg);
+    --shell-rail-active-fg: var(--ui-shell-sidebar-active-fg);
+    --shell-rail-accent: var(--ui-shell-accent, var(--md-primary));
+    --shell-rail-focus: var(--ui-shell-focus, var(--md-focus-ring));
+}
+
+:root[data-shell="slate"] .shell-statusbar,
+:root[data-theme="dark"][data-shell="classic"] .shell-statusbar {
+    --shell-sb-bg: var(--ui-shell-topbar-bg);
+    --shell-sb-border: var(--ui-shell-topbar-border);
+    --shell-sb-divider: var(--ui-shell-sidebar-divider);
+    --shell-sb-fg: var(--ui-shell-topbar-fg);
+    --shell-sb-fg-muted: var(--ui-shell-topbar-fg-muted);
+    --shell-sb-hover-bg: var(--ui-shell-topbar-hover-bg);
+    --shell-sb-focus: var(--ui-shell-focus, var(--md-focus-ring));
+}
+
+:root[data-shell="slate"] .shell-statusbar .ui-environment-tag--neutral {
+    background-color: var(--ui-shell-env-neutral-bg);
+    border-color: var(--ui-shell-env-neutral-border);
+    color: var(--ui-shell-env-neutral-fg);
+}
+
+:root[data-shell="slate"] .shell-statusbar .ui-environment-tag--info {
+    background-color: var(--ui-shell-env-info-bg);
+    border-color: var(--ui-shell-env-info-border);
+    color: var(--ui-shell-env-info-fg);
+}
+
+:root[data-shell="slate"] .shell-statusbar .ui-environment-tag--warning {
+    background-color: var(--ui-shell-env-warning-bg);
+    border-color: var(--ui-shell-env-warning-border);
+    color: var(--ui-shell-env-warning-fg);
+}
+
+/* -------------------------------------------------------------------------
+ * Touch, Responsive, Reduced Motion, Forced Colors, and Print
+ * ------------------------------------------------------------------------- */
+@media (pointer: coarse) {
+    .shell-rail-btn,
+    .shell-rail-topbar-toggle,
+    .shell-drawer-row__action {
+        min-inline-size: 2.75rem;
+        min-block-size: 2.75rem;
+    }
+
+    .shell-statusbar__btn {
+        min-block-size: 2rem;
+    }
+}
+
+@media (max-width: 991.98px) {
+    .shell-right-rail {
+        display: none;
+    }
+
+    .shell-rail-topbar-toggle__icon-collapse {
+        display: none;
+    }
+
+    .shell-rail-topbar-toggle__icon-expand {
+        display: inline-flex;
+    }
+
+    .shell-statusbar {
+        padding-inline: 0.5rem;
+    }
+
+    .shell-statusbar__desktop-only {
+        display: none;
+    }
+
+    .shell-utility-drawer {
+        inline-size: 100vw;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .shell-right-rail,
+    .shell-rail-btn,
+    .shell-rail-topbar-toggle,
+    .shell-statusbar__btn {
+        transition: none;
+    }
+}
+
+@media (forced-colors: active) {
+    .shell-rail-btn[aria-pressed="true"] {
+        border-color: Highlight;
+        color: Highlight;
+    }
+
+    .shell-rail-btn[aria-pressed="true"]::after,
+    .shell-rail-btn__context-dot {
+        background-color: Highlight;
+        forced-color-adjust: none;
+    }
+
+    .shell-right-rail,
+    .shell-statusbar,
+    .shell-utility-drawer {
+        border-color: CanvasText;
+    }
+}
+
+@media print {
+    .shell-right-rail,
+    .shell-statusbar,
+    .shell-utility-drawer,
+    .shell-utility-drawer-scrim {
+        display: none !important;
+    }
+}
+
