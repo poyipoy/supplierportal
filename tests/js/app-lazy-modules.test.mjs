@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), '
 const app = read('resources/js/app.js');
 
 test('page-specific modules are not part of the entry bundle', () => {
-    for (const module of ['calendar', 'arrival-calendar', 'filter-bar', 'advanced-export', 'dashboard-editor', 'customization-form', 'notification-preferences', 'security-password-form', 'supplier-audit-form', 'psi-form', 'ga-claim-form', 'pages/admin-menu-access', 'regional-sample', 'exchange-rates', 'time-picker', 'quotation-availability-guard', 'grid/adasi-ag-grid', 'grid/adasi-matrix-grid', 'grid/adasi-pr-items-preview', 'quotation-entry-form', 'inter-supplier-comparison', 'table-group-toggles', 'checkbox-range-select', 'workbench-360', 'pr-infor-form', 'record-workspace', 'negotiation/workspace', 'lookup-modal', 'chart-dialog', 'comparison-flush', 'inter-supplier-offer-grid', 'qc-inspection-form', 'finance-invoice-verification', 'profile-avatar-cropper', 'invoice-pdf-suggestions', 'po-detail', 'chat-drawer']) {
+    for (const module of ['calendar', 'arrival-calendar', 'filter-bar', 'advanced-export', 'dashboard-editor', 'customization-form', 'notification-preferences', 'security-password-form', 'supplier-audit-form', 'psi-form', 'ga-claim-form', 'pages/admin-menu-access', 'regional-sample', 'exchange-rates', 'time-picker', 'quotation-availability-guard', 'grid/adasi-ag-grid', 'grid/adasi-matrix-grid', 'grid/adasi-pr-items-preview', 'quotation-entry-form', 'inter-supplier-comparison', 'table-group-toggles', 'checkbox-range-select', 'workbench-360', 'pr-infor-form', 'record-workspace', 'negotiation/workspace', 'lookup-modal', 'chart-dialog', 'comparison-flush', 'inter-supplier-offer-grid', 'qc-inspection-form', 'finance-invoice-verification', 'profile-avatar-cropper', 'invoice-pdf-suggestions', 'po-detail', 'chat-drawer', 'shell-chrome/index']) {
         assert.doesNotMatch(app, new RegExp(`^import[^\\n]*'\\./${module}(\\.js)?'`, 'm'), `${module} must stay a dynamic import`);
         assert.match(app, new RegExp(`import\\('\\./${module}'\\)`), `${module} must still be loaded where its markup is present`);
     }
@@ -72,6 +72,8 @@ test('each marker selector matches the markup that needs the module', () => {
         ['[data-invoice-pdf-reading]', 'resources/views/local-invoices/partials/pdf-reading.blade.php', 'data-invoice-pdf-reading'],
         ['[data-po-detail-config]', 'resources/views/purchasing/po/show.blade.php', 'data-po-detail-config'],
         ['[data-arrival-calendar-workspace]', 'resources/views/arrival-schedule/_calendar.blade.php', 'data-arrival-calendar-workspace'],
+        ['[data-shell-right-rail], [data-shell-statusbar]', 'resources/views/partials/shell-right-rail.blade.php', 'data-shell-right-rail'],
+        ['[data-shell-right-rail], [data-shell-statusbar]', 'resources/views/partials/shell-status-bar.blade.php', 'data-shell-statusbar'],
     ];
     for (const [selector, view, markup] of markers) {
         assert.ok(app.includes(selector), `app.js gates on ${selector}`);

@@ -260,10 +260,26 @@
     };
 
     const writePendingExports = (records) => {
+        const sliced = Array.isArray(records) ? records.slice(-25) : [];
         try {
-            window.localStorage.setItem(pendingExportStorageKey, JSON.stringify(records.slice(-25)));
+            window.localStorage.setItem(pendingExportStorageKey, JSON.stringify(sliced));
         } catch (error) {
             // The current-page polling path remains available when storage is disabled.
+        }
+
+        const activeCount = sliced.filter((record) => {
+            const status = String(record?.status || 'queued').toLowerCase();
+            return status !== 'completed' && status !== 'failed' && status !== 'cancelled';
+        }).length;
+
+        const detail = { activeCount, total: sliced.length };
+        try {
+            window.dispatchEvent(new CustomEvent('adasi:export-jobs-changed', { detail }));
+            if (window.parent && window.parent !== window && window.parent.location?.origin === window.location.origin) {
+                window.parent.dispatchEvent(new window.parent.CustomEvent('adasi:export-jobs-changed', { detail }));
+            }
+        } catch (error) {
+            // Ignore cross-origin parent access errors.
         }
     };
 

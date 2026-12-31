@@ -23,6 +23,11 @@ const prPurchasingCopy = {
     mobileEditor: @json(__('purchasing.mobile_editor')),
 };
 
+const prPurchasingIcons = {
+    edit: @json(\App\View\Components\Ui\Icon::html(new \Illuminate\View\ComponentAttributeBag(['name' => 'pencil', 'size' => 'xs', 'class' => 'tw:shrink-0']))),
+    delete: @json(\App\View\Components\Ui\Icon::html(new \Illuminate\View\ComponentAttributeBag(['name' => 'trash-2', 'size' => 'xs', 'class' => 'tw:shrink-0']))),
+};
+
 function resolvePrElement(input) {
     if (input instanceof Element) {
         return input;
@@ -662,7 +667,7 @@ function renderMobileMaterialCards() {
                     </div>
                     <div>
                         <div class="tw:text-on-surface-variant tw:text-ui-xs">${escapePrHtml(prPurchasingCopy.hsCode)}</div>
-                        <div class="tw:font-mono tw:text-on-surface tw:truncate">${escapePrHtml(hsCode || '—')}</div>
+                        <div class="ui-tabular-nums tw:text-on-surface tw:truncate">${escapePrHtml(hsCode || '—')}</div>
                     </div>
                     <div>
                         <div class="tw:text-on-surface-variant tw:text-ui-xs">${escapePrHtml(prPurchasingCopy.mobileEditor.unit_weight)}</div>
@@ -671,7 +676,7 @@ function renderMobileMaterialCards() {
                 </div>
 
                 ${remark ? `
-                    <div class="tw:text-ui-xs tw:text-on-surface-variant tw:bg-surface-container-low tw:p-2 tw:rounded-ui-xs tw:mb-2.5 tw:flex tw:items-start tw:gap-1.5">
+                    <div class="tw:text-ui-xs tw:text-on-surface-variant tw:bg-surface-low tw:p-2 tw:rounded-ui-xs tw:mb-2.5 tw:flex tw:items-start tw:gap-1.5">
                         <span class="tw:font-semibold tw:shrink-0">${escapePrHtml(prPurchasingCopy.mobileEditor.note_label)}</span>
                         <span class="tw:truncate">${escapePrHtml(remark)}</span>
                     </div>
@@ -679,11 +684,11 @@ function renderMobileMaterialCards() {
 
                 <div class="tw:flex tw:items-center tw:justify-end tw:gap-2 tw:pt-1">
                     <button type="button" class="ui-data-action ui-motion ui-focus-ring tw:py-1 tw:px-3 tw:text-ui-xs pr-mobile-edit-btn" data-row-index="${index}">
-                        <svg class="tw:inline-block tw:align-middle tw:me-1" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+                        ${prPurchasingIcons.edit}
                         ${escapePrHtml(prPurchasingCopy.mobileEditor.edit)}
                     </button>
                     <button type="button" class="ui-data-action ui-data-action--danger ui-motion ui-focus-ring tw:py-1 tw:px-2.5 tw:text-ui-xs pr-mobile-delete-btn" data-row-index="${index}">
-                        <svg class="tw:inline-block tw:align-middle tw:me-1" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                        ${prPurchasingIcons.delete}
                         ${escapePrHtml(prPurchasingCopy.mobileEditor.delete)}
                     </button>
                 </div>

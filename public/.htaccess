@@ -42,6 +42,8 @@ ServerSignature Off
     # Block PHP execution inside static asset and storage web paths
     RewriteRule ^(?:assets|build|storage)/.*\.(?:php[0-9]?|phtml|phar)$ - [F,L,NC]
 
+    # The build manifest maps every built file back to its module name. Laravel reads it from disk.
+    RewriteRule ^build/manifest\.json$ - [F,L,NC]
 
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .

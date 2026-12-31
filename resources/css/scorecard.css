@@ -159,10 +159,6 @@
     gap: 0.375rem;
 }
 
-.ui-scorecard--compact .ui-scorecard__title-row > svg {
-    margin-block-start: 0.125rem;
-}
-
 .ui-scorecard__title {
     margin: 0;
     min-width: 0;
@@ -191,70 +187,6 @@
 .ui-scorecard--compact .ui-scorecard__score-block {
     gap: 0.5rem;
     flex-shrink: 0;
-}
-
-.ui-scorecard__grade-ring {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    aspect-ratio: 1 / 1;
-    min-inline-size: 3.5rem;
-    min-block-size: 3.5rem;
-    padding: 0.25rem 0.375rem;
-    border-radius: 9999px;
-    border: 2px solid var(--md-outline);
-    background-color: var(--md-surface-container-low);
-    color: var(--md-on-surface);
-    text-align: center;
-    line-height: 1.1;
-}
-
-.ui-scorecard--compact .ui-scorecard__grade-ring {
-    min-inline-size: 3.375rem;
-    min-block-size: 3.375rem;
-    padding: 0.25rem;
-}
-
-.ui-scorecard__grade-ring--success {
-    border-color: var(--md-success);
-    background-color: var(--md-success-container);
-    color: var(--md-on-success-container);
-}
-
-.ui-scorecard__grade-ring--warning {
-    border-color: var(--md-warning);
-    background-color: var(--md-warning-container);
-    color: var(--md-on-warning-container);
-}
-
-.ui-scorecard__grade-ring--error {
-    border-color: var(--md-error);
-    background-color: var(--md-error-container);
-    color: var(--md-on-error-container);
-}
-
-.ui-scorecard__grade-ring--neutral {
-    border-color: var(--md-outline-strong);
-    background-color: var(--md-surface-container);
-    color: var(--md-on-surface-variant);
-}
-
-.ui-scorecard__grade-caption {
-    font-size: var(--ui-font-size-xs);
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-}
-
-.ui-scorecard__grade-value {
-    font-size: var(--ui-font-size-lg);
-    font-weight: 700;
-}
-
-.ui-scorecard--compact .ui-scorecard__grade-value {
-    font-size: var(--ui-font-size-base);
 }
 
 .ui-scorecard__total {
@@ -582,7 +514,6 @@
 @media (forced-colors: active) {
     .ui-scorecard,
     .ui-scorecard__kpi,
-    .ui-scorecard__grade-ring,
     .ui-scorecard__period-group {
         border-color: CanvasText;
     }

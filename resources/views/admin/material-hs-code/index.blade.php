@@ -96,7 +96,7 @@
                                 ['id' => 'qualityNeedsReview', 'label' => __('admin.copy.needs_review')],
                             ] as $metric)
                                 <div class="tw:border-b tw:border-r tw:border-outline-variant tw:p-3 tw:last:border-r-0 tw:lg:border-b-0">
-                                    <dt class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wide tw:text-on-surface-variant">{{ $metric['label'] }}</dt>
+                                    <dt class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ $metric['label'] }}</dt>
                                     <dd id="{{ $metric['id'] }}" class="ui-tabular-nums tw:m-0 tw:mt-1 tw:text-lg tw:font-semibold">-</dd>
                                 </div>
                             @endforeach

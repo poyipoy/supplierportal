@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ app()->getLocale() }}" class="js" data-surface="{{ \App\Support\Ui\Surface::attribute() }}" data-pagination-label="{{ __('pagination.navigation') }}" @auth data-quick-flow="{{ ! empty($preferenceFrontendPayload['quickFlow'] ?? false) ? 'true' : 'false' }}" @endauth @if($isWorkspaceShell ?? false) data-workspace-shell="true" @endif @if(($isWorkspaceEmbed ?? false) && ! isset($exception)) data-workspace-embed="true" @endif @if(($isWorkspaceShell ?? false) || request()->attributes->get('locale.previewable_page')) data-locale-preview="true" @endif>
+<html lang="{{ app()->getLocale() }}" class="js" data-surface="{{ \App\Support\Ui\Surface::attribute() }}" data-pagination-label="{{ __('pagination.navigation') }}" @auth data-quick-flow="{{ ! empty($preferenceFrontendPayload['quickFlow'] ?? false) ? 'true' : 'false' }}" @endauth @if($isWorkspaceShell ?? false) data-workspace-shell="true" @endif @if(($isWorkspaceEmbed ?? false) && ! isset($exception)) data-workspace-embed="true" @endif @if(! (($isWorkspaceEmbed ?? false) && ! isset($exception)) && \App\Support\Ui\ShellChrome::enabled() && is_array($shellChromePayload ?? null)) data-shell-chrome="true" @endif @if(($isWorkspaceShell ?? false) || request()->attributes->get('locale.previewable_page')) data-locale-preview="true" @endif>
 
 <head>
     @php
@@ -15,6 +15,12 @@
         <meta name="adasi-print-preview-url" content="{{ route('print-preview.show', ['printJob' => 'printjobplaceholder']) }}">
         <meta name="adasi-telemetry-enabled" content="{{ config('observability.frontend_telemetry_enabled', false) ? '1' : '0' }}">
         <meta name="adasi-telemetry-url" content="{{ route('telemetry.frontend.store') }}">
+        @if(is_array($currentSessionMeta ?? null))
+            <meta name="adasi-session-code" content="{{ $currentSessionMeta['code'] ?? '' }}">
+            <meta name="adasi-session-route" content="{{ $currentSessionMeta['route'] ?? '' }}">
+            <meta name="adasi-session-label" content="{{ $currentSessionMeta['label'] ?? '' }}">
+            <meta name="adasi-session-module" content="{{ $currentSessionMeta['moduleKey'] ?? '' }}">
+        @endif
     @endauth
     <script>
         window.AdasiLoginUrl = @js(route('login'));
@@ -198,6 +204,12 @@
                 };
 
                 root.dataset.sidebarCollapsed = String(window.matchMedia('(min-width: 992px)').matches && sidebarCollapsed);
+                try {
+                    const savedRail = window.localStorage['adasi.right_rail.' + preferences.accountId];
+                    root.dataset.rightRailCollapsed = savedRail === 'collapsed' ? 'true' : 'false';
+                } catch (error) {
+                    root.dataset.rightRailCollapsed = 'false';
+                }
                 const quickFlowEnabled = Boolean(preferences.quickFlow);
                 root.dataset.quickFlow = String(quickFlowEnabled);
                 try { window.localStorage.setItem('adasi.quick_flow.' + preferences.accountId, String(quickFlowEnabled)); } catch (error) { /* Keep the in-memory state. */ }
@@ -398,15 +410,7 @@
             })();
         </script>
     @endauth
-    @php
-        $rawDocumentTitle = trim(html_entity_decode($__env->yieldContent('title', ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-        $formattedDocumentTitle = $rawDocumentTitle === ''
-            ? 'ADASI Supplier Portal'
-            : (preg_match('/(?:[–-]\s*|^)ADASI(?:\s+Supplier)?\s+Portal$/i', $rawDocumentTitle)
-                ? $rawDocumentTitle
-                : $rawDocumentTitle.' – ADASI Supplier Portal');
-    @endphp
-    <title>@if($isWorkspaceEmbed ?? false)@yield('title', 'ADASI Supplier Portal')@else{{ $formattedDocumentTitle }}@endif</title>
+    <title>{{ ($isWorkspaceEmbed ?? false) ? (\App\Support\Ui\PageTitle::name($__env->yieldContent('title', '')) ?: \App\Support\Ui\PageTitle::PRODUCT) : \App\Support\Ui\PageTitle::document($__env->yieldContent('title', '')) }}</title>
 
     {{-- Favicon --}}
     <link rel="icon" href="{{ asset('assets/images/logo-adasi.png') }}" type="image/png">
@@ -468,6 +472,9 @@
     @endif
 
     {{-- Main Wrapper --}}
+    @php
+        $shellChromeActive = !($isWorkspaceEmbed ?? false) && \App\Support\Ui\ShellChrome::enabled() && is_array($shellChromePayload ?? null);
+    @endphp
     <div class="main-wrapper" id="mainWrapper" x-bind:class="mainWrapperClass">
         @if(!($isWorkspaceEmbed ?? false))
             {{-- Navbar --}}
@@ -478,26 +485,60 @@
         @endif
 
         @if($isWorkspaceShell ?? false)
-            @include('partials.workspace-session-bar')
+            @if($shellChromeActive)
+                <div class="shell-workspace-body" data-shell-workspace-body>
+                    <div class="shell-workspace-main" data-shell-workspace-main>
+                        @include('partials.workspace-session-bar')
 
-            {{-- Workspace Iframe Stage --}}
-            <main class="content-area workspace-stage" id="main-content" data-workspace-stage tabindex="-1">
-                @yield('content')
-            </main>
-        @else
-            {{-- Content Area --}}
-            <main class="content-area ui-page-fade" id="main-content" tabindex="-1">
-                <div class="content-container">
-                    @include('partials.alerts')
-                    @yield('content')
+                        {{-- Workspace Iframe Stage --}}
+                        <main class="content-area workspace-stage" id="main-content" data-workspace-stage tabindex="-1">
+                            @yield('content')
+                        </main>
+                    </div>
+                    @include('partials.shell-right-rail')
                 </div>
-            </main>
+            @else
+                @include('partials.workspace-session-bar')
+
+                {{-- Workspace Iframe Stage --}}
+                <main class="content-area workspace-stage" id="main-content" data-workspace-stage tabindex="-1">
+                    @yield('content')
+                </main>
+            @endif
+        @else
+            @if($shellChromeActive)
+                <div class="shell-workspace-body" data-shell-workspace-body>
+                    {{-- Content Area --}}
+                    <main class="content-area ui-page-fade" id="main-content" tabindex="-1">
+                        <div class="content-container">
+                            @include('partials.alerts')
+                            @yield('content')
+                        </div>
+                    </main>
+                    @include('partials.shell-right-rail')
+                </div>
+            @else
+                {{-- Content Area --}}
+                <main class="content-area ui-page-fade" id="main-content" tabindex="-1">
+                    <div class="content-container">
+                        @include('partials.alerts')
+                        @yield('content')
+                    </div>
+                </main>
+            @endif
+        @endif
+
+        @if($shellChromeActive)
+            @include('partials.shell-status-bar')
         @endif
     </div>
 
     @if(!($isWorkspaceEmbed ?? false))
         @include('partials.chat-drawer')
         <x-ui.smart-panel />
+        @if($shellChromeActive)
+            @include('partials.shell-utility-drawer')
+        @endif
         <x-ui.toast-container context="app" />
         <x-ui.image-lightbox />
         <x-ui.pdf-viewer-modal />

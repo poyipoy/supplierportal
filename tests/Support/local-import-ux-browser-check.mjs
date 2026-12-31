@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { withCurrentBuild } from './current-build.mjs';
 
 const project = process.cwd();
 const fixtures = path.join(project, 'storage/framework/testing/import-ui');
@@ -34,11 +35,8 @@ const server = createServer(async (request, response) => {
         if (url.pathname.startsWith('/fixtures/')) {
             response.setHeader('Content-Type', 'text/html');
             const manifest = JSON.parse(await readFile(path.join(project, 'public/build/manifest.json'), 'utf8'));
-            const portalFormsEntry = Object.values(manifest).find((entry) => entry.name === 'portal-forms')?.file || 'assets/portal-forms.js';
             const html = await readFile(path.join(fixtures, path.basename(url.pathname)), 'utf8');
-            response.end(html.replace(/\/build\/assets\/app-[\w-]+\.js/g, '/build/'+manifest['resources/js/app.js'].file)
-                .replace(/\/build\/assets\/app-[\w-]+\.css/g,'/build/'+manifest['resources/css/app.css'].file)
-                .replace(/\/build\/assets\/portal-forms-[\w-]+\.js/g,'/build/'+portalFormsEntry)); return;
+            response.end(withCurrentBuild(html, manifest)); return;
         }
         const file = path.resolve(project, 'public', url.pathname.slice(1));
         if (file.startsWith(path.resolve(project, 'public') + path.sep) && existsSync(file)) {

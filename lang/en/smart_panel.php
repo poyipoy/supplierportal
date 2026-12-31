@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'eyebrow' => 'Contextual Drillback',
+    'eyebrow' => 'Linked documents and files',
     'title' => 'Document Chain & Context',
     'trigger' => 'Document Chain',
     'close' => 'Close context panel',

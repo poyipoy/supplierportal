@@ -554,6 +554,29 @@ class SsoAuthorizationFlowTest extends TestCase
             ->assertSessionMissing('ui.auth_splash');
     }
 
+    public function test_the_login_page_prepares_the_portal_through_sso_without_ever_reading_a_code(): void
+    {
+        config(['ui.auth_splash.enabled' => true, 'ui.auth_splash.prepare_enabled' => true]);
+        $user = User::factory()->create(['role' => 'admin']);
+        $transaction = $this->start('/admin/dashboard');
+        $this->get($transaction['authorize'])->assertOk();
+        $this->postJson('/login', ['email' => $user->email, 'password' => 'password'], ['X-Auth-Splash-Client' => '1'])
+            ->assertOk()->assertJson(['ok' => true, 'splash' => true])
+            ->assertJsonPath('redirect_url', fn (string $address) => str_ends_with($transaction['authorize'], $address));
+        $prepare = fn (string $address) => $this->get($address, ['X-Auth-Splash-Client' => 'prepare']);
+
+        // The browser follows redirects by itself, so the login page only ever sees the last answer.
+        $callback = (string) $prepare($transaction['authorize'])->assertRedirect()->headers->get('Location');
+        $this->assertSame('/sso/callback', parse_url($callback, PHP_URL_PATH));
+        $destination = (string) $prepare($callback)->assertRedirect()->assertSessionHas('sso.verified_at')->headers->get('Location');
+        $prepare($destination)->assertOk()->assertExactJson(['ok' => true, 'redirect_url' => '/admin/dashboard']);
+        $this->assertNoActiveTokens();
+
+        $query = $this->query($this->newTransaction()['authorize']);
+        $prepare($this->authorizeUrl(array_replace($query, ['redirect_uri' => 'https://evil.example/callback'])))
+            ->assertOk()->assertExactJson(['ok' => false])->assertHeader('Cache-Control', 'no-store, private');
+    }
+
     public function test_invalid_authorization_errors_never_render_splash_markup(): void
     {
         config(['ui.auth_splash.enabled' => true]);

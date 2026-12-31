@@ -17,7 +17,7 @@
     [$toneClasses] = $tones[$normalizedTone] ?? $tones['neutral'];
 @endphp
 
-<span {{ $attributes->class(['ui-status-chip', 'ui-status-chip--'.$normalizedTone, 'tw:inline-flex tw:max-w-full tw:items-center tw:rounded-ui-full tw:font-semibold', $toneClasses, $sizes[$size] ?? $sizes['sm']]) }}>
+<span {{ $attributes->class(['ui-status-chip', 'ui-status-chip--'.$normalizedTone, 'tw:inline-flex tw:max-w-full tw:items-center tw:rounded-ui-sm tw:font-semibold', $toneClasses, $sizes[$size] ?? $sizes['sm']]) }}>
     @if(filled($icon))
         <x-ui.icon :name="$icon" size="xs" class="tw:shrink-0" aria-hidden="true" />
     @endif

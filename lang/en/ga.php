@@ -24,7 +24,6 @@ return [
         'edit_employee' => 'Edit :name',
 
         'help' => 'Manage employee claims and reimbursements across all claim types. Verify documents for Finance.',
-        'internal' => 'Internal Operations',
         'paid' => 'Payment Completed',
         'claim_number' => 'Claim Number',
         'employee_help' => 'Manage official employee, department, and bank account records for GA claims and reimbursements.',
@@ -106,7 +105,7 @@ return [
     ],
     'detail' => [
         'title' => 'Claim :number',
-        'description' => 'Employee: :name (:department) — Type: :type',
+        'description' => 'Employee: :name (:department), Type: :type',
         'back' => 'Back to Register',
         'number' => 'Claim Number',
         'remarks' => 'Remarks',
@@ -235,7 +234,7 @@ return [
     ],
     'receipt' => [
         'page_title' => 'GA Receipt - :number',
-        'company_title' => 'PT Astra Daido Steel Indonesia — General Affairs',
+        'company_title' => 'PT Astra Daido Steel Indonesia, General Affairs',
         'context_label' => 'GA claim receipt context',
         'tab_receipt' => 'Receipt',
         'details_heading' => 'Claim Receipt Details',
@@ -688,7 +687,6 @@ return [
     'dept_head' => [
         'page_title' => 'Dept Head Approvals - ADASI',
         'detail_page_title' => 'Approve Advance :number - ADASI',
-        'eyebrow' => 'Advance Payment Governance',
         'heading' => 'Department Head Approvals',
         'description_departments' => 'Review and approve Advance Payment requests for: :departments.',
         'description_escalation' => 'Review escalated Advance Payment requests submitted by Department Heads (Segregation of Duties).',
@@ -778,7 +776,6 @@ return [
     'ga_approval' => [
         'page_title' => 'GA Approvals - ADASI',
         'detail_page_title' => 'GA Approval :number - ADASI',
-        'eyebrow' => 'Employee Claim Governance',
         'heading' => 'GA Approvals',
         'description' => 'Review Entertainment Sales, Business Travel, UPD claims, and Advance Payment settlements before sending them to Finance.',
         'tabs' => [
@@ -908,7 +905,6 @@ return [
         'page_title' => 'Finance Approval Settings',
         'title' => 'Department Head Approval Settings',
         'subtitle' => 'Set when Department Head approval is required globally, per claim type, and per department. Release pending claims when needed.',
-        'eyebrow' => 'Finance Configuration',
         'shortcut' => 'Approval Settings',
         'status_enabled' => 'Dept Head Approval: Active',
         'status_disabled' => 'Dept Head Approval: Disabled',

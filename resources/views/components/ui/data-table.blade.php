@@ -73,7 +73,7 @@
     @elseif($error)
         <div class="tw:p-4"><x-ui.alert tone="error" :title="__('common.states.load_failed')">{{ $error }}</x-ui.alert></div>
     @elseif($empty)
-        @isset($emptyState){{ $emptyState }}@else<x-ui.empty-state :title="__('common.states.empty')" :description="__('common.states.empty_description')" />@endisset
+        @isset($emptyState){{ $emptyState }}@else<x-ui.empty-state />@endisset
     @else
         @isset($cards)
             <div

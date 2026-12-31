@@ -118,6 +118,40 @@
                                 </table>
                             </x-slot:table>
                         </x-ui.chart>
+
+                        <x-ui.chart
+                            id="qcDefectTypesChart"
+                            class="tw:col-span-full"
+                            :label="__('charts.operations.qc_types_title')"
+                            :title="__('charts.operations.qc_types_title')"
+                            :subtitle="__('charts.operations.qc_types_subtitle')"
+                            direction="lower"
+                            formula-version="qc-defect-v1.0"
+                            :methodology="__('charts.operations.qc_types_methodology')"
+                            :analytics-endpoint="route('qc.analytics.defect-overview')"
+                            analytics-kind="operations-qc-defect-types"
+                            export-filename="qc-ng-by-defect-type"
+                            :deferred="true"
+                            :show-toolbar="true"
+                            :show-csv-export="true"
+                            :empty-message="__('charts.operations.empty_qc_types')"
+                            plot-class="tw:h-52"
+                        >
+                            <x-slot:scope></x-slot:scope>
+                            <x-slot:table>
+                                <table class="ui-table tw:w-full tw:m-0">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">{{ __('charts.operations.col_defect_type') }}</th>
+                                            <th scope="col">{{ __('charts.operations.col_ng_qty') }}</th>
+                                            <th scope="col">{{ __('charts.operations.col_ng_materials') }}</th>
+                                            <th scope="col">{{ __('charts.operations.col_ng_share') }}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody data-adasi-chart-table-body></tbody>
+                                </table>
+                            </x-slot:table>
+                        </x-ui.chart>
                     </div>
                 @else
                     <p class="ui-qc-group__empty">{{ __('dashboard.infor.qc.empty_analytics') }}</p>

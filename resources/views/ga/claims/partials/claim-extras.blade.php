@@ -108,7 +108,7 @@
                                     <td class="tw:px-2.5 tw:py-1.5 tw:text-end ui-tabular-nums">{{ $updLine->km_before !== null ? $fmt->money((string) $updLine->km_before, 2) : '-' }}</td>
                                     <td class="tw:px-2.5 tw:py-1.5 tw:text-end ui-tabular-nums">{{ $updLine->km_after !== null ? $fmt->money((string) $updLine->km_after, 2) : '-' }}</td>
                                     <td class="tw:px-2.5 tw:py-1.5 tw:text-end ui-tabular-nums">{{ $updLine->km_net !== null ? $fmt->money((string) $updLine->km_net, 2) : '-' }}</td>
-                                    <td class="tw:px-2.5 tw:py-1.5 tw:text-end ui-tabular-nums tw:font-medium tw:text-on-surface">{{ $computedKm !== null ? $fmt->money($computedKm, 2) : '-' }}</td>
+                                    <td class="tw:px-2.5 tw:py-1.5 tw:text-end ui-tabular-nums tw:font-semibold tw:text-on-surface">{{ $computedKm !== null ? $fmt->money($computedKm, 2) : '-' }}</td>
                                     <td class="tw:px-2.5 tw:py-1.5 tw:text-end ui-tabular-nums tw:font-semibold tw:text-on-surface">{{ $money($updLine->amount) }}</td>
                                 </tr>
                             @endforeach
@@ -250,7 +250,7 @@
 
         @if($settlement)
             @if($settlement->isEditedByGa())
-                <div class="tw:mt-3 tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border tw:border-primary/25 tw:bg-primary/5 tw:px-3 tw:py-2 tw:text-ui-xs tw:text-on-surface">
+                <div class="tw:mt-3 tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:px-3 tw:py-2 tw:text-ui-xs tw:text-on-surface">
                     <x-ui.status-chip tone="info">{{ __('ga.ga_approval.edit.edited_badge') }}</x-ui.status-chip>
                     <span class="tw:italic">
                         {{ __('ga.ga_approval.edit.edited_meta', [
@@ -368,12 +368,14 @@
                 <form method="POST" action="{{ $verifyUrl }}" class="tw:grid tw:gap-2">
                     @csrf
                     <input type="hidden" name="decision" value="revision">
-                    <label for="stl-revision-reason" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.settlement.revision_reason') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
-                    <textarea id="stl-revision-reason" name="reason" rows="2" maxlength="1000" required class="ui-textarea"
-                        @error('reason', 'settlementVerify') aria-invalid="true" aria-describedby="stl-revision-reason-error" @enderror>{{ $errors->settlementVerify->any() ? old('reason') : '' }}</textarea>
-                    @error('reason', 'settlementVerify')
-                        <p id="stl-revision-reason-error" class="ui-field-error" role="alert">{{ $message }}</p>
-                    @enderror
+                    <div>
+                        <label for="stl-revision-reason" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.settlement.revision_reason') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
+                        <textarea id="stl-revision-reason" name="reason" rows="2" maxlength="1000" required class="ui-textarea"
+                            @error('reason', 'settlementVerify') aria-invalid="true" aria-describedby="stl-revision-reason-error" @enderror>{{ $errors->settlementVerify->any() ? old('reason') : '' }}</textarea>
+                        @error('reason', 'settlementVerify')
+                            <p id="stl-revision-reason-error" class="ui-field-error" role="alert">{{ $message }}</p>
+                        @enderror
+                    </div>
                     <x-ui.button type="submit" variant="danger-outline" size="sm">{{ __('ga.settlement.request_revision') }}</x-ui.button>
                 </form>
             </section>

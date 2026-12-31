@@ -182,13 +182,7 @@ final class EmployeeGridBuilder
         $activeBanksCount = (int) ($emp->active_bank_accounts_count ?? $emp->bankAccounts->where('is_active', true)->count());
         $deptName = (string) ($emp->departmentRef?->name ?? $emp->department ?? '—');
 
-        $bankBadges = [];
-        if ($activeBanksCount > 1) {
-            $bankBadges[] = [
-                'label' => '+'.($activeBanksCount - 1),
-                'tone' => 'info',
-            ];
-        }
+        $bankName = (string) $emp->bank_name;
 
         $portalCell = $emp->user
             ? GridCells::text(
@@ -218,11 +212,9 @@ final class EmployeeGridBuilder
                 ),
                 'department' => GridCells::text($deptName, $deptName),
                 'portal_account' => $portalCell,
-                'bank_name' => GridCells::status(
-                    raw: (string) $emp->bank_name,
-                    label: (string) $emp->bank_name,
-                    tone: $emp->isBca() ? 'primary' : 'neutral',
-                    badges: $bankBadges,
+                'bank_name' => GridCells::text(
+                    raw: $bankName,
+                    formatted: $activeBanksCount > 1 ? $bankName.' (+'.($activeBanksCount - 1).')' : $bankName,
                 ),
                 'account_number' => GridCells::text((string) $emp->account_number, (string) $emp->account_number),
                 'account_holder_name' => GridCells::text((string) $emp->account_holder_name, (string) $emp->account_holder_name),

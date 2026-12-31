@@ -545,13 +545,13 @@ export function adasiSupplierAuditAssign(initialConfig = null) {
 
         periodPresetClass(presetLabel) {
             return this.period === presetLabel
-                ? 'tw:border-primary tw:bg-primary/10 tw:text-primary tw:font-semibold'
+                ? 'tw:border-primary tw:bg-primary-container tw:text-on-primary-container tw:font-semibold'
                 : 'tw:border-outline-variant tw:bg-surface tw:text-on-surface-variant tw:hover:border-outline tw:hover:bg-surface-container tw:hover:text-on-surface';
         },
 
         deadlinePresetClass(presetValue) {
             return (this.deadline === presetValue || (!this.deadline && presetValue === ''))
-                ? 'tw:border-primary tw:bg-primary/10 tw:text-primary tw:font-semibold'
+                ? 'tw:border-primary tw:bg-primary-container tw:text-on-primary-container tw:font-semibold'
                 : 'tw:border-outline-variant tw:bg-surface tw:text-on-surface-variant tw:hover:border-outline tw:hover:bg-surface-container tw:hover:text-on-surface';
         },
 

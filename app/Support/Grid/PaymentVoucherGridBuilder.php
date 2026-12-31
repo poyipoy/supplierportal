@@ -278,7 +278,7 @@ final class PaymentVoucherGridBuilder
                         formatted: PaymentVoucher::departmentLabel((string) $voucher->source_department),
                     ),
                     'claim_type' => $voucher->gaClaim && filled($voucher->gaClaim->claim_type)
-                        ? GridCells::status((string) $voucher->gaClaim->claim_type, $voucher->gaClaim->typeDisplay(), tone: 'primary')
+                        ? GridCells::text((string) $voucher->gaClaim->claim_type, $voucher->gaClaim->typeDisplay())
                         : GridCells::text(null, '—'),
                     'voucher_date' => GridCells::date(
                         raw: $voucher->voucher_date,
@@ -574,7 +574,7 @@ final class PaymentVoucherGridBuilder
                         formatted: (string) ($claim->employee?->name ?? '—'),
                         subtitle: $claim->resolvedDepartmentName(),
                     ),
-                    'claim_type' => GridCells::status((string) $claim->claim_type, $claim->typeDisplay(), tone: 'primary'),
+                    'claim_type' => GridCells::text((string) $claim->claim_type, $claim->typeDisplay()),
                     'claim_date' => GridCells::date(
                         raw: $claim->claim_date,
                         formatted: $this->formatter->date($claim->claim_date, 'human') ?? '—',

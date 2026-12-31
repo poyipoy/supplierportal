@@ -4,13 +4,11 @@ return [
     'page' => [
         'browser_title' => 'Maintenance | ADASI Portal',
         'title' => 'Maintenance',
-        'eyebrow' => 'Admin operations',
         'description' => 'Plan, start and release portal maintenance. It blocks every role except Admin.',
         'create_title' => 'New maintenance',
         'create_description' => 'Write the notice users will see. Select what the notice blocks. Then save it as a draft, schedule it, or activate it now.',
         'edit_title' => 'Edit maintenance',
         'edit_description' => 'Changes to running maintenance apply to users immediately.',
-        'detail_eyebrow' => 'Maintenance record',
         'back' => 'Back to maintenance',
         'back_to_record' => 'Back to record',
     ],

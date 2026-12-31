@@ -18,7 +18,7 @@
         <p class="tw:m-0 tw:text-ui-sm tw:text-pretty">{{ __('auth.password_assistance.no_support') }}</p>
     @endif
 
-    <div class="tw:grid tw:min-w-0 tw:gap-2.5">
+    <div class="tw:grid tw:min-w-0 tw:gap-2">
         @if($mailto)
             <x-ui.button :href="$mailto" size="lg">{{ __('auth.password_assistance.open_app') }}</x-ui.button>
         @endif

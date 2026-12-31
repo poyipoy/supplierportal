@@ -45,7 +45,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
-    flex-shrink: 0;
+    min-inline-size: 0;
 }
 
 .ui-infor-group {
@@ -202,21 +202,13 @@ button.ui-infor-tile--primary:hover,
     color: var(--md-on-primary-container);
 }
 
-/* Restrained semantic value tinting without decorative left stripes or filled rainbow boxes. */
+/* Only a value that needs attention is coloured. Counts, totals and good news stay in the text colour. */
 .ui-infor-tile--error .ui-infor-tile__value {
     color: var(--md-error);
 }
 
 .ui-infor-tile--warning .ui-infor-tile__value {
     color: var(--md-warning);
-}
-
-.ui-infor-tile--success .ui-infor-tile__value {
-    color: var(--md-success);
-}
-
-.ui-infor-tile--info .ui-infor-tile__value {
-    color: var(--md-primary);
 }
 
 /* Categorized Infor LN Process Link Strip (whinh2300m000). */
@@ -250,10 +242,8 @@ button.ui-infor-tile--primary:hover,
     margin: 0;
     color: var(--md-on-surface-variant);
     font-size: var(--ui-font-size-xs);
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.3;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
 }
 
 .ui-infor-process__list {
@@ -347,6 +337,7 @@ button.ui-infor-tile--primary:hover,
     align-items: center;
     gap: 0.5rem 1.25rem;
     min-inline-size: 0;
+    font-size: var(--ui-font-size-xs);
 }
 
 .ui-infor-meta-strip__item {

@@ -7,7 +7,6 @@
     <x-ui.infor-session-bar
         :title="__('finance.dashboard.heading')"
         :description="__('dashboard.infor.finance.description')"
-        :eyebrow="__('finance.labels.finance_ap')"
     >
         <x-slot:actions>
             <x-ui.button :href="route('finance.drp.supplier')" variant="outline" size="sm">

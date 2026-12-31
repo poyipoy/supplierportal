@@ -67,7 +67,6 @@
     <x-ui.page-header
         :title="__('ga.approval_settings.title')"
         :description="__('ga.approval_settings.subtitle')"
-        :eyebrow="__('ga.approval_settings.eyebrow')"
     >
         <x-slot:status>
             <x-ui.status-chip :tone="$isEnabled ? 'success' : 'neutral'">

@@ -1,6 +1,7 @@
 @extends('layouts.auth')
 
 @section('title', __('registration.status_title'))
+@section('page-heading', $supplier?->company_name ?? $user->name)
 
 @section('content')
 <style>
@@ -9,8 +10,8 @@
 
 <div class="tw:mb-4 tw:flex tw:items-center tw:justify-between">
     <div>
-        <p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-primary">{{ __('registration.status') }}</p>
-        <h2 class="tw:m-0 tw:mt-0.5 tw:text-ui-xl tw:font-bold tw:text-on-surface">{{ $supplier?->company_name ?? $user->name }}</h2>
+        <p class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant">{{ __('registration.status') }}</p>
+        <h1 class="tw:m-0 tw:mt-0.5 tw:text-ui-xl tw:font-bold tw:text-on-surface">{{ $supplier?->company_name ?? $user->name }}</h1>
         <p class="tw:m-0 tw:text-ui-xs ui-tabular-nums tw:text-on-surface-variant">{{ __('common.review.reference') }} {{ $access->registration_reference }}</p>
     </div>
 
@@ -24,8 +25,8 @@
 </div>
 
 @if (session('success'))
-    <div class="tw:rounded-ui-sm tw:bg-success/15 tw:p-3.5 tw:text-on-surface tw:mb-4 tw:flex tw:items-center tw:gap-2.5 tw:text-ui-sm tw:font-semibold" role="alert">
-        <x-ui.icon name="check-circle" size="sm" class="tw:text-success tw:shrink-0" />
+    <div class="tw:rounded-ui-sm tw:border tw:border-success tw:bg-success-container tw:p-3.5 tw:text-on-success-container tw:mb-4 tw:flex tw:items-center tw:gap-2.5 tw:text-ui-sm tw:font-semibold" role="alert">
+        <x-ui.icon name="check-circle" size="sm" class="tw:shrink-0" />
         <span>{{ session('success') }}</span>
     </div>
 @endif
@@ -36,17 +37,12 @@
 @endphp
 
 @if ($status === \App\Models\SupplierRegistrationAttempt::STATUS_PENDING)
-    <div class="tw:rounded-ui-sm tw:border tw:border-warning/30 tw:bg-warning/10 tw:p-4 tw:mb-5">
+    <div class="tw:rounded-ui-sm tw:border tw:border-warning tw:bg-warning-container tw:text-on-warning-container tw:p-4 tw:mb-5">
         <div class="tw:flex tw:items-start tw:gap-3">
-            <div class="tw:p-2 tw:rounded-full tw:bg-warning/20 tw:text-warning tw:shrink-0">
-                <x-ui.icon name="clock" size="md" />
-            </div>
+            <x-ui.icon name="clock" size="md" class="tw:mt-0.5 tw:shrink-0" />
             <div>
-                <div class="tw:flex tw:items-center tw:gap-2">
-                    <h3 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('registration.pending') }}</h3>
-                    <span class="ui-status-chip ui-status-chip--warning">{{ __('registration.statuses.pending') }}</span>
-                </div>
-                <p class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:text-on-surface-variant">
+                <h2 class="tw:m-0 tw:text-ui-base tw:font-bold">{{ __('registration.pending') }}</h2>
+                <p class="tw:m-0 tw:mt-1 tw:text-ui-sm">
                     {{ __('registration.submitted_on', ['date' => $latestAttempt?->submitted_at ? \App\Support\BusinessTime::format($latestAttempt->submitted_at, 'd M Y, H:i') : '-']) }}
                     {{ __('registration.under_review') }}
                 </p>
@@ -54,18 +50,13 @@
         </div>
     </div>
 @elseif ($status === \App\Models\SupplierRegistrationAttempt::STATUS_REVISION)
-    <div class="tw:rounded-ui-sm tw:border tw:border-info/30 tw:bg-info/10 tw:p-4 tw:mb-5">
+    <div class="tw:rounded-ui-sm tw:border tw:border-info tw:bg-info-container tw:text-on-info-container tw:p-4 tw:mb-5">
         <div class="tw:flex tw:items-start tw:gap-3">
-            <div class="tw:p-2 tw:rounded-full tw:bg-info/20 tw:text-info tw:shrink-0">
-                <x-ui.icon name="alert-circle" size="md" />
-            </div>
+            <x-ui.icon name="alert-circle" size="md" class="tw:mt-0.5 tw:shrink-0" />
             <div class="tw:flex-1">
-                <div class="tw:flex tw:items-center tw:gap-2">
-                    <h3 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('registration.revision') }}</h3>
-                    <span class="ui-status-chip ui-status-chip--info">{{ __('registration.statuses.revision') }}</span>
-                </div>
+                <h2 class="tw:m-0 tw:text-ui-base tw:font-bold">{{ __('registration.revision') }}</h2>
                 <div class="tw:mt-2 tw:rounded-ui-xs tw:bg-surface tw:border tw:border-outline-variant tw:p-3">
-                    <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:uppercase tw:tracking-wider">{{ __('registration.reviewer_notes') }}</span>
+                    <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('registration.reviewer_notes') }}</span>
                     <p class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:text-on-surface tw:whitespace-pre-line">{{ $latestAttempt?->reviewer_notes ?: __('registration.revision_fallback') }}</p>
                 </div>
                 <div class="tw:mt-3">
@@ -78,17 +69,12 @@
         </div>
     </div>
 @elseif ($status === \App\Models\SupplierRegistrationAttempt::STATUS_APPROVED)
-    <div class="tw:rounded-ui-sm tw:border tw:border-success/30 tw:bg-success/10 tw:p-4 tw:mb-5">
+    <div class="tw:rounded-ui-sm tw:border tw:border-success tw:bg-success-container tw:text-on-success-container tw:p-4 tw:mb-5">
         <div class="tw:flex tw:items-start tw:gap-3">
-            <div class="tw:p-2 tw:rounded-full tw:bg-success/20 tw:text-success tw:shrink-0">
-                <x-ui.icon name="check-circle" size="md" />
-            </div>
+            <x-ui.icon name="check-circle" size="md" class="tw:mt-0.5 tw:shrink-0" />
             <div class="tw:flex-1">
-                <div class="tw:flex tw:items-center tw:gap-2">
-                    <h3 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('registration.approved') }}</h3>
-                    <span class="ui-status-chip ui-status-chip--success">{{ __('registration.statuses.active') }}</span>
-                </div>
-                <p class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:text-on-surface-variant">
+                <h2 class="tw:m-0 tw:text-ui-base tw:font-bold">{{ __('registration.approved') }}</h2>
+                <p class="tw:m-0 tw:mt-1 tw:text-ui-sm">
                     {{ __('registration.congratulations', ['email' => $user->email]) }}
                 </p>
                 <div class="tw:mt-3">
@@ -101,21 +87,16 @@
         </div>
     </div>
 @elseif ($status === \App\Models\SupplierRegistrationAttempt::STATUS_REJECTED)
-    <div class="tw:rounded-ui-sm tw:border tw:border-error/30 tw:bg-error/10 tw:p-4 tw:mb-5">
+    <div class="tw:rounded-ui-sm tw:border tw:border-error tw:bg-error-container tw:text-on-error-container tw:p-4 tw:mb-5">
         <div class="tw:flex tw:items-start tw:gap-3">
-            <div class="tw:p-2 tw:rounded-full tw:bg-error/20 tw:text-error tw:shrink-0">
-                <x-ui.icon name="x-circle" size="md" />
-            </div>
+            <x-ui.icon name="x-circle" size="md" class="tw:mt-0.5 tw:shrink-0" />
             <div class="tw:flex-1">
-                <div class="tw:flex tw:items-center tw:gap-2">
-                    <h3 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('registration.rejected') }}</h3>
-                    <span class="ui-status-chip ui-status-chip--danger">{{ __('registration.statuses.rejected') }}</span>
-                </div>
+                <h2 class="tw:m-0 tw:text-ui-base tw:font-bold">{{ __('registration.rejected') }}</h2>
                 <div class="tw:mt-2 tw:rounded-ui-xs tw:bg-surface tw:border tw:border-outline-variant tw:p-3">
-                    <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:uppercase tw:tracking-wider">{{ __('registration.rejection_reason') }}</span>
+                    <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('registration.rejection_reason') }}</span>
                     <p class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:text-on-surface tw:whitespace-pre-line">{{ $latestAttempt?->reviewer_notes ?: __('registration.rejected_fallback') }}</p>
                 </div>
-                <p class="tw:m-0 tw:mt-2 tw:text-ui-xs tw:text-on-surface-variant">
+                <p class="tw:m-0 tw:mt-2 tw:text-ui-xs">
                     {{ __('registration.identifiers_released') }}
                 </p>
                 <div class="tw:mt-3">
@@ -131,7 +112,7 @@
 
 {{-- SUBMITTED INFORMATION SUMMARY --}}
 <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-4 tw:mb-4">
-    <h4 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-primary tw:uppercase tw:tracking-wider tw:mb-3">{{ __('registration.submitted_details') }}</h4>
+    <h2 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface tw:mb-3">{{ __('registration.submitted_details') }}</h2>
 
     <dl class="tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:gap-x-4 tw:gap-y-2.5 tw:text-ui-sm tw:m-0">
         <div>
@@ -170,7 +151,7 @@
 
 {{-- VERIFICATION DOCUMENTS --}}
 <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-4 tw:mb-4">
-    <h4 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-primary tw:uppercase tw:tracking-wider tw:mb-3">{{ __('registration.documents') }}</h4>
+    <h2 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface tw:mb-3">{{ __('registration.documents') }}</h2>
 
     <div class="tw:space-y-2">
         @forelse ($user->supplierMasterDocuments as $doc)
@@ -202,10 +183,10 @@
 {{-- ATTEMPT HISTORY --}}
 @if ($attempts->count() > 1)
     <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-4">
-        <h4 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface-variant tw:uppercase tw:tracking-wider tw:mb-3">{{ __('registration.history') }}</h4>
+        <h2 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface tw:mb-3">{{ __('registration.history') }}</h2>
         <div class="tw:space-y-2">
             @foreach ($attempts as $item)
-                <div class="tw:flex tw:items-center tw:justify-between tw:text-ui-xs tw:p-2 tw:rounded-ui-xs {{ $item->id === $latestAttempt?->id ? 'tw:bg-primary/5 tw:border tw:border-primary/20' : 'tw:bg-surface' }}">
+                <div class="tw:flex tw:items-center tw:justify-between tw:text-ui-xs tw:p-2 tw:rounded-ui-xs {{ $item->id === $latestAttempt?->id ? 'tw:bg-primary-container tw:border tw:border-primary tw:text-on-primary-container' : 'tw:bg-surface' }}">
                     <div class="tw:flex tw:items-center tw:gap-2">
                         <span class="tw:font-semibold">{{ __('registration.attempt', ['number' => $item->attempt_number]) }}</span>
                         <span class="tw:text-on-surface-variant">{{ $item->submitted_at ? \App\Support\BusinessTime::format($item->submitted_at, 'd M Y, H:i') : '' }}</span>

@@ -48,7 +48,7 @@
 
                             @if($review['document_options'] !== [])
                                 <div>
-                                    <label for="{{ $base }}-doc" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                                    <label for="{{ $base }}-doc" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                         {{ __('finance_controls.bank_document_label') }}
                                         <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>
                                     </label>
@@ -67,7 +67,7 @@
                             @endif
 
                             <div>
-                                <label for="{{ $base }}-approve-notes" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('local_procurement.vendor_review.notes_label') }}</label>
+                                <label for="{{ $base }}-approve-notes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('local_procurement.vendor_review.notes_label') }}</label>
                                 <textarea
                                     id="{{ $base }}-approve-notes"
                                     name="notes"
@@ -113,7 +113,7 @@
                         <p class="tw:m-0 tw:text-on-surface">{{ __('local_procurement.vendor_review.reject_consequence') }}</p>
 
                         <div>
-                            <label for="{{ $base }}-reject-notes" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                            <label for="{{ $base }}-reject-notes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                 {{ __('local_procurement.vendor_review.reject_reason_label') }}
                                 <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>
                             </label>

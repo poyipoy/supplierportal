@@ -27,7 +27,6 @@
             menu-id="purchasing-drp-menu"
             :title="__('finance.closure.batch_heading', ['number' => $batch->batch_number])"
             :description="__('finance.closure.batch_description', ['type' => __('finance.closure.batch_type_'.strtolower($batch->batch_type)), 'date' => $regionalFormatter->timestamp($batch->created_at, 'datetime'), 'name' => $batch->creator?->name ?? __('common.final_copy.system')])"
-            :eyebrow="__('finance.drp_surface.purchasing_audience')"
             :breadcrumbs="[
                 __('finance.drp.payment_plan_detail') => null,
                 $batch->batch_number => null,

@@ -258,6 +258,7 @@ return [
         'requested_specification' => 'Requested Specification',
         'actual_dimensions' => 'Actual Dimensions',
         'item_status' => 'Item Status',
+        'defect_type' => 'Defect Type',
         'inspection_status' => 'Inspection Status',
         'inspection_date' => 'Inspection Date',
         'submission' => 'Submission',

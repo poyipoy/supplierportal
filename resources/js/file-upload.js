@@ -216,18 +216,18 @@ export function adasiFileUploadComponent(paramA = undefined, paramB = false, par
         },
 
         get cardBoxClass() {
-            return { 'tw:border-error tw:bg-error-container/10': this.hasError };
+            return { 'tw:border-error tw:bg-error-container': this.hasError };
         },
 
         get dropzoneClass() {
             return {
-                'tw:border-primary tw:bg-primary-container/20': this.isDragging,
-                'tw:border-error tw:bg-error-container/20': this.hasError,
+                'tw:border-primary tw:bg-primary-container': this.isDragging,
+                'tw:border-error tw:bg-error-container': this.hasError,
             };
         },
 
         get draggingPrimaryClass() {
-            return { 'tw:border-primary tw:bg-primary/10': this.isDragging };
+            return { 'tw:border-primary tw:bg-primary-container': this.isDragging };
         },
 
         get rowStatusCompleteClass() {

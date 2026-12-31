@@ -194,11 +194,7 @@ class MaintenanceController extends Controller
                                 ? __('maintenance.table.created_by', ['name' => $record->creator->name])
                                 : null,
                         ),
-                        'type' => GridCells::status(
-                            raw: (string) $record->type,
-                            label: __('maintenance.types.'.$record->type),
-                            tone: $record->isGlobal() ? 'warning' : 'info',
-                        ),
+                        'type' => GridCells::text((string) $record->type, __('maintenance.types.'.$record->type)),
                         'coverage' => GridCells::text($coverageText, $coverageText, $coverageText),
                         'starts_at' => GridCells::datetime(
                             raw: $record->starts_at,

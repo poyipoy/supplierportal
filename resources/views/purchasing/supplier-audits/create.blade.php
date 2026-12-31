@@ -47,7 +47,6 @@
     <x-ui.page-header
         :title="__('supplier_audit.create.title')"
         :description="__('supplier_audit.create.description')"
-        :eyebrow="__('supplier_audit.title')"
     >
         <x-slot:actions>
             <x-ui.button :href="\App\Support\PurchasingNavigation::listUrl('purchasing.supplier-audits.index')" variant="outline" size="sm">
@@ -135,14 +134,14 @@
                     />
 
                     <div class="tw:grid tw:gap-1.5">
-                        <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:tracking-wider tw:uppercase">
+                        <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">
                             {{ __('supplier_audit.create_extra.quick_presets') }}
                         </span>
                         <div class="tw:flex tw:flex-wrap tw:gap-1.5" data-period-presets>
                             @foreach($periodPresets as $presetLabel)
                                 <button
                                     type="button"
-                                    class="ui-motion tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-ui-xs tw:border tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold transition-colors tw:focus-visible:outline-2 tw:focus-visible:outline-offset-1 tw:focus-visible:outline-primary"
+                                    class="ui-motion tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-ui-xs tw:border tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:transition-colors tw:focus-visible:outline-2 tw:focus-visible:outline-offset-1 tw:focus-visible:outline-primary"
                                     :class="periodPresetClass(@js($presetLabel))"
                                     x-on:click="setPeriod(@js($presetLabel))"
                                 >
@@ -169,14 +168,14 @@
                     />
 
                     <div class="tw:grid tw:gap-1.5">
-                        <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:tracking-wider tw:uppercase">
+                        <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">
                             {{ __('supplier_audit.create_extra.quick_presets') }}
                         </span>
                         <div class="tw:flex tw:flex-wrap tw:gap-1.5" data-deadline-presets>
                             @foreach($deadlinePresets as $presetValue => $presetLabel)
                                 <button
                                     type="button"
-                                    class="ui-motion tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-ui-xs tw:border tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold transition-colors tw:focus-visible:outline-2 tw:focus-visible:outline-offset-1 tw:focus-visible:outline-primary"
+                                    class="ui-motion tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-ui-xs tw:border tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:transition-colors tw:focus-visible:outline-2 tw:focus-visible:outline-offset-1 tw:focus-visible:outline-primary"
                                     :class="deadlinePresetClass(@js($presetValue))"
                                     x-on:click="setDeadline(@js($presetValue))"
                                 >
@@ -188,16 +187,16 @@
                     </div>
 
                     <p class="tw:m-0 tw:flex tw:items-start tw:gap-1.5 tw:text-ui-xs tw:text-on-surface-variant">
-                        <x-ui.icon name="info" size="xs" class="tw:mt-0.5 tw:shrink-0 tw:text-on-surface-variant/70" />
+                        <x-ui.icon name="info" size="xs" class="tw:mt-0.5 tw:shrink-0 tw:text-on-surface-variant" />
                         <span>{{ __('supplier_audit.create.due_date_help') }}</span>
                     </p>
                 </div>
 
                 {{-- Bottom: Checklist Template Info Card --}}
                 <div class="tw:md:col-span-2 tw:mt-1">
-                    <div class="tw:flex tw:flex-col tw:sm:flex-row tw:sm:items-center tw:justify-between tw:gap-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low tw:p-3.5">
+                    <div class="tw:flex tw:flex-col tw:sm:flex-row tw:sm:items-center tw:justify-between tw:gap-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3.5">
                         <div class="tw:flex tw:items-start tw:gap-3 tw:min-w-0">
-                            <div class="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-ui-xs tw:bg-primary/10 tw:text-primary">
+                            <div class="tw:flex tw:h-9 tw:w-9 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-ui-xs tw:bg-primary-container tw:text-on-primary-container">
                                 <x-ui.icon name="clipboard-check" size="md" />
                             </div>
                             <div class="tw:grid tw:gap-0.5 tw:min-w-0">
@@ -211,8 +210,7 @@
                         </div>
                         @if($template)
                             <div class="tw:flex tw:items-center tw:gap-2 tw:shrink-0">
-                                <span class="tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-full tw:bg-success/10 tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:text-success">
-                                    <span class="tw:h-1.5 tw:w-1.5 tw:rounded-full tw:bg-success"></span>
+                                <span class="tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:bg-success-container tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:text-on-success-container">
                                     <span>v{{ $template->version }} · {{ __('supplier_audit.create_extra.active_badge') }}</span>
                                 </span>
                             </div>

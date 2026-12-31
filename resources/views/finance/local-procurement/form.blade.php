@@ -15,7 +15,6 @@
     <x-ui.page-header
         :title="$isEdit ? __('finance.closure.po_edit') : __('finance.closure.po_create')"
         :description="__('common.final_review.po_locked_help')"
-        :eyebrow="__('local_procurement.surface.local_audience')"
     >
         <x-slot:actions>
             <x-ui.button :href="route($routePrefix.'.index')" variant="outline" size="sm">
@@ -52,7 +51,7 @@
                     <div class="{{ \App\Support\Ui\Surface::flush() ? 'ui-field-grid' : 'tw:grid tw:gap-4 tw:sm:grid-cols-2' }}">
                         {{-- Nomor PO --}}
                         <div>
-                            <div class="tw:flex tw:items-center tw:justify-between tw:min-h-6 tw:mb-1">
+                            <div class="tw:flex tw:items-center tw:justify-between tw:min-h-6 tw:mb-1.5">
                                 <label for="po_number" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0">
                                     {{ __('local_invoice.receipt.po_number') }} <span class="tw:text-error">*</span>
                                 </label>
@@ -84,7 +83,7 @@
                         {{-- PR Number --}}
                         <div class="tw:min-w-0">
                             @if($isEdit && filled($purchaseOrder->pr_number))
-                                <div class="tw:flex tw:items-center tw:justify-between tw:min-h-6 tw:mb-1">
+                                <div class="tw:flex tw:items-center tw:justify-between tw:min-h-6 tw:mb-1.5">
                                     <label for="pr_number" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0">{{ __('local_procurement.pr.number_label') }}</label>
                                     <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-warning-container tw:text-warning-container-foreground">
                                         <x-ui.icon name="lock" size="sm" />
@@ -94,7 +93,7 @@
                                 <input id="pr_number" name="pr_number" value="{{ $purchaseOrder->pr_number }}" readonly maxlength="100" class="ui-input ui-input--sm ui-tabular-nums tw:bg-surface-container">
                                 <div class="ui-field-help tw:text-ui-xs tw:text-on-surface-variant">{{ __('local_procurement.pr.manual_locked') }}</div>
                             @else
-                                <div class="tw:flex tw:items-center tw:justify-between tw:min-h-6 tw:mb-1">
+                                <div class="tw:flex tw:items-center tw:justify-between tw:min-h-6 tw:mb-1.5">
                                     <label for="pr_number" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0">{{ __('local_procurement.pr.number_label') }}</label>
                                 </div>
                                 <x-ui.browse-field
@@ -116,7 +115,7 @@
                         </div>
 
                         <div>
-                            <div class="tw:flex tw:items-center tw:justify-between tw:min-h-6 tw:mb-1">
+                            <div class="tw:flex tw:items-center tw:justify-between tw:min-h-6 tw:mb-1.5">
                                 <label for="supplier_id" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0">
                                     {{ __('local_invoice.labels.local_supplier') }} <span class="tw:text-error">*</span>
                                 </label>
@@ -170,7 +169,7 @@
 
                         {{-- Tanggal PO --}}
                         <div>
-                            <div class="tw:flex tw:items-center tw:justify-between tw:min-h-6 tw:mb-1">
+                            <div class="tw:flex tw:items-center tw:justify-between tw:min-h-6 tw:mb-1.5">
                                 <label for="local_po_date" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0">
                                     {{ __('local_procurement.labels.po_document_date') }} <span class="tw:text-error">*</span>
                                 </label>
@@ -189,9 +188,11 @@
 
                         {{-- Nilai PO (IDR) --}}
                         <div>
-                            <label for="total_amount" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1">
-                                {{ __('local_procurement.surface.po_amount_cap') }} <span class="tw:text-error">*</span>
-                            </label>
+                            <div class="tw:flex tw:items-center tw:justify-between tw:min-h-6 tw:mb-1.5">
+                                <label for="total_amount" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0">
+                                    {{ __('local_procurement.surface.po_amount_cap') }} <span class="tw:text-error">*</span>
+                                </label>
+                            </div>
                             <div class="ui-input-group ui-input-group--sm">
                                 <span class="ui-input-group-text tw:font-semibold">Rp</span>
                                 <input
@@ -226,7 +227,7 @@
                     :description="__('local_procurement.list.notes_help')"
                 >
                     <div>
-                        <label for="description" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1">
+                        <label for="description" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('local_procurement.labels.po_description_notes') }}
                         </label>
                         <textarea
@@ -251,7 +252,7 @@
                         <div class="tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface-container tw:p-3.5 tw:space-y-1">
                             <div class="tw:flex tw:items-center tw:justify-between tw:text-ui-xs">
                                 <span class="tw:font-semibold tw:text-on-surface-variant">{{ __('local_procurement.surface.po_ceiling') }}</span>
-                                <span class="tw:inline-flex tw:items-center tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-bold tw:bg-primary/10 tw:text-primary">
+                                <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">
                                     IDR
                                 </span>
                             </div>
@@ -269,7 +270,7 @@
 
                             <div class="tw:flex tw:items-center tw:justify-between tw:text-on-surface-variant">
                                 <span>{{ __('local_procurement.labels.purchase_source') }}:</span>
-                                <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-surface-container-high tw:text-on-surface">
+                                <span class="tw:font-semibold tw:text-on-surface">
                                     {{ __('local_procurement.sources.'.strtolower($purchaseOrder->source ?: 'MANUAL')) }}
                                 </span>
                             </div>
@@ -285,7 +286,7 @@
                         </div>
 
                         {{-- Panel Kepatuhan & Audit --}}
-                        <div class="tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface-container-low tw:p-3 tw:space-y-1.5">
+                        <div class="tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3 tw:space-y-1.5">
                             <div class="tw:flex tw:items-center tw:gap-1.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface">
                                 <x-ui.icon name="shield-alert" size="sm" class="tw:text-primary" />
                                 <span>{{ __('local_procurement.surface.audit_integrity') }}</span>
@@ -296,7 +297,7 @@
                         </div>
 
                         {{-- Tombol Aksi --}}
-                        <div class="tw:space-y-2 tw:pt-1">
+                        <div class="tw:grid tw:gap-2 tw:pt-1">
                             <x-ui.button type="submit" variant="primary" class="tw:w-full tw:justify-center">
                                 <x-ui.icon name="check" size="sm" />
                                 <span>{{ $isEdit ? __('local_procurement.surface.po_update') : __('local_procurement.surface.po_save') }}</span>

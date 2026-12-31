@@ -9,6 +9,7 @@ use App\Services\UserPreferenceService;
 use App\Support\JsTranslations;
 use App\Support\PortalContext;
 use App\Support\PortalPath;
+use App\Support\Ui\ShellChrome;
 use App\Support\WorkspaceShell;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -117,6 +118,7 @@ class LocaleController extends Controller
             'dashboardUrl' => $dashboardUrl,
             'quickAccessItems' => $quickAccessItems,
             'workspaceConfig' => $workspaceConfig,
+            'shellChromePayload' => ShellChrome::enabled() ? ShellChrome::payloadFor($user, $request, $userPrefs) : null,
         ])->render();
 
         // morphDomTree ignores <script> and <style>; stripping them cuts payload size by ~75%.

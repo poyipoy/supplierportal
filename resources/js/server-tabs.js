@@ -1098,7 +1098,7 @@ function renderMmtError(target, message, retryUrl) {
         return;
     }
     const box = document.createElement('div');
-    box.className = 'tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:rounded-ui-sm tw:border tw:border-error/40 tw:bg-error-container/20 tw:px-3.5 tw:py-3 tw:text-ui-sm tw:text-on-surface';
+    box.className = 'tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:rounded-ui-sm tw:border tw:border-error tw:bg-error-container tw:px-3.5 tw:py-3 tw:text-ui-sm tw:text-on-error-container';
     box.setAttribute('role', 'alert');
 
     const text = document.createElement('span');
@@ -1126,7 +1126,7 @@ function clearMmtSelection(workspaceSelector) {
 
     const selectedRows = workspace.querySelectorAll('tr[data-mmt-row-url].is-mmt-selected');
     selectedRows.forEach((row) => {
-        row.classList.remove('is-mmt-selected', 'tw:bg-primary/5');
+        row.classList.remove('is-mmt-selected', 'tw:bg-primary-container');
         row.setAttribute('aria-selected', 'false');
     });
 
@@ -1208,10 +1208,10 @@ function activateMmtRow(row) {
 
     const masterScope = row.closest('[data-mmt-master-pane]') || workspace;
     masterScope.querySelectorAll('tr[data-mmt-row-url].is-mmt-selected').forEach((prevRow) => {
-        prevRow.classList.remove('is-mmt-selected', 'tw:bg-primary/5');
+        prevRow.classList.remove('is-mmt-selected', 'tw:bg-primary-container');
         prevRow.setAttribute('aria-selected', 'false');
     });
-    row.classList.add('is-mmt-selected', 'tw:bg-primary/5');
+    row.classList.add('is-mmt-selected', 'tw:bg-primary-container');
     row.setAttribute('aria-selected', 'true');
 
     const refBadge = workspace.querySelector('[data-mmt-active-ref]');

@@ -55,7 +55,6 @@
             variant="toolbar"
             menu-id="qc-inspection-menu"
             :title="__('qc.page.report_title', ['po' => $purchaseOrder->po_number ?? 'N/A'])"
-            :eyebrow="__('qc.copy.quality_control_inspection')"
             :description="__('qc.copy.technical_measurement_verification_tolerance_comparison_and_photographic_evidence')"
             :breadcrumbs="[
                 __('purchasing.breadcrumbs.dashboard') => $breadcrumbDashboard,

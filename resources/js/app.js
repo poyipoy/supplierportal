@@ -885,6 +885,9 @@ const bootImports = () => {
     if (hasMarker('[data-ui-browse-field], [data-ui-lookup-modal]')) import('./lookup-modal').then(module => module.bootLookupFields(document));
     if (hasMarker('[data-security-password-form]')) import('./security-password-form').then(module => module.bootSecurityPasswordForm(document));
     if (hasMarker('form[data-login-splash-form]')) import('./auth-login-splash').then(module => module.bootAuthLoginSplashForms());
+    if (!isWorkspaceEmbedFrame && hasMarker('[data-shell-right-rail], [data-shell-statusbar]')) {
+        import('./shell-chrome/index').then((module) => module.bootShellChrome());
+    }
 };
 
 document.addEventListener('click', (event) => {

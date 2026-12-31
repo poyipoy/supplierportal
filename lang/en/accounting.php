@@ -27,7 +27,6 @@ return [
     'overview' => [
         'title' => 'Local Invoice Dashboard',
         'description' => 'Monitor invoice submissions, physical document verifications, and payment processing.',
-        'audience' => 'Accounting & Finance',
         'total' => 'Total Invoices',
         'waiting' => 'Waiting for Physical Documents',
         'overdue' => 'Overdue Invoices',

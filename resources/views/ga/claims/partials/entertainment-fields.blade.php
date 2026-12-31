@@ -269,7 +269,7 @@
                                 x-show="itemCustomOptionVisible(item)"
                                 x-on:mousedown.prevent
                                 x-on:click="useCustomRelationSearch(itemIdx)"
-                                class="tw:w-full tw:border tw:border-dashed tw:border-primary/40 tw:bg-primary/5 tw:text-left tw:rounded-ui-sm tw:px-2.5 tw:py-2 tw:text-ui-xs tw:text-primary tw:font-semibold tw:cursor-pointer"
+                                class="tw:w-full tw:border tw:border-dashed tw:border-primary tw:bg-surface-low tw:hover:bg-primary-container tw:hover:text-on-primary-container tw:text-left tw:rounded-ui-sm tw:px-2.5 tw:py-2 tw:text-ui-xs tw:text-primary tw:font-semibold tw:cursor-pointer"
                             >
                                 <span>{{ __('ga.entertainment.relation_add_custom') }}: </span>
                                 <span x-text="itemTrimmedQuery(item)"></span>

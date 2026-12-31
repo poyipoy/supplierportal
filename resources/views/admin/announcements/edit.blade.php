@@ -7,7 +7,6 @@
     <x-ui.page-header
         :title="__('admin.copy.edit_announcement')"
         :description="__('admin.copy.update_the_notice_content_and_publication_state')"
-        :eyebrow="__('admin.copy.admin_content')"
         :breadcrumbs="[__('purchasing.breadcrumbs.announcements') => route('admin.announcements.index'), $announcement->title => null]"
     >
         <x-slot:meta>

@@ -156,15 +156,13 @@ class MaterialMasterController extends Controller
                     $material->hs_category,
                     $material->hs_category ? MaterialMaster::hsCategoryLabel($material->hs_category) : '—'
                 ),
-                'density_profile' => GridCells::status(
+                'density_profile' => GridCells::text(
                     $material->density_profile,
-                    MaterialMaster::densityProfileLabel($material->density_profile),
-                    $material->density_profile === MaterialMaster::DENSITY_ALUMINIUM ? 'info' : 'neutral'
+                    MaterialMaster::densityProfileLabel($material->density_profile)
                 ),
-                'manufacturer_scope' => GridCells::status(
+                'manufacturer_scope' => GridCells::text(
                     $material->manufacturer_scope,
-                    MaterialMaster::manufacturerScopeLabel($material->manufacturer_scope),
-                    $material->manufacturer_scope === MaterialMaster::MANUFACTURER_DAIDO ? 'primary' : 'neutral'
+                    MaterialMaster::manufacturerScopeLabel($material->manufacturer_scope)
                 ),
                 'status' => GridCells::status(
                     $material->is_active ? 'active' : 'inactive',

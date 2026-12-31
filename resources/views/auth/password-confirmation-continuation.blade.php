@@ -1,12 +1,12 @@
 @extends('layouts.auth')
 
-@section('title', __('auth.confirm.continuing').' - ADASI Supplier Portal')
+@section('title', __('auth.confirm.continuing'))
+@section('page-heading', __('auth.confirm.continuing'))
 
 @section('content')
 <div class="tw:text-center" role="status" aria-live="polite">
     <span class="ui-spinner" aria-hidden="true"></span>
-    <p class="tw:m-0 tw:mt-4 tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-primary">{{ __('auth.confirm.protected') }}</p>
-    <h2 class="tw:m-0 tw:mt-1.5 tw:text-ui-xl tw:font-bold tw:tracking-tight tw:text-on-surface">{{ __('auth.confirm.continuing') }}</h2>
+    <h1 class="tw:m-0 tw:mt-4 tw:text-ui-xl tw:font-bold tw:tracking-tight tw:text-on-surface">{{ __('auth.confirm.continuing') }}</h1>
     <p class="tw:m-0 tw:mt-1.5 tw:text-ui-sm tw:text-on-surface-variant">{{ __('auth.confirm.wait') }}</p>
 
     <form id="password-confirmation-continuation" method="POST" action="{{ $action['url'] }}" class="tw:mt-6">

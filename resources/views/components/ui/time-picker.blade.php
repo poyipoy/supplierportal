@@ -31,7 +31,7 @@
 
 {{-- Text combobox + hour/minute listboxes. Without JavaScript it stays a plain HH:MM text field. --}}
 <div
-    {{ $attributes->only('class')->class(['ui-time-picker tw:grid tw:gap-1.5']) }}
+    {{ $attributes->only('class')->class(['ui-time-picker tw:grid tw:content-start tw:gap-1.5']) }}
     data-adasi-time-picker
     data-time-step="{{ $step }}"
     data-time-zone="{{ \App\Support\BusinessTime::tz() }}"
@@ -69,7 +69,7 @@
             {{ $attributes->except('class')->class([
                 'ui-time-picker__input ui-motion tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:ps-3 tw:pe-10 tw:text-ui-sm tw:text-on-surface tw:shadow-none tw:placeholder:text-on-surface-variant tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:disabled:cursor-not-allowed tw:disabled:bg-surface-container tw:disabled:opacity-50 ui-tabular-nums',
                 'tw:min-h-[var(--ui-control-height-md)] tw:py-2' => $size !== 'sm',
-                'tw:min-h-[calc(1.5em+0.5rem+2px)] tw:py-1' => $size === 'sm',
+                'tw:min-h-[var(--ui-control-height-sm)] tw:py-1' => $size === 'sm',
                 'tw:border-error' => $message,
                 'tw:border-outline-strong' => ! $message,
             ]) }}

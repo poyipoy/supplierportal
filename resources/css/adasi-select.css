@@ -500,8 +500,6 @@
     font-size: var(--ui-font-size-xs, 0.75rem);
     font-weight: 700;
     line-height: 1.25;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
     color: var(--md-on-surface-variant);
     user-select: none;
 }

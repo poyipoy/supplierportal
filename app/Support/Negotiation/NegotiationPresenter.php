@@ -69,7 +69,7 @@ final class NegotiationPresenter
         if ($state['current']) {
             $formatter = app(RegionalDisplayFormatter::class);
             foreach (['total_amount', 'total_amount_idr'] as $field) {
-                $state['current'][$field.'_display'] = $state['current'][$field] === null ? null : $formatter->number($state['current'][$field]);
+                $state['current'][$field.'_display'] = $state['current'][$field] === null ? null : $formatter->groupedDecimal($state['current'][$field]);
             }
             foreach (['estimated_delivery', 'validity_period'] as $field) {
                 $state['current'][$field.'_display'] = $formatter->date($state['current'][$field]);

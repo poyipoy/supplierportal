@@ -175,6 +175,7 @@ class QuickWinsSecurityRegressionTest extends TestCase
         $this->assertStringContainsString('Header always unset X-Powered-By', $htaccess);
         $this->assertStringContainsString('zip|tar|gz|tgz|7z|rar|sql|sqlite|log|bak|orig|old|swp|patch|diff|py|sh|yml|yaml|md', $htaccess);
         $this->assertStringContainsString('RewriteRule ^(?:assets|build|storage)/.*\.(?:php[0-9]?|phtml|phar)$ - [F,L,NC]', $htaccess);
+        $this->assertStringContainsString('RewriteRule ^build/manifest\.json$ - [F,L,NC]', $htaccess);
     }
 
     public function test_login_validation_keeps_only_form_identifiers_in_old_input(): void

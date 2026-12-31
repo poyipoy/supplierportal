@@ -60,6 +60,7 @@ class QcInspection extends Model
         return $this->belongsTo(User::class, 'inspected_by');
     }
 
+    /** @return HasMany<QcItem, $this> */
     public function items(): HasMany
     {
         return $this->hasMany(QcItem::class, 'inspection_id');

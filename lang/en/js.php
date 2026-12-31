@@ -274,7 +274,7 @@ return [
     'local_import.fix_GR_CANCELLED' => 'Review the cancelled GR. Restore it only if the portal cancellation was a mistake, then recheck the file.',
     'local_import.fix_IDENTITY_CONFLICT' => 'The number is already registered with different values. Review the original document and correct the spreadsheet.',
     'local_import.new_tab' => 'opens in a new tab',
-    'local_import.errors_summary_item' => ':label · :column — :errors errors in :rows rows',
+    'local_import.errors_summary_item' => ':label · :column: :errors errors in :rows rows',
     'local_import.errors_filter_all' => 'All errors (:count)',
     'local_import.errors_page' => 'Error page :page of :pages',
     'local_import.errors_showing' => 'Showing :type',

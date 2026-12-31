@@ -36,7 +36,6 @@
             menu-id="supplier-quotation-menu"
             :record-nav="$recordNav ?? null"
             :title="__('purchasing.closure.quotation_title', ['number' => $requisition->pr_number ?? '-'])"
-            :eyebrow="__('supplier.copy.submitted_quotation')"
             :description="__('supplier.copy.review_your_submitted_prices_availability_parameters_supporting_mtc_files_and_purchasing_evaluation')"
             :breadcrumbs="[
                 __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),

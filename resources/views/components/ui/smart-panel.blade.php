@@ -32,7 +32,7 @@
             {{-- Header --}}
             <header class="tw:shrink-0 tw:flex tw:items-start tw:justify-between tw:gap-3 tw:px-4 tw:sm:px-5 tw:py-3.5 tw:border-b tw:border-outline-variant">
                 <div class="tw:min-w-0 tw:flex-1">
-                    <span id="smart-panel-subtitle" class="tw:block tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">
+                    <span id="smart-panel-subtitle" class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">
                         {{ __('smart_panel.eyebrow') }}
                     </span>
                     <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:mt-0.5">

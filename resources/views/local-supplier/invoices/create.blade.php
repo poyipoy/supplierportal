@@ -7,7 +7,6 @@
     <x-ui.page-header
         :title="__('local_invoice.actions.submit_local')"
         :description="__('local_invoice.form.invoice_details_help')"
-        :eyebrow="__('local_invoice.form.portal')"
     >
         <x-slot:actions>
             <x-ui.button :href="route('local-supplier.invoices.index')" variant="outline" size="sm">

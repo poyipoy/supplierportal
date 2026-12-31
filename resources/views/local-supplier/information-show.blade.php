@@ -15,7 +15,6 @@
             variant="toolbar"
             menu-id="local-information-menu"
             :title="$announcement->title"
-            :eyebrow="__('supplier.copy.adasi_announcement')"
             :description="__('supplier.page.published', ['date' => $publishedAt])"
             :breadcrumbs="[
                 __('navigation.dashboard') => route('local-supplier.dashboard'),

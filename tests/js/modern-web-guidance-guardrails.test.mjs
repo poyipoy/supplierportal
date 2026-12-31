@@ -71,8 +71,10 @@ test('source and compiled CSS preserve focus-visible outlines, token colors, and
     assert.equal(/\.auth-splash__panel:focus-visible\s*\{/.test(authSplashCss), false);
     assert.match(authSplashCss, /\.auth-splash__skip:focus-visible\s*\{\s*outline\s*:/);
 
-    // image-lightbox.blade.php must use M3 token outline (zero raw hex) + forced-colors Highlight.
-    assert.match(lightboxBlade, /outline\s*:\s*2px solid var\(--md-on-primary\)/);
+    // image-lightbox.blade.php sits its controls on theme surfaces, so the ring must be the theme focus token:
+    // --md-on-primary is near black in the dark theme and disappears there.
+    assert.match(lightboxBlade, /outline\s*:\s*2px solid var\(--md-focus-ring\)/);
+    assert.doesNotMatch(lightboxBlade, /backdrop-filter|linear-gradient/, 'photo controls use solid bars, not glass');
     assert.equal(/outline\s*:\s*2px solid #ffffff/i.test(lightboxBlade), false);
 
     assert.match(appCss, /@media\s*\(\s*forced-colors\s*:\s*active\s*\)/);

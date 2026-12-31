@@ -188,7 +188,7 @@ class HsCodeRuleController extends Controller
                     $rule->material_category,
                     MaterialMaster::hsCategoryLabel($rule->material_category)
                 ),
-                'shape' => GridCells::status($rule->shape, PrItem::shapeLabel($rule->shape), 'neutral'),
+                'shape' => GridCells::text($rule->shape, PrItem::shapeLabel($rule->shape)),
                 'conditions' => GridCells::text($conditionsText, $conditionsText, $conditionsText !== '-' ? $conditionsText : null),
                 'priority' => GridCells::number((int) $rule->priority, (string) $rule->priority, 0),
                 'status' => GridCells::status($rule->status, $statusLabel, $statusTone, $statusIcon),

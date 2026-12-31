@@ -332,9 +332,9 @@ class PurchaseRequisitionCancellationTest extends TestCase
         $resolvedUrl = app(NotificationUrlResolver::class)->resolve($notification, $this->supplier);
         $this->assertSame(route('supplier.requests.show', $pr, absolute: false), $resolvedUrl);
 
-        // Document chain for removed supplier exposes only minimal CANCELLED PR node.
+        // Document chain for a removed supplier exposes only one PR node, labelled as cancelled.
         $chain = app(DocumentChainResolverService::class)->resolve($this->supplier, 'import-pr', $pr->hash);
-        $this->assertSame('CANCELLED', $chain['status']);
+        $this->assertSame(__('status.pr.cancelled'), $chain['status']);
         $this->assertSame('error', $chain['status_tone']);
         $this->assertCount(1, $chain['nodes']);
         $this->assertSame([], $chain['sla_summary']);

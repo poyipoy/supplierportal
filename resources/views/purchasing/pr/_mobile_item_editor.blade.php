@@ -3,10 +3,10 @@
     {{-- Header: Counter & Mode Switcher --}}
     <div class="tw:flex tw:items-center tw:justify-between tw:mb-2.5 tw:px-1">
         <div class="tw:flex tw:items-center tw:gap-2">
-            <span class="tw:text-ui-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">
+            <span class="tw:text-ui-xs tw:font-bold tw:text-on-surface-variant">
                 {{ __('purchasing.copy.material_requirements') }}
             </span>
-            <span class="tw:inline-flex tw:items-center tw:justify-center tw:rounded-full tw:px-2 tw:py-0.5 tw:text-ui-xs tw:font-bold tw:bg-primary-container tw:text-primary ui-tabular-nums" id="prMobileItemCount">
+            <span class="tw:inline-flex tw:items-center tw:justify-center tw:rounded-ui-sm tw:px-2 tw:py-0.5 tw:text-ui-xs tw:font-bold tw:bg-primary-container tw:text-primary ui-tabular-nums" id="prMobileItemCount">
                 0
             </span>
         </div>
@@ -26,10 +26,7 @@
     <div id="prMobileCardsList" class="tw:flex tw:flex-col tw:gap-3 tw:mb-3"></div>
 
     {{-- Empty State (Shown when no items exist) --}}
-    <div id="prMobileEmptyState" class="tw:p-6 tw:text-center tw:rounded-ui-md tw:border tw:border-dashed tw:border-outline tw:bg-surface-container-low tw:mb-3">
-        <div class="tw:w-10 tw:h-10 tw:rounded-full tw:bg-surface-container tw:text-on-surface-variant tw:flex tw:items-center tw:justify-center tw:mx-auto tw:mb-2">
-            <x-ui.icon name="package-search" size="md" />
-        </div>
+    <div id="prMobileEmptyState" class="tw:p-6 tw:text-center tw:rounded-ui-md tw:border tw:border-dashed tw:border-outline tw:bg-surface-low tw:mb-3">
         <div class="tw:text-on-surface tw:text-ui-sm tw:font-bold">{{ __('purchasing.mobile_editor.empty_title') }}</div>
         <div class="tw:text-on-surface-variant tw:text-ui-xs tw:mt-1 tw:max-w-xs tw:mx-auto">
             {{ __('purchasing.mobile_editor.empty_help') }}
@@ -74,12 +71,12 @@
 
                 {{-- Step 1: Material Master Search --}}
                 <div class="tw:space-y-1.5">
-                    <label for="mmMaterialSearch" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                    <label for="mmMaterialSearch" class="ui-label tw:mb-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('purchasing.copy.material') }} <span class="tw:text-error">*</span>
                     </label>
                     <div class="tw:relative">
-                        <div class="ui-input-group">
-                            <span class="ui-input-group-text tw:bg-surface-container tw:border-outline">
+                        <div class="ui-input-group ui-input-group--sm">
+                            <span class="ui-input-group-text tw:bg-surface-container">
                                 <x-ui.icon name="search" size="xs" />
                             </span>
                             <input
@@ -112,12 +109,12 @@
                     </div>
 
                     {{-- Selected Material Feedback Box --}}
-                    <div id="mmSelectedFeedback" class="tw:hidden tw:mt-2 tw:p-2.5 tw:rounded-ui-sm tw:bg-surface-container-low tw:border tw:border-outline-variant tw:flex tw:items-center tw:justify-between">
+                    <div id="mmSelectedFeedback" class="tw:hidden tw:mt-2 tw:p-2.5 tw:rounded-ui-sm tw:bg-surface-low tw:border tw:border-outline-variant tw:flex tw:items-center tw:justify-between">
                         <div class="tw:min-w-0">
                             <div class="tw:text-ui-xs tw:font-bold tw:text-on-surface" id="mmSelectedName"></div>
                             <div class="tw:text-ui-xs tw:text-on-surface-variant" id="mmSelectedGrade"></div>
                         </div>
-                        <span class="tw:inline-flex tw:items-center tw:gap-1 tw:text-ui-xs tw:font-semibold tw:text-success tw:bg-success-container tw:px-2 tw:py-0.5 tw:rounded-ui-xs">
+                        <span class="tw:inline-flex tw:items-center tw:gap-1 tw:text-ui-xs tw:font-semibold tw:text-on-success-container tw:bg-success-container tw:px-2 tw:py-0.5 tw:rounded-ui-xs">
                             <x-ui.icon name="check-circle" size="xs" /> {{ __('purchasing.mobile_editor.selected') }}
                         </span>
                     </div>
@@ -129,7 +126,7 @@
                         <label for="mmShape" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('purchasing.copy.shape') }} <span class="tw:text-error">*</span>
                         </label>
-                        <select id="mmShape" class="ui-select ui-select--sm tw:mt-1">
+                        <select id="mmShape" class="ui-select ui-select--sm">
                             <option value="">{{ __('purchasing.copy.select') }}</option>
                             @foreach(\App\Models\PrItem::SHAPES as $shape)
                                 <option value="{{ $shape }}">{{ $shape }}</option>
@@ -141,7 +138,7 @@
                         <label for="mmQuantity" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('purchasing.copy.order_quantity') }} <span class="tw:text-error">*</span>
                         </label>
-                        <input type="number" id="mmQuantity" min="1" step="1" value="1" class="ui-input ui-input--sm tw:text-end tw:mt-1" required>
+                        <input type="number" id="mmQuantity" min="1" step="1" value="1" class="ui-input ui-input--sm tw:text-end" required>
                     </div>
 
                     @php
@@ -153,7 +150,7 @@
                             {{ __('purchasing.copy.unit') }}
                         </label>
                         <div
-                            class="ui-browse-field ui-browse-field--text tw:mt-1"
+                            class="ui-browse-field ui-browse-field--text"
                             data-ui-browse-field
                             data-lookup-entity="units"
                             data-lookup-url="{{ $mmUnitsLookupUrl }}"
@@ -188,14 +185,14 @@
                 </div>
 
                 {{-- Step 3: Dimensions Specification (Dynamic Grid) --}}
-                <div class="tw:p-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low">
+                <div class="tw:p-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low">
                     <div class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-2.5">
                         {{ __('purchasing.mobile_editor.dimensions_mm') }}
                     </div>
                     <div class="tw:grid tw:grid-cols-2 tw:sm:grid-cols-3 tw:gap-2.5" id="mmDimensionsGrid">
                         @foreach(\App\Models\PrItem::FIXED_DIMENSION_ORDER as $dim)
                             <div class="mm-dim-container" data-dim-field="{{ $dim }}">
-                                <label for="mm_dim_{{ $dim }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1 tw:block">
+                                <label for="mm_dim_{{ $dim }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:block">
                                     {{ \App\Models\PrItem::dimensionLabel($dim) }} (mm)
                                 </label>
                                 <input
@@ -219,7 +216,7 @@
                         <label for="mmWeightNeeded" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('purchasing.copy.weight_unit_kg_e8ab70') }}
                         </label>
-                        <input type="number" step="0.0001" id="mmWeightNeeded" class="ui-input ui-input--sm tw:text-end ui-tabular-nums tw:mt-1" value="0.0000">
+                        <input type="number" step="0.0001" id="mmWeightNeeded" class="ui-input ui-input--sm tw:text-end ui-tabular-nums" value="0.0000">
                         <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1">
                             {{ __('purchasing.mobile_editor.total') }}: <strong id="mmTotalWeightDisplay" class="ui-tabular-nums tw:text-on-surface">0.0000 kg</strong>
                         </div>
@@ -230,7 +227,7 @@
                         <label for="mmHsCode" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('common.fields.hs_code') }}
                         </label>
-                        <input type="text" id="mmHsCode" class="ui-input ui-input--sm tw:mt-1" placeholder="7228.xx.xx">
+                        <input type="text" id="mmHsCode" class="ui-input ui-input--sm" placeholder="7228.xx.xx">
                     </div>
                 </div>
 
@@ -239,7 +236,7 @@
                     <label for="mmRemark" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('purchasing.mobile_editor.remark_optional') }}
                     </label>
-                    <textarea id="mmRemark" rows="2" class="ui-textarea tw:mt-1" placeholder="{{ __('purchasing.mobile_editor.remark_placeholder') }}"></textarea>
+                    <textarea id="mmRemark" rows="2" class="ui-textarea" placeholder="{{ __('purchasing.mobile_editor.remark_placeholder') }}"></textarea>
                 </div>
             </div>
 

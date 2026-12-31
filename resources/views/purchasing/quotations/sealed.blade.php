@@ -15,7 +15,6 @@
     variant="toolbar"
     menu-id="purchasing-quotation-menu"
     :title="__('purchasing.closure.quotation_title', ['number' => $pr->pr_number ?? '-'])"
-    :eyebrow="__('purchasing.copy.commercial_evaluation')"
     :breadcrumbs="[
         __('purchasing.breadcrumbs.dashboard') => route('purchasing.dashboard'),
         __('purchasing.breadcrumbs.quotation_list') => route('purchasing.quotations.index'),

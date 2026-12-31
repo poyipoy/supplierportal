@@ -309,7 +309,7 @@ test('locale changes update grid labels with stable row and column identities', 
     grid.destroy();
 });
 
-test('external ADASI pager hides on total=0, omits ul.pagination on single page, and renders full controls on multi-page', () => {
+test('external ADASI pager hides on total=0, single page, records/infinite, and renders page controls without count summary on multi-page', () => {
     const { doc } = createDomHarness();
     const footerEl = doc.createElement('footer');
     let selectedPage = null;
@@ -330,15 +330,25 @@ test('external ADASI pager hides on total=0, omits ul.pagination on single page,
     assert.equal(footerEl.hidden, true);
     assert.equal(footerEl.querySelectorAll('ul').length, 0);
 
-    // single page keeps summary + select, hides ul.pagination
+    // single page hides footer completely (no record-count summary)
     pager.render({ page: 1, perPage: 25, total: 12, lastPage: 1, from: 1, to: 12 });
-    assert.equal(footerEl.hidden, false);
-    assert.equal(footerEl.querySelector('.ui-pagination__summary').textContent, 'Showing 1 to 12 of 12 results');
+    assert.equal(footerEl.hidden, true);
+    assert.equal(footerEl.querySelector('.ui-pagination__summary').hidden, true);
+    assert.equal(footerEl.querySelector('.ui-pagination__summary').textContent, '');
     assert.equal(footerEl.querySelectorAll('ul').length, 0);
-    assert.equal(enhancedSelect, pager.getSelectElement());
 
-    // multi-page renders ul.pagination > li.page-item > .page-link
+    // records and infinite modes keep footer hidden (no record-count bar)
+    pager.render({ mode: 'records', total: 14, from: 3, to: 14 });
+    assert.equal(footerEl.hidden, true);
+    pager.render({ mode: 'infinite', loadedCount: 25, total: 100 });
+    assert.equal(footerEl.hidden, true);
+
+    // multi-page renders ul.pagination > li.page-item > .page-link without summary text
     pager.render({ page: 2, perPage: 25, total: 120, lastPage: 5, from: 26, to: 50 });
+    assert.equal(footerEl.hidden, false);
+    assert.equal(footerEl.querySelector('.ui-pagination__summary').hidden, true);
+    assert.equal(footerEl.querySelector('.ui-pagination__summary').textContent, '');
+    assert.equal(enhancedSelect, pager.getSelectElement());
     assert.equal(footerEl.querySelectorAll('ul').length, 1);
     const page3Btn = footerEl.querySelector('[data-ag-page="3"]');
     assert.ok(page3Btn);
@@ -558,7 +568,7 @@ test('createAdasiAgGrid handles paginated fetch, AbortController cancellation, Q
     assert.equal(fetchedUrls.length, 1);
     assert.match(fetchedUrls[0], /mode=paginated/);
     assert.equal(gridOptionStore.rowData.length, 1);
-    assert.equal(gridOptionStore.pinnedBottomRowData[0].id, '__adasi_totals__');
+    assert.deepEqual(gridOptionStore.pinnedBottomRowData, []);
     assert.equal(dom1.errBox.hidden, true);
     assert.equal(dom1.emptyBox.hidden, true);
 
@@ -816,7 +826,7 @@ test('regression: initialSort, nameless filter-bar search, popover key suppressi
     const footer = doc.createElement('footer');
     const pager = createAdasiAgPager({ footerEl: footer, gridId: 'poGrid', gridTitle: 'Purchase Orders', doc });
     pager.render({ page: 1, perPage: 25, total: 50, lastPage: 2, from: 1, to: 25 });
-    assert.equal(footer.querySelector('nav').getAttribute('aria-label'), 'Purchase Orders — Table pagination');
+    assert.equal(footer.querySelector('nav').getAttribute('aria-label'), 'Purchase Orders: Table pagination');
     pager.destroy();
 
     // 5. QBE toggle preserves active filter model & chips (never wipes active QBE filters)
@@ -964,7 +974,7 @@ test('regression: initialSort, nameless filter-bar search, popover key suppressi
     await Promise.all([pBlock1, pBlock2]);
     assert.equal(b1Results.length, 1);
     assert.equal(b2Results.length, 1);
-    assert.equal(pinnedBottom.length, 1);
+    assert.deepEqual(pinnedBottom, []);
 
     // Reloading bumps generation and clears totals when startRow 0 returns empty totals
     void infGrid.reload({ resetPage: true });

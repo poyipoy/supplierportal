@@ -139,7 +139,7 @@ class PrLogisticsSubmissionTest extends TestCase
             ->assertOk()
             ->assertSee('name="port_of_discharge"', false)
             ->assertSee('name="incoterm"', false)
-            ->assertSee('CIF — Cost, Insurance and Freight');
+            ->assertSee('CIF (Cost, Insurance and Freight)');
 
         $pr = $this->draft(['port_of_discharge' => 'TANJUNG_PERAK', 'incoterm' => 'FOB']);
         $this->actingAs($this->purchasing)->get(route('purchasing.requisitions.edit', $pr))
@@ -148,7 +148,7 @@ class PrLogisticsSubmissionTest extends TestCase
         $this->actingAs($this->purchasing)->get(route('purchasing.requisitions.show', $pr))
             ->assertOk()
             ->assertSeeText('Tanjung Perak')
-            ->assertSeeText('FOB — Free On Board');
+            ->assertSeeText('FOB (Free On Board)');
     }
 
     public function test_show_footer_totals_are_computed_by_the_server(): void

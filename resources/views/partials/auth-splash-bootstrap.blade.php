@@ -25,9 +25,9 @@
 @endphp
 @if ($authSplashSources !== null)
     @php
-        $authSplashWebpPath = public_path('assets/images/logo-adasi.webp');
-        $authSplashWebpVersion = is_file($authSplashWebpPath) ? @filemtime($authSplashWebpPath) : null;
-        $authSplashWebpUrl = asset('assets/images/logo-adasi.webp').($authSplashWebpVersion ? '?v='.$authSplashWebpVersion : '');
+        $authSplashWebpFile = $authSplash['reason'] === 'post-login' ? 'assets/images/logo-adasi-frames.webp' : 'assets/images/logo-adasi.webp';
+        $authSplashWebpVersion = is_file(public_path($authSplashWebpFile)) ? @filemtime(public_path($authSplashWebpFile)) : null;
+        $authSplashWebpUrl = asset($authSplashWebpFile).($authSplashWebpVersion ? '?v='.$authSplashWebpVersion : '');
     @endphp
     <link rel="preload" as="image" href="{{ $authSplashWebpUrl }}" type="image/webp" media="(prefers-reduced-motion: no-preference)">
     <link rel="preload" as="image" href="{{ asset('assets/images/logo-adasi-wordmark.png') }}" media="(prefers-reduced-motion: reduce)">

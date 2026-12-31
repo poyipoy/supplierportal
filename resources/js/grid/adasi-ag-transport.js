@@ -12,7 +12,6 @@
 
 import { formatTemplate, isSafeGridUrl } from './adasi-ag-dom.js';
 import { serializeGridQueryParams } from './adasi-ag-qbe.js';
-import { buildPinnedTotalsRow } from './adasi-ag-columns.js';
 
 const QBE_DEBOUNCE_MS = 300;
 const DEFAULT_FETCH_TIMEOUT_MS = 25_000;
@@ -207,7 +206,7 @@ export function createGridTransport({
         const gridApi = getGridApi();
         if (gridApi) {
             gridApi.setGridOption('rowData', rows);
-            gridApi.setGridOption('pinnedBottomRowData', buildPinnedTotalsRow(payload?.totals));
+            gridApi.setGridOption('pinnedBottomRowData', []);
             onRowsDrawn?.();
         }
 
@@ -377,7 +376,7 @@ export function createGridTransport({
                 params.successCallback(rows, lastRow);
 
                 if (startRow === 0) {
-                    getGridApi()?.setGridOption?.('pinnedBottomRowData', buildPinnedTotalsRow(payload.totals));
+                    getGridApi()?.setGridOption?.('pinnedBottomRowData', []);
                 }
 
                 pager.render({
@@ -471,12 +470,12 @@ export function createGridTransport({
     const applyRecordWindow = (payload, offset, { announceWindow = false, resetSelection = false } = {}) => {
         const rows = Array.isArray(payload?.data) ? payload.data : [];
         const gridApi = getGridApi();
-        // Two-line rows are taller and a totals row takes a line of its own, so fewer rows fit. Settle both
+        // Two-line rows are taller, so fewer rows fit. Settle row height and clear pinned totals
         // first: the window is then drawn once, at its final size.
         if (rowsContainStackedSubtitle(rows)) {
             onStackedDetected?.();
         }
-        gridApi?.setGridOption('pinnedBottomRowData', buildPinnedTotalsRow(payload?.totals));
+        gridApi?.setGridOption('pinnedBottomRowData', []);
         onRowSpaceChanged?.();
         const shownRows = rows.slice(0, recordWindowSize());
         const p = payload?.pagination || {};

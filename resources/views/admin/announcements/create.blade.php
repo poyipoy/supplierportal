@@ -7,7 +7,6 @@
     <x-ui.page-header
         :title="__('admin.copy.create_announcement')"
         :description="__('admin.copy.prepare_a_portal_wide_notice_and_choose_its_initial_publication_state')"
-        :eyebrow="__('admin.copy.admin_content')"
     >
         <x-slot:actions>
             <x-ui.button :href="route('admin.announcements.index')" variant="outline" size="sm">

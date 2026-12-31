@@ -79,7 +79,7 @@
             </div>
         </div>
 
-        {{-- Floating Bottom Control Toolbar --}}
+        {{-- Bottom control toolbar --}}
         <div class="adasi-image-lightbox__toolbar" role="toolbar" aria-label="{{ __('common.image.controls') }}">
             <button
                 type="button"
@@ -141,18 +141,18 @@
 </div>
 
 <style>
+/* The photo is the only thing on the dark ground. Controls sit in solid bars that follow the theme,
+   so their contrast never depends on the picture behind them. */
 .adasi-image-lightbox {
     position: fixed;
     inset: 0;
     z-index: 10500;
     display: flex;
-    align-items: center;
-    justify-content: center;
     overflow: hidden;
     user-select: none;
     -webkit-user-select: none;
     opacity: 0;
-    transition: opacity 0.2s ease-out;
+    transition: opacity 0.15s ease-out;
     touch-action: none;
     overscroll-behavior: contain;
 }
@@ -164,60 +164,61 @@
 .adasi-image-lightbox__backdrop {
     position: absolute;
     inset: 0;
-    background-color: rgba(8, 12, 22, 0.90);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background-color: rgb(8 12 22 / 0.94);
     overflow: hidden;
     overscroll-behavior: contain;
 }
 
 .adasi-image-lightbox__container {
     position: relative;
-    width: 100%;
-    height: 100%;
+    inline-size: 100%;
+    block-size: 100%;
     display: flex;
     flex-direction: column;
     z-index: 1;
 }
 
-.adasi-image-lightbox__header {
+.adasi-image-lightbox__header,
+.adasi-image-lightbox__toolbar {
+    position: relative;
+    z-index: 20;
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.75rem;
+    background: var(--ui-dialog-bg);
+    color: var(--md-on-surface);
+}
+
+.adasi-image-lightbox__header {
     justify-content: space-between;
-    padding: 0.875rem 1.5rem;
-    background: linear-gradient(180deg, rgba(0, 0, 0, 0.8) 0%, rgba(0, 0, 0, 0) 100%);
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    z-index: 20;
-    pointer-events: auto;
+    border-block-end: 1px solid var(--md-outline-variant);
+}
+
+.adasi-image-lightbox__toolbar {
+    justify-content: center;
+    border-block-start: 1px solid var(--md-outline-variant);
 }
 
 .adasi-image-lightbox__title-wrap {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: 0.625rem;
-    max-width: 70vw;
+    min-inline-size: 0;
 }
 
 .adasi-image-lightbox__counter {
-    display: inline-block;
-    padding: 0.2rem 0.55rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: #e2e8f0;
-    background: rgba(255, 255, 255, 0.15);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 9999px;
+    flex: 0 0 auto;
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--md-on-surface-variant);
     white-space: nowrap;
 }
 
 .adasi-image-lightbox__title {
-    color: #ffffff;
     font-size: 0.9375rem;
     font-weight: 600;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -226,69 +227,54 @@
 .adasi-image-lightbox__header-actions {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.25rem;
 }
 
-.adasi-image-lightbox__btn {
+.adasi-image-lightbox__btn,
+.adasi-image-lightbox__toolbar-btn,
+.adasi-image-lightbox__nav-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 38px;
-    height: 38px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.14);
-    color: #ffffff;
-    border: 1px solid rgba(255, 255, 255, 0.25);
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    border: 1px solid transparent;
+    border-radius: var(--md-shape-sm);
+    background: transparent;
+    color: inherit;
     cursor: pointer;
     text-decoration: none;
-    transition: background 0.15s ease, transform 0.15s ease;
-    backdrop-filter: blur(4px);
 }
 
-.adasi-image-lightbox__btn:hover {
-    background: rgba(255, 255, 255, 0.28);
-    color: #ffffff;
-    transform: scale(1.06);
+.adasi-image-lightbox__btn:hover,
+.adasi-image-lightbox__toolbar-btn:hover,
+.adasi-image-lightbox__nav-btn:hover {
+    background: var(--ui-option-selected-bg);
 }
 
 .adasi-image-lightbox__nav-btn {
     position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
+    inset-block-start: 50%;
+    translate: 0 -50%;
     z-index: 20;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 46px;
-    height: 46px;
-    border-radius: 50%;
-    background: rgba(18, 24, 43, 0.75);
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    color: #ffffff;
-    cursor: pointer;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    transition: background 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
-}
-
-.adasi-image-lightbox__nav-btn:hover {
-    background: rgba(30, 41, 69, 0.95);
-    transform: translateY(-50%) scale(1.08);
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    background: var(--ui-dialog-bg);
+    border-color: var(--md-outline);
+    color: var(--md-on-surface);
 }
 
 .adasi-image-lightbox__nav-btn--prev {
-    left: 1.25rem;
+    inset-inline-start: 0.75rem;
 }
 
 .adasi-image-lightbox__nav-btn--next {
-    right: 1.25rem;
+    inset-inline-end: 0.75rem;
 }
 
 .adasi-image-lightbox__stage {
     flex: 1 1 auto;
-    width: 100%;
-    height: 100%;
+    min-block-size: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -311,76 +297,33 @@
 }
 
 .adasi-image-lightbox__img {
-    max-width: 90vw;
-    max-height: 82vh;
+    max-inline-size: 94vw;
+    max-block-size: calc(100dvh - 8rem);
     object-fit: contain;
-    border-radius: 6px;
-    box-shadow: 0 14px 50px rgba(0, 0, 0, 0.65);
     pointer-events: none;
     transition: opacity 0.15s ease-out;
 }
 
-.adasi-image-lightbox__toolbar {
-    position: absolute;
-    bottom: 1.75rem;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    padding: 0.375rem 0.75rem;
-    background: rgba(16, 22, 39, 0.88);
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    border-radius: 9999px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    z-index: 20;
-}
-
-.adasi-image-lightbox__toolbar-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    background: transparent;
-    border: 0;
-    color: #ffffff;
-    cursor: pointer;
-    transition: background 0.15s ease, transform 0.1s ease;
-}
-
-.adasi-image-lightbox__toolbar-btn:hover {
-    background: rgba(255, 255, 255, 0.22);
-    color: #ffffff;
-    transform: scale(1.08);
-}
-
 .adasi-image-lightbox__zoom-level {
-    color: #ffffff;
+    min-inline-size: 3.25rem;
     font-size: 0.8125rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    padding: 0 0.375rem;
-    min-width: 50px;
     text-align: center;
 }
 
 .adasi-image-lightbox__toolbar-divider {
-    width: 1px;
-    height: 18px;
-    background: rgba(255, 255, 255, 0.2);
-    margin: 0 2px;
+    inline-size: 1px;
+    block-size: 1.125rem;
+    background: var(--md-outline-variant);
 }
 
 .adasi-image-lightbox__btn:focus-visible,
 .adasi-image-lightbox__nav-btn:focus-visible,
 .adasi-image-lightbox__toolbar-btn:focus-visible,
 .adasi-image-lightbox:focus-visible {
-    outline: 2px solid var(--md-on-primary);
-    outline-offset: 2px;
+    outline: 2px solid var(--md-focus-ring);
+    outline-offset: -2px;
 }
 
 @media (forced-colors: active) {
@@ -389,6 +332,13 @@
     .adasi-image-lightbox__toolbar-btn:focus-visible,
     .adasi-image-lightbox:focus-visible {
         outline: 2px solid Highlight;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .adasi-image-lightbox,
+    .adasi-image-lightbox__img {
+        transition: none;
     }
 }
 </style>

@@ -74,7 +74,7 @@
                 </button>
             @endforeach
         </div>
-        <div class="tw:flex tw:gap-1">
+        <div class="tw:flex tw:gap-2">
             <x-ui.button type="button" variant="ghost" size="sm" x-on:click="expandAll">{{ __('supplier_audit.answer_filters.expand_all') }}</x-ui.button>
             <x-ui.button type="button" variant="ghost" size="sm" x-on:click="collapseAll">{{ __('supplier_audit.answer_filters.collapse_all') }}</x-ui.button>
         </div>

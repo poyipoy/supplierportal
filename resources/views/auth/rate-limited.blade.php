@@ -12,8 +12,7 @@
 
 <div aria-labelledby="rate-limit-title">
     <header class="tw:mb-5">
-        <p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-error">{{ __('auth.rate_limit.request_limited') }}</p>
-        <h1 id="rate-limit-title" class="tw:m-0 tw:mt-1.5 tw:text-ui-xl tw:font-bold tw:tracking-tight tw:text-on-surface">{{ __('auth.rate_limit.wait') }}</h1>
+        <h1 id="rate-limit-title" class="tw:m-0 tw:text-ui-xl tw:font-bold tw:tracking-tight tw:text-on-surface">{{ __('auth.rate_limit.wait') }}</h1>
         <p class="tw:m-0 tw:mt-1.5 tw:text-ui-sm tw:text-on-surface-variant">{{ __('auth.rate_limit.help') }}</p>
     </header>
 

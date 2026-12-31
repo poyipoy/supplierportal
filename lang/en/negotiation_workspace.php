@@ -2,8 +2,6 @@
 
 return [
     'title' => 'Negotiation: :context',
-    'eyebrow_pr' => 'RFQ Negotiation Workspace',
-    'eyebrow_po' => 'Purchase Order Thread',
     'summary_fallback' => 'Commercial messages and active document history.',
     'back_to_list' => 'Back to Conversations',
     'tabs_label' => 'Negotiation workspace sections',

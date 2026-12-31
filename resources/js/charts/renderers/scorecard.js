@@ -414,7 +414,7 @@ async function renderScorecardDelivery({ frameEl, canvas, Chart, payload, kit })
     const allRows = Array.isArray(payload?.data?.delivery_averages) ? payload.data.delivery_averages : [];
     const scopeEl = frameEl.querySelector('[data-adasi-chart-scope]');
     if (scopeEl) {
-        scopeEl.textContent = `${allRows.length} ${t(dict, 'col_supplier', 'Supplier')}`;
+        scopeEl.textContent = t(dict, 'supplier_count', 'Suppliers: :count', { count: allRows.length });
     }
 
     if (allRows.length === 0) {
@@ -645,7 +645,8 @@ async function renderScorecardHeatmap({ frameEl, payload, kit }) {
             btn.type = 'button';
             btn.className = 'ui-chart-aa__sort-btn';
             btn.dataset.heatmapSort = col.key;
-            btn.textContent = isSorted ? `${col.label} ${sortDir === 'asc' ? '^' : 'v'}` : col.label;
+            btn.textContent = col.label;
+            if (isSorted) btn.dataset.sortDir = sortDir;
             btn.addEventListener('click', () => {
                 if (sortKey === col.key) {
                     sortDir = sortDir === 'desc' ? 'asc' : 'desc';
@@ -740,7 +741,6 @@ async function renderScorecardDetailKpi({ frameEl, canvas, Chart, payload, kit }
 
     const colors = currentChartColors();
     const baseHue = gradeColor(payload?.data?.summary?.grade, colors);
-    const alphas = [1.0, 0.85, 0.72, 0.60, 0.48, 0.36];
 
     setPlotHeight(canvas, 232);
 
@@ -752,8 +752,8 @@ async function renderScorecardDetailKpi({ frameEl, canvas, Chart, payload, kit }
                 {
                     label: 'Weighted Score',
                     data: kpis.map((k) => (k.is_available ? Number(k.weighted_score) : 0)),
-                    backgroundColor: kpis.map((k, idx) => (k.is_available
-                        ? hexToRgba(baseHue, alphas[idx % alphas.length])
+                    backgroundColor: kpis.map((k) => (k.is_available
+                        ? baseHue
                         : createHatchPattern(colors.onSurfaceVariant, 1, colors.surface))),
                     borderRadius: { topRight: 3, bottomRight: 3 },
                     borderSkipped: false,

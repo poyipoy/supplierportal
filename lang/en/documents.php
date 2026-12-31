@@ -54,6 +54,7 @@ return [
         'requested' => 'Req.',
         'actual' => 'Actual',
         'per_unit' => 'Req./Unit',
+        'defect' => 'Defect: :type',
         'no_items' => 'No inspected items were recorded for this inspection.',
         'summary' => 'Summary',
         'total_items' => 'Items',

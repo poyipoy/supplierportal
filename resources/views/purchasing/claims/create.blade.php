@@ -10,7 +10,6 @@
 <div class="tw:grid tw:gap-4">
     <x-ui.page-header
         :title="__('claims.copy.submit_material_claim')"
-        :eyebrow="__('claims.copy.quality_discrepancy_action')"
         :description="__('claims.page.submission_help', ['po' => $inspection->purchaseOrder->po_number])"
         :breadcrumbs="[
             __('purchasing.breadcrumbs.material_claims') => \App\Support\PurchasingNavigation::backUrl('purchasing.claims.index'),
@@ -110,7 +109,7 @@
 
                         @if($inspection->attachments->count() > 0)
                             <div>
-                                <div class="tw:font-bold tw:text-on-surface-variant tw:text-ui-xs tw:uppercase tw:mb-1">{{ __('claims.copy.qc_evidence_photos') }}</div>
+                                <div class="tw:font-bold tw:text-on-surface-variant tw:text-ui-xs tw:mb-1">{{ __('claims.copy.qc_evidence_photos') }}</div>
                                 <div class="tw:grid tw:grid-cols-3 tw:gap-2">
                                     @foreach($inspection->attachments as $att)
                                         <div>
@@ -138,7 +137,7 @@
 
                         @if($inspection->attachments->count() > 0)
                             <div>
-                                <div class="tw:font-bold tw:text-on-surface-variant tw:text-ui-xs tw:uppercase tw:mb-1">{{ __('claims.copy.qc_evidence_photos') }}</div>
+                                <div class="tw:font-bold tw:text-on-surface-variant tw:text-ui-xs tw:mb-1">{{ __('claims.copy.qc_evidence_photos') }}</div>
                                 <div class="tw:grid tw:grid-cols-3 tw:gap-2">
                                     @foreach($inspection->attachments as $att)
                                         <div>

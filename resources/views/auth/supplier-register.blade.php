@@ -25,7 +25,6 @@
         'registration.js.account_required' => __('registration.js.account_required'),
         'registration.js.address_required' => __('registration.js.address_required'),
         'registration.js.bank_required' => __('registration.js.bank_required'),
-        'registration.js.before_move' => __('registration.js.before_move'),
         'registration.js.company_required' => __('registration.js.company_required'),
         'registration.js.complete_identity' => __('registration.js.complete_identity'),
         'registration.js.complete_step' => __('registration.js.complete_step'),
@@ -51,12 +50,7 @@
         'registration.js.pic_email_required' => __('registration.js.pic_email_required'),
         'registration.js.pic_phone_required' => __('registration.js.pic_phone_required'),
         'registration.js.pic_required' => __('registration.js.pic_required'),
-        'registration.js.questionnaire_first' => __('registration.js.questionnaire_first'),
         'registration.js.ready' => __('registration.js.ready'),
-        'registration.js.required_continue' => __('registration.js.required_continue'),
-        'registration.js.step1_first' => __('registration.js.step1_first'),
-        'registration.js.step2_first' => __('registration.js.step2_first'),
-        'registration.js.step3_first' => __('registration.js.step3_first'),
         'registration.questionnaire.answer_required' => __('registration.questionnaire.answer_required'),
         'registration.questionnaire.required' => __('registration.questionnaire.required'),
         'registration.required_documents_help' => __('registration.required_documents_help', ['count' => ':count']),
@@ -97,7 +91,7 @@
      LEFT PANEL: ACTIVE ONBOARDING COMPANION (Desktop Sticky)
      â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• --}}
 @section('brand-panel')
-<aside class="auth-brand-panel registration-guide-panel tw:relative tw:flex tw:flex-col tw:justify-between tw:overflow-y-auto tw:border-e tw:border-outline-variant tw:text-on-surface tw:p-8 tw:lg:p-10 tw:xl:p-12 tw:sticky tw:top-0 tw:h-screen tw:z-10" aria-label="{{ __('registration.guide') }}">
+<aside class="auth-brand-panel registration-guide-panel tw:relative tw:hidden tw:lg:flex tw:flex-col tw:justify-between tw:overflow-y-auto tw:border-e tw:border-outline-variant tw:text-on-surface tw:p-8 tw:lg:p-10 tw:xl:p-12 tw:lg:sticky tw:lg:top-0 tw:lg:h-screen tw:z-10" aria-label="{{ __('registration.guide') }}">
     {{-- Brand & Header Section --}}
     <div>
         <div class="tw:flex tw:items-center tw:gap-3">
@@ -106,19 +100,15 @@
                 <img src="{{ asset('assets/images/logo-adasi-sm.png') }}" alt="{{ __('common.review.logo') }}" width="39" height="36" decoding="async" class="tw:h-9 tw:w-auto tw:shrink-0" draggable="false">
             </picture>
             <div>
-                <div class="tw:text-ui-xs tw:font-bold tw:tracking-wider tw:text-on-surface tw:uppercase">PT Astra Daido Steel Indonesia</div>
+                <div class="tw:text-ui-xs tw:font-bold tw:text-on-surface">PT Astra Daido Steel Indonesia</div>
                 <div class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('registration.portal') }}</div>
             </div>
         </div>
 
         <div class="tw:mt-8">
-            <span class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-primary">
-                <x-ui.icon name="shield-check" size="xs" />
-                <span>{{ __('registration.official') }}</span>
-            </span>
-            <h1 class="tw:m-0 tw:text-ui-xl tw:xl:text-ui-2xl tw:font-bold tw:text-on-surface tw:mt-2 tw:leading-tight tw:text-balance">
+            <p class="tw:m-0 tw:text-ui-xl tw:xl:text-ui-2xl tw:font-bold tw:text-on-surface tw:leading-tight tw:text-balance">
                 {{ __('registration.join') }}
-            </h1>
+            </p>
             <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant tw:mt-2 tw:leading-relaxed tw:max-w-md tw:text-pretty">
                 {{ __('registration.join_help') }}
             </p>
@@ -327,19 +317,6 @@
             align-items: flex-start !important;
         }
     }
-    .form-step-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.375rem;
-        padding: 0.25rem 0.625rem;
-        border-radius: var(--md-shape-full);
-        font-size: var(--ui-font-size-xs);
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        background: var(--md-primary-container);
-        color: var(--md-on-primary-container);
-    }
     .lang-toggle-track {
         display: inline-flex;
         align-items: center;
@@ -450,10 +427,7 @@
 <header class="tw:mb-6">
     <div class="tw:flex tw:items-center tw:justify-between tw:gap-3">
         <div class="tw:flex tw:items-center tw:gap-2.5">
-            <div class="form-step-badge">
-                <x-ui.icon name="layers" size="xs" />
-                <span>{{ __('registration.step') }} <span x-text="step"></span> / {{ $totalSteps }}</span>
-            </div>
+            <span class="tw:text-ui-sm tw:font-semibold tw:text-on-surface ui-tabular-nums">{{ __('registration.step') }} <span x-text="step"></span> {{ __('registration.of_total', ['total' => $totalSteps]) }}</span>
             <span class="tw:text-ui-xs tw:text-on-surface-variant tw:hidden tw:sm:inline">
                 {{ __('registration.fields_marked') }} <span class="tw:text-error tw:font-bold">*</span> {{ __('registration.required_text') }}
             </span>
@@ -488,9 +462,9 @@
         </div>
     </div>
 
-    <h2 class="tw:m-0 tw:mt-2 tw:text-ui-xl tw:lg:text-ui-2xl tw:font-bold tw:tracking-tight tw:text-on-surface" x-text="currentStepHeading">
+    <h1 class="tw:m-0 tw:mt-2 tw:text-ui-xl tw:lg:text-ui-2xl tw:font-bold tw:tracking-tight tw:text-on-surface" x-text="currentStepHeading">
         {{ __('registration.account_profile') }}
-    </h2>
+    </h1>
     <p class="tw:m-0 tw:mt-1.5 tw:text-ui-sm tw:text-on-surface-variant" x-text="currentStepSubheading">
         {{ __('registration.start_help') }}
     </p>
@@ -500,13 +474,13 @@
 <div
     x-show="showDraftBanner"
     x-cloak
-    class="tw:mb-5 tw:p-3.5 tw:rounded-ui-sm tw:border tw:border-primary/30 tw:bg-primary/5 tw:flex tw:flex-col tw:sm:flex-row tw:sm:items-center tw:sm:justify-between tw:gap-3"
+    class="tw:mb-5 tw:p-3.5 tw:rounded-ui-sm tw:border tw:border-primary tw:bg-primary-container tw:text-on-primary-container tw:flex tw:flex-col tw:sm:flex-row tw:sm:items-center tw:sm:justify-between tw:gap-3"
 >
     <div class="tw:flex tw:items-start tw:gap-2.5">
-        <x-ui.icon name="history" size="sm" class="tw:text-primary tw:shrink-0 tw:mt-0.5" />
+        <x-ui.icon name="history" size="sm" class="tw:text-on-primary-container tw:shrink-0 tw:mt-0.5" />
         <div>
-            <div class="tw:text-ui-xs tw:font-bold tw:text-on-surface">{{ __('registration.draft') }}</div>
-            <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-0.5">
+            <div class="tw:text-ui-xs tw:font-bold tw:text-on-primary-container">{{ __('registration.draft') }}</div>
+            <div class="tw:text-ui-xs tw:text-on-primary-container tw:mt-0.5">
                 {{ __('registration.draft_help') }}
             </div>
         </div>
@@ -541,11 +515,12 @@
     </div>
 @endif
 
-{{-- Client-side General Error Toast/Notice if validation fails on step change --}}
+{{-- The one notice for a step that is not complete; focus moves to its first invalid field. --}}
 <div
     x-show="clientStepError"
     x-cloak
-    class="tw:mb-4 tw:p-3 tw:rounded-ui-sm tw:bg-error-container/80 tw:text-on-error-container tw:flex tw:items-center tw:justify-between tw:gap-2 tw:text-ui-xs"
+    role="alert"
+    class="tw:mb-4 tw:p-3 tw:rounded-ui-sm tw:border tw:border-error tw:bg-error-container tw:text-on-error-container tw:flex tw:items-center tw:justify-between tw:gap-2 tw:text-ui-xs"
 >
     <div class="tw:flex tw:items-center tw:gap-2">
         <x-ui.icon name="alert-circle" size="sm" class="tw:text-error" />
@@ -604,15 +579,17 @@
                             autocomplete="username"
                             spellcheck="false"
                             x-model="formData.email"
+                            :aria-invalid="errors.email ? 'true' : 'false'"
+                            aria-describedby="email_error"
                             @blur="validateField('email')"
-                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                             :class="emailInputClass"
                             placeholder="{{ __('registration.email_example') }}"
                             required
                         >
                     </div>
                     <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('registration.email_help') }}</p>
-                    <p x-show="errors.email" x-text="errors.email" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
+                    <p id="email_error" x-show="errors.email" x-text="errors.email" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
                     @error('email')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
                 </div>
 
@@ -632,15 +609,17 @@
                             name="password"
                             autocomplete="new-password"
                             x-model="formData.password"
+                            :aria-invalid="errors.password ? 'true' : 'false'"
+                            aria-describedby="password_error"
                             @input="onPasswordInput()"
-                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-11 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-11 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                             :class="passwordInputClass"
                             placeholder="{{ __('registration.password_min') }}"
                             required
                         >
                         <button
                             type="button"
-                            class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-1 tw:my-auto tw:inline-flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded-ui-full tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container"
+                            class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-1 tw:my-auto tw:inline-flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container"
                             @click="togglePass()"
                             aria-pressed="false"
                             :aria-pressed="passwordTogglePressed"
@@ -651,7 +630,7 @@
                         </button>
                     </div>
 
-                    <p x-show="errors.password" x-text="errors.password" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
+                    <p id="password_error" x-show="errors.password" x-text="errors.password" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
                     @error('password')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
                 </div>
 
@@ -671,15 +650,17 @@
                             name="password_confirmation"
                             autocomplete="new-password"
                             x-model="formData.password_confirmation"
+                            :aria-invalid="errors.password_confirmation ? 'true' : 'false'"
+                            aria-describedby="password_confirmation_error"
                             @input="validateField('password_confirmation')"
-                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-11 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-11 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                             :class="confirmPasswordInputClass"
                             placeholder="{{ __('registration.repeat_password') }}"
                             required
                         >
                         <button
                             type="button"
-                            class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-1 tw:my-auto tw:inline-flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded-ui-full tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container"
+                            class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-1 tw:my-auto tw:inline-flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container"
                             @click="toggleConfirmPass()"
                             aria-pressed="false"
                             :aria-pressed="confirmPasswordTogglePressed"
@@ -689,7 +670,7 @@
                             <x-ui.icon name="eye-off" size="sm" x-show="showConfirmPass" />
                         </button>
                     </div>
-                    <p x-show="errors.password_confirmation" x-text="errors.password_confirmation" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
+                    <p id="password_confirmation_error" x-show="errors.password_confirmation" x-text="errors.password_confirmation" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
                 </div>
 
                 {{-- Password criteria checklist (mirrors SupplierRegistrationRequest::registrationPasswordRule) --}}
@@ -709,13 +690,13 @@
                 </ul>
 
                 {{-- Rejected re-registration ownership proof (optional unless reusing a rejected email) --}}
-                <details class="tw:md:col-span-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low tw:p-3.5" @if($errors->has('previous_password') || $errors->has('previous_access_key') || $errors->has('email')) open @endif>
+                <details class="tw:md:col-span-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3.5" @if($errors->has('previous_password') || $errors->has('previous_access_key') || $errors->has('email')) open @endif>
                     <summary class="tw:cursor-pointer tw:text-ui-xs tw:font-semibold tw:text-on-surface">
                         {{ __('registration.reapply_proof_heading') }}
                     </summary>
                     <p class="tw:mt-1 tw:mb-3 tw:text-ui-xs tw:text-on-surface-variant">{{ __('registration.reapply_proof_help') }}</p>
                     <div class="tw:grid tw:gap-3 tw:md:grid-cols-2">
-                        <div class="tw:grid tw:content-start tw:gap-1">
+                        <div class="tw:grid tw:content-start tw:gap-1.5">
                             <label for="previous_password" class="tw:text-ui-xs tw:font-semibold tw:text-on-surface">
                                 {{ __('registration.previous_password') }}
                             </label>
@@ -724,11 +705,11 @@
                                 type="password"
                                 name="previous_password"
                                 autocomplete="current-password"
-                                class="ui-motion tw:h-10 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface {{ $errors->has('previous_password') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                                class="ui-motion tw:h-10 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface {{ $errors->has('previous_password') ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                             >
                             @error('previous_password')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
                         </div>
-                        <div class="tw:grid tw:content-start tw:gap-1">
+                        <div class="tw:grid tw:content-start tw:gap-1.5">
                             <label for="previous_access_key" class="tw:text-ui-xs tw:font-semibold tw:text-on-surface">
                                 {{ __('registration.previous_access_key') }}
                             </label>
@@ -738,7 +719,7 @@
                                 name="previous_access_key"
                                 autocomplete="off"
                                 spellcheck="false"
-                                class="ui-motion tw:h-10 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:font-mono tw:text-ui-sm tw:text-on-surface {{ $errors->has('previous_access_key') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                                class="ui-motion tw:h-10 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:font-mono tw:text-ui-sm tw:text-on-surface {{ $errors->has('previous_access_key') ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                             >
                             @error('previous_access_key')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
                         </div>
@@ -766,7 +747,7 @@
                     <select
                         id="company_title_select"
                         x-model="formData.company_title"
-                        class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                        class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                     >
                         <option value="PT">{{ __('registration.legal.pt') }}</option>
                         <option value="CV">{{ __('registration.legal.cv') }}</option>
@@ -796,7 +777,7 @@
                         type="text"
                         name="custom_company_title"
                         x-model="formData.custom_company_title"
-                        class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                        class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                         placeholder="{{ __('registration.legal_example') }}"
                     >
                 </div>
@@ -812,13 +793,15 @@
                         name="company_name"
                         autocomplete="organization"
                         x-model="formData.company_name"
+                        :aria-invalid="errors.company_name ? 'true' : 'false'"
+                        aria-describedby="company_name_error"
                         @blur="validateField('company_name')"
-                        class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                        class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                         :class="companyNameInputClass"
                         placeholder="{{ __('registration.company_example') }}"
                         required
                     >
-                    <p x-show="errors.company_name" x-text="errors.company_name" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
+                    <p id="company_name_error" x-show="errors.company_name" x-text="errors.company_name" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
                     @error('company_name')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
                 </div>
 
@@ -833,13 +816,15 @@
                         autocomplete="street-address"
                         rows="3"
                         x-model="formData.address"
+                        :aria-invalid="errors.address ? 'true' : 'false'"
+                        aria-describedby="address_error"
                         @blur="validateField('address')"
-                        class="ui-motion tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:p-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                        class="ui-motion tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:p-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                         :class="addressInputClass"
                         placeholder="{{ __('registration.address_example') }}"
                         required
                     ></textarea>
-                    <p x-show="errors.address" x-text="errors.address" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
+                    <p id="address_error" x-show="errors.address" x-text="errors.address" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
                     @error('address')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
                 </div>
 
@@ -858,14 +843,16 @@
                             name="phone"
                             autocomplete="tel"
                             x-model="formData.phone"
+                            :aria-invalid="errors.phone ? 'true' : 'false'"
+                            aria-describedby="phone_error"
                             @blur="validateField('phone')"
-                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                             :class="phoneInputClass"
                             placeholder="{{ __('registration.phone_example') }}"
                             required
                         >
                     </div>
-                    <p x-show="errors.phone" x-text="errors.phone" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
+                    <p id="phone_error" x-show="errors.phone" x-text="errors.phone" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
                     @error('phone')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
                 </div>
 
@@ -879,7 +866,7 @@
                         type="text"
                         name="category"
                         x-model="formData.category"
-                        class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                        class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                         placeholder="{{ __('registration.sector_example') }}"
                     >
                 </div>
@@ -887,7 +874,7 @@
                 {{-- PKP Status Card --}}
                 <div class="tw:grid tw:content-start tw:gap-1.5 tw:md:col-span-3">
                     <label
-                        class="tw:flex tw:items-center tw:gap-3 tw:p-3.5 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:cursor-pointer tw:hover:bg-surface-container-high/30 tw:transition-colors"
+                        class="tw:flex tw:items-center tw:gap-3 tw:p-3.5 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:cursor-pointer tw:hover:bg-surface-low tw:transition-colors"
                         for="is_pkp"
                     >
                         <input
@@ -1001,9 +988,11 @@
                             type="text"
                             name="nib"
                             x-model="formData.nib"
+                            :aria-invalid="errors.nib ? 'true' : 'false'"
+                            aria-describedby="nib_error"
                             @blur="validateField('nib')"
                             @input="onNibInput($event)"
-                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm ui-tabular-nums tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm ui-tabular-nums tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                             :class="nibInputClass"
                             placeholder="{{ __('registration.nib_number') }}"
                             inputmode="numeric"
@@ -1012,7 +1001,7 @@
                         >
                     </div>
                     <div class="tw:min-h-0">
-                        <p x-show="errors.nib" x-text="errors.nib" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
+                        <p id="nib_error" x-show="errors.nib" x-text="errors.nib" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
                         @error('nib')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
                     </div>
                 </div>
@@ -1038,9 +1027,11 @@
                             type="text"
                             name="npwp"
                             x-model="formData.npwp"
+                            :aria-invalid="errors.npwp ? 'true' : 'false'"
+                            aria-describedby="npwp_error"
                             @blur="validateField('npwp')"
                             @input="onNpwpInput($event)"
-                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm ui-tabular-nums tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm ui-tabular-nums tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                             :class="npwpInputClass"
                             placeholder="{{ __('registration.npwp_number') }}"
                             inputmode="numeric"
@@ -1049,7 +1040,7 @@
                         >
                     </div>
                     <div class="tw:min-h-0">
-                        <p x-show="errors.npwp" x-text="errors.npwp" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
+                        <p id="npwp_error" x-show="errors.npwp" x-text="errors.npwp" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
                         @error('npwp')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
                     </div>
                 </div>
@@ -1082,14 +1073,16 @@
                             name="pic_name"
                             autocomplete="name"
                             x-model="formData.pic_name"
+                            :aria-invalid="errors.pic_name ? 'true' : 'false'"
+                            aria-describedby="pic_name_error"
                             @blur="validateField('pic_name')"
-                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                             :class="picNameInputClass"
                             placeholder="{{ __('registration.pic_name_example') }}"
                             required
                         >
                     </div>
-                    <p x-show="errors.pic_name" x-text="errors.pic_name" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
+                    <p id="pic_name_error" x-show="errors.pic_name" x-text="errors.pic_name" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
                     @error('pic_name')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
                 </div>
 
@@ -1108,14 +1101,16 @@
                             name="pic_email"
                             autocomplete="email"
                             x-model="formData.pic_email"
+                            :aria-invalid="errors.pic_email ? 'true' : 'false'"
+                            aria-describedby="pic_email_error"
                             @blur="validateField('pic_email')"
-                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                             :class="picEmailInputClass"
                             placeholder="pic@perusahaan.co.id"
                             required
                         >
                     </div>
-                    <p x-show="errors.pic_email" x-text="errors.pic_email" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
+                    <p id="pic_email_error" x-show="errors.pic_email" x-text="errors.pic_email" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
                     @error('pic_email')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
                 </div>
 
@@ -1134,14 +1129,16 @@
                             name="pic_phone"
                             autocomplete="tel"
                             x-model="formData.pic_phone"
+                            :aria-invalid="errors.pic_phone ? 'true' : 'false'"
+                            aria-describedby="pic_phone_error"
                             @blur="validateField('pic_phone')"
-                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                             :class="picPhoneInputClass"
                             placeholder="08xxxxxxxxxx"
                             required
                         >
                     </div>
-                    <p x-show="errors.pic_phone" x-text="errors.pic_phone" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
+                    <p id="pic_phone_error" x-show="errors.pic_phone" x-text="errors.pic_phone" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
                     @error('pic_phone')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
                 </div>
             </div>
@@ -1191,15 +1188,17 @@
                             type="text"
                             name="account_number"
                             x-model="formData.account_number"
+                            :aria-invalid="errors.account_number ? 'true' : 'false'"
+                            aria-describedby="account_number_error"
                             @blur="validateField('account_number')"
-                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm ui-tabular-nums tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm ui-tabular-nums tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                             :class="accountNumberInputClass"
                             placeholder="{{ __('registration.account_number_help') }}"
                             inputmode="numeric"
                             required
                         >
                     </div>
-                    <p x-show="errors.account_number" x-text="errors.account_number" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
+                    <p id="account_number_error" x-show="errors.account_number" x-text="errors.account_number" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
                     @error('account_number')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
                 </div>
 
@@ -1210,9 +1209,9 @@
                     x-transition:enter="ui-motion tw:transition-all tw:ease-out tw:duration-200"
                     x-transition:enter-start="tw:opacity-0 tw:-translate-y-2"
                     x-transition:enter-end="tw:opacity-100 tw:translate-y-0"
-                    class="tw:md:col-span-2 tw:grid tw:gap-1.5 tw:p-3.5 tw:rounded-ui-sm tw:border tw:border-primary/25 tw:bg-primary/5"
+                    class="tw:md:col-span-2 tw:grid tw:content-start tw:gap-1.5 tw:p-3.5 tw:rounded-ui-sm tw:border tw:border-primary tw:bg-primary-container tw:text-on-primary-container"
                 >
-                    <label for="other_bank_name" class="tw:text-ui-sm tw:font-semibold tw:text-primary tw:flex tw:items-center tw:gap-1.5">
+                    <label for="other_bank_name" class="tw:text-ui-sm tw:font-semibold tw:text-on-primary-container tw:flex tw:items-center tw:gap-1.5">
                         <x-ui.icon name="landmark" size="xs" />
                         <span>{{ __('registration.other_bank') }} <span class="tw:text-error">*</span></span>
                     </label>
@@ -1223,11 +1222,11 @@
                         type="text"
                         x-model="formData.other_bank_name"
                         @input="validateField('bank_name')"
-                        class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                        class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('bank_name') ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                         placeholder="{{ __('registration.bank_example') }}"
                         :required="isOtherBank"
                     >
-                    <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">
+                    <p class="tw:m-0 tw:text-ui-xs tw:text-on-primary-container">
                         {{ __('registration.other_bank_help') }}
                     </p>
                 </div>
@@ -1246,14 +1245,16 @@
                             type="text"
                             name="account_holder_name"
                             x-model="formData.account_holder_name"
+                            :aria-invalid="errors.account_holder_name ? 'true' : 'false'"
+                            aria-describedby="account_holder_name_error"
                             @blur="validateField('account_holder_name')"
-                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                            class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                             :class="accountHolderInputClass"
                             placeholder="{{ __('registration.account_holder_help') }}"
                             required
                         >
                     </div>
-                    <p x-show="errors.account_holder_name" x-text="errors.account_holder_name" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
+                    <p id="account_holder_name_error" x-show="errors.account_holder_name" x-text="errors.account_holder_name" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"></p>
                     @error('account_holder_name')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
                 </div>
             </div>
@@ -1270,7 +1271,7 @@
                     <x-ui.icon name="file-text" size="sm" />
                     <span>{{ __('registration.document_section') }}</span>
                 </div>
-                <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-primary/10 tw:text-primary">
+                <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-ui-xs tw:text-ui-xs tw:font-semibold tw:bg-primary-container tw:text-on-primary-container">
                     <x-ui.icon name="lock" size="xs" />
                     <span>{{ __('registration.private_storage') }}</span>
                 </span>
@@ -1282,7 +1283,7 @@
             {{-- 3.1 Mandatory Documents --}}
             <div class="tw:mb-5">
                 <div class="tw:flex tw:items-center tw:gap-2 tw:mb-3">
-                    <span class="tw:inline-flex tw:items-center tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-bold tw:bg-error/10 tw:text-error">
+                    <span class="tw:inline-flex tw:items-center tw:px-2 tw:py-0.5 tw:rounded-ui-xs tw:text-ui-xs tw:font-bold tw:bg-error-container tw:text-on-error-container">
                         {{ __('registration.required_documents') }}
                     </span>
                     <span class="tw:text-ui-xs tw:text-on-surface-variant" x-text="requiredDocumentsHelpText">{{ __('registration.required_documents_help', ['count' => old('is_pkp', false) ? 4 : 3]) }}</span>
@@ -1381,11 +1382,11 @@
          â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• --}}
     <div x-show="isStep5" x-cloak data-wizard-step="5" class="tw:space-y-5 tw:transition-opacity tw:duration-200">
         {{-- Section 4 Header --}}
-        <div class="tw:p-4 tw:rounded-ui-md tw:bg-primary/10 tw:border tw:border-primary/20 tw:flex tw:items-start tw:gap-3">
-            <x-ui.icon name="check-circle" size="md" class="tw:text-primary tw:shrink-0 tw:mt-0.5" />
+        <div class="tw:p-4 tw:rounded-ui-md tw:bg-primary-container tw:border tw:border-primary tw:text-on-primary-container tw:flex tw:items-start tw:gap-3">
+            <x-ui.icon name="check-circle" size="md" class="tw:text-on-primary-container tw:shrink-0 tw:mt-0.5" />
             <div>
-                <div class="tw:text-ui-sm tw:font-bold tw:text-primary">{{ __('registration.review_heading') }}</div>
-                <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-0.5">
+                <div class="tw:text-ui-sm tw:font-bold tw:text-on-primary-container">{{ __('registration.review_heading') }}</div>
+                <div class="tw:text-ui-xs tw:text-on-primary-container tw:mt-0.5">
                     {{ __('registration.review_help') }}
                 </div>
             </div>

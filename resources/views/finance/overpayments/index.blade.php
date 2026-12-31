@@ -73,7 +73,7 @@
 
                 <div class="modal-body tw:space-y-4">
                         <div class="tw:rounded-ui-md tw:bg-surface-container tw:border tw:border-outline-variant/50 tw:p-4">
-                            <h3 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface-variant tw:uppercase tw:tracking-wider tw:mb-3">
+                            <h3 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface-variant tw:mb-3">
                                 {{ __('finance.refund.summary') }}
                             </h3>
                             <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-3 tw:text-ui-xs">

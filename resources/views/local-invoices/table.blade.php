@@ -160,10 +160,10 @@
                                 <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface">
                                     {{ $regionalFormatter->date($row->due_date, 'human') }}
                                 </span>
-                                @php $rem = $row->remainingDays(); @endphp
+                                @php $rem = $row->isPaid() ? null : $row->remainingDays(); @endphp
                                 @if($rem !== null)
                                     @if($rem < 0)
-                                        <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-1.5 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-error/10 tw:text-error tw:mt-0.5">
+                                        <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:text-ui-xs tw:font-semibold tw:bg-error-container tw:text-on-error-container tw:mt-0.5">
                                             <x-ui.icon name="alert-triangle" size="xs" /> {{ trans_choice('local_invoice.table.overdue_days', abs($rem)) }}
                                         </span>
                                     @elseif($rem <= 3)
@@ -280,10 +280,10 @@
                                 <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface">
                                     {{ $regionalFormatter->date($row->due_date, 'human') }}
                                 </span>
-                                @php $rem = $row->remainingDays(); @endphp
+                                @php $rem = $row->isPaid() ? null : $row->remainingDays(); @endphp
                                 @if($rem !== null)
                                     @if($rem < 0)
-                                        <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-1.5 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-error/10 tw:text-error tw:mt-0.5">
+                                        <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:text-ui-xs tw:font-semibold tw:bg-error-container tw:text-on-error-container tw:mt-0.5">
                                             <x-ui.icon name="alert-triangle" size="sm" /> {{ trans_choice('common.final_review.overdue_days', abs($rem), ['count' => abs($rem)]) }}
                                         </span>
                                     @elseif($rem <= 3)

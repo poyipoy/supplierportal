@@ -263,7 +263,7 @@ class ExportDownloadController extends Controller
                             tooltip: $exportJob->file_name,
                             subtitle: $exportJob->file_name,
                         ),
-                        'format' => GridCells::status($format, strtoupper($format), 'neutral'),
+                        'format' => GridCells::text($format, strtoupper($format)),
                         'status' => GridCells::status(
                             raw: $status,
                             label: $statusLabel,

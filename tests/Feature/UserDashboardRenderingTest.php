@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\PurchaseOrder;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ class UserDashboardRenderingTest extends TestCase
             }
         });
         $cases = [
-            ['admin', 'admin', 'admin.dashboard', 'summary', 'rates', 'Administrative Attention', 'Manage Users'],
+            ['admin', 'admin', 'admin.dashboard', 'summary', 'rates', 'Effective Exchange Rates', 'Manage Users'],
             ['purchasing', 'purchasing', 'purchasing.dashboard', 'metrics', 'exceptions', 'Action Required', 'Create Requisition'],
             ['finance', 'finance', 'finance.dashboard', 'ops_charts', 'forecast', 'Payment Forecast', 'Finance AP Dashboard'],
             ['accounting', 'accounting', 'accounting.dashboard', 'lifecycle', 'invoices', 'Recent Submissions', 'Invoice Register'],
@@ -99,6 +100,32 @@ class UserDashboardRenderingTest extends TestCase
         $this->actingAs($purchasing)->get(route('purchasing.dashboard'))->assertOk()
             ->assertSee('class="tw:min-w-0 tw:lg:col-span-12" data-dashboard-widget="purchasing.exceptions"', false)
             ->assertDontSee('data-dashboard-widget="purchasing.metrics"', false);
+    }
+
+    public function test_purchasing_worklist_opens_the_pane_of_its_selected_tab(): void
+    {
+        $purchasing = $this->dashboardUser('purchasing', 'purchasing');
+        $this->assertSelectedWorklistPane('purchasingQueueArrivals', $purchasing);
+
+        PurchaseOrder::create([
+            'supplier_id' => User::factory()->create(['role' => 'supplier'])->id,
+            'currency' => 'USD',
+            'po_number' => 'PO/TAB/001',
+            'status' => 'active',
+            'created_by' => $purchasing->id,
+        ]);
+        $this->assertSelectedWorklistPane('purchasingQueueAcknowledgements', $purchasing);
+    }
+
+    private function assertSelectedWorklistPane(string $expectedPane, User $user): void
+    {
+        $html = $this->actingAs($user)->get(route('purchasing.dashboard'))->assertOk()->getContent();
+        foreach (['purchasingQueueArrivals', 'purchasingQueueAcknowledgements', 'purchasingQueueRequisitions'] as $pane) {
+            $this->assertSame(1, preg_match('/<div[^>]*\bid="'.$pane.'"[^>]*>/', $html, $paneTag), $pane.' is rendered once');
+            $this->assertSame($pane !== $expectedPane, (bool) preg_match('/\shidden(\s|>)/', $paneTag[0]), $pane.' visibility');
+            $this->assertSame(1, preg_match('/<button[^>]*\bid="'.$pane.'-tab"[^>]*>/', $html, $tabTag), $pane.' tab is rendered once');
+            $this->assertStringContainsString('aria-selected="'.($pane === $expectedPane ? 'true' : 'false').'"', $tabTag[0]);
+        }
     }
 
     private function dashboardUser(string $role, string $audience, ?array $layouts = null): User

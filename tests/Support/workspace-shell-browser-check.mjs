@@ -562,7 +562,7 @@ try {
     assert.equal(stackedAndExpandedState.prHasLayersIcon, true);
     assert.equal(stackedAndExpandedState.supExpanded, true);
     assert.deepEqual(stackedAndExpandedState.supLabels, ['Import Suppliers', 'Register Import Supplier']);
-    assert.equal(stackedAndExpandedState.topbarTitle, 'Import Suppliers — Register Import Supplier');
+    assert.equal(stackedAndExpandedState.topbarTitle, 'Import Suppliers: Register Import Supplier');
     assert.equal(stackedAndExpandedState.supReturnClean, true, 'return_url passed to child drilldown must never leak _embed=1');
     assert.equal(stackedAndExpandedState.switcherVisible, true, 'Open Workspaces switcher should be visible when >= 2 groups open');
 

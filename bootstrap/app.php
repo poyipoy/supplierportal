@@ -21,6 +21,7 @@ use App\Http\Middleware\NoStoreResponse;
 use App\Http\Middleware\ProjectPortalLinks;
 use App\Http\Middleware\RememberPurchasingListUrl;
 use App\Http\Middleware\RoleMiddleware;
+use App\Http\Middleware\ServePreparedPortalPage;
 use App\Http\Middleware\ShareAuthSplashState;
 use App\Http\Middleware\SupplierScopeMiddleware;
 use App\Http\Middleware\TrustProxies as AppTrustProxies;
@@ -130,6 +131,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnforceMaintenance::class,
             EnforceMenuAccess::class,
             LimitOperationalRequests::class,
+            ServePreparedPortalPage::class,
             ProjectPortalLinks::class,
             WrapWorkspaceShell::class,
         ]);

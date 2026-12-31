@@ -7,7 +7,6 @@
     <x-ui.page-header
         :title="__('supplier_audit.title')"
         :description="__('supplier_audit.supplier_description')"
-        :eyebrow="__('supplier_audit.eyebrow')"
     />
 
     @if($activeAudit)

@@ -1921,12 +1921,6 @@ parameters:
 			path: app/Services/ConversationMessageService.php
 
 		-
-			message: '#^Cannot call method format\(\) on string\.$#'
-			identifier: method.nonObject
-			count: 6
-			path: app/Services/DocumentChain/DocumentChainResolverService.php
-
-		-
 			message: '#^PHPDoc tag @return with type array\<string, mixed\> is incompatible with native type App\\Models\\LocalInvoice\.$#'
 			identifier: return.phpDocType
 			count: 1
@@ -4193,18 +4187,6 @@ parameters:
 			identifier: identical.alwaysFalse
 			count: 1
 			path: app/Support/PortalLinkHtmlRewriter.php
-
-		-
-			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:map\(\) contains unresolvable type\.$#'
-			identifier: argument.unresolvableType
-			count: 1
-			path: app/Support/Procurement/ClaimDraftBuilder.php
-
-		-
-			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:map\(\) expects callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: array\{number\: int, name\: mixed, shape\: mixed, note\: non\-empty\-string\|null, from_request\: bool, lines\: list\<array\{field\: string, ordered\: string\|null, requested\: string\|null, actual\: string\|null, percent\: string\|null, differs\: bool\}\>\}, Closure\(App\\Models\\QcItem, int\)\: array\{number\: int, name\: mixed, shape\: mixed, note\: non\-empty\-string\|null, from_request\: bool, lines\: list\<array\{field\: string, ordered\: string\|null, requested\: string\|null, actual\: string\|null, percent\: string\|null, differs\: bool\}\>\} given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Support/Procurement/ClaimDraftBuilder.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\Attachment\:\:\$file_inspection_id\.$#'

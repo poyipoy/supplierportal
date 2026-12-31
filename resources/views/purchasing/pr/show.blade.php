@@ -40,7 +40,7 @@
         ! $isOwner => __('purchasing.copy.read_only_access').': '.__('common.final_review.created_by', ['name' => $pr->creator->name ?? __('purchasing.copy.another_purchasing_user')]),
         $pr->status === 'draft' => __('purchasing.copy.complete_the_material_list_before_submitting_this_requisition'),
         $pr->status === 'rejected' => __('purchasing.copy.review_the_recorded_notes_and_revise_the_requisition_before_resubmitting'),
-        default => __('purchasing.copy.this_requisition_has_been_submitted_and_is_active_in_procurement'),
+        default => null,
     };
 
 @endphp
@@ -55,7 +55,6 @@
         <x-ui.page-header
             variant="toolbar"
             :title="$pr->pr_number ?? __('purchasing.closure.pr_draft')"
-            :eyebrow="__('purchasing.copy.purchase_requisition_details')"
             :description="__('purchasing.copy.review_material_requirements_invited_suppliers_quotation_responses_and_workflow_progress')"
             :breadcrumbs="[
                 __('purchasing.breadcrumbs.dashboard') => route('purchasing.dashboard'),
@@ -207,11 +206,11 @@
             </x-ui.record-field>
             <x-ui.record-field :label="__('purchasing.copy.invited_suppliers')" :wide="true">
                 @if($pr->invitedSuppliers->isEmpty())
-                    <span class="ui-status-chip ui-status-chip--neutral">{{ __('purchasing.copy.all_registered_suppliers') }}</span>
+                    {{ __('purchasing.copy.all_registered_suppliers') }}
                 @else
-                    <span class="tw:inline-flex tw:flex-wrap tw:gap-1.5">
+                    <span class="tw:block tw:whitespace-normal">
                         @foreach($pr->invitedSuppliers as $supplier)
-                            <span class="ui-status-chip ui-status-chip--info">{{ $supplier->supplier->company_name ?? $supplier->name }}</span>
+                            <span class="tw:block">{{ $supplier->supplier->company_name ?? $supplier->name }}</span>
                         @endforeach
                     </span>
                 @endif
@@ -348,7 +347,7 @@
                                 : ($isLastInvited ? __('purchasing.copy.invitation_cannot_remove_last') : null);
                             $removeAccessibleLabel = __('purchasing.copy.invitation_remove_action_label', ['supplier' => $invitedName]);
                         @endphp
-                        <li class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:rounded-lg tw:border tw:border-outline-variant tw:p-2.5">
+                        <li class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:rounded-ui-md tw:border tw:border-outline-variant tw:p-2.5">
                             <div class="tw:min-w-0">
                                 <span class="tw:block tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ $invitedName }}</span>
                                 @if($removeBlockedReason)
@@ -402,7 +401,7 @@
                                 x-model="removeReason"
                                 aria-describedby="remove-supplier-reason-hint"
                                 placeholder="{{ __('purchasing.copy.invitation_remove_reason_placeholder') }}"
-                                class="ui-textarea tw:mt-1"
+                                class="ui-textarea"
                             ></textarea>
                             <p id="remove-supplier-reason-hint" class="tw:m-0 tw:mt-1 tw:text-ui-xs">{{ __('purchasing.copy.invitation_remove_reason_hint') }}</p>
                         </div>

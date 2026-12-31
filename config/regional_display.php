@@ -3,7 +3,7 @@
 return [
     'timezones' => [
         'system' => ['label' => 'customization.regional_choices.system', 'example' => 'customization.regional_choices.keep_timezone'],
-        'Asia/Jakarta' => ['label' => 'Jakarta — WIB (UTC+07:00)', 'example' => '28 Sep 2026 23:35 UTC → 29 Sep 2026 06:35 WIB', 'zone_label' => 'WIB'],
+        'Asia/Jakarta' => ['label' => 'Jakarta, WIB (UTC+07:00)', 'example' => '28 Sep 2026 23:35 UTC → 29 Sep 2026 06:35 WIB', 'zone_label' => 'WIB'],
     ],
     'date_formats' => [
         'system' => ['label' => 'customization.regional_choices.system', 'example' => 'customization.regional_choices.keep_date'],

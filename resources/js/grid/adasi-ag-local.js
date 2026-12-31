@@ -8,8 +8,7 @@
  * Strictly zero `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, or `eval`.
  */
 
-import { formatTemplate, isSafeGridUrl, setElHidden } from './adasi-ag-dom.js';
-import { buildPinnedTotalsRow } from './adasi-ag-columns.js';
+import { formatTemplate, isSafeGridUrl, setElHidden, syncGridFooterVisibility } from './adasi-ag-dom.js';
 import { filterAndSortLocalRows } from './adasi-ag-local-match.js';
 
 const LOCAL_QBE_DEBOUNCE_MS = 120;
@@ -100,13 +99,13 @@ export function createLocalGridTransport({
         });
     };
 
-    const renderLocalStatusBar = ({ shown, sourceTotal, filtered }) => {
+    const renderLocalStatusBar = ({ sourceTotal }) => {
         if (!footerEl || !doc) return;
         const footerContentHost = footerEl.querySelector?.('[data-adasi-grid-footer-content]') || footerEl;
-        const shouldShow = sourceTotal > 0 || isTruncated;
-        setElHidden(footerEl, !shouldShow);
-        if (!shouldShow) {
+        if (!isTruncated) {
+            footerEl._adasiHasPagerContent = false;
             clearNode(footerContentHost);
+            syncGridFooterVisibility(footerEl);
             return;
         }
 
@@ -114,46 +113,40 @@ export function createLocalGridTransport({
         wrap.className = 'ui-pagination ui-ag-pager ui-ag-local-status';
         wrap.setAttribute('data-adasi-grid-local-status', '');
 
-        const summary = doc.createElement('p');
-        summary.className = 'ui-pagination__summary';
-        summary.setAttribute('data-adasi-grid-local-summary', '');
-        summary.textContent = buildSummaryText(shown, sourceTotal, filtered);
-        wrap.appendChild(summary);
+        const meta = doc.createElement('div');
+        meta.className = 'ui-ag-local-status__meta';
 
-        if (isTruncated) {
-            const meta = doc.createElement('div');
-            meta.className = 'ui-ag-local-status__meta';
+        const note = doc.createElement('span');
+        note.className = 'ui-ag-local-status__note';
+        note.setAttribute('data-adasi-grid-local-truncated', '');
+        note.textContent = formatTemplate(i18n?.local?.truncated || 'Showing first :count records', {
+            count: sourceTotal,
+        });
+        meta.appendChild(note);
 
-            const note = doc.createElement('span');
-            note.className = 'ui-ag-local-status__note';
-            note.setAttribute('data-adasi-grid-local-truncated', '');
-            note.textContent = formatTemplate(i18n?.local?.truncated || 'Showing first :count records', {
-                count: sourceTotal,
-            });
-            meta.appendChild(note);
-
-            if (fullListUrl) {
-                const link = doc.createElement('a');
-                link.className = 'ui-ag-local-status__link ui-focus-ring';
-                link.href = fullListUrl;
-                link.textContent = fullListLabel;
-                if (typeof win?.AdasiNavigateUrl === 'function' && fullListUrl.startsWith('/')) {
-                    link.addEventListener('click', (event) => {
-                        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-                            return;
-                        }
-                        event.preventDefault();
-                        win.AdasiNavigateUrl(fullListUrl);
-                    });
-                }
-                meta.appendChild(link);
+        if (fullListUrl) {
+            const link = doc.createElement('a');
+            link.className = 'ui-ag-local-status__link ui-focus-ring';
+            link.href = fullListUrl;
+            link.textContent = fullListLabel;
+            if (typeof win?.AdasiNavigateUrl === 'function' && fullListUrl.startsWith('/')) {
+                link.addEventListener('click', (event) => {
+                    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                        return;
+                    }
+                    event.preventDefault();
+                    win.AdasiNavigateUrl(fullListUrl);
+                });
             }
-
-            wrap.appendChild(meta);
+            meta.appendChild(link);
         }
+
+        wrap.appendChild(meta);
 
         clearNode(footerContentHost);
         footerContentHost.appendChild(wrap);
+        footerEl._adasiHasPagerContent = true;
+        syncGridFooterVisibility(footerEl);
     };
 
     const dispatchLoadedEvent = (rows, sourceTotal) => {
@@ -203,7 +196,10 @@ export function createLocalGridTransport({
 
         if (!Array.isArray(sourceRows)) {
             showErrorState(i18n?.states?.error_message || 'Unable to load table data.');
-            setElHidden(footerEl, true);
+            if (footerEl) {
+                footerEl._adasiHasPagerContent = false;
+                syncGridFooterVisibility(footerEl);
+            }
             return;
         }
 
@@ -236,7 +232,7 @@ export function createLocalGridTransport({
         const gridApi = getGridApi?.();
         if (gridApi) {
             gridApi.setGridOption('rowData', rows);
-            gridApi.setGridOption('pinnedBottomRowData', buildPinnedTotalsRow(config.initialTotals));
+            gridApi.setGridOption('pinnedBottomRowData', []);
             onRowsDrawn?.();
         }
 
@@ -246,7 +242,7 @@ export function createLocalGridTransport({
             syncBulkBar?.();
         }
 
-        renderLocalStatusBar({ shown: rows.length, sourceTotal, filtered });
+        renderLocalStatusBar({ sourceTotal });
         win?.AdasiTooltip?.refresh?.(container);
         onDataLoaded?.(rows);
         dispatchLoadedEvent(rows, sourceTotal);

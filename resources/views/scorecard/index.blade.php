@@ -31,7 +31,6 @@
 <div class="tw:grid tw:gap-4">
     <x-ui.page-header
         :title="__('scorecard.dashboard_title')"
-        :eyebrow="__('scorecard.dashboard_eyebrow')"
         :description="__('scorecard.dashboard_description')"
         :breadcrumbs="[
             __('purchasing.breadcrumbs.dashboard') => route($routePrefix.'.dashboard'),
@@ -57,22 +56,12 @@
         </x-slot:actions>
     </x-ui.page-header>
 
-    {{-- Summary Metrics Strip --}}
-    <div class="{{ \App\Support\Ui\Surface::flush() ? 'ui-surface--flush ui-flush-edge tw:grid tw:gap-px tw:bg-outline-variant tw:sm:grid-cols-3 tw:lg:grid-cols-6' : 'tw:grid tw:gap-px tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-outline-variant tw:shadow-ui-surface tw:sm:grid-cols-3 tw:lg:grid-cols-6' }}">
-        <x-ui.metric-card flat :label="__('scorecard.dashboard.total_suppliers')" :value="$regionalFormatter->number((string) $totalSuppliers, 'plain')" icon="building-2" tone="neutral" :href="route($indexRoute, ['period' => $period->months])" />
-        <x-ui.metric-card flat :label="__('scorecard.dashboard.grade_a')" :value="$regionalFormatter->number((string) ($gradeCounts['A'] ?? 0), 'plain')" icon="award" tone="success" :href="route($indexRoute, ['period' => $period->months, 'grade' => 'A'])" />
-        <x-ui.metric-card flat :label="__('scorecard.dashboard.grade_b')" :value="$regionalFormatter->number((string) ($gradeCounts['B'] ?? 0), 'plain')" icon="shield-check" tone="warning" :href="route($indexRoute, ['period' => $period->months, 'grade' => 'B'])" />
-        <x-ui.metric-card flat :label="__('scorecard.dashboard.grade_c')" :value="$regionalFormatter->number((string) ($gradeCounts['C'] ?? 0), 'plain')" icon="alert-triangle" tone="error" :href="route($indexRoute, ['period' => $period->months, 'grade' => 'C'])" />
-        <x-ui.metric-card flat :label="__('scorecard.dashboard.grade_na')" :value="$regionalFormatter->number((string) ($gradeCounts['N/A'] ?? 0), 'plain')" icon="clock" tone="neutral" :href="route($indexRoute, ['period' => $period->months, 'grade' => 'N/A'])" />
-        <x-ui.metric-card flat :label="__('scorecard.dashboard.avg_score')" :value="$averageScoreDisplay ?? __('scorecard.grade_na')" icon="gauge" tone="primary" />
-    </div>
-
     {{-- Period & Filter Toolbar --}}
     <x-ui.card>
         <form method="GET" action="{{ route($indexRoute) }}" class="tw:flex tw:flex-wrap tw:items-end tw:justify-between tw:gap-3">
             <div class="tw:flex tw:flex-wrap tw:items-end tw:gap-3">
                 <div>
-                    <span class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('scorecard.period_label') }}</span>
+                    <span class="ui-label tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('scorecard.period_label') }}</span>
                     <div class="ui-scorecard__period-group" role="group" aria-label="{{ __('scorecard.period_label') }}">
                         @foreach(\App\Data\Scorecard\ScorecardPeriod::ALLOWED_MONTHS as $monthsOption)
                             <a
@@ -88,9 +77,9 @@
                 <div class="tw:min-w-[10rem]">
                     <label for="scorecardGradeFilter" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('scorecard.dashboard.filter_grade') }}</label>
                     <select id="scorecardGradeFilter" name="grade" class="ui-select ui-select--sm">
-                        <option value="">{{ __('scorecard.dashboard.all_grades') }}</option>
+                        <option value="">{{ __('scorecard.dashboard.all_grades') }} ({{ $regionalFormatter->number((string) $totalSuppliers, 'plain') }})</option>
                         @foreach(['A', 'B', 'C', 'N/A'] as $g)
-                            <option value="{{ $g }}" @selected($gradeFilter === $g)>{{ $g === 'N/A' ? __('scorecard.dashboard.grade_na') : __('scorecard.grade_badge', ['grade' => $g]) }}</option>
+                            <option value="{{ $g }}" @selected($gradeFilter === $g)>{{ $g === 'N/A' ? __('scorecard.dashboard.grade_na') : __('scorecard.grade_badge', ['grade' => $g]) }} ({{ $regionalFormatter->number((string) ($gradeCounts[$g] ?? 0), 'plain') }})</option>
                         @endforeach
                     </select>
                 </div>
@@ -125,7 +114,8 @@
             {{ __('scorecard.period_window', [
                 'start' => $period->startDateWib->toDateString(),
                 'end' => $period->endDateWib->toDateString(),
-            ]) }}
+            ]) }}.
+            {{ __('scorecard.dashboard.avg_score') }}: <strong class="tw:text-on-surface">{{ $averageScoreDisplay ?? __('scorecard.grade_na') }}</strong>
         </p>
     </x-ui.card>
 

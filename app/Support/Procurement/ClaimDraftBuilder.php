@@ -2,6 +2,7 @@
 
 namespace App\Support\Procurement;
 
+use App\Enums\QcDefectType;
 use App\Models\PrItem;
 use App\Models\QcInspection;
 use App\Models\QcItem;
@@ -35,7 +36,9 @@ final class ClaimDraftBuilder
      * The NG rows, numbered in inspection order. A dimension with neither an ordered nor a measured value is left out.
      * Without a shipment line the offer is not known, so the compared size is only the requested one (`from_request`).
      *
-     * @return list<array{number: int, name: ?string, shape: ?string, note: ?string, from_request: bool, lines: list<array{field: string, ordered: ?string, requested: ?string, actual: ?string, percent: ?string, differs: bool}>}>
+     * `defect` is the code QC chose (QcDefectType), null for an inspection older than the defect types.
+     *
+     * @return list<array{number: int, name: ?string, shape: ?string, defect: ?string, note: ?string, from_request: bool, lines: list<array{field: string, ordered: ?string, requested: ?string, actual: ?string, percent: ?string, differs: bool}>}>
      */
     public static function materials(QcInspection $inspection): array
     {
@@ -61,6 +64,7 @@ final class ClaimDraftBuilder
                     'number' => $index + 1,
                     'name' => $item->prItem?->material_name,
                     'shape' => $item->prItem?->shape,
+                    'defect' => $item->defect_code,
                     'note' => $note === '' ? null : $note,
                     'from_request' => $item->shipmentItem?->quotationItem === null,
                     'lines' => $lines,
@@ -71,7 +75,7 @@ final class ClaimDraftBuilder
 
     /**
      * Plain text in English whatever the reader's locale, because it is Import Core text sent to the supplier.
-     * It states measurements only: no verdict and no cause. Empty when nothing is NG.
+     * It states what QC recorded (defect type, measurements, note): no verdict and no cause. Empty when nothing is NG.
      */
     public static function draft(QcInspection $inspection): string
     {
@@ -112,7 +116,7 @@ final class ClaimDraftBuilder
     }
 
     /**
-     * @param  array{number: int, name: ?string, shape: ?string, note: ?string, from_request: bool, lines: list<array<string, mixed>>}  $material
+     * @param  array{number: int, name: ?string, shape: ?string, defect: ?string, note: ?string, from_request: bool, lines: list<array<string, mixed>>}  $material
      */
     private static function block(array $material, ?int $noteLimit = null): string
     {
@@ -120,6 +124,10 @@ final class ClaimDraftBuilder
         $shape = $shape === null ? $material['shape'] : trans('materials.shape.'.strtolower($shape), [], 'en');
         $title = $material['number'].'. '.($material['name'] ?? self::text('material_unknown'));
         $text = [$shape === null || $shape === '' ? $title : $title.' ('.$shape.')'];
+        $defect = QcDefectType::labelFor($material['defect'], 'en');
+        if ($defect !== null) {
+            $text[] = self::text('defect', ['type' => $defect]);
+        }
 
         $measured = array_filter($material['lines'], static fn (array $line): bool => $line['actual'] !== null);
         foreach ($measured as $line) {

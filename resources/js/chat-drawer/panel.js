@@ -21,6 +21,7 @@ export function createChatPanel(drawerEl) {
         drawerEl.hidden = false;
         drawerEl.classList.add('show');
         window.AdasiOverlayModality?.acquire?.(drawerEl, { triggerEl: opener });
+        drawerEl.dispatchEvent(new CustomEvent('adasi:drawer-shown', { bubbles: true }));
         requestAnimationFrame(() => {
             const showsConversation = !conversationPane.classList.contains('tw:hidden');
             (showsConversation ? inputEl : searchEl).focus({ preventScroll: true });

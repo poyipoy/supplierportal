@@ -50,7 +50,6 @@
             variant="toolbar"
             :title="$claim->claim_number"
             :description="__('ga.detail.description', ['name' => $claim->employee?->name, 'department' => $departmentName, 'type' => $claim->typeDisplay()])"
-            :eyebrow="__('ga.dept_head.eyebrow')"
             :record-nav="$recordNav ?? null"
             menu-id="dept-head-claim-menu"
         >

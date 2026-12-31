@@ -19,6 +19,16 @@ const canonicalRoot = {
     config: config => ({ root: realpathSync.native(path.resolve(config.root ?? process.cwd())) }),
 };
 
+// One neutral name for every built file, so the browser's Network panel lists no module names. This only
+// tidies the list: the code itself stays readable to anyone who opens the file. To trace a chunk back to its
+// module, look it up in public/build/manifest.json on disk (public/.htaccess does not serve it).
+// Keep the `assets/` directory: public/.htaccess gives the one-year cache to build/assets/ only.
+const neutralFileNames = {
+    entryFileNames: 'assets/chunk-[hash:10].js',
+    chunkFileNames: 'assets/chunk-[hash:10].js',
+    assetFileNames: 'assets/chunk-[hash:10][extname]',
+};
+
 export default defineConfig(({ mode }) => ({
     css: {
         postcss: {
@@ -96,6 +106,7 @@ export default defineConfig(({ mode }) => ({
         sourcemap: false,
         rollupOptions: {
             output: {
+                ...neutralFileNames,
                 manualChunks(id) {
                     const normalized = id.replace(/\\/g, '/');
                     if (
@@ -128,6 +139,8 @@ export default defineConfig(({ mode }) => ({
             },
         },
     },
+    // Workers are bundled separately and do not inherit build.rollupOptions.output.
+    worker: { rollupOptions: { output: neutralFileNames } },
     plugins: [
         canonicalRoot,
         tailwindcss(),

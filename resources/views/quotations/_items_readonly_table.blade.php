@@ -108,10 +108,10 @@
                     <th scope="rowgroup" rowspan="2" class="ui-sticky-col tw:text-start tw:font-normal ui-col-data-name" style="--ui-sticky-col-left: 2.5rem;">
                         <div class="tw:font-bold tw:text-on-surface">{{ $prItem?->material_name ?? '-' }}</div>
                         @if($prItem?->shape)
-                            <span class="ui-status-chip ui-status-chip--neutral tw:mt-0.5">{{ $prItem->shape }}</span>
+                            <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ $prItem->shape }}</div>
                         @endif
                     </th>
-                    <td class="tw:text-center"><span class="ui-status-chip ui-status-chip--neutral">{{ __('procurement.quotation.row_requested') }}</span></td>
+                    <td class="tw:text-center"><span class="tw:text-on-surface-variant">{{ __('procurement.quotation.row_requested') }}</span></td>
                     <td class="tw:text-center ui-tabular-nums">{{ $prItem?->quantity_value ?? '—' }}</td>
                     @foreach($scalarDimensions as $field)
                         <td class="tw:text-end ui-tabular-nums">{{ in_array($field, $relevant, true) ? $fmt($prItem?->{$field}, 4) : '—' }}</td>
@@ -145,7 +145,7 @@
                     </td>@endif
                 </tr>
                 <tr class="is-offer-row">
-                    <td class="tw:text-center"><span class="ui-status-chip ui-status-chip--info">{{ __('procurement.quotation.row_offer') }}</span></td>
+                    <td class="tw:text-center"><span class="tw:font-semibold">{{ __('procurement.quotation.row_offer') }}</span></td>
                     @if($item->is_available)
                         <td class="tw:text-center tw:font-bold ui-tabular-nums">{{ $item->available_qty ?? '—' }}</td>
                         @foreach($scalarDimensions as $field)

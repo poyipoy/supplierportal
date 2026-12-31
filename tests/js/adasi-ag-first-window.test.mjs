@@ -177,7 +177,7 @@ test('an early request that fails is asked again, and only that one reports the 
     assert.deepEqual(calls.at(-1), ['rowData', 19], 'a hiccup in the early request does not cost the user anything');
 });
 
-test('a totals row takes its line before the rows are cut to the ones that fit', async () => {
+test('pinned totals stay suppressed while row space is still measured before slicing rows to fit', async () => {
     const page = createPage();
     page.respond = async () => ({ ok: true, status: 200, json: async () => ({ data: manyRows(19), pagination: { total: 400 }, totals: { po: { value: 400 } } }) });
     const calls = [];
@@ -186,7 +186,7 @@ test('a totals row takes its line before the rows are cut to the ones that fit',
         onRowSpaceChanged: () => { calls.push(['measured']); state.windowSize = 18; },
     });
     await transport.fetchRecordWindow({ offset: 0 });
-    assert.deepEqual(calls, [['pinnedBottomRowData', 1], ['measured'], ['rowData', 18]]);
+    assert.deepEqual(calls, [['pinnedBottomRowData', 0], ['measured'], ['rowData', 18]]);
     assert.equal(state.to, 18);
 });
 

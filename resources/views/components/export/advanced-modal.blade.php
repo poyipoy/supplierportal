@@ -280,7 +280,7 @@
                                             <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-column-command="unhide" aria-expanded="false" aria-controls="{{ $uid }}-unhide"><x-ui.icon name="eye" size="xs" aria-hidden="true" /><span class="ui-ag-command__label">{{ __('exports.advanced.unhide') }}</span></button>
                                             <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-column-command="move-left"><x-ui.icon name="arrow-left" size="xs" aria-hidden="true" /><span class="ui-ag-command__label">{{ __('exports.advanced.left') }}</span></button>
                                             <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-column-command="move-right"><x-ui.icon name="arrow-right" size="xs" aria-hidden="true" /><span class="ui-ag-command__label">{{ __('exports.advanced.right') }}</span></button>
-                                            <button type="button" class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring" data-column-command="menu" aria-haspopup="menu" aria-expanded="false" aria-controls="{{ $uid }}-menu" aria-label="{{ __('exports.advanced.column_menu') }}" data-ui-tooltip="{{ __('exports.advanced.column_menu') }}"><x-ui.icon name="ellipsis" size="sm" aria-hidden="true" /></button>
+                                            <button type="button" class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring" data-column-command="menu" aria-haspopup="menu" aria-expanded="false" aria-controls="{{ $uid }}-column-menu" aria-label="{{ __('exports.advanced.column_menu') }}" data-ui-tooltip="{{ __('exports.advanced.column_menu') }}"><x-ui.icon name="ellipsis" size="sm" aria-hidden="true" /></button>
                                         </div>
                                         <div class="ui-column-ribbon__group" role="group" aria-labelledby="{{ $uid }}-column-set">
                                             <span id="{{ $uid }}-column-set" class="ui-column-ribbon__label">{{ __('exports.advanced.column_set') }}:</span>
@@ -365,7 +365,7 @@
                 </div>
             </form>
         </div>
-        <div id="{{ $uid }}-menu" data-column-menu data-column-layer class="ui-column-layer ui-column-menu" role="menu" aria-label="{{ __('exports.advanced.column_menu') }}" hidden>
+        <div id="{{ $uid }}-column-menu" data-column-menu data-column-layer class="ui-column-layer ui-column-menu" role="menu" aria-label="{{ __('exports.advanced.column_menu') }}" hidden>
             <button type="button" role="menuitem" data-column-command="hide">{{ __('exports.advanced.hide') }}</button>
             <button type="button" role="menuitem" data-column-command="unhide">{{ __('exports.advanced.unhide') }}</button>
             <button type="button" role="menuitem" data-column-command="move-left">{{ __('exports.advanced.left') }}</button>

@@ -550,7 +550,7 @@
         justify-content: center;
         min-width: 1.5rem;
         padding: 0.125rem 0.4375rem;
-        border-radius: 9999px;
+        border-radius: var(--md-shape-sm);
         background-color: var(--md-surface-container);
         color: var(--md-on-surface-variant);
         font-size: 0.8125rem;

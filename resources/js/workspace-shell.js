@@ -55,7 +55,7 @@ import { createMenuPreloader, PRELOAD_MARKER } from './workspace-preload.js';
 function cleanPageTitle(rawTitle, fallback = 'ADASI Portal') {
     if (!rawTitle || typeof rawTitle !== 'string') return fallback;
     const stripped = rawTitle
-        .replace(/\s+[–-]\s+(?:ADASI(?:\s+Supplier)?\s+Portal|Portal\s+(?:Supplier\s+)?ADASI)$/i, '')
+        .replace(/\s+[–-]\s+(?:ADASI(?:(?:\s+Supplier)?\s+Portal)?|Portal\s+(?:Supplier\s+)?ADASI)$/i, '')
         .trim();
     return stripped || fallback;
 }
@@ -1183,7 +1183,7 @@ export function bootWorkspaceShell() {
     const formatTopbarTitle = (frame, group) => {
         if (!frame) return '';
         if (frame.role === 'child' && group?.baseLabel && group.baseLabel !== frame.title) {
-            return `${group.baseLabel} — ${frame.title}`;
+            return `${group.baseLabel}: ${frame.title}`;
         }
         return frame.title;
     };
@@ -1825,6 +1825,9 @@ export function bootWorkspaceShell() {
             maxEntries: DEFAULT_MAX_RECENTLY_CLOSED,
         });
         writeJsonStorage(recentlyClosedStorageKey, recentlyClosedCache);
+        try {
+            window.dispatchEvent(new CustomEvent('adasi:shortcuts-updated'));
+        } catch {}
     };
 
     window.addEventListener('storage', (event) => {
@@ -2544,6 +2547,10 @@ export function bootWorkspaceShell() {
                 });
             }
         }
+
+        try {
+            window.dispatchEvent(new CustomEvent('adasi:shortcuts-updated'));
+        } catch {}
     };
 
     const createCloseButton = (label, frameId) => {
@@ -2607,7 +2614,7 @@ export function bootWorkspaceShell() {
         trigger.setAttribute('aria-busy', (isLoading || isQueued) ? 'true' : 'false');
         trigger.tabIndex = isActive ? 0 : -1;
 
-        const hasStatusIcon = Boolean(isDirty || isStale || isHibernated || isQueued || isLoading);
+        const hasStatusIcon = isDirty || (!isLoading && (isStale || isHibernated || isQueued));
         wrapper.dataset.hasStatusIcon = hasStatusIcon ? 'true' : 'false';
         const statusNotes = [];
         const accessibleStatusNotes = [];
@@ -2673,7 +2680,7 @@ export function bootWorkspaceShell() {
         if (isStacked) {
             trigger.dataset.workspaceGroupSelect = group.groupId;
             const stackedText = formatCountText(i18n.stackedPagesCount || ':count pages in session', group.frames.length);
-            const titleBase = `${displayText}${dupSuffix} — ${stackedText}${contextHint ? ` (${contextHint})` : ''}`;
+            const titleBase = `${displayText}${dupSuffix}: ${stackedText}${contextHint ? ` (${contextHint})` : ''}`;
             trigger.setAttribute('aria-label', `${displayText}${dupSuffix} (${stackedText})${pinnedSuffix}`);
             trigger.title = statusNotes.length ? `${titleBase} (${statusNotes.join(' · ')})` : titleBase;
         } else {
@@ -2818,6 +2825,89 @@ export function bootWorkspaceShell() {
         timerId = window.setTimeout(() => finish(true), pageFadeMs + 80);
     };
 
+    const frameContexts = new Map();
+
+    const getActiveShellContext = () => {
+        const activeTarget = store.activeTarget();
+        if (activeTarget.type === SHORTCUTS_KEY) {
+            return {
+                type: SHORTCUTS_KEY,
+                frameId: null,
+                sessionCode: 'SHORTCUTS',
+                sessionRoute: '',
+                sessionLabel: i18n.shortcuts || 'Shortcuts',
+                moduleKey: SHORTCUTS_KEY,
+                smartPanelUrl: null,
+                smartPanelLabel: '',
+                source: 'none',
+                dirty: false,
+            };
+        }
+
+        const activeFrameId = activeTarget.type === 'frame' ? activeTarget.frameId : null;
+        const ctx = activeFrameId ? store.getFrameContext(activeFrameId) : null;
+        const reported = activeFrameId ? frameContexts.get(activeFrameId) || null : null;
+
+        return {
+            type: 'frame',
+            frameId: activeFrameId,
+            sessionCode: String(reported?.sessionCode || '').trim(),
+            sessionRoute: String(reported?.sessionRoute || '').trim(),
+            sessionLabel: String(reported?.sessionLabel || ctx?.frame?.title || ctx?.group?.baseLabel || '').trim(),
+            moduleKey: String(reported?.moduleKey || ctx?.group?.moduleKey || '').trim(),
+            smartPanelUrl: reported?.smartPanelUrl && isSameOriginUrl(reported.smartPanelUrl, origin)
+                ? reported.smartPanelUrl
+                : null,
+            smartPanelLabel: String(reported?.smartPanelLabel || '').trim(),
+            source: reported?.source || 'none',
+            dirty: Boolean(ctx?.frame?.isDirty || reported?.dirty),
+        };
+    };
+
+    const emitShellContextChange = () => {
+        try {
+            window.dispatchEvent(new CustomEvent('adasi:shell-context-change', {
+                detail: getActiveShellContext(),
+            }));
+        } catch {}
+    };
+
+    const getShortcutsSnapshot = () => {
+        const catalogByPath = new Map(catalog.map((item) => [item.normalizedPath, item]));
+
+        const favorites = readFavoritesList()
+            .map((path) => catalogByPath.get(path))
+            .filter(Boolean)
+            .map((item) => ({
+                label: item.label,
+                category: item.category || '',
+                href: item.href,
+                normalizedPath: item.normalizedPath,
+                moduleKey: item.key || null,
+            }));
+
+        const bookmarks = [];
+        for (const bm of readBookmarksList()) {
+            const matchedCatalog = findCatalogEntryForBookmark(bm);
+            if (!matchedCatalog && catalog.length > 0) continue;
+            bookmarks.push({
+                label: bm.label,
+                category: matchedCatalog?.label || matchedCatalog?.category || '',
+                href: bm.url,
+                normalizedPath: matchedCatalog?.normalizedPath || bm.normalizedPath || '',
+                moduleKey: bm.moduleKey || matchedCatalog?.key || null,
+            });
+        }
+
+        const recentlyClosed = readRecentlyClosedList().map((entry) => ({
+            label: entry.label,
+            url: entry.url,
+            moduleKey: entry.moduleKey || null,
+        }));
+
+        return { favorites, bookmarks, recentlyClosed };
+    };
+
     const syncTabDom = () => {
         const displayList = store.displayGroups();
         const activeTarget = store.activeTarget();
@@ -2839,6 +2929,7 @@ export function bootWorkspaceShell() {
                 cancelStagedDetailSwitch(panelId);
                 leavingPanelCleanups.get(node)?.(false);
                 frames.delete(panelId);
+                frameContexts.delete(panelId);
                 node.remove();
             }
         });
@@ -3209,6 +3300,7 @@ export function bootWorkspaceShell() {
         updateTabOverflowState();
         window.requestAnimationFrame?.(updateTabOverflowState);
         hasCompletedInitialSync = true;
+        emitShellContextChange();
     };
 
     const syncHistory = (mode, url, frameId, groupId, label) => {
@@ -5024,7 +5116,7 @@ export function bootWorkspaceShell() {
         if (current) btn.classList.add('is-current');
         btn.setAttribute('role', 'menuitem');
         if (subtext) {
-            btn.title = `${label} — ${subtext}`;
+            btn.title = `${label}: ${subtext}`;
         }
 
         const main = document.createElement('span');
@@ -5657,6 +5749,15 @@ export function bootWorkspaceShell() {
                 ssrFrameEl.addEventListener('error', () => {
                     void handleInaccessibleFrameLoad(seeded.frame.frameId, ssrFrameEl, 'iframe-error');
                 });
+                const deferredSrc = ssrFrameEl.dataset.workspaceDeferredSrc;
+                if (deferredSrc) {
+                    delete ssrFrameEl.dataset.workspaceDeferredSrc;
+                    const openInitialPage = () => window.setTimeout(() => {
+                        if (frames.get(seeded.frame.frameId) === ssrFrameEl && !ssrFrameEl.getAttribute('src')) ssrFrameEl.src = deferredSrc;
+                    }, 0);
+                    if (document.readyState === 'complete') openInitialPage();
+                    else window.addEventListener('load', openInitialPage, { once: true });
+                }
                 try {
                     const frameHref = ssrFrameEl.contentWindow?.location?.href;
                     if (ssrFrameEl.contentDocument?.readyState === 'complete' && frameHref && frameHref !== 'about:blank' && frameHref !== 'about:srcdoc') {
@@ -7121,6 +7222,42 @@ export function bootWorkspaceShell() {
             if (!frameId) return;
             store.setDirty(frameId, dirty);
             syncTabDom();
+        },
+        reportFrameContext(frameWin, context = {}) {
+            const frameId = frameIdForWindow(frameWin);
+            if (!frameId || !context || typeof context !== 'object') return;
+            const rawSmartPanelUrl = typeof context.smartPanelUrl === 'string' ? context.smartPanelUrl.trim() : '';
+            frameContexts.set(frameId, {
+                sessionCode: String(context.sessionCode || '').trim(),
+                sessionRoute: String(context.sessionRoute || '').trim(),
+                sessionLabel: String(context.sessionLabel || '').trim(),
+                moduleKey: String(context.moduleKey || '').trim(),
+                smartPanelUrl: rawSmartPanelUrl && isSameOriginUrl(rawSmartPanelUrl, origin) ? rawSmartPanelUrl : null,
+                smartPanelLabel: String(context.smartPanelLabel || '').trim(),
+                source: context.source === 'grid' || context.source === 'page' ? context.source : 'none',
+                dirty: Boolean(context.dirty),
+            });
+            if (store.activeFrame()?.frameId === frameId) {
+                emitShellContextChange();
+            }
+        },
+        getActiveShellContext() {
+            return getActiveShellContext();
+        },
+        getShortcutsSnapshot() {
+            return getShortcutsSnapshot();
+        },
+        removeFavoritePath(path) {
+            return removeFavoritePath(path);
+        },
+        removeBookmarkUrl(url) {
+            removeBookmarkUrl(url);
+        },
+        reopenRecentlyClosed(targetUrl = null) {
+            return reopenRecentlyClosed(targetUrl);
+        },
+        selectShortcuts() {
+            activateShortcuts({ focusTrigger: false });
         },
         getDirtyFrames() {
             const dirty = [];

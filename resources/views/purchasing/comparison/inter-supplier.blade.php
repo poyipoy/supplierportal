@@ -9,7 +9,6 @@
     <x-ui.page-header
         :title="__('purchasing.copy.price_comparison')"
         :description="__('purchasing.copy.compare_supplier_offers_for_a_pr_inspect_historical_movement_and_benchmark_current_prices')"
-        :eyebrow="__('purchasing.copy.purchasing')"
     />
     <x-purchasing.comparison-tabs active="inter-supplier" />
 @endunless

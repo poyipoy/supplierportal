@@ -50,7 +50,6 @@
             variant="toolbar"
             :title="$supplier?->company_name ?? $user->name"
             :description="__('local_procurement.registration.reference', ['reference' => $activeAccess?->registration_reference ?? '-', 'attempt' => $attempt->attempt_number, 'date' => $attempt->submitted_at ? $regionalFormatter->timestamp($attempt->submitted_at, 'datetime_comma') : '-'])"
-            :eyebrow="__('local_procurement.registration.eyebrow')"
             :record-nav="$recordNav ?? null"
             menu-id="supplier-registration-menu"
         >
@@ -151,7 +150,7 @@
                             $answer = $snapshotAnswers[$questionKey] ?? null;
                             $isFlagged = \App\Support\SupplierComplianceQuestionnaire::isFlagged($questionKey, $answer);
                         @endphp
-                        <div class="tw:flex tw:items-start tw:justify-between tw:gap-3 tw:rounded-ui-xs tw:border tw:px-3 tw:py-2 {{ $isFlagged ? 'tw:border-warning/50 tw:bg-warning/5' : 'tw:border-outline-variant' }}">
+                        <div class="tw:flex tw:items-start tw:justify-between tw:gap-3 tw:rounded-ui-xs tw:border tw:px-3 tw:py-2 {{ $isFlagged ? 'tw:border-warning tw:bg-warning-container tw:text-on-warning-container' : 'tw:border-outline-variant' }}">
                             <dt class="tw:text-on-surface tw:text-pretty">{{ $index + 1 }}. {{ __('registration.questionnaire.questions.'.$questionKey) }}</dt>
                             <dd class="tw:m-0 tw:shrink-0 tw:text-end">
                                 <span class="tw:font-semibold tw:text-on-surface">
@@ -221,7 +220,7 @@
 
                         {{-- VENDOR CATEGORY (decides whether a Surat Jalan is required on invoices) --}}
                         <div class="tw:rounded-ui-xs tw:border tw:border-outline-variant tw:p-4">
-                            <label for="approve_vendor_category" class="tw:block tw:text-ui-sm tw:font-bold tw:text-on-surface tw:mb-2">
+                            <label for="approve_vendor_category" class="tw:block tw:text-ui-sm tw:font-bold tw:text-on-surface tw:mb-1.5">
                                 {{ __('local_procurement.registration.assign_vendor_category') }} <span class="tw:text-error">*</span>
                             </label>
                             <select
@@ -229,7 +228,7 @@
                                 name="vendor_category"
                                 required
                                 @error('vendor_category') aria-invalid="true" aria-describedby="approve_vendor_category_error" @enderror
-                                class="ui-motion tw:h-10 tw:w-full tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary/20"
+                                class="ui-motion tw:h-10 tw:w-full tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                             >
                                 <option value="">{{ __('local_procurement.registration.select_vendor_category') }}</option>
                                 @foreach (\App\Models\Supplier::VENDOR_CATEGORIES as $vendorCategoryOption)
@@ -277,14 +276,14 @@
 
                         {{-- OPTIONAL APPROVAL NOTES --}}
                         <div>
-                            <label for="approval_notes" class="tw:block tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1">
+                            <label for="approval_notes" class="tw:block tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1.5">
                                 {{ __('local_procurement.registration.approval_notes') }}
                             </label>
                             <textarea
                                 id="approval_notes"
                                 name="notes"
                                 rows="2"
-                                class="ui-motion tw:w-full tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:p-2.5 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
+                                class="ui-motion tw:w-full tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:p-2.5 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                                 placeholder="{{ __('local_procurement.registration.approval_example') }}"
                             ></textarea>
                         </div>
@@ -310,14 +309,14 @@
                         <form method="POST" action="{{ route('supplier-registrations.revision', $attempt->hash) }}" class="tw:grid tw:gap-3" aria-labelledby="registration-revision-heading">
                             @csrf
                             <div>
-                                <label for="revision_reason" class="tw:block tw:text-ui-sm tw:font-bold tw:text-on-surface tw:mb-1">
+                                <label for="revision_reason" class="tw:block tw:text-ui-sm tw:font-bold tw:text-on-surface tw:mb-1.5">
                                     {{ __('local_procurement.registration.revision_reason') }} <span class="tw:text-error">*</span>
                                 </label>
                                 <textarea
                                     id="revision_reason"
                                     name="reason"
                                     rows="4"
-                                    class="ui-motion tw:w-full tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:p-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
+                                    class="ui-motion tw:w-full tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:p-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                                     placeholder="{{ __('local_procurement.registration.revision_example') }}"
                                     required
                                 ></textarea>
@@ -342,14 +341,14 @@
                         <form method="POST" action="{{ route('supplier-registrations.reject', $attempt->hash) }}" class="tw:grid tw:gap-3" aria-labelledby="registration-reject-heading">
                             @csrf
                             <div>
-                                <label for="reject_reason" class="tw:block tw:text-ui-sm tw:font-bold tw:text-on-surface tw:mb-1">
+                                <label for="reject_reason" class="tw:block tw:text-ui-sm tw:font-bold tw:text-on-surface tw:mb-1.5">
                                     {{ __('local_procurement.registration.reject_reason') }} <span class="tw:text-error">*</span>
                                 </label>
                                 <textarea
                                     id="reject_reason"
                                     name="reason"
                                     rows="3"
-                                    class="ui-motion tw:w-full tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:p-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
+                                    class="ui-motion tw:w-full tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:p-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"
                                     placeholder="{{ __('local_procurement.registration.reject_example') }}"
                                     required
                                 ></textarea>

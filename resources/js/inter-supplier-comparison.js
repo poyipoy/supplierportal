@@ -673,7 +673,7 @@ function initInterSupplierComparison(document, configEl, config) {
                     itemBtn.setAttribute('aria-pressed', 'true');
                     const isBest = Boolean(rawDs.is_best_total);
                     itemBtn.className = 'ui-focus-ring tw:flex tw:flex-col tw:items-start tw:gap-1 tw:rounded-ui-sm tw:border tw:px-3 tw:py-2 tw:text-left tw:transition-colors '
-                        + (isBest ? 'ui-best-price-cell tw:border-success' : 'tw:border-outline-variant tw:bg-surface-container-low tw:hover:bg-surface-container');
+                        + (isBest ? 'ui-best-price-cell tw:border-success' : 'tw:border-outline-variant tw:bg-surface-low tw:hover:bg-surface-container');
 
                     const topRow = document.createElement('div');
                     topRow.className = 'tw:flex tw:items-center tw:gap-2';
@@ -927,7 +927,7 @@ function initInterSupplierComparison(document, configEl, config) {
         }
 
         const itemsList = textElement('table', 'ui-table ui-table--sm ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs', '');
-        const thead = textElement('thead', 'tw:bg-surface-container-low tw:sticky tw:top-0 tw:z-1', '');
+        const thead = textElement('thead', 'tw:bg-surface-low tw:sticky tw:top-0 tw:z-1', '');
         const headRow = document.createElement('tr');
         const thNum = textElement('th', 'tw:text-end tw:w-8', '#');
         thNum.scope = 'col';

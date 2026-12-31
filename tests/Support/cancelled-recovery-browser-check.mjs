@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { withCurrentBuild } from './current-build.mjs';
 
 const project = process.cwd();
 const fixtures = path.join(project, 'storage/framework/testing/cancelled-recovery-ui');
@@ -26,7 +27,7 @@ const server = createServer(async (request, response) => {
             response.setHeader('Content-Type', 'text/html');
             const manifest = JSON.parse(await readFile(path.join(project, 'public/build/manifest.json'), 'utf8'));
             const html = await readFile(path.join(fixtures, path.basename(url.pathname)), 'utf8');
-            response.end(html.replace(/\/build\/assets\/app-[\w-]+\.js/g, '/build/'+manifest['resources/js/app.js'].file)); return;
+            response.end(withCurrentBuild(html, manifest)); return;
         }
         const file = path.resolve(project, 'public', url.pathname.slice(1));
         if (file.startsWith(path.resolve(project, 'public') + path.sep) && existsSync(file)) {

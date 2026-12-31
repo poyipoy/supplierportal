@@ -32,14 +32,14 @@
                             <x-ui.icon :name="$item['icon']" size="sm" @class(['tw:shrink-0', 'tw:text-warning' => $item['attention']]) />
                             <span class="tw:min-w-0 tw:flex-1 tw:truncate">{{ $item['label'] }}</span>
                             @if($item['attention'] && $active !== $key)
-                                <span class="tw:ms-auto tw:inline-flex tw:shrink-0 tw:items-center tw:gap-1 tw:rounded-ui-xs tw:bg-warning-container tw:px-1.5 tw:py-0.5 tw:text-[11px] tw:font-semibold tw:text-warning-container-foreground">
+                                <span class="tw:ms-auto tw:inline-flex tw:shrink-0 tw:items-center tw:gap-1 tw:rounded-ui-xs tw:bg-warning-container tw:px-1.5 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-warning-container-foreground">
                                     <span>{{ __('navigation.account_nav.password_action_required') }}</span>
                                     @if($item['top_level'])
                                         <x-ui.icon name="arrow-up-right" size="xs" class="tw:shrink-0" />
                                     @endif
                                 </span>
                             @elseif($item['top_level'] && $active !== $key)
-                                <span class="ui-account-rail__cue tw:ms-auto tw:inline-flex tw:shrink-0 tw:items-center tw:gap-0.5 tw:rounded-ui-xs tw:border tw:border-outline-variant tw:bg-surface-low tw:px-1.5 tw:py-0.5 tw:text-[11px] tw:font-semibold tw:text-on-surface-variant">
+                                <span class="ui-account-rail__cue tw:ms-auto tw:inline-flex tw:shrink-0 tw:items-center tw:gap-0.5 tw:rounded-ui-xs tw:border tw:border-outline-variant tw:bg-surface-low tw:px-1.5 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">
                                     <span>{{ __('navigation.account_nav.full_view_short') }}</span>
                                     <x-ui.icon name="arrow-up-right" size="xs" class="tw:shrink-0" />
                                 </span>

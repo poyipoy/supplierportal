@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'eyebrow' => 'Telusur Kontekstual',
+    'eyebrow' => 'Dokumen dan berkas terkait',
     'title' => 'Rantai Dokumen & Konteks',
     'trigger' => 'Rantai Dokumen',
     'close' => 'Tutup panel konteks',

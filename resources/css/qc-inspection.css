@@ -189,7 +189,7 @@
     color: var(--md-on-error-container);
     box-shadow: inset 0 0 0 1px var(--md-error);
 }
-/* The photo row belongs to the line above it and stays in view while the columns scroll sideways. */
+/* The defect and photo row belongs to the line above it and stays in view while the columns scroll sideways. */
 .ui-qc-lines__line:has(> .ui-qc-lines__evidence:not([hidden])) > tr:first-child > :is(th, td) {
     border-block-end-color: transparent;
 }
@@ -200,11 +200,21 @@
     position: sticky;
     inset-inline-start: 0;
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
-    gap: .75rem;
+    gap: .5rem 1.5rem;
     inline-size: calc(100cqi - 1.5rem);
     padding-block-end: .5rem;
     padding-inline-start: 3.125rem;
+}
+.ui-qc-lines__evidence-field {
+    display: flex;
+    align-items: flex-start;
+    gap: .75rem;
+    min-width: 0;
+}
+.ui-qc-lines__evidence-field--photos {
+    flex: 1 1 30rem;
 }
 .ui-qc-lines__evidence-label {
     flex: none;
@@ -216,6 +226,17 @@
 .ui-qc-lines__evidence-files {
     flex: 1 1 auto;
     min-width: 0;
+}
+.ui-qc-lines__defect {
+    inline-size: 15rem;
+}
+/* As tall as the photo picker beside it; selects in a table are lower by default. */
+.ui-qc-lines .ui-qc-lines__defect .ui-custom-select > .ui-custom-select__trigger {
+    min-height: var(--ui-control-height-sm);
+}
+.ui-qc-lines__error {
+    margin: .25rem 0 0;
+    font-weight: 600;
 }
 .ui-qc-entry__empty:not([hidden]) {
     display: flex;
@@ -304,7 +325,7 @@
     .ui-qc-lines .ui-textarea {
         max-inline-size: none;
     }
-    .ui-qc-lines :is(.ui-input, .ui-textarea, button) {
+    .ui-qc-lines :is(.ui-input, .ui-textarea, select, button) {
         scroll-margin-block: calc(var(--ui-qc-bar, 0px) + 4rem) 3.5rem;
     }
     .ui-qc-lines__line:has(> .ui-qc-lines__evidence:not([hidden])) > tr:first-child {
@@ -342,6 +363,15 @@
         gap: .5rem;
         grid-column: 4 / -1;
     }
+    /* The photos go under the defect type here: one label column, so both controls start at the same place. */
+    .ui-qc-lines__evidence-body {
+        display: grid;
+        grid-template-columns: max-content minmax(0, 1fr);
+        column-gap: .75rem;
+    }
+    .ui-qc-lines__evidence-field {
+        display: contents;
+    }
 }
 @container qc-lines (max-width: 42.99rem) {
     .ui-qc-entry__find {
@@ -376,12 +406,19 @@
         padding-block-start: .5rem;
     }
     .ui-qc-lines__evidence-body {
+        gap: .75rem;
+    }
+    .ui-qc-lines__evidence-field {
+        flex: 1 1 100%;
         flex-direction: column;
         align-items: stretch;
         gap: .25rem;
     }
     .ui-qc-lines__evidence-label {
         padding: 0;
+    }
+    .ui-qc-lines__defect {
+        inline-size: auto;
     }
 }
 @media (pointer: coarse) {
@@ -392,12 +429,22 @@
     .ui-qc-entry__filter,
     .ui-qc-lines .ui-input,
     .ui-qc-lines__copy-button,
-    .ui-qc-lines .ui-segmented__option {
+    .ui-qc-lines .ui-segmented__option,
+    .ui-qc-lines .ui-qc-lines__defect .ui-custom-select > .ui-custom-select__trigger {
         min-height: 2.75rem;
     }
     .ui-qc-lines__copy-button,
     .ui-qc-lines .ui-segmented__option {
         min-width: 2.75rem;
+    }
+    /* Controls are taller for touch, so a label beside one moves down to stay level with its text. */
+    @container qc-lines (min-width: 43rem) {
+        .ui-qc-lines__evidence-label {
+            padding-block-start: .8125rem;
+        }
+        .ui-qc-lines__evidence-field--photos > .ui-qc-lines__evidence-label {
+            padding-block-start: 1.125rem;
+        }
     }
 }
 @media (forced-colors: active) {

@@ -3,7 +3,9 @@
 namespace App\Services\Maintenance;
 
 use App\Models\MaintenanceRecord;
+use App\Models\User;
 use App\Support\BusinessTime;
+use App\Support\Maintenance\MaintenanceModuleRegistry;
 use DateTimeInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -18,19 +20,28 @@ final class MaintenanceResolver
 {
     public const CACHE_KEY = 'maintenance:effective_records';
 
+    public const UPCOMING_CACHE_KEY = 'maintenance:upcoming_records';
+
     public const CACHE_TTL_SECONDS = 30;
+
+    public const UPCOMING_WINDOW_DAYS = 7;
 
     /** @var Collection<int, MaintenanceRecord>|null */
     private ?Collection $effective = null;
+
+    /** @var Collection<int, MaintenanceRecord>|null */
+    private ?Collection $upcoming = null;
 
     public function __construct(private readonly ?DateTimeInterface $now = null) {}
 
     public static function forgetCache(): void
     {
         Cache::forget(self::CACHE_KEY);
+        Cache::forget(self::UPCOMING_CACHE_KEY);
         app()->forgetInstance(self::class);
         DB::afterCommit(static function (): void {
             Cache::forget(self::CACHE_KEY);
+            Cache::forget(self::UPCOMING_CACHE_KEY);
             app()->forgetInstance(self::class);
         });
     }
@@ -111,5 +122,115 @@ final class MaintenanceResolver
             ->filter(fn (MaintenanceRecord $other): bool => $other->id !== $record->id
                 && ($other->isGlobal() || in_array($moduleKey, $other->activeModuleKeys(), true)))
             ->values();
+    }
+
+    /**
+     * Scheduled maintenance records starting within the upcoming window (read-only status bar banner).
+     *
+     * @return Collection<int, MaintenanceRecord>
+     */
+    public function upcomingRecords(): Collection
+    {
+        if ($this->upcoming !== null) {
+            return $this->upcoming;
+        }
+
+        if ($this->now !== null) {
+            return $this->upcoming = $this->queryUpcomingRecords($this->now);
+        }
+
+        return $this->upcoming = Cache::remember(
+            self::UPCOMING_CACHE_KEY,
+            self::CACHE_TTL_SECONDS,
+            fn (): Collection => $this->queryUpcomingRecords(BusinessTime::now()),
+        );
+    }
+
+    /**
+     * Return the nearest upcoming scheduled maintenance notice relevant to the actor, or null.
+     * Strictly scoped so suppliers never learn about staff-only or cross-core schedules.
+     *
+     * @return array{
+     *     title: string,
+     *     description: ?string,
+     *     starts_at_iso: string,
+     *     estimated_end_at_iso: ?string,
+     *     scope_label: string,
+     *     is_global: bool,
+     *     count: int
+     * }|null
+     */
+    public function upcomingNoticeFor(User $user): ?array
+    {
+        $registry = app(MaintenanceModuleRegistry::class);
+
+        $relevant = $this->upcomingRecords()
+            ->filter(static function (MaintenanceRecord $record) use ($user, $registry): bool {
+                if ($record->isGlobal()) {
+                    return true;
+                }
+
+                if ($user->isAdmin()) {
+                    return true;
+                }
+
+                foreach ($record->activeModuleKeys() as $moduleKey) {
+                    if ($registry->appliesTo($moduleKey, $user)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            })
+            ->values();
+
+        if ($relevant->isEmpty()) {
+            return null;
+        }
+
+        /** @var MaintenanceRecord $first */
+        $first = $relevant->first();
+
+        if ($first->isGlobal()) {
+            $scopeLabel = __('shell_chrome.statusbar.maintenance_scope_global');
+        } else {
+            $moduleLabels = [];
+            foreach ($first->activeModuleKeys() as $moduleKey) {
+                if ($user->isAdmin() || $registry->appliesTo($moduleKey, $user)) {
+                    $moduleLabels[] = $registry->label($moduleKey);
+                }
+            }
+            $scopeLabel = $moduleLabels !== []
+                ? implode(', ', array_slice($moduleLabels, 0, 3)).(count($moduleLabels) > 3 ? ' (+'.(count($moduleLabels) - 3).')' : '')
+                : __('shell_chrome.statusbar.maintenance_scheduled');
+        }
+
+        return [
+            'title' => (string) $first->title,
+            'description' => $first->description !== null && trim((string) $first->description) !== ''
+                ? trim((string) $first->description)
+                : null,
+            'starts_at_iso' => BusinessTime::toBusiness($first->starts_at)->toIso8601String(),
+            'estimated_end_at_iso' => $first->estimated_end_at !== null
+                ? BusinessTime::toBusiness($first->estimated_end_at)->toIso8601String()
+                : null,
+            'scope_label' => $scopeLabel,
+            'is_global' => $first->isGlobal(),
+            'count' => $relevant->count(),
+        ];
+    }
+
+    /** @return Collection<int, MaintenanceRecord> */
+    private function queryUpcomingRecords(DateTimeInterface $now): Collection
+    {
+        $cutoff = BusinessTime::toStorage(BusinessTime::toBusiness($now)->copy()->addDays(self::UPCOMING_WINDOW_DAYS));
+
+        return MaintenanceRecord::query()
+            ->upcoming($now)
+            ->where('starts_at', '<=', $cutoff)
+            ->with(['modules' => fn ($query) => $query->whereNull('deactivated_at')])
+            ->orderBy('starts_at')
+            ->orderBy('id')
+            ->get();
     }
 }

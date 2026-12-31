@@ -32,7 +32,6 @@
             variant="toolbar"
             :title="$purchaseOrder->po_number"
             :description="__('local_procurement.review.po_document', ['date' => $regionalFormatter->date($purchaseOrder->po_date, 'human') ?? '-', 'amount' => $regionalFormatter->money($purchaseOrder->total_amount)])"
-            :eyebrow="__('local_procurement.list.detail_short')"
             :record-nav="$recordNav ?? null"
             menu-id="local-supplier-po-menu"
         >

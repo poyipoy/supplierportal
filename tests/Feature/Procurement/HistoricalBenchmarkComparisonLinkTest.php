@@ -307,11 +307,11 @@ class HistoricalBenchmarkComparisonLinkTest extends TestCase
         $this->assertCount(4, $combinedRows);
         $this->assertSame(
             __('purchasing.comparison_analytics.source_portal_po'),
-            $combinedRows->firstWhere('cells.po_number.formatted', 'PO-SHARED-10')['cells']['source']['label'] ?? null
+            $combinedRows->firstWhere('cells.po_number.formatted', 'PO-SHARED-10')['cells']['source']['formatted'] ?? null
         );
         $this->assertSame(
             __('purchasing.comparison_analytics.source_imported_benchmark'),
-            $combinedRows->firstWhere('cells.po_number.formatted', 'PO-IMP-001')['cells']['source']['label'] ?? null
+            $combinedRows->firstWhere('cells.po_number.formatted', 'PO-IMP-001')['cells']['source']['formatted'] ?? null
         );
 
         // Yearly aggregation also aggregates imported-only vendor lines cleanly.

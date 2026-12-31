@@ -303,7 +303,9 @@ export function bootChartToolbar(frameEl, handlers = {}) {
 
     // Roving-tabindex fallback only when native focusgroup is unavailable.
     if (toolbar && typeof HTMLElement !== 'undefined' && !('focusGroup' in HTMLElement.prototype)) {
-        const getItems = () => [...toolbar.querySelectorAll('button:not([hidden]), [role="button"]:not([hidden])')];
+        // Items inside a popover menu have their own arrow keys (AdasiDropdown), so they are not toolbar stops.
+        const getItems = () => [...toolbar.querySelectorAll('button:not([hidden]), [role="button"]:not([hidden])')]
+            .filter((btn) => !btn.closest('[popover]'));
         const syncTabStops = (active = null) => {
             const visible = getItems();
             const target = visible.includes(active) ? active : visible[0];

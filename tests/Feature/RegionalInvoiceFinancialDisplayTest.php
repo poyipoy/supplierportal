@@ -2,11 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\LocalGoodsReceipt;
 use App\Models\LocalInvoice;
 use App\Models\LocalInvoicePayment;
-use App\Models\LocalInvoicePaymentTransfer;
-use App\Models\LocalInvoiceReceipt;
 use App\Models\LocalInvoiceStatusHistory;
 use App\Models\LocalInvoiceVoucher;
 use App\Models\LocalPurchaseOrder;
@@ -261,8 +258,8 @@ class RegionalInvoiceFinancialDisplayTest extends TestCase
         // TD-REG-02: refund_date uses format('d M Y')
         $this->assertStringContainsString('26 Sep 2026', $html);
 
-        // Machine protection: Nilai Asli remains exact IDR value
-        $this->assertStringContainsString('IDR 1250000.00', $html);
+        // The invoice amount is shown once, exact to the cent, in the reader's own number format.
+        $this->assertStringContainsString('Rp 1,250,000.00', $html);
     }
 
     private function preference(User $user, string $number = 'system', string $date = 'system', string $timezone = 'system', string $time = '24h'): void

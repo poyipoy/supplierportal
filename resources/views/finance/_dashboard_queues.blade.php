@@ -100,7 +100,7 @@
                                     <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums">{{ $regionalFormatter->timestamp($batch->created_at, 'datetime') }}</span>
                                 </td>
                                 <td>
-                                    <span class="tw:inline-flex tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold {{ $batch->batch_type === 'SUPPLIER' ? 'tw:bg-primary/10 tw:text-primary' : 'tw:bg-info/10 tw:text-info' }}">
+                                    <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface">
                                         {{ __('finance.closure.batch_type_'.strtolower($batch->batch_type)) }}
                                     </span>
                                 </td>

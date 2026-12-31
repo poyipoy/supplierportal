@@ -1,5 +1,4 @@
 @php
-    $totalAmount = (float) $invoice->invoice_amount + (float) $invoice->tax_amount;
     $companyName = $invoice->supplier->supplier?->company_name ?: $invoice->supplier->name;
     $currentRevision = $invoice->revisions->where('revision_number', $invoice->revision_number)->first() ?? $invoice->revisions->first();
     $remDays = $invoice->remainingDays();
@@ -141,14 +140,12 @@
         @php
             $revisionReason = $invoice->statusHistories->where('event', 'revision_requested')->last()?->notes;
         @endphp
-        <div class="tw:rounded-ui-md tw:border tw:border-warning-container-foreground/30 tw:bg-warning-container/20 tw:p-4">
+        <div class="tw:rounded-ui-md tw:border tw:border-warning tw:bg-warning-container tw:text-on-warning-container tw:p-4">
             <div class="tw:flex tw:items-start tw:gap-3">
-                <div class="tw:w-8 tw:h-8 tw:rounded-full tw:bg-warning-container tw:text-warning-container-foreground tw:flex tw:items-center tw:justify-center tw:shrink-0">
-                    <x-ui.icon name="alert-triangle" size="sm" />
-                </div>
+                <x-ui.icon name="alert-triangle" size="sm" class="tw:mt-0.5 tw:shrink-0 tw:text-on-warning-container" />
                 <div class="tw:min-w-0 tw:flex-1">
-                    <h4 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ __('finance.labels.invoice_pending') }}</h4>
-                    <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">
+                    <h2 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-warning-container">{{ __('finance.labels.invoice_pending') }}</h2>
+                    <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-warning-container">
                         <strong>{{ __('local_invoice.detail.accounting_notes') }}</strong> {{ $revisionReason ?: __('local_invoice.detail.revision_hint') }}
                     </p>
                 </div>
@@ -173,32 +170,30 @@
             $remainingPayable = max(0.0, $expectedNet - $alreadyPaid);
             $latestTransfer = $payment->transfers->sortByDesc('sequence_no')->first();
         @endphp
-        <div class="tw:rounded-ui-md tw:border tw:border-warning-container-foreground/30 tw:bg-warning-container/20 tw:p-4">
+        <div class="tw:rounded-ui-md tw:border tw:border-warning tw:bg-warning-container tw:text-on-warning-container tw:p-4">
             <div class="tw:flex tw:items-start tw:gap-3">
-                <div class="tw:w-8 tw:h-8 tw:rounded-full tw:bg-warning-container tw:text-warning-container-foreground tw:flex tw:items-center tw:justify-center tw:shrink-0">
-                    <x-ui.icon name="clock" size="sm" />
-                </div>
+                <x-ui.icon name="clock" size="sm" class="tw:mt-0.5 tw:shrink-0" />
                 <div class="tw:min-w-0 tw:flex-1">
                     <div class="tw:flex tw:items-center tw:gap-2">
-                        <h4 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ __('local_invoice.detail.underpaid_title') }}</h4>
-                        <span class="tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-bold tw:bg-warning/20 tw:text-warning-container-foreground">
+                        <h2 class="tw:m-0 tw:text-ui-sm tw:font-bold">{{ __('local_invoice.detail.underpaid_title') }}</h2>
+                        <x-ui.status-chip tone="warning" size="sm">
                             {{ __('local_invoice.detail.remaining_settlement') }}
-                        </span>
+                        </x-ui.status-chip>
                     </div>
-                    <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">
+                    <p class="tw:m-0 tw:mt-1 tw:text-ui-xs">
                         {{ __('local_invoice.detail.underpaid_help') }}
                     </p>
                     <div class="tw:mt-3 tw:grid tw:grid-cols-1 tw:sm:grid-cols-3 tw:gap-2 tw:p-2.5 tw:rounded-sm tw:bg-surface tw:border tw:border-outline-variant tw:text-ui-xs ui-tabular-nums">
                         <div>
-                            <span class="tw:text-on-surface-variant tw:block tw:text-ui-xs tw:uppercase tw:font-sans tw:font-semibold">{{ __('local_invoice.detail.net_amount') }}</span>
+                            <span class="tw:text-on-surface-variant tw:block tw:text-ui-xs tw:font-sans tw:font-semibold">{{ __('local_invoice.detail.net_amount') }}</span>
                             <span class="tw:font-bold tw:text-on-surface">Rp {{ $regionalFormatter->number(number_format($expectedNet, 0, ',', '.'), 'indonesian') }}</span>
                         </div>
                         <div>
-                            <span class="tw:text-success tw:block tw:text-ui-xs tw:uppercase tw:font-sans tw:font-semibold">{{ __('local_invoice.labels.transferred') }}:</span>
+                            <span class="tw:text-success tw:block tw:text-ui-xs tw:font-sans tw:font-semibold">{{ __('local_invoice.labels.transferred') }}:</span>
                             <span class="tw:font-bold tw:text-success">Rp {{ $regionalFormatter->number(number_format($alreadyPaid, 0, ',', '.'), 'indonesian') }}</span>
                         </div>
                         <div>
-                            <span class="tw:text-warning-container-foreground tw:block tw:text-ui-xs tw:uppercase tw:font-sans tw:font-semibold">{{ __('local_invoice.labels.remaining_unpaid') }}:</span>
+                            <span class="tw:text-warning-container-foreground tw:block tw:text-ui-xs tw:font-sans tw:font-semibold">{{ __('local_invoice.labels.remaining_unpaid') }}:</span>
                             <span class="tw:font-bold tw:text-warning-container-foreground">Rp {{ $regionalFormatter->number(number_format($remainingPayable, 0, ',', '.'), 'indonesian') }}</span>
                         </div>
                     </div>
@@ -228,19 +223,17 @@
             }
             $adasiFinanceWa = config('finance.adasi_refund_account.finance_wa');
         @endphp
-        <div class="tw:rounded-ui-md tw:border tw:border-warning-container-foreground/30 tw:bg-warning-container/25 tw:p-5">
+        <div class="tw:rounded-ui-md tw:border tw:border-warning tw:bg-warning-container tw:text-on-warning-container tw:p-5">
             <div class="tw:flex tw:items-start tw:gap-3.5">
-                <div class="tw:w-9 tw:h-9 tw:rounded-full tw:bg-warning-container tw:text-warning-container-foreground tw:flex tw:items-center tw:justify-center tw:shrink-0">
-                    <x-ui.icon name="alert-triangle" size="sm" />
-                </div>
+                <x-ui.icon name="alert-triangle" size="sm" class="tw:mt-0.5 tw:shrink-0" />
                 <div class="tw:min-w-0 tw:flex-1">
                     <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                        <h4 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('local_invoice.detail.overpayment_title') }}</h4>
-                        <span class="tw:px-2.5 tw:py-0.5 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:bg-warning-container tw:text-warning-container-foreground">
+                        <h2 class="tw:m-0 tw:text-ui-base tw:font-bold">{{ __('local_invoice.detail.overpayment_title') }}</h2>
+                        <x-ui.status-chip tone="warning" size="sm">
                             {{ __('local_invoice.detail.refund_required') }}
-                        </span>
+                        </x-ui.status-chip>
                     </div>
-                    <p class="tw:m-0 tw:mt-1.5 tw:text-ui-xs tw:text-on-surface-variant">
+                    <p class="tw:m-0 tw:mt-1.5 tw:text-ui-xs">
                         {{ __('local_invoice.detail.overpayment_help', ['amount' => $regionalFormatter->number(number_format($overAmount, 0, ',', '.'), 'indonesian')]) }}
                     </p>
 
@@ -266,7 +259,7 @@
                             </span>
                             @if($adasiAccNo)
                                 <button type="button"
-                                    class="ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border-0 tw:bg-primary/10 tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:text-primary tw:hover:bg-primary/20 tw:transition-colors"
+                                    class="ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-primary tw:bg-primary-container tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:text-on-primary-container tw:hover:brightness-95 tw:transition-colors"
                                     data-copy-text="{{ $adasiAccNo }}"
                                     title="{{ __('local_invoice.detail.copy_account') }}">
                                     <x-ui.icon name="copy" size="xs" />
@@ -313,7 +306,7 @@
                                             <textarea id="email-draft-text-{{ $invoice->id }}" class="tw:hidden" aria-hidden="true">{{ $fullDraftText }}</textarea>
                                             <div class="dropdown tw:inline-block">
                                                 <button type="button"
-                                                    class="ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border-0 tw:bg-primary/10 tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:text-primary tw:hover:bg-primary/20 tw:transition-colors"
+                                                    class="ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-primary tw:bg-primary-container tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:text-on-primary-container tw:hover:brightness-95 tw:transition-colors"
                                                     data-ui-dropdown-trigger
                                                     popovertarget="dd-inv-email-{{ $invoice->id }}"
                                                     aria-controls="dd-inv-email-{{ $invoice->id }}"
@@ -395,7 +388,7 @@
                                                 <a href="{{ $waUrl }}"
                                                     target="_blank"
                                                     rel="noopener noreferrer"
-                                                    class="tw:inline-flex tw:items-center tw:gap-1.5 tw:px-2 tw:py-1 tw:rounded-ui-sm tw:text-ui-xs tw:font-semibold tw:bg-success-container tw:hover:bg-success-container/80 tw:text-success-container-foreground tw:no-underline tw:hover:underline tw:transition-colors"
+                                                    class="tw:inline-flex tw:items-center tw:gap-1.5 tw:px-2 tw:py-1 tw:rounded-ui-sm tw:text-ui-xs tw:font-semibold tw:bg-success-container tw:hover:brightness-95 tw:text-success-container-foreground tw:no-underline tw:hover:underline tw:transition-colors"
                                                     title="{{ __('local_invoice.refund_contact.whatsapp') }}">
                                                     <x-ui.icon name="whatsapp" size="sm" class="tw:w-4 tw:h-4 tw:shrink-0" />
                                                     <span>WhatsApp</span>
@@ -420,19 +413,17 @@
         @php
             $proof = $overpaymentRefund->attachments->first();
         @endphp
-        <div class="tw:rounded-ui-md tw:border tw:border-success-container-foreground/30 tw:bg-success-container/25 tw:p-5">
+        <div class="tw:rounded-ui-md tw:border tw:border-success tw:bg-success-container tw:text-on-success-container tw:p-5">
             <div class="tw:flex tw:items-start tw:gap-3.5">
-                <div class="tw:w-9 tw:h-9 tw:rounded-full tw:bg-success-container tw:text-success-container-foreground tw:flex tw:items-center tw:justify-center tw:shrink-0">
-                    <x-ui.icon name="check-circle" size="sm" />
-                </div>
+                <x-ui.icon name="check-circle" size="sm" class="tw:mt-0.5 tw:shrink-0" />
                 <div class="tw:min-w-0 tw:flex-1">
                     <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                        <h4 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('local_invoice.detail.refund_settlement') }}</h4>
-                        <span class="tw:px-2.5 tw:py-0.5 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:bg-success-container tw:text-success-container-foreground">
+                        <h2 class="tw:m-0 tw:text-ui-base tw:font-bold">{{ __('local_invoice.detail.refund_settlement') }}</h2>
+                        <x-ui.status-chip tone="success" size="sm">
                             {{ __('local_invoice.detail.verified_settlement') }}
-                        </span>
+                        </x-ui.status-chip>
                     </div>
-                    <p class="tw:m-0 tw:mt-1.5 tw:text-ui-xs tw:text-on-surface-variant">
+                    <p class="tw:m-0 tw:mt-1.5 tw:text-ui-xs">
                         {{ __('local_invoice.detail.refund_settled_help') }}
                     </p>
 
@@ -468,7 +459,7 @@
                             <a href="{{ route('attachments.show', $proof) }}"
                                 data-download-pdf
                                 data-no-loader
-                                class="ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:bg-primary/10 tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:text-primary tw:no-underline tw:hover:bg-primary/20 tw:transition-colors tw:shrink-0">
+                                class="ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-primary tw:bg-primary-container tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:text-on-primary-container tw:no-underline tw:hover:brightness-95 tw:transition-colors tw:shrink-0">
                                 <x-ui.icon name="download" size="xs" />
                                 <span>{{ __('local_invoice.actions.download_proof') }}</span>
                             </a>
@@ -521,15 +512,13 @@
 
             <x-ui.record-fields :title="__('local_invoice.record.group_amounts')">
                 <x-ui.record-field :label="__('local_invoice.detail.dpp')" :numeric="true">
-                    <span class="tw:block">Rp {{ $regionalFormatter->number(number_format((float) $invoice->invoice_amount, 0, ',', '.'), 'indonesian') }}</span>
-                    <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant" title="{{ __('local_invoice.detail.original_amount') }}">IDR {{ $invoice->invoice_amount }}</span>
+                    Rp {{ $regionalFormatter->money((string) $invoice->invoice_amount) }}
                 </x-ui.record-field>
                 <x-ui.record-field label="PPN" :numeric="true">
-                    <span class="tw:block">Rp {{ $regionalFormatter->number(number_format((float) $invoice->tax_amount, 0, ',', '.'), 'indonesian') }}</span>
-                    <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant" title="{{ __('local_invoice.detail.original_amount') }}">IDR {{ $invoice->tax_amount }}</span>
+                    Rp {{ $regionalFormatter->money((string) $invoice->tax_amount) }}
                 </x-ui.record-field>
                 <x-ui.record-field :label="__('finance.labels.payment_total')" :numeric="true">
-                    <span class="tw:block tw:font-bold tw:text-primary">Rp {{ $regionalFormatter->number(number_format((float) $totalAmount, 0, ',', '.'), 'indonesian') }}</span>
+                    <span class="tw:block tw:font-bold tw:text-primary">Rp {{ $regionalFormatter->money(\App\Support\Money::add((string) $invoice->invoice_amount, (string) $invoice->tax_amount)) }}</span>
                 </x-ui.record-field>
             </x-ui.record-fields>
 
@@ -539,7 +528,7 @@
                     <span title="{{ __('local_invoice.detail.payment_term') }}">{{ $term ? trans_choice('common.final_review.net_days', $term, ['count' => $term]) : '—' }}</span>
                 </x-ui.record-field>
                 <x-ui.record-field :label="__('local_invoice.labels.due_date')" :value="$invoice->due_date ? $regionalFormatter->date($invoice->due_date, 'human') : null" :numeric="true" />
-                @if($invoice->due_date && $remDays !== null)
+                @if($remDays !== null && ! $invoice->isPaid())
                     <x-ui.record-field :label="__('local_invoice.record.due_status')">
                         <x-ui.status-chip :tone="$remDays < 0 ? 'error' : ($remDays <= 3 ? 'warning' : 'success')" size="sm">
                             @if($remDays < 0)
@@ -765,7 +754,7 @@
                                     <div class="tw:flex tw:items-center tw:gap-2">
                                         <span class="tw:font-bold tw:text-ui-xs tw:text-on-surface">{{ __('local_invoice.detail.revision', ['number' => $rev->revision_number]) }}</span>
                                         @if($rev->revision_number === $invoice->revision_number)
-                                            <span class="tw:px-2 tw:py-0.5 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:bg-primary/10 tw:text-primary">{{ __('local_invoice.labels.active') }}</span>
+                                            <span class="tw:px-2 tw:py-0.5 tw:rounded-ui-sm tw:text-ui-xs tw:font-semibold tw:bg-primary-container tw:text-on-primary-container">{{ __('local_invoice.labels.active') }}</span>
                                         @endif
                                     </div>
                                     <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ $regionalFormatter->timestamp($rev->created_at, 'datetime_comma') }}</span>
@@ -777,7 +766,7 @@
                                 @endif
                                 <div class="tw:flex tw:flex-wrap tw:gap-2">
                                     @foreach($rev->documents as $revDoc)
-                                        <a href="{{ route('local-invoice-documents.show', $revDoc) }}" data-pdf-preview class="tw:text-ui-xs tw:text-primary tw:underline tw:hover:text-primary/80">
+                                        <a href="{{ route('local-invoice-documents.show', $revDoc) }}" data-pdf-preview class="tw:text-ui-xs tw:text-primary tw:underline">
                                             {{ $docTypeLabels[$revDoc->document_type] ?? __('local_invoice.documents.types.'.$revDoc->document_type) }}
                                         </a>
                                         @if(! $loop->last) <span class="tw:text-on-surface-variant">·</span> @endif

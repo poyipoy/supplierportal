@@ -96,7 +96,7 @@ function initSmartPanel() {
 
     const labels = {
         defaultTitle: panel.dataset?.defaultTitle || 'Document Chain & Context',
-        defaultSubtitle: panel.dataset?.defaultSubtitle || 'Contextual Drillback',
+        defaultSubtitle: panel.dataset?.defaultSubtitle || 'Linked documents and files',
         currentBadge: panel.dataset?.labelCurrent || 'Current',
         readOnlyHint: panel.dataset?.labelReadOnly || 'Summary only',
         openDetailLabel: panel.dataset?.labelOpenDetail || 'Open :label :reference',
@@ -306,6 +306,9 @@ function initSmartPanel() {
         resetTimeline();
         setElementHidden(panel, true);
         if (dialogEl) dialogEl.setAttribute('aria-busy', 'false');
+        if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+            window.dispatchEvent(new CustomEvent('adasi:smart-panel-hidden'));
+        }
         if (typeof window !== 'undefined' && window.AdasiOverlayModality) {
             window.AdasiOverlayModality.release(panel, { restoreFocus: false });
         } else {
@@ -389,7 +392,7 @@ function initSmartPanel() {
             labelRow.className = 'tw:flex tw:flex-wrap tw:items-center tw:gap-1.5';
 
             const badge = document.createElement('span');
-            badge.className = 'tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant';
+            badge.className = 'tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant';
             badge.textContent = node.label || node.type || '';
             labelRow.append(badge);
 
@@ -601,6 +604,9 @@ function initSmartPanel() {
 
         setElementHidden(panel, false);
         switchTab('chain');
+        if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+            window.dispatchEvent(new CustomEvent('adasi:smart-panel-shown', { detail: { url } }));
+        }
 
         if (typeof window !== 'undefined' && window.AdasiOverlayModality) {
             window.AdasiOverlayModality.acquire(panel, { triggerEl: lastTrigger });

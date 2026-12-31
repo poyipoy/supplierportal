@@ -81,14 +81,14 @@
                             </dd>
                         </dl>
                     @elseif($latestDoc !== null && $latestDoc->isRejected())
-                        <div class="tw:rounded-ui-sm tw:border tw:border-error/30 tw:bg-error-container/20 tw:p-2.5 tw:text-ui-xs">
-                            <div class="tw:font-semibold tw:text-error">{{ __('scorecard.legal.rejected_notice') }}</div>
+                        <div class="tw:rounded-ui-sm tw:border tw:border-error tw:bg-error-container tw:text-on-error-container tw:p-2.5 tw:text-ui-xs">
+                            <div class="tw:font-semibold tw:text-on-error-container">{{ __('scorecard.legal.rejected_notice') }}</div>
                             @if($latestDoc->review_notes)
-                                <div class="tw:mt-1 tw:text-on-surface">{{ $latestDoc->review_notes }}</div>
+                                <div class="tw:mt-1 tw:text-on-error-container">{{ $latestDoc->review_notes }}</div>
                             @endif
                         </div>
                     @elseif($latestDoc !== null && $latestDoc->isVerified() && $latestDoc->isExpiredOn())
-                        <div class="tw:rounded-ui-sm tw:border tw:border-error/30 tw:bg-error-container/20 tw:p-2.5 tw:text-ui-xs tw:text-on-surface">
+                        <div class="tw:rounded-ui-sm tw:border tw:border-error tw:bg-error-container tw:text-on-error-container tw:p-2.5 tw:text-ui-xs">
                             {{ __('scorecard.legal.expired_notice', ['date' => $regionalFormatter->date($latestDoc->expires_at)]) }}
                         </div>
                     @elseif($pendingDoc === null)
@@ -98,18 +98,18 @@
                     @endif
 
                     @if($pendingDoc !== null)
-                        <div class="tw:rounded-ui-sm tw:border tw:border-warning/40 tw:bg-warning-container/20 tw:p-2.5 tw:grid tw:gap-2 tw:text-ui-xs">
+                        <div class="tw:rounded-ui-sm tw:border tw:border-warning tw:bg-warning-container tw:text-on-warning-container tw:p-2.5 tw:grid tw:gap-2 tw:text-ui-xs">
                             <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-1">
-                                <span class="tw:font-semibold tw:text-on-surface">{{ __('scorecard.legal.pending_review_heading') }}</span>
-                                <span class="tw:text-on-surface-variant ui-tabular-nums">
+                                <span class="tw:font-semibold tw:text-on-warning-container">{{ __('scorecard.legal.pending_review_heading') }}</span>
+                                <span class="tw:text-on-warning-container ui-tabular-nums">
                                     {{ $regionalFormatter->timestamp($pendingDoc->created_at, 'datetime_comma') }}
                                 </span>
                             </div>
-                            <div class="tw:text-on-surface-variant">
+                            <div class="tw:text-on-warning-container">
                                 @if($pendingDoc->document_number)
-                                    <span>{{ __('scorecard.legal.fields.document_number') }}: <strong class="tw:text-on-surface">{{ $pendingDoc->document_number }}</strong> · </span>
+                                    <span>{{ __('scorecard.legal.fields.document_number') }}: <strong class="tw:text-on-warning-container">{{ $pendingDoc->document_number }}</strong> · </span>
                                 @endif
-                                <span>{{ __('scorecard.legal.fields.expires_at') }}: <strong class="tw:text-on-surface ui-tabular-nums">{{ $pendingDoc->expires_at ? $regionalFormatter->date($pendingDoc->expires_at) : __('scorecard.legal.no_expiry') }}</strong></span>
+                                <span>{{ __('scorecard.legal.fields.expires_at') }}: <strong class="tw:text-on-warning-container ui-tabular-nums">{{ $pendingDoc->expires_at ? $regionalFormatter->date($pendingDoc->expires_at) : __('scorecard.legal.no_expiry') }}</strong></span>
                             </div>
                             @if($pendingDoc->attachment)
                                 <div>

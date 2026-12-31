@@ -59,7 +59,7 @@
 
 <div class="tw:grid tw:gap-5 tw:pb-28" x-data="supplierAuditForm" data-ignore-dirty="true" data-supplier-audit-form>
     <script type="application/json" data-alpine-config>{!! json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
-    <x-ui.page-header :title="__('supplier_audit.title').' · '.$audit->period_label" :description="$audit->template?->title" :eyebrow="__('supplier_audit.eyebrow')">
+    <x-ui.page-header :title="__('supplier_audit.title').' · '.$audit->period_label" :description="$audit->template?->title">
         <x-slot:status>
             <x-ui.status-chip :tone="\App\Support\StatusHelper::supplierAuditTone($audit->status)">{{ \App\Support\StatusHelper::supplierAuditLabel($audit->status) }}</x-ui.status-chip>
             @if($audit->isLate())

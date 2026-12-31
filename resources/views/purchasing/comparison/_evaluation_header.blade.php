@@ -130,7 +130,7 @@
                 @endif
             @endforeach
         @endforeach
-        <div class="tw:grid tw:min-w-36 tw:gap-1">
+        <div class="tw:grid tw:min-w-36 tw:gap-1.5">
             <label for="{{ $selectId }}" class="tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __($pc.'.currency') }}</label>
             @include('purchasing.comparison._currency_zoom', ['id' => $selectId, 'value' => (string) $evaluation['currency']])
         </div>
@@ -153,7 +153,7 @@
                 </h2>
                 <p class="ui-comparison-zoom-dialog__desc">
                     @if($isAnnualRates)
-                        {{ __('annual_rates.basis') }} — {{ __('annual_rates.required') }}
+                        {{ __('annual_rates.basis') }}. {{ __('annual_rates.required') }}
                     @else
                         {{ __($pc.'.rate_dates') }}
                     @endif

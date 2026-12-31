@@ -3,10 +3,8 @@
 return [
     'title' => 'Import Supplier Performance Scorecard',
     'dashboard_title' => 'Import Supplier Performance Dashboard',
-    'dashboard_eyebrow' => 'Supplier Performance',
     'dashboard_description' => 'Live rolling evaluation of Import Suppliers across 6 weighted KPIs (Quality, Quantity, Price, Delivery, After Sales, and Legality).',
     'detail_title' => 'Performance Scorecard Detail: :supplier',
-    'detail_eyebrow' => 'Scorecard Audit Detail',
     'subtitle' => 'Live rolling evaluation (:months months WIB: :start – :end) based on :count QC-inspected POs.',
     'no_data_subtitle' => 'A Grade needs at least 1 QC-inspected Purchase Order in the selected period (:start – :end).',
     'total_score' => 'Total Score',
@@ -28,9 +26,6 @@ return [
     'kpi_excluded_note' => ':count excluded',
     'kpi_na' => 'N/A',
     'kpi_avg_raw' => 'Avg :avg',
-    'scopes' => [
-        'import' => 'Import Supplier',
-    ],
     'kpis' => [
         'quality' => 'Quality',
         'quantity' => 'Quantity',
@@ -48,10 +43,6 @@ return [
         'legality' => 'Active verified non-expired legal documents on evaluation date: Business License (70), Export License (20), ISO Certificate (10).',
     ],
     'dashboard' => [
-        'total_suppliers' => 'Import Suppliers',
-        'grade_a' => 'Grade A',
-        'grade_b' => 'Grade B',
-        'grade_c' => 'Grade C',
         'grade_na' => 'N/A (No QC)',
         'avg_score' => 'Average Score',
         'filter_grade' => 'Filter Grade',

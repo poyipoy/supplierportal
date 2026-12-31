@@ -11,10 +11,13 @@ use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
 use App\Models\User;
 use App\Services\MenuAccess\MenuAccessService;
+use App\Services\RegionalDisplayFormatter;
+use App\Support\BusinessTime;
 use App\Support\HashidCodec;
 use App\Support\PortalContext;
 use App\Support\PortalPath;
 use App\Support\StatusHelper;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -173,16 +176,16 @@ class DocumentChainResolverService
                     'entity_type' => 'import-pr',
                     'title' => $prReference,
                     'subtitle' => __('smart_panel.node_types.pr'),
-                    'status' => 'CANCELLED',
+                    'status' => StatusHelper::prLabel('cancelled'),
                     'status_tone' => 'error',
                     'nodes' => [
                         [
                             'type' => 'PR',
                             'label' => __('smart_panel.node_types.pr'),
                             'reference' => $prReference,
-                            'status' => 'CANCELLED',
+                            'status' => StatusHelper::prLabel('cancelled'),
                             'tone' => 'error',
-                            'date' => $cancelledAt?->format('Y-m-d') ?? $pr->created_at?->format('Y-m-d'),
+                            'date' => $this->businessDay($cancelledAt) ?? $this->businessDay($pr->created_at),
                             'url' => $this->menuAwareRoutePath($actor, 'supplier.requests.show', $pr, PortalContext::SCOPE_IMPORT),
                             'current' => true,
                         ],
@@ -202,9 +205,9 @@ class DocumentChainResolverService
                 'type' => 'PR',
                 'label' => __('smart_panel.node_types.pr'),
                 'reference' => $prReference,
-                'status' => strtoupper($pr->statusFor($actor)),
+                'status' => StatusHelper::prLabel($pr->statusFor($actor)),
                 'tone' => StatusHelper::prTone($pr->statusFor($actor)),
-                'date' => $pr->created_at?->format('Y-m-d'),
+                'date' => $this->businessDay($pr->created_at),
                 'url' => $actor->isSupplier()
                     ? $this->menuAwareRoutePath($actor, 'supplier.requests.show', $pr, PortalContext::SCOPE_IMPORT)
                     : $this->menuAwareRoutePath($actor, 'purchasing.requisitions.show', $pr),
@@ -228,9 +231,9 @@ class DocumentChainResolverService
                 'type' => 'QUOTATION',
                 'label' => __('smart_panel.node_types.quotation'),
                 'reference' => 'QUO-'.$quotation->hashid,
-                'status' => strtoupper($status),
+                'status' => StatusHelper::quotationLabel($status),
                 'tone' => StatusHelper::quotationTone($status),
-                'date' => $quotation->submitted_at?->format('Y-m-d') ?? $quotation->created_at?->format('Y-m-d'),
+                'date' => $this->businessDay($quotation->submitted_at) ?? $this->businessDay($quotation->created_at),
                 'url' => match (true) {
                     $isSealed => null,
                     $actor->isSupplier() => $this->menuAwareRoutePath($actor, 'supplier.quotations.show', $quotation, PortalContext::SCOPE_IMPORT),
@@ -253,6 +256,7 @@ class DocumentChainResolverService
             : PurchaseOrder::query()
                 ->when($actor->isSupplier(), fn ($q) => $q->where('supplier_id', $actor->id))
                 ->whereIn('id', $poIds)
+                ->with('shipmentItems.shipment')
                 ->orderBy('id')
                 ->get();
 
@@ -261,9 +265,9 @@ class DocumentChainResolverService
                 'type' => 'PO',
                 'label' => __('smart_panel.node_types.po'),
                 'reference' => $po->po_number,
-                'status' => strtoupper((string) $po->status),
-                'tone' => StatusHelper::poTone((string) $po->status),
-                'date' => $po->created_at?->format('Y-m-d'),
+                'status' => StatusHelper::poLabel((string) $po->status, $po->is_overdue, $po->hasActiveShipments()),
+                'tone' => StatusHelper::poTone((string) $po->status, $po->is_overdue, $po->hasActiveShipments()),
+                'date' => $this->businessDay($po->created_at),
                 'url' => $actor->isSupplier()
                     ? $this->menuAwareRoutePath($actor, 'supplier.purchase-orders.show', $po, PortalContext::SCOPE_IMPORT)
                     : $this->menuAwareRoutePath($actor, 'purchasing.purchase-orders.show', $po),
@@ -274,7 +278,7 @@ class DocumentChainResolverService
         $slaSummary = [
             [
                 'label' => __('smart_panel.sla.created_date'),
-                'value' => $pr->created_at?->format('Y-m-d') ?? '—',
+                'value' => $this->businessDay($pr->created_at) ?? '—',
                 'tone' => 'neutral',
             ],
             [
@@ -288,7 +292,7 @@ class DocumentChainResolverService
             'entity_type' => 'import-pr',
             'title' => $prReference,
             'subtitle' => __('smart_panel.node_types.pr'),
-            'status' => strtoupper($pr->statusFor($actor)),
+            'status' => StatusHelper::prLabel($pr->statusFor($actor)),
             'status_tone' => StatusHelper::prTone($pr->statusFor($actor)),
             'nodes' => $nodes,
             'documents' => [],
@@ -326,9 +330,9 @@ class DocumentChainResolverService
                     'type' => 'PR',
                     'label' => __('smart_panel.node_types.pr'),
                     'reference' => $pr->pr_number,
-                    'status' => strtoupper($pr->statusFor($actor)),
+                    'status' => StatusHelper::prLabel($pr->statusFor($actor)),
                     'tone' => StatusHelper::prTone($pr->statusFor($actor)),
-                    'date' => $pr->created_at?->format('Y-m-d'),
+                    'date' => $this->businessDay($pr->created_at),
                     'url' => $actor->isSupplier()
                         ? $this->menuAwareRoutePath($actor, 'supplier.requests.show', $pr, PortalContext::SCOPE_IMPORT)
                         : ($actor->role === 'qc' ? null : $this->menuAwareRoutePath($actor, 'purchasing.requisitions.show', $pr)),
@@ -340,9 +344,9 @@ class DocumentChainResolverService
                 'type' => 'QUOTATION',
                 'label' => __('smart_panel.node_types.quotation'),
                 'reference' => 'QUO-'.$quotation->hashid,
-                'status' => strtoupper((string) $quotation->status),
+                'status' => StatusHelper::quotationLabel((string) $quotation->status),
                 'tone' => StatusHelper::quotationTone((string) $quotation->status),
-                'date' => $quotation->submitted_at?->format('Y-m-d') ?? $quotation->created_at?->format('Y-m-d'),
+                'date' => $this->businessDay($quotation->submitted_at) ?? $this->businessDay($quotation->created_at),
                 'url' => $actor->isSupplier()
                     ? $this->menuAwareRoutePath($actor, 'supplier.quotations.show', $quotation, PortalContext::SCOPE_IMPORT)
                     : ($actor->role === 'qc' ? null : $this->menuAwareRoutePath($actor, 'purchasing.quotations.show', $quotation)),
@@ -354,9 +358,9 @@ class DocumentChainResolverService
             'type' => 'PO',
             'label' => __('smart_panel.node_types.po'),
             'reference' => $po->po_number,
-            'status' => strtoupper((string) $po->status),
-            'tone' => StatusHelper::poTone((string) $po->status),
-            'date' => $po->created_at?->format('Y-m-d'),
+            'status' => StatusHelper::poLabel((string) $po->status, $po->is_overdue, $po->hasActiveShipments()),
+            'tone' => StatusHelper::poTone((string) $po->status, $po->is_overdue, $po->hasActiveShipments()),
+            'date' => $this->businessDay($po->created_at),
             'url' => $actor->isSupplier()
                 ? $this->menuAwareRoutePath($actor, 'supplier.purchase-orders.show', $po, PortalContext::SCOPE_IMPORT)
                 : ($actor->role === 'qc' ? null : $this->menuAwareRoutePath($actor, 'purchasing.purchase-orders.show', $po)),
@@ -372,9 +376,9 @@ class DocumentChainResolverService
                 'type' => 'SHIPMENT',
                 'label' => __('smart_panel.node_types.shipment'),
                 'reference' => $shipment->shipment_number,
-                'status' => strtoupper((string) $shipment->status),
+                'status' => StatusHelper::shipmentLabel((string) $shipment->status),
                 'tone' => StatusHelper::shipmentTone((string) $shipment->status),
-                'date' => $shipment->shipped_at?->format('Y-m-d') ?? $shipment->created_at?->format('Y-m-d'),
+                'date' => $this->businessDay($shipment->shipped_at) ?? $this->businessDay($shipment->created_at),
                 'url' => $actor->isSupplier()
                     ? $this->menuAwareRoutePath($actor, 'supplier.shipments.show', $shipment, PortalContext::SCOPE_IMPORT)
                     : ($actor->role === 'qc' ? null : $this->menuAwareRoutePath($actor, 'purchasing.shipments.show', $shipment)),
@@ -387,9 +391,9 @@ class DocumentChainResolverService
                 'type' => 'QC',
                 'label' => __('smart_panel.node_types.qc'),
                 'reference' => 'QC-'.$inspection->hashid,
-                'status' => strtoupper((string) $inspection->status),
+                'status' => StatusHelper::qcLabel((string) $inspection->status),
                 'tone' => $inspection->status === 'ok' ? 'success' : 'danger',
-                'date' => $inspection->inspected_at?->format('Y-m-d'),
+                'date' => $this->businessDay($inspection->inspected_at),
                 'url' => $actor->role === 'qc' ? $this->menuAwareRoutePath($actor, 'qc.inspections.show', $inspection) : null,
                 'current' => false,
             ];
@@ -404,9 +408,9 @@ class DocumentChainResolverService
                 'type' => 'CLAIM',
                 'label' => __('smart_panel.node_types.claim'),
                 'reference' => 'CLM-'.$claim->hashid,
-                'status' => strtoupper((string) $claim->status),
+                'status' => StatusHelper::claimLabel((string) $claim->status),
                 'tone' => StatusHelper::claimTone((string) $claim->status),
-                'date' => $claim->created_at?->format('Y-m-d'),
+                'date' => $this->businessDay($claim->created_at),
                 'url' => $actor->isSupplier()
                     ? $this->menuAwareRoutePath($actor, 'supplier.claims.show', $claim, PortalContext::SCOPE_IMPORT)
                     : ($actor->role === 'qc' ? null : $this->menuAwareRoutePath($actor, 'purchasing.claims.show', $claim)),
@@ -441,12 +445,12 @@ class DocumentChainResolverService
             ],
             [
                 'label' => __('purchasing.po_ack.target_delivery_date'),
-                'value' => $po->estimated_arrival?->format('Y-m-d') ?? '—',
+                'value' => $this->calendarDay($po->estimated_arrival) ?? '—',
                 'tone' => 'neutral',
             ],
             [
                 'label' => __('purchasing.po_ack.promised_date'),
-                'value' => $po->supplier_promised_date?->format('Y-m-d') ?? '—',
+                'value' => $this->calendarDay($po->supplier_promised_date) ?? '—',
                 'tone' => 'info',
             ],
         ];
@@ -455,8 +459,8 @@ class DocumentChainResolverService
             'entity_type' => 'import-po',
             'title' => $po->po_number,
             'subtitle' => __('smart_panel.node_types.po'),
-            'status' => strtoupper((string) $po->status),
-            'status_tone' => StatusHelper::poTone((string) $po->status),
+            'status' => StatusHelper::poLabel((string) $po->status, $po->is_overdue, $po->hasActiveShipments()),
+            'status_tone' => StatusHelper::poTone((string) $po->status, $po->is_overdue, $po->hasActiveShipments()),
             'nodes' => $nodes,
             'documents' => $documents,
             'sla_summary' => $slaSummary,
@@ -511,9 +515,9 @@ class DocumentChainResolverService
                 'type' => 'LOCAL_PO',
                 'label' => __('smart_panel.node_types.local_po'),
                 'reference' => $localPo->po_number,
-                'status' => (string) $localPo->status,
+                'status' => StatusHelper::localFinanceLabel((string) $localPo->status),
                 'tone' => StatusHelper::localFinanceTone((string) $localPo->status),
-                'date' => $localPo->po_date?->format('Y-m-d'),
+                'date' => $this->calendarDay($localPo->po_date),
                 'url' => $actor->isSupplier()
                     ? $this->menuAwareRoutePath($actor, 'local-supplier.purchase-orders.show', $localPo, PortalContext::SCOPE_LOCAL)
                     : ($actor->role === 'purchasing'
@@ -528,9 +532,9 @@ class DocumentChainResolverService
                 'type' => 'GR',
                 'label' => __('smart_panel.node_types.gr'),
                 'reference' => $gr->gr_number,
-                'status' => (string) $gr->status,
+                'status' => StatusHelper::localFinanceLabel((string) $gr->status),
                 'tone' => StatusHelper::localFinanceTone((string) $gr->status),
-                'date' => $gr->gr_date?->format('Y-m-d'),
+                'date' => $this->calendarDay($gr->gr_date),
                 'url' => null,
                 'current' => false,
             ];
@@ -547,7 +551,7 @@ class DocumentChainResolverService
                 'reference' => $invoice->invoice_number,
                 'status' => StatusHelper::localInvoiceLabel((string) $invoice->status),
                 'tone' => StatusHelper::localInvoiceTone((string) $invoice->status),
-                'date' => $invoice->invoice_date?->format('Y-m-d'),
+                'date' => $this->calendarDay($invoice->invoice_date),
                 'url' => $actor->isSupplier()
                     ? $this->menuAwareRoutePath($actor, 'local-supplier.invoices.show', $invoice, PortalContext::SCOPE_LOCAL)
                     : match ($actor->role) {
@@ -573,14 +577,14 @@ class DocumentChainResolverService
             'entity_type' => 'local-po',
             'title' => $localPo->po_number,
             'subtitle' => __('smart_panel.node_types.local_po'),
-            'status' => (string) $localPo->status,
+            'status' => StatusHelper::localFinanceLabel((string) $localPo->status),
             'status_tone' => StatusHelper::localFinanceTone((string) $localPo->status),
             'nodes' => $nodes,
             'documents' => $documents,
             'sla_summary' => [
                 [
                     'label' => __('local_procurement.labels.po_date'),
-                    'value' => $localPo->po_date?->format('Y-m-d') ?? '—',
+                    'value' => $this->calendarDay($localPo->po_date) ?? '—',
                     'tone' => 'neutral',
                 ],
                 [
@@ -649,9 +653,9 @@ class DocumentChainResolverService
                 'type' => 'LOCAL_PO',
                 'label' => __('smart_panel.node_types.local_po'),
                 'reference' => $po->po_number,
-                'status' => (string) $po->status,
+                'status' => StatusHelper::localFinanceLabel((string) $po->status),
                 'tone' => StatusHelper::localFinanceTone((string) $po->status),
-                'date' => $po->po_date?->format('Y-m-d'),
+                'date' => $this->calendarDay($po->po_date),
                 'url' => $actor->isSupplier()
                     ? $this->menuAwareRoutePath($actor, 'local-supplier.purchase-orders.show', $po, PortalContext::SCOPE_LOCAL)
                     : ($actor->role === 'purchasing'
@@ -668,7 +672,7 @@ class DocumentChainResolverService
                 'reference' => $history->gr_number_snapshot,
                 'status' => StatusHelper::localFinanceLabel((string) $history->state),
                 'tone' => StatusHelper::localFinanceTone((string) $history->state),
-                'date' => $history->goodsReceipt?->gr_date?->format('Y-m-d'),
+                'date' => $this->calendarDay($history->goodsReceipt?->gr_date),
                 'url' => null,
                 'current' => false,
             ];
@@ -680,7 +684,7 @@ class DocumentChainResolverService
             'reference' => $invoice->invoice_number,
             'status' => StatusHelper::localInvoiceLabel((string) $invoice->status),
             'tone' => StatusHelper::localInvoiceTone((string) $invoice->status),
-            'date' => $invoice->invoice_date?->format('Y-m-d'),
+            'date' => $this->calendarDay($invoice->invoice_date),
             'url' => $actor->isSupplier()
                 ? PortalPath::routePath('local-supplier.invoices.show', $invoice)
                 : match ($actor->role) {
@@ -699,7 +703,7 @@ class DocumentChainResolverService
                 'reference' => $batch->batch_number,
                 'status' => StatusHelper::localFinanceLabel((string) $batch->status),
                 'tone' => StatusHelper::localFinanceTone((string) $batch->status),
-                'date' => ($batch->finalized_at ?? $batch->created_at)?->format('Y-m-d'),
+                'date' => $this->businessDay($batch->finalized_at ?? $batch->created_at),
                 'url' => in_array($actor->role, ['finance', 'admin'], true)
                     && $menuAccess->canAccessPaymentBatch($actor, $batch, 'finance', allowPaidView: true)
                     ? PortalPath::routePath('finance.drp.show', $batch)
@@ -716,7 +720,7 @@ class DocumentChainResolverService
                 'reference' => 'PAY-'.$payment->hashid,
                 'status' => StatusHelper::localFinanceLabel((string) $payment->status),
                 'tone' => StatusHelper::localFinanceTone((string) $payment->status),
-                'date' => $payment->finalized_at?->format('Y-m-d'),
+                'date' => $this->businessDay($payment->finalized_at),
                 'url' => null,
                 'current' => false,
             ];
@@ -727,7 +731,7 @@ class DocumentChainResolverService
         if ($latestRevision) {
             foreach ($latestRevision->documents as $doc) {
                 $documents[] = [
-                    'label' => strtoupper((string) $doc->document_type),
+                    'label' => __('local_invoice.documents.types.'.$doc->document_type),
                     'filename' => $doc->original_filename,
                     'url' => PortalPath::routePath('local-invoice-documents.show', ['document' => $doc, 'inline' => 1]),
                     'download_url' => PortalPath::routePath('local-invoice-documents.show', $doc),
@@ -743,12 +747,12 @@ class DocumentChainResolverService
             ],
             [
                 'label' => __('smart_panel.sla.scheduled_delivery'),
-                'value' => $invoice->scheduled_physical_delivery_date?->format('Y-m-d') ?? '—',
+                'value' => $this->calendarDay($invoice->scheduled_physical_delivery_date) ?? '—',
                 'tone' => 'neutral',
             ],
             [
                 'label' => __('smart_panel.sla.due_date'),
-                'value' => $invoice->due_date?->format('Y-m-d') ?? '—',
+                'value' => $this->calendarDay($invoice->due_date) ?? '—',
                 'tone' => 'info',
             ],
         ];
@@ -799,7 +803,7 @@ class DocumentChainResolverService
                 'reference' => $batch->batch_number,
                 'status' => StatusHelper::localFinanceLabel((string) $batch->status),
                 'tone' => StatusHelper::localFinanceTone((string) $batch->status),
-                'date' => ($batch->finalized_at ?? $batch->created_at)?->format('Y-m-d'),
+                'date' => $this->businessDay($batch->finalized_at ?? $batch->created_at),
                 'url' => in_array($actor->role, ['finance', 'admin'], true)
                     && $menuAccess->canAccessPaymentBatch($actor, $batch, 'finance', allowPaidView: true)
                     ? PortalPath::routePath('finance.drp.show', $batch)
@@ -819,7 +823,7 @@ class DocumentChainResolverService
                         'reference' => $voucher->voucher_number,
                         'status' => StatusHelper::localFinanceLabel((string) $voucher->status),
                         'tone' => StatusHelper::localFinanceTone((string) $voucher->status),
-                        'date' => $voucher->voucher_date?->format('Y-m-d'),
+                        'date' => $this->calendarDay($voucher->voucher_date),
                         'url' => in_array($actor->role, ['finance', 'admin'], true)
                             && $menuAccess->canAccessPaymentBatch($actor, $batch, 'finance', allowPaidView: true)
                             ? PortalPath::routePath('finance.vouchers.show', $voucher)
@@ -836,7 +840,7 @@ class DocumentChainResolverService
                         'reference' => $payable->invoice_number,
                         'status' => StatusHelper::localInvoiceLabel((string) $payable->status),
                         'tone' => StatusHelper::localInvoiceTone((string) $payable->status),
-                        'date' => $payable->invoice_date?->format('Y-m-d'),
+                        'date' => $this->calendarDay($payable->invoice_date),
                         'url' => match (true) {
                             in_array($actor->role, ['finance', 'admin'], true) => $this->menuAwareRoutePath($actor, 'finance.invoices.show', $payable),
                             $actor->role === 'purchasing' => $this->menuAwareRoutePath($actor, 'purchasing.local-invoices.show', $payable),
@@ -859,7 +863,7 @@ class DocumentChainResolverService
             'sla_summary' => [
                 [
                     'label' => __('smart_panel.sla.finalized_date'),
-                    'value' => $batch->finalized_at?->format('Y-m-d') ?? '—',
+                    'value' => $this->businessDay($batch->finalized_at) ?? '—',
                     'tone' => 'info',
                 ],
                 [
@@ -878,5 +882,17 @@ class DocumentChainResolverService
         }
 
         return PortalPath::routePath($routeName, $parameters);
+    }
+
+    /** A date column, in the reader's date format. */
+    private function calendarDay(DateTimeInterface|string|null $date): ?string
+    {
+        return app(RegionalDisplayFormatter::class)->date($date);
+    }
+
+    /** The business day of a timestamp, in the reader's date format. */
+    private function businessDay(DateTimeInterface|string|null $instant): ?string
+    {
+        return $instant === null ? null : $this->calendarDay(BusinessTime::toBusiness($instant));
     }
 }

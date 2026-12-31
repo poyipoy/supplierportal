@@ -161,7 +161,7 @@
                                 <option value="landscape">{{ __('table.print_dialog.landscape') }}</option>
                             </select>
                         </div>
-                        <div id="{{ $dialogId }}-header-text-field" class="tw:col-span-full tw:grid tw:gap-1" data-print-header-text-field hidden>
+                        <div id="{{ $dialogId }}-header-text-field" class="tw:col-span-full tw:grid tw:gap-1.5" data-print-header-text-field hidden>
                             <label for="{{ $dialogId }}-header-text" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('table.print_dialog.header_text_label') }}</label>
                             <textarea id="{{ $dialogId }}-header-text" rows="3" maxlength="2000" aria-describedby="{{ $dialogId }}-header-text-hint"
                                 class="tw:w-full tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-2 tw:py-1 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary"

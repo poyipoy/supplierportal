@@ -3,7 +3,6 @@
 return [
     'title' => 'Supplier Audit',
     'description' => 'Local Supplier audit checklist assigned by Purchasing.',
-    'eyebrow' => 'Local Supplier',
     'purchasing_description' => 'Assign the audit checklist to local suppliers, review submitted answers, and publish the assessment result.',
     'supplier_description' => 'Complete the audit checklist assigned by Purchasing and download the assessment result.',
 

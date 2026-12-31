@@ -65,7 +65,7 @@ BLADE);
 
         $this->assertStringContainsString('ui-calendar--sm', $html);
         $this->assertStringContainsString('ui-calendar-trigger--sm', $html);
-        $this->assertStringContainsString('tw:min-h-[calc(1.5em+0.5rem+2px)]', $html);
+        $this->assertStringContainsString('tw:min-h-[var(--ui-control-height-sm)]', $html);
         $this->assertStringNotContainsString('tw:min-h-[var(--ui-control-height-md)]', $html);
     }
 

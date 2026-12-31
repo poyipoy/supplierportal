@@ -70,7 +70,6 @@
             variant="toolbar"
             :title="__('ga.detail.title', ['number' => $claim->claim_number])"
             :description="__('ga.detail.description', ['name' => $claim->employee?->name, 'department' => $claim->resolvedDepartmentName(), 'type' => GaClaim::claimTypeLabel($claim->claim_type)])"
-            :eyebrow="__('finance.copy_review.finance_ga')"
             :record-nav="$recordNav ?? null"
             menu-id="finance-ga-claim-menu"
         >
@@ -275,7 +274,7 @@
                         <form method="POST" action="{{ route('finance.ga-claims.verify', $claim) }}" class="tw:space-y-2">
                             @csrf
                             <input type="hidden" name="approve" value="0">
-                            <label for="finance-revision-reason" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.labels.revision_required') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
+                            <label for="finance-revision-reason" class="ui-label tw:mb-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.labels.revision_required') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
                             <textarea
                                 id="finance-revision-reason"
                                 name="reason"
@@ -301,7 +300,7 @@
                     $finHeadName = $claim->department?->head?->name ?? $claim->department?->head?->user?->name ?? '-';
                 @endphp
                 @if($claim->isPendingGa())
-                    <div class="tw:p-3 tw:rounded-sm tw:bg-warning/10 tw:border tw:border-warning/25 tw:text-on-surface tw:text-ui-xs tw:grid tw:gap-2">
+                    <div class="tw:p-3 tw:rounded-ui-sm tw:bg-warning-container tw:border tw:border-warning tw:text-on-warning-container tw:text-ui-xs tw:grid tw:gap-2">
                         <strong>{{ __('ga.ga_approval.banners.pending_title') }}</strong>
                         <p class="tw:m-0">{{ __('ga.ga_approval.banners.finance_locked_body') }}</p>
                         @can('decideAsGa', $claim)
@@ -314,7 +313,7 @@
                         @endcan
                     </div>
                 @else
-                    <div class="tw:p-3 tw:rounded-sm {{ $finEscalated ? 'tw:bg-primary/10 tw:border tw:border-primary/20 tw:text-on-surface' : 'tw:bg-warning/10 tw:border tw:border-warning/25 tw:text-on-surface' }} tw:text-ui-xs tw:grid tw:gap-2">
+                    <div class="tw:p-3 tw:rounded-ui-sm {{ $finEscalated ? 'tw:bg-primary-container tw:border tw:border-primary tw:text-on-primary-container' : 'tw:bg-warning-container tw:border tw:border-warning tw:text-on-warning-container' }} tw:text-ui-xs tw:grid tw:gap-2">
                         <strong>{{ __($finEscalated ? 'ga.dept_head.banners.escalated_title' : 'ga.dept_head.banners.pending_title') }}</strong>
                         <p class="tw:m-0">
                             {{ $finEscalated
@@ -340,17 +339,17 @@
                     </div>
                 @endif
             @elseif($claim->status === GaClaim::STATUS_READY_TO_PAY)
-                <div class="tw:p-3 tw:rounded-sm tw:bg-success/10 tw:border tw:border-success/20 tw:text-success tw:text-ui-xs">
+                <div class="tw:p-3 tw:rounded-ui-sm tw:bg-success-container tw:border tw:border-success tw:text-on-success-container tw:text-ui-xs">
                     <strong>{{ __('local_invoice.labels.ready_to_pay') }}</strong>
                     <p class="tw:m-0 tw:mt-1">{{ __('ga.verification.ready_help') }}</p>
                 </div>
             @elseif($claim->status === GaClaim::STATUS_PAID)
-                <div class="tw:p-3 tw:rounded-sm tw:bg-primary/10 tw:border tw:border-primary/20 tw:text-primary tw:text-ui-xs">
+                <div class="tw:p-3 tw:rounded-ui-sm tw:bg-primary-container tw:border tw:border-primary tw:text-on-primary-container tw:text-ui-xs">
                     <strong>{{ __('ga.verification.paid') }}</strong>
                     <p class="tw:m-0 tw:mt-1">{{ __('ga.verification.paid_help') }}</p>
                 </div>
             @elseif($claim->status === GaClaim::STATUS_NEED_REVISION)
-                <div class="tw:p-3 tw:rounded-sm tw:bg-error/10 tw:border tw:border-error/20 tw:text-error tw:text-ui-xs">
+                <div class="tw:p-3 tw:rounded-ui-sm tw:bg-error-container tw:border tw:border-error tw:text-on-error-container tw:text-ui-xs">
                     <strong>{{ __('ga.verification.await_revision') }}</strong>
                     <p class="tw:m-0 tw:mt-1">{{ __('ga.verification.revision_help') }}</p>
                 </div>
@@ -459,7 +458,7 @@
                             id="finance-resubmit-claim-type"
                             name="claim_type"
                             x-model="claimType"
-                            class="ui-select ui-select--sm @error('claim_type') is-invalid @enderror"
+                            class="ui-select tw:min-h-[var(--ui-control-height-md)] @error('claim_type') is-invalid @enderror"
                             required
                             @error('claim_type') aria-invalid="true" aria-describedby="finance-resubmit-claim-type-error" @enderror
                         >

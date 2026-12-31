@@ -8,6 +8,7 @@
     still goes through StatusHelper::qcLabel(), which returns OK/NG verbatim.
 --}}
 @php
+    use App\Enums\QcDefectType;
     use App\Models\PrItem;
     use App\Support\BusinessTime;
     use App\Support\Pdf\FormDocument;
@@ -107,10 +108,15 @@
                     $shapeLine = trans('materials.shape.'.strtolower($shapeKey), [], 'en');
                     $materialText .= ' · '.(str_starts_with($shapeLine, 'materials.') ? $shapeKey : $shapeLine);
                 }
+                $materialLines = FormDocument::wrap($materialText, 42);
+                $defect = $item->status === 'ng' ? QcDefectType::labelFor($item->defect_code, 'en') : null;
+                if ($defect !== null) {
+                    $materialLines = [...$materialLines, ...FormDocument::wrap($label('defect', ['type' => $defect]), 42)];
+                }
             @endphp
             <tr class="{{ $item->status === 'ng' ? 'row-flagged' : '' }}">
                 <td class="row-number">{{ $index + 1 }}</td>
-                <td>@foreach(FormDocument::wrap($materialText, 42) as $line)<div class="cell-line">{{ $line }}</div>@endforeach</td>
+                <td>@foreach($materialLines as $line)<div class="cell-line">{{ $line }}</div>@endforeach</td>
                 <td class="numeric">{{ $dimension($prItem?->thickness, 2) }}</td>
                 <td class="numeric">{{ $dimension($item->actual_thickness, 2) }}</td>
                 <td class="numeric">{{ $dimension($prItem?->width, 1) }}</td>

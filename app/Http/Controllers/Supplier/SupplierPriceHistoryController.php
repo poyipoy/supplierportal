@@ -39,15 +39,12 @@ class SupplierPriceHistoryController extends Controller
      */
     public function index(Request $request, UserPreferenceService $preferences)
     {
-        $supplierId = auth()->id();
-        $stats = $this->getOverviewStats($supplierId);
-
         $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
         $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
         $tableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'supplier.price_history', $request);
         $gridColumns = $this->gridColumnDefinitions();
 
-        return view('supplier.price-history.index', compact('stats', 'pageSize', 'tableViewPayload', 'gridColumns'));
+        return view('supplier.price-history.index', compact('pageSize', 'tableViewPayload', 'gridColumns'));
     }
 
     /**
@@ -106,7 +103,7 @@ class SupplierPriceHistoryController extends Controller
                             $historicalUrl,
                             (string) $row->material_name,
                         ),
-                        'currency' => GridCells::status((string) $row->currency, (string) $row->currency, 'neutral'),
+                        'currency' => GridCells::text((string) $row->currency),
                         'total_quotations' => GridCells::number((int) $row->total_quotations, (string) ((int) $row->total_quotations), 0),
                         'latest_price' => GridCells::text(
                             raw: $latestRaw,
@@ -287,29 +284,6 @@ class SupplierPriceHistoryController extends Controller
         );
 
         return $this->dispatchResponse($request, $exportJob);
-    }
-
-    private function getOverviewStats($supplierId): array
-    {
-        $baseQuery = DB::table('quotation_items')
-            ->join('po_quotations', 'quotation_items.quotation_id', '=', 'po_quotations.quotation_id')
-            ->join('purchase_orders', 'po_quotations.po_id', '=', 'purchase_orders.id')
-            ->join('quotations', 'quotation_items.quotation_id', '=', 'quotations.id')
-            ->join('pr_items', 'quotation_items.pr_item_id', '=', 'pr_items.id')
-            ->where('purchase_orders.supplier_id', $supplierId)
-            ->whereNull('purchase_orders.deleted_at')
-            ->whereNull('quotations.deleted_at')
-            ->where(function ($query) {
-                $query->whereNull('quotation_items.is_available')
-                    ->orWhere('quotation_items.is_available', true);
-            });
-
-        return [
-            'total_materials' => (clone $baseQuery)->distinct('pr_items.material_name')->count('pr_items.material_name'),
-            'total_quotations' => (clone $baseQuery)
-                ->selectRaw('COUNT(DISTINCT CONCAT(purchase_orders.id, ":", quotation_items.id)) as aggregate')
-                ->value('aggregate'),
-        ];
     }
 
     private function buildOverviewQuery(int $supplierId): QueryBuilder

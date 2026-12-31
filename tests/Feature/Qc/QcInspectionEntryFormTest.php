@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Qc;
 
+use App\Enums\QcDefectType;
 use App\Models\PurchaseOrder;
 use App\Models\QcInspection;
 use App\Models\Shipment;
@@ -148,9 +149,9 @@ class QcInspectionEntryFormTest extends TestCase
     public function test_a_refused_inspection_names_the_line_and_keeps_what_was_typed(): void
     {
         [$po, $shipment, $prItems] = $this->arrivedPurchaseOrder('PO/10/2026/311', $this->qcMaterials(2));
-        $payload = $this->payload($shipment, $prItems);
+        $payload = $this->inspectionPayload($shipment, $prItems);
         $payload['items'][1]['actual_width'] = '';
-        $payload['items'][0] = [...$payload['items'][0], 'status' => 'ng', 'actual_length' => '299.5', 'notes' => 'Scratch on the long side'];
+        $payload['items'][0] = [...$payload['items'][0], 'status' => 'ng', 'actual_length' => '299.5', 'defect_code' => 'surface', 'notes' => 'Scratch on the long side'];
 
         $this->actingAs($this->qc)->postJson(route('qc.inspections.store', $po), $payload)
             ->assertStatus(422)
@@ -165,16 +166,42 @@ class QcInspectionEntryFormTest extends TestCase
         $this->assertStringContainsString('value="299.5"', $this->inputTag($html, 'items[0][actual_length]'));
         $this->assertMatchesRegularExpression('/<input[^>]*name="items\[0\]\[status\]"[^>]*value="ng"[^>]*checked/', $html);
         $this->assertStringContainsString('Scratch on the long side</textarea>', $html);
+        $this->assertSame(['surface', ''], $this->chosenDefects($html), 'the type is put back when the NG row is opened again');
         $this->assertSame(0, QcInspection::count());
+
+        // A tampered list is not a type: the form still opens, with nothing chosen.
+        $payload['items'][0]['defect_code'] = ['surface'];
+        $html = $this->from($create)->followingRedirects()->post(route('qc.inspections.store', $po), $payload)->assertOk()->getContent();
+        $this->assertSame(['', ''], $this->chosenDefects($html));
+    }
+
+    public function test_an_ng_line_asks_for_its_defect_type_before_the_photos(): void
+    {
+        [$po, $shipment] = $this->arrivedPurchaseOrder('PO/10/2026/315', $this->qcMaterials(2));
+
+        foreach ([true, false] as $flush) {
+            config(['ui.flush_layout.enabled' => $flush]);
+            $html = $this->form($po, $shipment);
+
+            // One list, cloned under a line that is marked NG.
+            $this->assertSame(1, preg_match_all('/<select[^>]*\bname="items\[__INDEX__\]\[defect_code\]"[^>]*>(.*?)<\/select>/s', $html, $select));
+            $this->assertMatchesRegularExpression('/\srequired\b/', $select[0][0]);
+            preg_match_all('/<option value="([^"]*)"/', $select[1][0], $options);
+            $this->assertSame(['', ...array_column(QcDefectType::cases(), 'value')], $options[1]);
+
+            $this->assertMatchesRegularExpression('/<label[^>]*\bfor="defect-__INDEX__"[^>]*>.*?'.preg_quote(__('qc.entry.defect_type'), '/').'.*?__LINE__.*?<\/label>/s', $html, 'the name of the field says which line it belongs to');
+            $this->assertLessThan(strpos($html, 'name="attachments[__INDEX__][]"'), strpos($html, 'name="items[__INDEX__][defect_code]"'));
+        }
     }
 
     public function test_a_refused_photo_names_its_line_and_nothing_is_saved(): void
     {
         Storage::fake('private');
         [$po, $shipment, $prItems] = $this->arrivedPurchaseOrder('PO/10/2026/314', $this->qcMaterials(3));
-        $payload = $this->payload($shipment, $prItems);
-        $payload['items'][0]['status'] = 'ng';
-        $payload['items'][2]['status'] = 'ng';
+        $payload = $this->inspectionPayload($shipment, $prItems);
+        foreach ([0, 2] as $index) {
+            $payload['items'][$index] = [...$payload['items'][$index], 'status' => 'ng', 'defect_code' => 'surface'];
+        }
         $good = UploadedFile::fake()->image('good.jpg', 40, 40);
         $refused = fn (UploadedFile $file) => $this->actingAs($this->qc)->post(
             route('qc.inspections.store', $po),
@@ -197,8 +224,8 @@ class QcInspectionEntryFormTest extends TestCase
     {
         Storage::fake('private');
         [$po, $shipment, $prItems] = $this->arrivedPurchaseOrder('PO/10/2026/312', $this->qcMaterials(50));
-        $payload = $this->payload($shipment, $prItems);
-        $payload['items'][49]['status'] = 'ng';
+        $payload = $this->inspectionPayload($shipment, $prItems);
+        $payload['items'][49] = [...$payload['items'][49], 'status' => 'ng', 'defect_code' => 'internal'];
         $payload['attachments'] = [49 => [UploadedFile::fake()->image('crack.jpg', 40, 40), UploadedFile::fake()->image('edge.png', 40, 40)]];
 
         $response = $this->actingAs($this->qc)->post(route('qc.inspections.store', $po), $payload, ['Accept' => 'application/json'])->assertOk();
@@ -256,23 +283,11 @@ class QcInspectionEntryFormTest extends TestCase
         return json_decode($match[1], true, flags: JSON_THROW_ON_ERROR);
     }
 
-    /** @return array<string, mixed> */
-    private function payload(Shipment $shipment, iterable $prItems): array
+    /** @return list<string> the defect type each line carries for its NG row, in form order */
+    private function chosenDefects(string $html): array
     {
-        $items = [];
-        foreach ($prItems as $prItem) {
-            $items[] = [
-                'pr_item_id' => $prItem->id,
-                'status' => 'ok',
-                ...array_filter([
-                    'actual_thickness' => $prItem->thickness,
-                    'actual_d_outer' => $prItem->d_outer,
-                    'actual_width' => $prItem->width,
-                    'actual_length' => $prItem->length,
-                ], fn ($value): bool => $value !== null),
-            ];
-        }
+        preg_match_all('/<tbody[^>]*\bdata-defect="([^"]*)"/', $html, $defects);
 
-        return ['shipment_id' => $shipment->getRouteKey(), 'items' => $items];
+        return $defects[1];
     }
 }

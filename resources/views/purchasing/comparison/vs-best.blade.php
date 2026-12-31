@@ -9,7 +9,6 @@
     <x-ui.page-header
         :title="__('purchasing.copy.current_vs_best_price')"
         :description="__('purchasing.copy.prioritize_price_gaps_against_the_historical_best_after_exchange_rate_conversion')"
-        :eyebrow="__('purchasing.copy.purchasing')"
     />
     <x-purchasing.comparison-tabs active="vs-best" />
 @endunless

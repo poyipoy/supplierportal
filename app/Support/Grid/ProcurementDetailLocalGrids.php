@@ -69,11 +69,7 @@ final class ProcurementDetailLocalGrids
                     'in_transit_qty' => GridCells::number((int) $p['in_transit_qty'], formatted: $p['in_transit_qty'].' pcs', maxDecimals: 0),
                     'waiting_qc_qty' => GridCells::number((int) $p['arrived_pending_qc_qty'], formatted: $p['arrived_pending_qc_qty'].' pcs', maxDecimals: 0),
                     'ng_claim_qty' => GridCells::number((int) $p['unresolved_ng_qty'], formatted: $p['unresolved_ng_qty'].' pcs', maxDecimals: 0),
-                    'supplier_controlled_qty' => GridCells::status(
-                        raw: (string) $p['supplier_controlled_qty'],
-                        label: $p['supplier_controlled_qty'].' pcs',
-                        tone: ((int) $p['supplier_controlled_qty']) > 0 ? 'info' : 'neutral',
-                    ),
+                    'supplier_controlled_qty' => GridCells::number((int) $p['supplier_controlled_qty'], formatted: $p['supplier_controlled_qty'].' pcs', maxDecimals: 0),
                     'progress' => GridCells::status(
                         raw: (string) ($p['progress_label'] ?? ''),
                         label: (string) ($p['progress_label'] ?? '-'),
@@ -307,7 +303,7 @@ final class ProcurementDetailLocalGrids
                         formatted: $supplierName,
                         subtitle: $isLowest ? __('purchasing.copy.lowest_estimated_total') : null,
                     ),
-                    'currency' => GridCells::status(raw: (string) $quotation->currency, label: (string) $quotation->currency, tone: 'neutral'),
+                    'currency' => GridCells::text((string) $quotation->currency),
                     'total_amount' => GridCells::money(raw: $quotation->total_amount, currency: (string) $quotation->currency, formatted: NumberFormat::maxDecimals($quotation->total_amount)),
                     'total_idr' => $quotation->total_idr !== null
                         ? GridCells::money(raw: $quotation->total_idr, currency: 'IDR', formatted: $idrFormatted)
@@ -370,20 +366,7 @@ final class ProcurementDetailLocalGrids
             $prItem = $item->quotationItem?->prItem;
             $pr = $prItem?->purchaseRequisition;
             $poUrl = $po ? PortalPath::routePath('purchasing.purchase-orders.show', $po, $request) : null;
-            $specParts = [__('purchasing.copy.shape').': '.($prItem?->shape ?? '-')];
-            if ($prItem?->thickness) {
-                $specParts[] = 'T: '.$prItem->thickness.'mm';
-            }
-            if ($prItem?->width) {
-                $specParts[] = 'W: '.$prItem->width.'mm';
-            }
-            if ($prItem?->d_outer) {
-                $specParts[] = 'OD: '.$prItem->d_outer.'mm';
-            }
-            if ($prItem?->length) {
-                $specParts[] = 'L: '.$prItem->length.'mm';
-            }
-            $specs = implode(' | ', $specParts);
+            $specs = $prItem === null ? '-' : ($prItem->shape ?? '-').', '.$prItem->dimension_label.' mm';
 
             $actions = [];
             if ($shipment !== null && $item->id !== null) {
@@ -406,7 +389,7 @@ final class ProcurementDetailLocalGrids
                         ? GridCells::link($po->po_number, $poUrl)
                         : GridCells::text($po?->po_number, $po?->po_number ?? '-'),
                     'pr_number' => $pr
-                        ? GridCells::status(raw: (string) $pr->pr_number, label: (string) $pr->pr_number, tone: 'neutral')
+                        ? GridCells::text((string) $pr->pr_number)
                         : GridCells::text(null, '-'),
                     'material_name' => GridCells::text($prItem?->material_name, $prItem?->material_name ?? __('shipments.copy.material_item')),
                     'shape_specs' => GridCells::text($specs, $specs),

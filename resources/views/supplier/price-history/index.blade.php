@@ -8,30 +8,11 @@
     {{-- Compact Page Header --}}
     <x-ui.page-header
         :title="__('supplier.copy.purchase_price_history')"
-        :eyebrow="__('supplier.copy.commercial_intelligence')"
         :description="__('supplier.copy.monitor_original_quoted_prices_by_material_and_transaction_currency_for_your_company')"
     />
 
     {{-- Tabs --}}
     <x-supplier.price-history-tabs active="overview" />
-
-    {{-- 2 Metrics Strip --}}
-    <div class="{{ \App\Support\Ui\Surface::flush() ? 'ui-surface--flush ui-flush-edge tw:grid tw:gap-px tw:bg-outline-variant tw:sm:grid-cols-2' : 'tw:grid tw:gap-px tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-outline-variant tw:shadow-ui-surface tw:sm:grid-cols-2' }}">
-        <x-ui.metric-card
-            flat
-            :label="__('supplier.copy.materials_offered')"
-            :value="number_format($stats['total_materials'] ?? 0, 0, ',', '.')"
-            icon="package"
-            tone="primary"
-        />
-        <x-ui.metric-card
-            flat
-            :label="__('supplier.copy.total_quotation_items')"
-            :value="number_format($stats['total_quotations'] ?? 0, 0, ',', '.')"
-            icon="receipt"
-            tone="success"
-        />
-    </div>
 
     {{-- Price History AG Grid (InfiniteRowModel) --}}
     <x-ui.ag-grid

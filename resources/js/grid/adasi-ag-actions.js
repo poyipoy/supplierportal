@@ -79,13 +79,13 @@ async function confirmGridAction(action, i18n, win) {
  * Build an accessible label obeying WCAG 2.5.3 Label in Name:
  * always starts with the exact visible button/link text, followed by row context.
  */
-export function buildContextualActionLabel(visibleLabel, rowContext, template = ':action — :row') {
+export function buildContextualActionLabel(visibleLabel, rowContext, template = ':action: :row') {
     const cleanAction = String(visibleLabel || '').trim();
     const cleanRow = String(rowContext || '').trim();
     if (!cleanRow) return cleanAction;
     const formatted = formatTemplate(template, { action: cleanAction, row: cleanRow });
     if (!formatted.toLowerCase().startsWith(cleanAction.toLowerCase())) {
-        return `${cleanAction} — ${cleanRow}`;
+        return `${cleanAction}: ${cleanRow}`;
     }
     return formatted;
 }
@@ -219,7 +219,7 @@ function buildActionControl(action, { rowData, rowContext, isMenuItem, iconOnly 
     const ariaLabel = buildContextualActionLabel(
         visibleLabel,
         rowContext,
-        i18n?.a11y?.action_with_context || ':action — :row'
+        i18n?.a11y?.action_with_context || ':action: :row'
     );
 
     const isGet = method === 'GET';
@@ -430,7 +430,7 @@ export function createActionsCellElement({
         previewBtn.setAttribute('data-ui-tooltip', previewLabel);
         previewBtn.setAttribute(
             'aria-label',
-            buildContextualActionLabel(previewLabel, rowContext, i18n?.a11y?.action_with_context || ':action — :row')
+            buildContextualActionLabel(previewLabel, rowContext, i18n?.a11y?.action_with_context || ':action: :row')
         );
         const previewIcon = cloneGridIcon(hostEl, 'list', doc);
         if (previewIcon) {
@@ -473,7 +473,7 @@ export function createActionsCellElement({
     }
 
     let menuEl = null;
-    const contextTemplate = i18n?.a11y?.action_with_context || ':action — :row';
+    const contextTemplate = i18n?.a11y?.action_with_context || ':action: :row';
 
     const buildSmartPanelControl = (asMenuItem, focusReturnEl = null) => {
         const spLabel = i18n?.toolbar?.open_smart_panel || 'Inspect Document Chain';

@@ -17,7 +17,7 @@
             : 'ui-form-section__header tw:flex tw:flex-col tw:gap-1 tw:rounded-t-ui-md tw:border-b tw:border-outline-variant tw:shell:flex-row tw:shell:items-end tw:shell:justify-between' }}">
             <div class="tw:min-w-0">
                 @if($title)
-                    <h2 class="ui-form-section__title tw:m-0 tw:font-bold tw:uppercase tw:tracking-wider tw:text-on-surface">{{ $title }}</h2>
+                    <h2 class="ui-form-section__title tw:m-0 tw:font-bold tw:text-on-surface">{{ $title }}</h2>
                 @endif
                 @if($description)
                     <p class="ui-form-section__description tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">{{ $description }}</p>

@@ -19,7 +19,7 @@ export function createContextPanel({ copy, icons }) {
             </div>
         `).join('');
         const link = context.url
-            ? `<a href="${escapeHtml(context.url)}" class="ui-focus-ring tw:inline-flex tw:h-8 tw:w-8 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-outline tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container" title="${escapeHtml(copy.open_details)}" aria-label="${escapeHtml(copy.open_context)}">${icons.open}</a>`
+            ? `<a href="${escapeHtml(context.url)}" class="ui-focus-ring tw:inline-flex tw:h-8 tw:w-8 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface-variant tw:hover:bg-surface-container" title="${escapeHtml(copy.open_details)}" aria-label="${escapeHtml(copy.open_context)}">${icons.open}</a>`
             : '';
 
         contextEl.innerHTML = `
@@ -31,8 +31,8 @@ export function createContextPanel({ copy, icons }) {
                     </div>
                     <div class="tw:text-ui-xs tw:text-on-surface-variant tw:truncate tw:mt-1">${escapeHtml(context.subtitle || '')}</div>
                 </div>
-                <div class="tw:flex tw:gap-1 tw:shrink-0">
-                    <button type="button" class="ui-focus-ring tw:inline-flex tw:h-8 tw:w-8 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:text-on-surface-variant tw:hover:bg-surface-container" data-chat-context-toggle title="${escapeHtml(copy.toggle)}" aria-label="${escapeHtml(copy.toggle_context)}">
+                <div class="tw:flex tw:gap-2 tw:shrink-0">
+                    <button type="button" class="ui-focus-ring tw:inline-flex tw:h-8 tw:w-8 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface-variant tw:hover:bg-surface-container" data-chat-context-toggle title="${escapeHtml(copy.toggle)}" aria-label="${escapeHtml(copy.toggle_context)}">
                         ${icons.toggle}
                     </button>
                     ${link}

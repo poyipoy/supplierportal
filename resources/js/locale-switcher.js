@@ -62,6 +62,7 @@ const TRANSLATED_ATTRIBUTES = [
     'data-chat-copy',
     'data-chat-composer-labels',
     'data-notification-copy',
+    'data-shell-chrome-copy',
 ];
 
 export function normalizeTargetLocale(value) {
@@ -315,6 +316,7 @@ export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = 
         const regions = [
             '.ui-skip-link', 'nav.top-navbar', '#sidebar', '#chatDrawer', '.workspace-sessionbar',
             '#main-content', '.auth-shell', '#adasi-smart-panel', '#adasiImageLightbox',
+            '#shellRightRail', '#shellStatusBar', '#shellUtilityDrawer',
         ];
         for (const selector of regions) {
             morphDomTree(documentRef.querySelector?.(selector), parsedDoc.querySelector?.(selector), undo);

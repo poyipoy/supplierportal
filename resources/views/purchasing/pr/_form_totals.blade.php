@@ -22,7 +22,7 @@
 @endphp
 <tfoot
     id="prFormTotals"
-    class="tw:bg-surface-container-low"
+    class="tw:bg-surface-low"
     data-totals-url="{{ route('purchasing.material-calculations.totals') }}"
     data-calculating-text="{{ __('procurement.totals.calculating') }}"
     data-error-text="{{ __('procurement.totals.sync_error') }}"

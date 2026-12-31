@@ -3,10 +3,8 @@
 return [
     'title' => 'Scorecard Performa Supplier Impor',
     'dashboard_title' => 'Dashboard Performa Supplier Impor',
-    'dashboard_eyebrow' => 'Performa Supplier',
     'dashboard_description' => 'Evaluasi rolling langsung untuk Import Supplier pada 6 KPI berbobot (Quality, Quantity, Harga, Pengiriman, After Sales, dan Legalitas).',
     'detail_title' => 'Detail Scorecard Performa: :supplier',
-    'detail_eyebrow' => 'Rincian Audit Scorecard',
     'subtitle' => 'Evaluasi rolling langsung (:months bulan WIB: :start – :end) dari :count PO terinspeksi QC.',
     'no_data_subtitle' => 'Diperlukan minimal 1 Purchase Order yang telah diinspeksi QC pada periode berjalan (:start – :end) untuk menentukan Grade.',
     'total_score' => 'Total Skor',
@@ -28,9 +26,6 @@ return [
     'kpi_excluded_note' => ':count dikecualikan',
     'kpi_na' => 'N/A',
     'kpi_avg_raw' => 'Rata-rata :avg',
-    'scopes' => [
-        'import' => 'Import Supplier',
-    ],
     'kpis' => [
         'quality' => 'Quality',
         'quantity' => 'Quantity',
@@ -48,10 +43,6 @@ return [
         'legality' => 'Dokumen legalitas terverifikasi dan masih berlaku pada tanggal evaluasi: Business License (70), Export License (20), Sertifikat ISO (10).',
     ],
     'dashboard' => [
-        'total_suppliers' => 'Import Supplier',
-        'grade_a' => 'Grade A',
-        'grade_b' => 'Grade B',
-        'grade_c' => 'Grade C',
         'grade_na' => 'N/A (Belum QC)',
         'avg_score' => 'Rata-rata Skor',
         'filter_grade' => 'Filter Grade',

@@ -74,7 +74,7 @@ export function createDrillCellElement({ rowData, rowNode = null, drillKey, onRe
         link.setAttribute('aria-label', buildContextualActionLabel(
             String(i18n?.a11y?.open_record || action.label || 'Open'),
             rowLabel,
-            i18n?.a11y?.action_with_context || ':action — :row',
+            i18n?.a11y?.action_with_context || ':action: :row',
         ));
 
         if (action.target === '_blank') {
@@ -157,7 +157,7 @@ export function createDrillCellElement({ rowData, rowNode = null, drillKey, onRe
         button.setAttribute('aria-label', buildContextualActionLabel(
             String(i18n?.a11y?.open_record || 'Open'),
             rowLabel,
-            i18n?.a11y?.action_with_context || ':action — :row',
+            i18n?.a11y?.action_with_context || ':action: :row',
         ));
         button.addEventListener('click', (event) => {
             if (event.defaultPrevented) return;

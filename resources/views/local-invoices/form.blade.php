@@ -192,7 +192,7 @@
                 <x-ui.status-chip :tone="$isPkp ? 'success' : 'neutral'">
                     {{ $isPkp ? 'PKP' : 'Non-PKP' }}
                 </x-ui.status-chip>
-                <span class="tw:inline-flex tw:items-center tw:gap-1.5 tw:px-2.5 tw:py-1 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:bg-surface-high tw:text-on-surface">
+                <span class="tw:inline-flex tw:items-center tw:gap-1.5 tw:px-2.5 tw:py-1 tw:rounded-ui-sm tw:text-ui-xs tw:font-semibold tw:bg-surface-high tw:text-on-surface">
                     <x-ui.icon name="tag" size="sm" class="tw:text-on-surface-variant" />
                     <span>{{ $vendorCategory }}</span>
                 </span>
@@ -348,7 +348,7 @@
                 <div
                     data-pdf-step2-notice
                     role="status"
-                    class="tw:flex tw:items-start tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low tw:px-3 tw:py-2 tw:text-ui-xs tw:text-on-surface-variant"
+                    class="tw:flex tw:items-start tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:px-3 tw:py-2 tw:text-ui-xs tw:text-on-surface-variant"
                     hidden
                 >
                     <x-ui.icon name="info" size="xs" class="tw:mt-0.5 tw:shrink-0" aria-hidden="true" />
@@ -358,11 +358,11 @@
             <x-ui.form-section :title="__('local_invoice.labels.po_gr_information')" :description="__('local_invoice.form.gr_requirement')">
                 <div class="ui-density-form-grid tw:grid tw:sm:grid-cols-2">
                     <div>
-                        <div class="tw:flex tw:items-center tw:justify-between tw:mb-1">
+                        <div class="tw:flex tw:items-center tw:justify-between tw:mb-1.5">
                             <label for="invoice-number" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0">
                                 {{ __('local_invoice.receipt.invoice_number') }} <span class="tw:text-error">*</span>
                             </label>
-                            <span id="invoice-autofill-badge" class="tw:hidden tw:items-center tw:gap-1 tw:text-ui-xs tw:text-primary tw:font-semibold tw:bg-primary/10 tw:px-2 tw:py-0.5 tw:rounded-sm">
+                            <span id="invoice-autofill-badge" class="tw:hidden tw:items-center tw:gap-1 tw:text-ui-xs tw:text-on-primary-container tw:font-semibold tw:bg-primary-container tw:px-2 tw:py-0.5 tw:rounded-ui-xs">
                                 <x-ui.icon name="lightbulb" size="sm" class="tw:w-3 tw:h-3" />
                                 <span>{{ __('local_invoice.form.from_filename') }}</span>
                             </span>
@@ -389,6 +389,7 @@
                             :label="__('local_invoice.labels.invoice_date')"
                             :value="old('invoice_date', $invoice?->invoice_date?->format('Y-m-d') ?? \App\Support\BusinessTime::today()->toDateString())"
                             required="true"
+                            size="sm"
                         />
 @includeWhen($pdfReading, 'local-invoices.partials.pdf-suggestion', ['field' => 'invoiceDate', 'label' => __('local_invoice.labels.invoice_date')])
                     </div>
@@ -403,6 +404,7 @@
                             :options="$poOptions"
                             :value="$selectedPo"
                             :show-sublabel-on-trigger="false"
+                            size="sm"
                             required
                         />
                         <div id="selected-po-pr" class="tw:mt-2 tw:min-w-0 tw:text-ui-xs tw:text-on-surface" @if(empty($selectedPo)) hidden @endif aria-live="polite">
@@ -422,6 +424,7 @@
                             :options="$initialGrOptions"
                             :value="$selectedGrs"
                             :disabled="empty($selectedPo)"
+                            size="sm"
                             required
                         />
                     </div>
@@ -496,12 +499,12 @@
                         x-data="adasiTaxInvoiceNumber"
                         data-alpine-config="{{ json_encode(['value' => old('tax_invoice_number', $invoice->tax_invoice_number ?? '')], JSON_UNESCAPED_UNICODE) }}"
                     >
-                        <div class="tw:flex tw:items-center tw:justify-between tw:mb-1">
+                        <div class="tw:flex tw:items-center tw:justify-between tw:mb-1.5">
                             <div class="tw:flex tw:items-center tw:gap-2">
                                 <label for="tax_invoice_number" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0">
                                     {{ __('local_invoice.form.tax_number') }} @if($isPkp) <span class="tw:text-error">*</span> @else <span class="tw:text-on-surface-variant tw:font-normal">{{ __('local_invoice.form.non_pkp_optional') }}</span> @endif
                                 </label>
-                                <span id="tax-autofill-badge" class="tw:hidden tw:items-center tw:gap-1 tw:text-ui-xs tw:text-primary tw:font-semibold tw:bg-primary/10 tw:px-2 tw:py-0.5 tw:rounded-sm">
+                                <span id="tax-autofill-badge" class="tw:hidden tw:items-center tw:gap-1 tw:text-ui-xs tw:text-on-primary-container tw:font-semibold tw:bg-primary-container tw:px-2 tw:py-0.5 tw:rounded-ui-xs">
                                     <x-ui.icon name="lightbulb" size="sm" class="tw:w-3 tw:h-3" />
                                     <span>{{ __('local_invoice.form.from_filename') }}</span>
                                 </span>
@@ -569,6 +572,7 @@
                             :disabled-dates="$closedDeliveryDates"
                             allowed-days-message="{{ __('local_invoice.form.delivery_rule') }}"
                             :helper="__('local_invoice.closure.counter_schedule', ['timezone' => \App\Support\BusinessTime::label()])"
+                            size="sm"
                         />
                     </div>
                     @if($isRecovery)
@@ -636,8 +640,12 @@
                         </div>
                         <div class="tw:flex tw:items-center tw:justify-between tw:text-ui-xs tw:border-t tw:border-outline-variant tw:pt-2">
                             <span class="tw:text-on-surface-variant">{{ __('local_procurement.labels.ceiling_status') }}:</span>
-                            <span id="summary-match-chip">
-                                <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-surface-high tw:text-on-surface-variant">
+                            <span
+                                id="summary-match-chip"
+                                data-icon-error="{{ \App\View\Components\Ui\Icon::html(new \Illuminate\View\ComponentAttributeBag(['name' => 'x', 'size' => 'xs'])) }}"
+                                data-icon-success="{{ \App\View\Components\Ui\Icon::html(new \Illuminate\View\ComponentAttributeBag(['name' => 'check', 'size' => 'xs'])) }}"
+                            >
+                                <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-ui-xs tw:text-ui-xs tw:font-semibold tw:bg-surface-high tw:text-on-surface-variant">
                                     {{ __('local_invoice.form.await_po') }}
                                 </span>
                             </span>
@@ -765,7 +773,8 @@ function updateValidation() {
         const exceededMsg = @js(__('local_invoice.interaction.dpp_exceeded')).replace(':amount', () => rupiah(dpp)).replace(':ceiling', () => rupiah(poCeiling));
 
         if (summaryMatchChip) {
-            summaryMatchChip.innerHTML = '<span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-error/10 tw:text-error"><svg class="tw:w-3 tw:h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path></svg></span>';
+            const errorIcon = summaryMatchChip.getAttribute('data-icon-error') || '';
+            summaryMatchChip.innerHTML = '<span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-ui-xs tw:text-ui-xs tw:font-semibold tw:bg-error-container tw:text-on-error-container">' + errorIcon + '</span>';
             summaryMatchChip.firstElementChild.append(document.createTextNode(@js(__('local_invoice.interaction.ceiling_exceeded'))));
         }
         if (summaryDiffContainer) {
@@ -805,13 +814,14 @@ function updateValidation() {
 
         if (summaryMatchChip) {
             if (!poVal) {
-                summaryMatchChip.innerHTML = '<span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-surface-high tw:text-on-surface-variant"></span>';
+                summaryMatchChip.innerHTML = '<span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-ui-xs tw:text-ui-xs tw:font-semibold tw:bg-surface-high tw:text-on-surface-variant"></span>';
                 summaryMatchChip.firstElementChild.textContent = @js(__('local_invoice.interaction.select_po'));
             } else if (dpp <= 0) {
-                summaryMatchChip.innerHTML = '<span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-surface-high tw:text-on-surface-variant"></span>';
+                summaryMatchChip.innerHTML = '<span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-ui-xs tw:text-ui-xs tw:font-semibold tw:bg-surface-high tw:text-on-surface-variant"></span>';
                 summaryMatchChip.firstElementChild.textContent = @js(__('local_invoice.interaction.input_dpp'));
             } else {
-                summaryMatchChip.innerHTML = '<span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-success/10 tw:text-success"><svg class="tw:w-3 tw:h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg></span>';
+                const successIcon = summaryMatchChip.getAttribute('data-icon-success') || '';
+                summaryMatchChip.innerHTML = '<span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-ui-xs tw:text-ui-xs tw:font-semibold tw:bg-success-container tw:text-on-success-container">' + successIcon + '</span>';
                 summaryMatchChip.firstElementChild.append(document.createTextNode(@js(__('local_invoice.interaction.ceiling_valid'))));
             }
         }
@@ -887,7 +897,7 @@ if (initialPoVal && localPoGr[String(initialPoVal)]) {
     }
 }
 updateValidation();
-window.addEventListener('adasi:local-invoice-validate', () => updateValidation());
+window.addEventListener?.('adasi:local-invoice-validate', () => updateValidation());
 
 // Filename Autofill for Invoice Number and Tax Invoice Number (R-02)
 function clearInvoiceIdentityFeedback(input) {

@@ -24,7 +24,7 @@
     $specErrorKey = "accept_spec.{$prItemId}";
     $delta = is_numeric($default) ? (int) $default - $requested : null;
 @endphp
-<div class="tw:mt-2 tw:grid tw:gap-1 tw:text-start" data-order-qty-control data-pr-item-id="{{ $prItemId }}" data-requested="{{ $requested }}" @if($disabled) hidden @endif>
+<div class="tw:mt-2 tw:grid tw:gap-1.5 tw:text-start" data-order-qty-control data-pr-item-id="{{ $prItemId }}" data-requested="{{ $requested }}" @if($disabled) hidden @endif>
     <label for="{{ $inputId }}" class="tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __('procurement.ordered_quantity.order_qty') }}</label>
     <input
         type="number"

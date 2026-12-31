@@ -34,7 +34,6 @@
             menu-id="finance-drp-menu"
             :title="__('finance.drp_ui.batch_title', ['number' => $batch->batch_number])"
             :description="__('finance.closure.batch_description', ['type' => __('finance.closure.batch_type_'.strtolower($batch->batch_type)), 'date' => $regionalFormatter->timestamp($batch->created_at, 'datetime'), 'name' => $batch->creator?->name ?? __('common.final_copy.system')])"
-            :eyebrow="__('finance.drp_ui.engine')"
             :breadcrumbs="[
                 __('finance.drp.payment_plan_detail') => null,
                 $batch->batch_number => null,
@@ -244,6 +243,7 @@
                                     id="voucher_date_{{ $group->id }}"
                                     name="voucher_date"
                                     :value="$group->voucher_date?->format('Y-m-d') ?? now()->format('Y-m-d')"
+                                    size="sm"
                                     required
                                 />
                             </div>

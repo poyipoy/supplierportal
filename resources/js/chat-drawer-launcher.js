@@ -69,4 +69,5 @@ export function bootChatDrawerLauncher(load) {
 
     window.openChatDrawer = openList;
     window.openChatConversation = openConversation;
+    window.closeChatDrawer = () => panel.hide();
 }

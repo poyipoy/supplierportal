@@ -57,7 +57,6 @@
         <x-ui.page-header
             variant="toolbar"
             :title="__('shipments.closure.title', ['number' => $shipment->shipment_number])"
-            :eyebrow="__('shipments.copy.delivery_package_logistics')"
             :description="__('shipments.copy.consolidated_shipment_batch_details_shipping_documentation_upload_and_receiving_status')"
             :breadcrumbs="[
                 __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
@@ -222,10 +221,10 @@
             </div>
 
             {{-- Staged Batch Action Bar --}}
-            <div id="supplierBatchActionBar" class="tw:p-3 tw:rounded-lg tw:border tw:border-primary/30 tw:bg-primary-container/20 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:hidden">
+            <div id="supplierBatchActionBar" class="tw:p-3 tw:rounded-ui-md tw:border tw:border-primary tw:bg-primary-container tw:text-on-primary-container tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:hidden">
                 <div class="tw:flex tw:items-center tw:gap-2">
-                    <x-ui.icon name="files" size="sm" class="tw:text-primary" />
-                    <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface" id="stagedFilesSummary">
+                    <x-ui.icon name="files" size="sm" class="tw:text-on-primary-container" />
+                    <span class="tw:text-ui-xs tw:font-semibold tw:text-on-primary-container" id="stagedFilesSummary">
                         {{ __('shipments.copy.staged_files_summary', ['count' => 0]) }}
                     </span>
                 </div>
@@ -299,14 +298,14 @@
                                         <x-ui.icon name="upload" size="sm" />
                                     </x-ui.button>
                                 </div>
-                                <div class="staged-file-badge tw:mt-1.5 tw:p-1.5 tw:rounded tw:bg-primary-container/30 tw:border tw:border-primary/20 tw:flex tw:items-center tw:justify-between tw:gap-1 tw:hidden">
+                                <div class="staged-file-badge tw:mt-1.5 tw:p-1.5 tw:rounded-ui-sm tw:bg-primary-container tw:text-on-primary-container tw:border tw:border-primary tw:flex tw:items-center tw:justify-between tw:gap-1 tw:hidden">
                                     <div class="tw:flex tw:items-center tw:gap-1 tw:min-w-0">
-                                        <x-ui.icon name="file-check" size="sm" class="tw:text-primary tw:shrink-0" />
-                                        <span class="staged-file-info tw:text-ui-xs tw:truncate tw:text-primary tw:font-semibold"></span>
+                                        <x-ui.icon name="file-check" size="sm" class="tw:text-on-primary-container tw:shrink-0" />
+                                        <span class="staged-file-info tw:text-ui-xs tw:truncate tw:text-on-primary-container tw:font-semibold"></span>
                                     </div>
                                     <x-ui.icon-button type="button" icon="x" variant="ghost" size="xs" :label="__('shipments.copy.clear_all_staged')" class="btn-remove-staged" />
                                 </div>
-                                <div class="tw:text-on-surface-variant" style="font-size: 10px; margin-top: 3px;">
+                                <div class="tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">
                                     {{ __('shipments.copy.max_10mb_pdf_image_excel_word') }}
                                 </div>
                             </form>

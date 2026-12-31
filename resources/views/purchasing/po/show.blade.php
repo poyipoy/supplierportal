@@ -63,7 +63,6 @@
         <x-ui.page-header
             variant="toolbar"
             :title="$po->po_number"
-            :eyebrow="__('purchasing.copy.purchase_order_details')"
             :description="__('purchasing.page.po_help', ['supplier' => $po->supplier->name])"
             :breadcrumbs="[
                 __('purchasing.breadcrumbs.dashboard') => route('purchasing.dashboard'),
@@ -150,9 +149,7 @@
                 </x-ui.record-field>
                 @include('conversations.partials.po-offer-basis')
                 <x-ui.record-field :label="__('purchasing.copy.procurement_period')" :value="$periods->implode(', ')" />
-                <x-ui.record-field :label="__('purchasing.copy.locked_currency')">
-                    <span class="ui-status-chip ui-status-chip--neutral">{{ $po->currency }}</span>
-                </x-ui.record-field>
+                <x-ui.record-field :label="__('purchasing.copy.locked_currency')" :value="$po->currency" />
                 <x-ui.record-field :label="__('purchasing.copy.po_notes_remark')" :value="$po->notes" :wide="true" />
             </x-ui.record-fields>
 
@@ -170,9 +167,6 @@
                 <x-ui.record-field :label="__('purchasing.po_record.target_arrival')" :numeric="true">
                     @if($po->estimated_arrival)
                         <span @class(['tw:text-error tw:font-semibold' => $po->is_overdue])>{{ $regionalFormatter->date($po->estimated_arrival) }}</span>
-                        @if($po->is_overdue)
-                            <span class="ui-status-chip ui-status-chip--error">{{ __('purchasing.copy.overdue') }}</span>
-                        @endif
                     @endif
                 </x-ui.record-field>
                 <x-ui.record-field :label="__('purchasing.po_record.actual_arrival')" :numeric="true">
@@ -331,7 +325,7 @@
                                     'subtotalIdr' => $lineRate === null ? null : $groupLines->sum('idr'),
                                     'leadColspan' => 7,
                                     'trailColspan' => 2,
-                                    'rowClass' => 'tw:bg-primary/10 tw:text-primary tw:border-y tw:border-outline-variant',
+                                    'rowClass' => 'tw:bg-primary-container tw:text-on-primary-container tw:border-y tw:border-outline-variant',
                                 ])
                             </tbody>
                         @endif
@@ -487,15 +481,15 @@
                             </div>
                             <div class="tw:grid tw:gap-3 tw:md:grid-cols-3 tw:mb-3">
                                 <div>
-                                    <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.inspection_date') }}</div>
+                                    <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold">{{ __('purchasing.copy.inspection_date') }}</div>
                                     <div class="tw:font-semibold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $latestInspection->inspected_at ? $regionalFormatter->zonedTimestamp($latestInspection->inspected_at, 'datetime_comma') : '-' }}</div>
                                 </div>
                                 <div>
-                                    <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.inspected_by') }}</div>
+                                    <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold">{{ __('purchasing.copy.inspected_by') }}</div>
                                     <div class="tw:font-semibold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $latestInspection->inspector->name ?? '-' }}</div>
                                 </div>
                                 <div>
-                                    <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.defective_ng_items') }}</div>
+                                    <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold">{{ __('purchasing.copy.defective_ng_items') }}</div>
                                     <div class="tw:font-bold {{ $latestInspection->items->where('status', 'ng')->count() > 0 ? 'tw:text-error' : 'tw:text-success' }} tw:text-ui-sm tw:mt-0.5">
                                         {{ trans_choice('purchasing.copy.item_count', $latestInspection->items->where('status', 'ng')->count(), ['count' => $latestInspection->items->where('status', 'ng')->count()]) }}
                                     </div>
@@ -504,7 +498,7 @@
 
                             @if($latestInspection->items->where('status', 'ng')->count() > 0)
                                 <div class="tw:mb-3">
-                                    <div class="tw:font-bold tw:text-error tw:text-ui-xs tw:uppercase tw:mb-1.5">{{ __('purchasing.copy.problematic_materials_ng') }}</div>
+                                    <div class="tw:font-bold tw:text-error tw:text-ui-xs tw:mb-1.5">{{ __('purchasing.copy.problematic_materials_ng') }}</div>
                                     <ul class="tw:list-none tw:m-0 tw:p-0 tw:divide-y tw:divide-outline-variant tw:border tw:border-outline-variant tw:rounded-ui-sm tw:overflow-hidden">
                                         @foreach($latestInspection->items->where('status', 'ng') as $item)
                                             <li class="tw:py-2 tw:px-3 tw:bg-surface tw:text-ui-xs">
@@ -520,7 +514,7 @@
 
                             @if($latestInspection->attachments->count() > 0)
                                 <div>
-                                    <div class="tw:font-bold tw:text-on-surface-variant tw:text-ui-xs tw:uppercase tw:mb-1.5">{{ __('purchasing.copy.qc_photo_evidence') }}</div>
+                                    <div class="tw:font-bold tw:text-on-surface-variant tw:text-ui-xs tw:mb-1.5">{{ __('purchasing.copy.qc_photo_evidence') }}</div>
                                     <div class="tw:grid tw:grid-cols-3 tw:md:grid-cols-4 tw:gap-2">
                                         @foreach($latestInspection->attachments as $att)
                                             <div>
@@ -651,7 +645,7 @@
     <div id="shipmentDocDialogRoot" class="tw:space-y-4">
         <div id="shipmentDocDialogFeedback" class="tw:hidden" role="status" aria-live="polite"></div>
 
-        <div class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:rounded-lg tw:border tw:border-outline-variant/80 tw:bg-surface-container-low tw:px-3 tw:py-2">
+        <div class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface-low tw:px-3 tw:py-2">
             <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface ui-tabular-nums" id="shipmentDocSelectionSummary">
                 {{ __('documents.sync.selection_summary', ['count' => 0]) }}
             </span>
@@ -660,7 +654,7 @@
 
         <div id="shipmentDocRowsContainer" class="tw:space-y-2.5" role="group" aria-labelledby="update-shipment-docs-title"></div>
 
-        <div class="tw:grid tw:gap-3 tw:pt-2 tw:border-t tw:border-outline-variant/80">
+        <div class="tw:grid tw:gap-3 tw:pt-2 tw:border-t tw:border-outline-variant">
             <div>
                 <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="shipmentDocTargetStatus">
                     {{ __('purchasing.copy.select_new_status') }}
@@ -711,7 +705,7 @@
         <div id="batchPoDocDialogFeedback" class="tw:hidden" role="status" aria-live="polite"></div>
 
         {{-- Global Apply / Quick Batch Controls --}}
-        <div class="tw:rounded-lg tw:border tw:border-outline-variant/80 tw:bg-surface-container-low tw:p-3 tw:space-y-2.5">
+        <div class="tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3 tw:space-y-2.5">
             <div class="tw:flex tw:items-center tw:justify-between tw:gap-2">
                 <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface">
                     {{ __('purchasing.copy.apply_to_all_tabs') }}
@@ -720,7 +714,7 @@
             </div>
             <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-12 tw:gap-2 tw:items-end">
                 <div class="tw:min-w-0 tw:sm:col-span-4">
-                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1" for="batchPoGlobalTargetStatus">
+                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="batchPoGlobalTargetStatus">
                         {{ __('purchasing.copy.select_new_status') }}
                     </label>
                     <select class="ui-select ui-select--sm" id="batchPoGlobalTargetStatus">
@@ -730,7 +724,7 @@
                     </select>
                 </div>
                 <div class="tw:min-w-0 tw:sm:col-span-5">
-                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1" for="batchPoGlobalReason">
+                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="batchPoGlobalReason">
                         {{ __('documents.sync.reason_label') }}
                     </label>
                     <input type="text" class="ui-input ui-input--sm" id="batchPoGlobalReason" maxlength="1000" placeholder="{{ __('documents.sync.reason_placeholder') }}">
@@ -745,7 +739,7 @@
         </div>
 
         {{-- Tabs Navigation --}}
-        <div class="tw:border-b tw:border-outline-variant/80">
+        <div class="tw:border-b tw:border-outline-variant">
             <ul class="tw:flex tw:flex-wrap tw:list-none tw:m-0 tw:p-0 tw:gap-1" id="batchPoDocNavTabs" role="tablist">
                 @php
                     $batchTabDefinitions = [
@@ -757,7 +751,7 @@
                 @endphp
                 @foreach($batchTabDefinitions as $docType => $def)
                     <li class="tw:shrink-0" role="presentation">
-                        <button class="tw:inline-flex tw:items-center tw:gap-1 tw:px-3 tw:py-1.5 tw:rounded-t-ui-sm tw:border tw:border-b-0 tw:border-outline-strong tw:bg-surface-container-low tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:cursor-pointer tw:transition-colors tw:hover:bg-surface tw:aria-selected:bg-surface tw:aria-selected:text-primary ui-focus-ring {{ $loop->first ? 'active' : '' }}"
+                        <button class="tw:inline-flex tw:items-center tw:gap-1.5 tw:px-3 tw:py-1.5 tw:rounded-t-ui-sm tw:border tw:border-b-0 tw:border-outline-strong tw:bg-surface-low tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:cursor-pointer tw:transition-colors tw:hover:bg-surface tw:aria-selected:bg-surface tw:aria-selected:text-primary ui-focus-ring {{ $loop->first ? 'active' : '' }}"
                                 id="batch-tab-{{ $docType }}"
                                 data-ui-tab
                                 data-ui-tab-target="#batch-pane-{{ $docType }}"
@@ -766,9 +760,9 @@
                                 aria-controls="batch-pane-{{ $docType }}"
                                 @unless($loop->first) tabindex="-1" @endunless
                                 aria-selected="{{ $loop->first ? 'true' : 'false' }}">
-                            <x-ui.icon name="{{ $def['icon'] }}" size="sm" class="tw:me-1" />
+                            <x-ui.icon name="{{ $def['icon'] }}" size="sm" />
                             <span>{{ $def['label'] }}</span>
-                            <span class="ui-status-chip tw:bg-surface-container-high tw:text-on-surface-variant tw:ms-1" id="batchPoTabBadge_{{ $docType }}">0</span>
+                            <span class="ui-tabular-nums tw:inline-flex tw:min-w-5 tw:items-center tw:justify-center tw:rounded-ui-xs tw:bg-surface-container-high tw:px-1.5 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" id="batchPoTabBadge_{{ $docType }}">0</span>
                         </button>
                     </li>
                 @endforeach
@@ -785,11 +779,11 @@
                      tabindex="0"
                      @unless($loop->first) hidden @endunless>
                     <div class="tw:space-y-3">
-                        <div class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:rounded-lg tw:border tw:border-outline-variant/80 tw:bg-surface-container-low tw:px-3 tw:py-2">
+                        <div class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:px-3 tw:py-2">
                             <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface ui-tabular-nums" id="batchPoDocSelectionSummary_{{ $docType }}">
                                 {{ __('documents.sync.selection_summary', ['count' => 0]) }}
                             </span>
-                            <div class="tw:flex tw:items-center tw:gap-1.5">
+                            <div class="tw:flex tw:items-center tw:gap-2">
                                 <x-ui.button type="button" variant="outline" size="sm" class="btn-select-all-tab" data-doc-type="{{ $docType }}">
                                     {{ __('purchasing.copy.select_all') }}
                                 </x-ui.button>
@@ -801,9 +795,9 @@
 
                         <div id="batchPoDocRowsContainer_{{ $docType }}" class="tw:space-y-2.5 tw:max-h-64 tw:overflow-y-auto tw:p-0.5" role="group" aria-label="{{ $def['label'] }}"></div>
 
-                        <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-12 tw:gap-2 tw:pt-2 tw:border-t tw:border-outline-variant/80 tw:items-start">
+                        <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-12 tw:gap-2 tw:pt-2 tw:border-t tw:border-outline-variant tw:items-start">
                             <div class="tw:min-w-0 tw:sm:col-span-4">
-                                <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1" for="batchPoTabTarget_{{ $docType }}">
+                                <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="batchPoTabTarget_{{ $docType }}">
                                     {{ __('purchasing.copy.select_new_status') }}
                                 </label>
                                 <select class="ui-select ui-select--sm batch-po-tab-target" id="batchPoTabTarget_{{ $docType }}" data-doc-type="{{ $docType }}">
@@ -813,7 +807,7 @@
                                 </select>
                             </div>
                             <div class="tw:min-w-0 tw:sm:col-span-8">
-                                <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1" for="batchPoTabReason_{{ $docType }}">
+                                <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="batchPoTabReason_{{ $docType }}">
                                     {{ __('documents.sync.reason_label') }}
                                 </label>
                                 <input type="text" class="ui-input ui-input--sm batch-po-tab-reason" id="batchPoTabReason_{{ $docType }}" data-doc-type="{{ $docType }}" maxlength="1000" placeholder="{{ __('documents.sync.reason_placeholder') }}">

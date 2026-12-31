@@ -128,7 +128,7 @@
         <fieldset class="tw:m-0 tw:border tw:border-outline-variant tw:rounded-ui-md tw:p-4 tw:bg-surface tw:grid tw:gap-3 tw:content-start">
             <legend class="tw:sr-only">{{ __('shipments.preshipment.exporter_title') }}</legend>
             <div class="tw:grid tw:gap-0.5 tw:border-b tw:border-outline-variant tw:pb-2.5">
-                <h3 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:uppercase tw:tracking-wider tw:text-on-surface">
+                <h3 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface">
                     {{ __('shipments.preshipment.exporter_short_title') }}
                 </h3>
                 <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">
@@ -389,7 +389,7 @@
         <fieldset class="tw:m-0 tw:border tw:border-outline-variant tw:rounded-ui-md tw:p-4 tw:bg-surface tw:grid tw:gap-3 tw:content-start">
             <legend class="tw:sr-only">{{ __('shipments.preshipment.supplier_title') }}</legend>
             <div class="tw:grid tw:gap-0.5 tw:border-b tw:border-outline-variant tw:pb-2.5">
-                <h3 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:uppercase tw:tracking-wider tw:text-on-surface">
+                <h3 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface">
                     {{ __('shipments.preshipment.supplier_short_title') }}
                 </h3>
                 <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">
@@ -398,7 +398,7 @@
             </div>
 
             {{-- Same as Exporter toggle --}}
-            <div class="tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface-container-low tw:p-3">
+            <div class="tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface-low tw:p-3">
                 <div class="tw:flex tw:items-start tw:gap-2 tw:mb-0">
                     <input type="hidden" name="preshipment[same_as_exporter]" value="0">
                     <input
@@ -863,7 +863,7 @@
                                 <div class="tw:text-ui-xs tw:text-on-surface-variant" x-show="hasLocContactLine(loc)" x-text="locContactLine(loc)"></div>
                             </div>
 
-                            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
+                            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
                                 <x-ui.button
                                     type="button"
                                     variant="primary"
@@ -913,11 +913,11 @@
                             x-cloak
                             role="region"
                             aria-label="{{ __('shipments.preshipment.locations_delete_confirm_title') }}"
-                            class="tw:rounded-ui-sm tw:border tw:border-error/40 tw:bg-error-container/30 tw:p-3 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2"
+                            class="tw:rounded-ui-sm tw:border tw:border-error tw:bg-error-container tw:text-on-error-container tw:p-3 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2"
                         >
                             <div class="tw:grid tw:gap-0.5 tw:flex-1 tw:min-w-[14rem]">
-                                <div class="tw:text-ui-xs tw:font-bold tw:text-on-surface">{{ __('shipments.preshipment.locations_delete_confirm_title') }}</div>
-                                <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('shipments.preshipment.locations_delete_confirm_body') }}</div>
+                                <div class="tw:text-ui-xs tw:font-bold tw:text-on-error-container">{{ __('shipments.preshipment.locations_delete_confirm_title') }}</div>
+                                <div class="tw:text-ui-xs tw:text-on-error-container">{{ __('shipments.preshipment.locations_delete_confirm_body') }}</div>
                             </div>
                             <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
                                 <x-ui.button

@@ -253,11 +253,13 @@ test('a visible section below the grid, or a hidden grid, keeps the default heig
 
 /** Pure-object DOM for the records controller: enough for the scrollbar, rows area, and observers. */
 function fakeEl() {
+    const attrs = new Map();
     return {
         style: { setProperty() {}, removeProperty() {}, getPropertyValue: () => '' },
         classList: { add() {}, remove() {}, toggle() {} },
         dataset: {},
-        setAttribute() {},
+        setAttribute(k, v) { attrs.set(k, String(v)); },
+        getAttribute(k) { return attrs.get(k) ?? null; },
         append() {},
         appendChild() {},
         toggleAttribute() {},
@@ -269,12 +271,12 @@ function fakeEl() {
     };
 }
 
-test('the filter-row toggle resizes the record window locally: no refetch, summary follows', () => {
+test('the filter-row toggle resizes the record window locally: no refetch, scrollbar a11y follows without footer count text', () => {
     const header = { ...fakeEl(), offsetHeight: 57 };
     const scroller = { ...fakeEl(), clientHeight: 400, querySelector: (sel) => (sel === '.ag-header' ? header : null) };
     const viewportEl = { ...fakeEl(), id: 'g-viewport', querySelector: (sel) => (sel === '.ag-grid-viewport' ? scroller : (sel === '.ag-header' ? header : null)) };
-    let summary = '';
-    const summaryEl = { replaceChildren: (n) => { summary = n.text; } };
+    let summaryWrites = 0;
+    const summaryEl = { replaceChildren: () => { summaryWrites += 1; } };
     const container = { ...fakeEl(), id: 'g', closest: () => null, querySelector: (sel) => (sel.includes('ui-pagination__summary') ? summaryEl : null), dispatchEvent() {} };
     const observers = [];
     const win = {
@@ -282,7 +284,8 @@ test('the filter-row toggle resizes the record window locally: no refetch, summa
         requestAnimationFrame: (cb) => cb(),
         CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
     };
-    const doc = { createElement: () => fakeEl(), createTextNode: (text) => ({ text }), querySelector: () => null };
+    const createdEls = [];
+    const doc = { createElement: () => { const el = fakeEl(); createdEls.push(el); return el; }, createTextNode: (text) => ({ text }), querySelector: () => null };
     let rows = [];
     const api = {
         getGridOption: (key) => (key === 'rowHeight' ? 36 : undefined),
@@ -302,6 +305,7 @@ test('the filter-row toggle resizes the record window locally: no refetch, summa
         transport: { fetchRecordWindow: async () => { fetches += 1; return { ok: true }; } },
         listen: () => {},
     });
+    const trackEl = createdEls.find((el) => el.getAttribute('role') === 'scrollbar');
     const headerObserver = observers.find((o) => o.els.includes(header));
     assert.ok(headerObserver, 'the header has its own (undebounced) observer');
     assert.equal(rows.length, 9); // (400 - 57) / 36
@@ -310,12 +314,18 @@ test('the filter-row toggle resizes the record window locally: no refetch, summa
     headerObserver.cb();
     assert.equal(rows.length, 10);
     assert.deepEqual(rows.map((r) => r.id), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    assert.match(summary, /1.10 of 4521/);
+    assert.equal(state.from, 1);
+    assert.equal(state.to, 10);
+    assert.match(trackEl.getAttribute('aria-valuetext'), /1.10 of 4521/);
+    assert.equal(summaryWrites, 0);
 
     header.offsetHeight = 57; // filter row open again
     headerObserver.cb();
     assert.equal(rows.length, 9);
-    assert.match(summary, /1.9 of 4521/);
+    assert.equal(state.from, 1);
+    assert.equal(state.to, 9);
+    assert.match(trackEl.getAttribute('aria-valuetext'), /1.9 of 4521/);
+    assert.equal(summaryWrites, 0);
     assert.equal(fetches, 0, 'toggling the filter row never waits for the server');
     ctl.destroy();
 });

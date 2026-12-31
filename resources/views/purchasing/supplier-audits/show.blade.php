@@ -73,7 +73,6 @@
             variant="toolbar"
             :title="$audit->supplierName()"
             :description="$audit->template?->title"
-            :eyebrow="__('supplier_audit.title')"
             :breadcrumbs="[
                 __('purchasing.breadcrumbs.dashboard') => route('purchasing.dashboard'),
                 __('supplier_audit.title') => \App\Support\PurchasingNavigation::listUrl('purchasing.supplier-audits.index'),

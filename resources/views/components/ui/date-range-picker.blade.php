@@ -58,7 +58,7 @@
 
 <div
     id="{{ $resolvedId }}"
-    {{ $attributes->only('class')->class(['ui-calendar ui-date-range-picker tw:grid tw:gap-1.5', 'ui-date-range-picker--compact' => $compact]) }}
+    {{ $attributes->only('class')->class(['ui-calendar ui-date-range-picker tw:grid tw:content-start tw:gap-1.5', 'ui-date-range-picker--compact' => $compact]) }}
     data-adasi-date-range
     data-calendar-granularity="{{ $granularity }}"
     data-calendar-required="{{ $required ? 'true' : 'false' }}"
@@ -74,7 +74,7 @@
         </div>
     </div>
 
-    <div data-calendar-enhanced hidden>
+    <div data-calendar-enhanced hidden class="tw:grid tw:gap-1.5">
         <span id="{{ $labelId }}" class="{{ $compact ? 'tw:sr-only' : $labelClass }}">{{ __('common.review.range_label', ['start' => $startLabel, 'end' => $endLabel]) }}</span>
         <div class="ui-date-range-trigger" role="group" aria-labelledby="{{ $labelId }}" @if($describedBy) aria-describedby="{{ $describedBy }}" @endif>
             <button type="button" class="ui-date-range-trigger__field" data-calendar-boundary="start" aria-haspopup="dialog" aria-expanded="false" aria-controls="{{ $panelId }}">

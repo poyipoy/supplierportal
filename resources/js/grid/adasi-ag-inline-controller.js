@@ -9,7 +9,7 @@
  * Strictly zero `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, or `eval`.
  */
 
-import { cloneGridIcon, formatTemplate, isSafeGridUrl, setElHidden } from './adasi-ag-dom.js';
+import { cloneGridIcon, formatTemplate, isSafeGridUrl, setElHidden, syncGridFooterVisibility } from './adasi-ag-dom.js';
 import { formatGridIsoDate, parseGridDateInput } from './adasi-ag-calendar-dom.js';
 import { createInlineStateStore, resolveInlineOptions } from './adasi-ag-inline-state.js';
 import { createInlineGuardDialog } from './adasi-ag-inline-dialog.js';
@@ -272,6 +272,9 @@ export function createInlineGridController({
                 statusEl.textContent = '';
                 setElHidden(statusEl, true);
             }
+            const footerEl = statusEl.closest?.('[data-adasi-grid-footer]')
+                || container?.querySelector?.('[data-adasi-grid-footer]');
+            syncGridFooterVisibility(footerEl);
         }
 
         renderBanner(summary);

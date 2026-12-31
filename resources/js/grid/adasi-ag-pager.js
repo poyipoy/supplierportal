@@ -10,6 +10,8 @@
  *   of an ellipsis (`…`).
  */
 
+import { syncGridFooterVisibility } from './adasi-ag-dom.js';
+
 export const DEFAULT_PAGE_SIZES = Object.freeze([10, 25, 50, 100]);
 
 /**
@@ -107,7 +109,7 @@ export function createAdasiAgPager({
     };
 
     const cleanTitle = String(gridTitle || '').trim();
-    const navLabel = cleanTitle ? `${cleanTitle} — ${labels.navigation}` : labels.navigation;
+    const navLabel = cleanTitle ? `${cleanTitle}: ${labels.navigation}` : labels.navigation;
 
     const nav = doc.createElement('nav');
     nav.className = 'ui-pagination ui-ag-pager';
@@ -151,6 +153,7 @@ export function createAdasiAgPager({
 
     const summaryEl = doc.createElement('p');
     summaryEl.className = 'ui-pagination__summary';
+    summaryEl.hidden = true;
 
     metaWrap.appendChild(lengthWrap);
     metaWrap.appendChild(summaryEl);
@@ -161,6 +164,7 @@ export function createAdasiAgPager({
     const footerContentHost = footerEl.querySelector?.('[data-adasi-grid-footer-content]') || footerEl;
     nav.appendChild(metaWrap);
     nav.appendChild(listHost);
+    nav.hidden = true;
     clearNode(footerContentHost);
     footerContentHost.appendChild(nav);
 
@@ -174,9 +178,10 @@ export function createAdasiAgPager({
         }
     };
 
-    const setFooterVisible = (visible) => {
-        footerEl.hidden = !visible;
-        footerEl.classList?.toggle?.('tw:hidden', !visible);
+    const setPagerVisible = (visible) => {
+        nav.hidden = !visible;
+        footerEl._adasiHasPagerContent = Boolean(visible);
+        syncGridFooterVisibility(footerEl);
     };
 
     const captureFocusIntent = () => {
@@ -338,45 +343,29 @@ export function createAdasiAgPager({
         loadedCount = 0,
         loading = false,
     } = {}) => {
-        if (mode === 'records') {
-            // Infor LN record window: no page links or page size; the window follows the viewport.
-            const safeTotal = Math.max(0, Math.floor(Number(total) || 0));
-            setFooterVisible(safeTotal > 0);
+        if (mode === 'records' || mode === 'infinite') {
             lengthWrap.hidden = true;
             clearNode(listHost);
             listHost.hidden = true;
-            summaryEl.textContent = safeTotal > 0
-                ? formatTemplate(labels.summaryRecords, { first: Math.max(1, from), last: Math.max(from, to), total: safeTotal })
-                : '';
-            return;
-        }
-
-        if (mode === 'infinite') {
-            const numericTotal = Number(total);
-            const count = Math.max(0, Number(loadedCount) || 0);
-            if (count === 0 && (!Number.isFinite(numericTotal) || numericTotal <= 0)) {
-                setFooterVisible(false);
-                return;
-            }
-            setFooterVisible(true);
-            lengthWrap.hidden = true;
-            clearNode(listHost);
-            listHost.hidden = true;
-            summaryEl.textContent = Number.isFinite(numericTotal) && numericTotal > 0
-                ? formatTemplate(labels.summaryInfinite, { count, total: numericTotal })
-                : formatTemplate(labels.summaryInfiniteOpen, { count });
+            summaryEl.hidden = true;
+            summaryEl.textContent = '';
+            setPagerVisible(false);
             return;
         }
 
         const safeTotal = Math.max(0, Math.floor(Number(total) || 0));
-        if (safeTotal === 0) {
-            setFooterVisible(false);
+        const safeLastPage = Math.max(1, Math.floor(Number(lastPage) || 1));
+        summaryEl.hidden = true;
+        summaryEl.textContent = '';
+
+        if (safeTotal === 0 || safeLastPage <= 1) {
+            lengthWrap.hidden = true;
             clearNode(listHost);
-            summaryEl.textContent = '';
+            listHost.hidden = true;
+            setPagerVisible(false);
             return;
         }
 
-        setFooterVisible(true);
         lengthWrap.hidden = false;
         listHost.hidden = false;
         const sizeStr = String(perPage);
@@ -386,15 +375,8 @@ export function createAdasiAgPager({
         }
         ensureSelectEnhanced();
 
-        const safeFrom = from > 0 ? from : ((Math.max(1, page) - 1) * perPage) + 1;
-        const safeTo = to > 0 ? to : Math.min(safeTotal, Math.max(1, page) * perPage);
-        summaryEl.textContent = formatTemplate(labels.summary, {
-            first: safeFrom,
-            last: safeTo,
-            total: safeTotal,
-        });
-
-        renderPageList(page, Math.max(1, Math.floor(Number(lastPage) || 1)), loading);
+        renderPageList(page, safeLastPage, loading);
+        setPagerVisible(true);
     };
 
     const destroy = () => {
@@ -402,7 +384,9 @@ export function createAdasiAgPager({
         if (selectEnhanced && typeof win?.AdasiSelect?.destroy === 'function') {
             win.AdasiSelect.destroy(lengthSelect);
         }
+        footerEl._adasiHasPagerContent = false;
         clearNode(footerContentHost);
+        syncGridFooterVisibility(footerEl);
     };
 
     return Object.freeze({

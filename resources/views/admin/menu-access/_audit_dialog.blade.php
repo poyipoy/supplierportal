@@ -26,7 +26,7 @@
             </header>
 
             <div class="ui-menu-audit-dialog__toolbar">
-                <div class="tw:inline-flex tw:flex-wrap tw:items-center tw:gap-1.5" role="group" aria-label="{{ __('menu_access.aria.audit_scope') }}">
+                <div class="tw:inline-flex tw:flex-wrap tw:items-center tw:gap-2" role="group" aria-label="{{ __('menu_access.aria.audit_scope') }}">
                     <button
                         type="button"
                         class="ui-menu-filter-pill ui-focus-ring"
@@ -47,7 +47,7 @@
                     <span
                         x-show="showAuditCount"
                         x-cloak
-                        class="tw:text-[11px] tw:font-semibold tw:text-on-surface-variant ui-tabular-nums"
+                        class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant ui-tabular-nums"
                         x-text="auditEntriesCountText"
                     ></span>
                     <button
@@ -69,21 +69,19 @@
                     <template x-for="n in auditSkeletonRows" :key="n">
                         <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:p-3 tw:space-y-2">
                             <div class="tw:flex tw:items-center tw:justify-between tw:gap-3">
-                                <div class="tw:h-3.5 tw:w-44 tw:rounded-ui-xs tw:bg-surface-container tw:animate-pulse"></div>
-                                <div class="tw:h-3 tw:w-28 tw:rounded-ui-xs tw:bg-surface-container tw:animate-pulse"></div>
+                                <div class="ui-skeleton tw:h-3.5 tw:w-44 tw:rounded-ui-xs"></div>
+                                <div class="ui-skeleton tw:h-3 tw:w-28 tw:rounded-ui-xs"></div>
                             </div>
                             <div class="tw:flex tw:gap-2">
-                                <div class="tw:h-5 tw:w-32 tw:rounded-ui-xs tw:bg-surface-container-low tw:animate-pulse"></div>
-                                <div class="tw:h-5 tw:w-28 tw:rounded-ui-xs tw:bg-surface-container-low tw:animate-pulse"></div>
+                                <div class="ui-skeleton tw:h-5 tw:w-32 tw:rounded-ui-xs"></div>
+                                <div class="ui-skeleton tw:h-5 tw:w-28 tw:rounded-ui-xs"></div>
                             </div>
                         </div>
                     </template>
                 </div>
 
                 <div x-show="showAuditError" x-cloak class="ui-menu-audit-dialog__state">
-                    <span class="ui-menu-audit-dialog__state-icon ui-menu-audit-dialog__state-icon--error" aria-hidden="true">
-                        <x-ui.icon name="triangle-alert" size="md" />
-                    </span>
+                    <x-ui.icon name="triangle-alert" size="md" class="tw:text-error" />
                     <p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error" x-text="auditError"></p>
                     <button
                         type="button"
@@ -96,9 +94,7 @@
                 </div>
 
                 <div x-show="showAuditEmpty" x-cloak class="ui-menu-audit-dialog__state">
-                    <span class="ui-menu-audit-dialog__state-icon" aria-hidden="true">
-                        <x-ui.icon name="history" size="md" />
-                    </span>
+                    <x-ui.icon name="history" size="md" class="tw:text-on-surface-variant" />
                     <p class="tw:m-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('menu_access.empty.no_audit_logs') }}
                     </p>
@@ -116,8 +112,8 @@
                                     <span class="tw:text-on-surface-variant" aria-hidden="true">·</span>
                                     <span class="tw:text-ui-xs tw:font-semibold tw:text-primary tw:truncate" x-text="log.target_label"></span>
                                 </div>
-                                <div class="tw:flex tw:items-center tw:gap-1.5 tw:text-[11px] tw:text-on-surface-variant ui-tabular-nums tw:shrink-0">
-                                    <span class="tw:font-medium tw:text-on-surface" x-text="log.actor_name"></span>
+                                <div class="tw:flex tw:items-center tw:gap-1.5 tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums tw:shrink-0">
+                                    <span class="tw:font-semibold tw:text-on-surface" x-text="log.actor_name"></span>
                                     <span aria-hidden="true">·</span>
                                     <span x-text="log.created_at"></span>
                                 </div>

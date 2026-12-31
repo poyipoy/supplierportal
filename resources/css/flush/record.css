@@ -356,6 +356,7 @@
 
     html[data-surface="flush"] .ui-record-toolbar__title {
         display: inline-flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: .5rem;
         min-inline-size: 0;

@@ -117,10 +117,81 @@ export function bootWorkspaceEmbedBridge() {
         return { absUrl, internalUrl: absUrl, kind: null, wasProjected: false };
     };
 
+    let latestGridContext = null;
+
+    const collectFrameContext = () => {
+        const readMeta = (name) => document.querySelector(`meta[name="${name}"]`)?.getAttribute('content')?.trim() || '';
+        const sessionCode = readMeta('adasi-session-code');
+        const sessionRoute = readMeta('adasi-session-route');
+        const sessionLabel = readMeta('adasi-session-label') || document.title || '';
+        const moduleKey = readMeta('adasi-session-module');
+
+        let smartPanelUrl = null;
+        let smartPanelLabel = '';
+        let source = 'none';
+
+        if (latestGridContext?.smartPanelUrl) {
+            const absGridUrl = toAbsoluteUrl(latestGridContext.smartPanelUrl);
+            if (isSameOriginUrl(absGridUrl, origin)) {
+                smartPanelUrl = absGridUrl;
+                smartPanelLabel = String(latestGridContext.label || '').trim();
+                source = 'grid';
+            }
+        }
+
+        if (!smartPanelUrl) {
+            const trigger = document.querySelector('[data-smart-panel-trigger][data-smart-panel-url]');
+            const rawTriggerUrl = trigger?.dataset?.smartPanelUrl?.trim() || '';
+            if (rawTriggerUrl) {
+                const absTriggerUrl = toAbsoluteUrl(rawTriggerUrl);
+                if (isSameOriginUrl(absTriggerUrl, origin)) {
+                    smartPanelUrl = absTriggerUrl;
+                    smartPanelLabel = (
+                        trigger.getAttribute('aria-label')
+                        || trigger.getAttribute('title')
+                        || trigger.textContent
+                        || ''
+                    ).trim();
+                    source = 'page';
+                }
+            }
+        }
+
+        return {
+            sessionCode,
+            sessionRoute,
+            sessionLabel,
+            moduleKey,
+            smartPanelUrl,
+            smartPanelLabel,
+            source,
+            dirty: Boolean(window.AdasiUnsaved?.isDirty?.()),
+        };
+    };
+
+    const publishFrameContext = () => {
+        shell.reportFrameContext?.(window, collectFrameContext());
+    };
+
     projectAnchorLinks(document);
     document.addEventListener('adasi:server-tabs:updated', (event) => {
         projectAnchorLinks(event?.target instanceof Element ? event.target : document);
+        publishFrameContext();
     });
+    const handleGridContextUpdate = (event) => {
+        const detail = event?.detail;
+        if (detail && typeof detail.smartPanelUrl === 'string' && detail.smartPanelUrl.trim() !== '') {
+            latestGridContext = {
+                smartPanelUrl: detail.smartPanelUrl.trim(),
+                label: String(detail.label || '').trim(),
+            };
+        } else {
+            latestGridContext = null;
+        }
+        publishFrameContext();
+    };
+    window.addEventListener('adasi:active-document-context', handleGridContextUpdate);
+    document.addEventListener('adasi:active-document-context', handleGridContextUpdate);
     if (typeof MutationObserver === 'function' && document.body) {
         const linkProjectionObserver = new MutationObserver((mutations) => {
             const contextLinks = getParentContextLinks();
@@ -472,6 +543,7 @@ export function bootWorkspaceEmbedBridge() {
     // Propagate dirty form transitions cleanly to parent tab pill.
     window.addEventListener('adasi:dirty-change', (event) => {
         shell.notifyDirty(window, Boolean(event?.detail?.dirty));
+        publishFrameContext();
     });
 
     // Propagate AJAX mutations (`fetch`) to sibling tabs for freshness,
@@ -577,10 +649,12 @@ export function bootWorkspaceEmbedBridge() {
 
     // Disarm the parent's destructive load timeout as soon as the embed bridge initializes.
     shell.notifyEmbedBooted?.(window);
+    publishFrameContext();
 
     // Inform outer shell only once DOM, AG Grid module loads, and boot fetches have settled.
     if (window.AdasiEmbedReadiness?.whenReady) {
         window.AdasiEmbedReadiness.whenReady().then(() => {
+            publishFrameContext();
             shell.notifyEmbedReady(window);
         });
     } else {

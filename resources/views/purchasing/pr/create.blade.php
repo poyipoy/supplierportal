@@ -102,7 +102,6 @@
 <div class="tw:grid tw:gap-4">
     <x-ui.page-header
         :title="__('purchasing.copy.create_purchase_requisition')"
-        :eyebrow="__('purchasing.copy.purchasing_workflow')"
         :description="__('purchasing.copy.select_the_procurement_period_designate_supplier_audience_and_specify_material_requirements')"
         :breadcrumbs="[
             'Purchase Requisition' => \App\Support\PurchasingNavigation::backUrl('purchasing.requisitions.index'),

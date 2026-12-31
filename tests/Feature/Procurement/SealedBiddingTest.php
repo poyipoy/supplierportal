@@ -528,11 +528,11 @@ class SealedBiddingTest extends TestCase
             ->firstWhere('type', 'QUOTATION');
 
         $sealed = $node();
-        $this->assertSame('SUBMITTED', $sealed['status']);
+        $this->assertSame(__('status.quotation.submitted'), $sealed['status']);
         $this->assertNull($sealed['url']);
 
         $pr->forceFill(['offers_opened_at' => now(), 'offers_opened_by' => $this->purchasing->id])->save();
-        $this->assertSame('ALL_UNAVAILABLE', $node()['status']);
+        $this->assertSame(__('status.quotation.all_unavailable'), $node()['status']);
     }
 
     public function test_the_expiry_job_posts_nothing_about_a_sealed_offer(): void

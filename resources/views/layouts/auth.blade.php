@@ -34,7 +34,7 @@
     @include('partials.i18n-bootstrap')
     <meta name="robots" content="noindex, nofollow">
     @yield('meta')
-    <title>{{ request()->routeIs('login') ? 'ADASI Supplier Portal - Sign In' : 'ADASI Supplier Portal' }}</title>
+    <title>{{ request()->routeIs('login') ? 'ADASI Supplier Portal - Sign In' : \App\Support\Ui\PageTitle::document($__env->yieldContent('title', '')) }}</title>
 
     <link rel="icon" href="{{ asset('assets/images/logo-adasi.png') }}" type="image/png">
     @include('partials.loader-logo')
@@ -89,10 +89,6 @@
                             <h1>{{ __('navigation.brand_heading') }}</h1>
                             @endif
                             <p>{{ __('navigation.brand_description') }}</p>
-                        </div>
-
-                        <div class="auth-brand-footer">
-                            PT. Astra Daido Steel Indonesia
                         </div>
                     </div>
                 </aside>

@@ -46,7 +46,7 @@
     ]) }}
 >
     <span class="tw:min-w-0">
-        <span class="tw:block tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">{{ $label }}</span>
+        <span class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ $label }}</span>
         <span @if($valueId) id="{{ $valueId }}" @endif @if($valueMetric) data-metric="{{ $valueMetric }}" @endif class="ui-tabular-nums tw:mt-1 tw:block {{ $valueClass }} tw:font-semibold {{ $valueClasses }}">{{ $value }}</span>
         @if($meta)<span @if($metaMetric) data-metric="{{ $metaMetric }}" @endif class="tw:mt-1 tw:block tw:text-ui-xs tw:text-on-surface-variant">{{ $meta }}</span>@endif
     </span>

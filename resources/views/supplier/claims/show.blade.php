@@ -34,7 +34,6 @@
         <x-ui.page-header
             variant="toolbar"
             :title="__('claims.titles.page', ['number' => $claim->purchaseOrder?->po_number ?? $claim->claim_number])"
-            :eyebrow="__('claims.copy.quality_discrepancy')"
             :description="__('claims.page.response_help', ['po' => $claim->purchaseOrder?->po_number ?? '-'])"
             :breadcrumbs="[
                 __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),

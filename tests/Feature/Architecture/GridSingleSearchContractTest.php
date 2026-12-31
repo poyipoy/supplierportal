@@ -63,7 +63,7 @@ BLADE);
         // Toggle button must use stable visible text + aria-pressed (never contradictory Show/Hide aria-label).
         $this->assertDoesNotMatchRegularExpression('/data-adasi-grid-qbe-toggle[^>]*aria-label=/i', $html);
         // Bulk actions region landmark must disambiguate with grid title for multi-grid pages.
-        $this->assertStringContainsString('aria-label="Purchase Orders — Bulk actions"', $html);
+        $this->assertStringContainsString('aria-label="Purchase Orders: Bulk actions"', $html);
     }
 
     public function test_ag_grid_views_paired_with_filter_bar_never_enable_duplicate_quick_filter(): void

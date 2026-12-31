@@ -116,15 +116,15 @@
                         <form id="chatDrawerForm" class="tw:border-t tw:border-outline-variant tw:p-3" data-managed-submit @if(\App\Support\Negotiation\NegotiationFeatures::workspaceEnabled()) hidden @endif>
                             <div class="chat-composer-tools tw:flex tw:items-center tw:justify-between tw:gap-2 tw:mb-2">
                                 <div class="dropdown tw:hidden" id="chatDrawerTemplates">
-                                    <button class="ui-focus-ring tw:inline-flex tw:h-7 tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-low" type="button" data-ui-dropdown-trigger popovertarget="chatDrawerTemplateMenu" aria-controls="chatDrawerTemplateMenu" aria-expanded="false">
-                                        <x-ui.icon name="zap" /> {{ __('common.chat.template') }}
-                                    </button>
+                                    <x-ui.button type="button" variant="outline" size="sm" data-ui-dropdown-trigger popovertarget="chatDrawerTemplateMenu" aria-controls="chatDrawerTemplateMenu" aria-expanded="false">
+                                        {{ __('common.chat.template') }}
+                                    </x-ui.button>
                                     <div class="dropdown-menu tw:p-2 chat-template-menu" id="chatDrawerTemplateMenu" popover="auto" data-ui-dropdown-menu></div>
                                 </div>
                                 <div class="tw:flex-1 tw:text-end tw:text-ui-xs tw:text-on-surface-variant tw:hidden" id="chatDrawerAttachmentList"></div>
                             </div>
                             <div class="tw:flex tw:gap-2 tw:items-end">
-                                <textarea class="tw:flex-1 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:px-3 tw:py-2 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:resize-none" id="chatDrawerInput" rows="2" maxlength="2000" placeholder="{{ __('common.chat.type') }}" aria-label="{{ __('common.fields.message') }}" aria-describedby="chatDrawerSendStatus"></textarea>
+                                <textarea class="tw:flex-1 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-3 tw:py-2 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:resize-none" id="chatDrawerInput" rows="2" maxlength="2000" placeholder="{{ __('common.chat.type') }}" aria-label="{{ __('common.fields.message') }}" aria-describedby="chatDrawerSendStatus"></textarea>
                                 <label data-file-trigger class="ui-focus-ring tw:inline-flex tw:h-10 tw:w-10 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container tw:mb-0" for="chatDrawerAttachments" title="{{ __('common.upload.attach') }}" aria-label="{{ __('common.upload.attach') }}">
                                     <x-ui.icon name="paperclip" />
                                 </label>

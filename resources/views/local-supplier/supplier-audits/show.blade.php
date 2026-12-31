@@ -66,7 +66,6 @@
             menu-id="local-supplier-audit-menu"
             :title="__('supplier_audit.title').' · '.$audit->period_label"
             :description="$audit->template?->title ?? __('supplier_audit.description')"
-            :eyebrow="__('supplier_audit.eyebrow')"
             :breadcrumbs="[
                 __('supplier_audit.title') => route('local-supplier.supplier-audits.index'),
                 $audit->period_label => null,

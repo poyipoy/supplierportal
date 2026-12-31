@@ -370,7 +370,7 @@
     html[data-surface="flush"] .ui-comparison-filter--compact .ui-workbench360__field-label {
         text-align: start;
         font-size: var(--ui-font-size-xs);
-        font-weight: 500;
+        font-weight: 600;
         color: var(--md-on-surface-variant);
     }
 

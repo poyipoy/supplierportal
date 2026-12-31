@@ -9,7 +9,6 @@
     <x-ui.page-header
         :title="__('purchasing.copy.historical_price_analysis')"
         :description="__('purchasing.copy.trace_supplier_price_movement_by_material_period_and_matching_dimensions')"
-        :eyebrow="__('purchasing.copy.purchasing')"
     />
     <x-purchasing.comparison-tabs active="historical" />
 @endunless

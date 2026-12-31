@@ -1,11 +1,11 @@
 @extends('layouts.auth')
 
 @section('title', __('auth.confirm.title'))
+@section('page-heading', __('auth.confirm.heading'))
 
 @section('content')
 <header class="tw:mb-5">
-    <p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-primary">{{ __('auth.confirm.protected') }}</p>
-    <h2 class="tw:m-0 tw:mt-1.5 tw:text-ui-xl tw:font-bold tw:tracking-tight tw:text-on-surface">{{ __('auth.confirm.heading') }}</h2>
+    <h1 class="tw:m-0 tw:text-ui-xl tw:font-bold tw:tracking-tight tw:text-on-surface">{{ __('auth.confirm.heading') }}</h1>
     <p class="tw:m-0 tw:mt-1.5 tw:text-ui-sm tw:text-on-surface-variant">{{ __('auth.confirm.help') }}</p>
 </header>
 
@@ -30,7 +30,7 @@
                 required
                 autofocus
             >
-            <button type="button" class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-0.5 tw:my-auto tw:inline-flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded-ui-full tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container" @click="toggle()" :aria-label="toggleLabel" :aria-pressed="pressedState" aria-label="{{ __('auth.login.show_password') }}">
+            <button type="button" class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-0.5 tw:my-auto tw:inline-flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container" @click="toggle()" :aria-label="toggleLabel" :aria-pressed="pressedState" aria-label="{{ __('auth.login.show_password') }}">
                 <x-ui.icon name="eye-off" x-show="visible" />
                 <x-ui.icon name="eye" x-show="isHidden" />
             </button>

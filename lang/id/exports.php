@@ -257,6 +257,7 @@ return [
         'requested_specification' => 'Spesifikasi Permintaan',
         'actual_dimensions' => 'Dimensi Aktual',
         'item_status' => 'Status Item',
+        'defect_type' => 'Jenis Cacat',
         'inspection_status' => 'Status Inspeksi',
         'inspection_date' => 'Tanggal Inspeksi',
         'submission' => 'Pengajuan',

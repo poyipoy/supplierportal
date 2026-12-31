@@ -3,7 +3,7 @@
 return [
     'page_title' => 'Menu Access Management',
     'session_code' => 'admmnu0000m000',
-    'subtitle' => 'Configure role baselines and per-account menu access overrides across the portal.',
+    'subtitle' => 'Set the default menu access of each role and the exceptions of each account.',
 
     'tabs' => [
         'by_role' => 'By Role',
@@ -90,12 +90,10 @@ return [
         'override_allow' => 'Override: Allow',
         'override_deny' => 'Override: Deny',
         'locked' => 'Locked (Required)',
-        'role_allow' => 'Allowed',
-        'role_deny' => 'Denied',
         'unsaved_count' => ':count unsaved change|:count unsaved changes',
         'users_count' => ':count user|:count users',
         'active_ratio' => ':allowed / :total active',
-        'legacy_accounting_note' => 'Legacy accounting account (inherits Finance role baseline)',
+        'legacy_accounting_note' => 'Legacy accounting account (uses the Finance role defaults)',
         'dynamic_gate_dept_head' => 'Requires active Department Head eligibility',
         'dynamic_gate_ga_approvals' => 'Requires active GA Approver eligibility',
         'inactive_account' => 'Inactive',
@@ -115,7 +113,7 @@ return [
         'saving' => 'Saving changes...',
         'loading' => 'Loading access matrix...',
         'last_saved' => 'Last saved: :time by :actor',
-        'never_saved' => 'Baseline defaults active',
+        'never_saved' => 'Role defaults in use',
     ],
 
     'empty' => [

@@ -7,8 +7,7 @@
     {{-- 1. Compact Page Header --}}
     <x-ui.page-header
         :title="__('purchasing.copy.reports_and_exports')"
-        :eyebrow="__('purchasing.copy.purchasing')"
-        :description="__('purchasing.copy.generate_and_download_filtered_excel_reports_asynchronously_without_interrupting_ongoing_work')"
+        :description="__('purchasing.reports.description')"
     />
 
     {{-- 2. Export Cards Grid --}}
@@ -16,7 +15,7 @@
         {{-- PR Export Card --}}
         <x-ui.card
             :title="__('purchasing.copy.purchase_requisitions_report')"
-            :description="__('purchasing.copy.export_comprehensive_pr_dataset_with_invited_suppliers_items_weights_and_status')"
+            :description="__('purchasing.reports.requisitions_help')"
             class="tw:h-full"
         >
             <form action="{{ route('purchasing.export.requisitions') }}" method="GET" data-async-export data-export-source-singular="{{ __('exports.sources.requisition') }}" data-export-source-plural="{{ __('exports.sources.requisitions') }}" data-export-row-label="{{ __('purchasing.copy.material_rows') }}" data-export-row-explanation="{{ __('purchasing.copy.each_material_item_will_be_written_as_a_separate_excel_row') }}" class="tw:grid tw:gap-4">
@@ -45,7 +44,7 @@
                 </div>
 
                 <div class="tw:pt-2">
-                    <x-ui.button type="submit" variant="primary" size="sm" class="tw:w-full">
+                    <x-ui.button type="submit" variant="primary" size="sm">
                         <x-slot:leading><x-ui.icon name="file-spreadsheet" size="sm" /></x-slot:leading>
                         {{ __('purchasing.copy.generate_pr_excel') }}
                     </x-ui.button>
@@ -56,7 +55,7 @@
         {{-- PO Export Card --}}
         <x-ui.card
             :title="__('purchasing.copy.purchase_orders_report')"
-            :description="__('purchasing.copy.export_purchase_orders_dataset_by_supplier_and_date_range_including_delivery_and_qc_state')"
+            :description="__('purchasing.reports.orders_help')"
             class="tw:h-full"
         >
             <form action="{{ route('purchasing.export.purchase-orders') }}" method="GET" data-async-export data-export-source-singular="{{ __('exports.sources.purchase_order') }}" data-export-source-plural="{{ __('exports.sources.purchase_orders') }}" data-export-row-label="{{ __('purchasing.copy.purchase_order_rows') }}" data-export-row-explanation="{{ __('purchasing.copy.each_purchase_order_will_be_written_as_one_excel_row') }}" class="tw:grid tw:gap-4">
@@ -84,7 +83,7 @@
                 />
 
                 <div class="tw:pt-2">
-                    <x-ui.button type="submit" variant="primary" size="sm" class="tw:w-full">
+                    <x-ui.button type="submit" variant="primary" size="sm">
                         <x-slot:leading><x-ui.icon name="file-spreadsheet" size="sm" /></x-slot:leading>
                         {{ __('purchasing.copy.generate_po_excel') }}
                     </x-ui.button>

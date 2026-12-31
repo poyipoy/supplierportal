@@ -31,7 +31,7 @@
                     <span class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ $primaryEmployeeBank?->bank_name ?? $employee->bank_name }} · <span class="ui-tabular-nums">{{ $primaryEmployeeBank?->account_number ?? $employee->account_number }}</span> ({{ $primaryEmployeeBank?->account_holder_name ?? $employee->account_holder_name }})
                         @if($activeEmployeeBanks->count() > 1)
-                            <span class="tw:ms-1 tw:inline-flex tw:px-1.5 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-info/10 tw:text-info">
+                            <span class="tw:ms-1 tw:inline-flex tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:text-ui-xs tw:font-semibold tw:bg-info-container tw:text-on-info-container">
                                 {{ __('ga.bank_accounts.more_active_inline', ['count' => $activeEmployeeBanks->count() - 1]) }}
                             </span>
                         @endif

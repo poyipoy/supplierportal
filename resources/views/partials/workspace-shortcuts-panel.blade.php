@@ -126,7 +126,8 @@
     </section>
 
     @if(! ($isShortcutsInitial ?? false) && ! empty($initialEmbedUrl ?? null))
-        {{-- Initial SSR active keep-alive iframe panel --}}
+        {{-- Initial SSR active keep-alive iframe panel. After sign-in, workspace-shell.js opens the page once this
+             document has loaded: until then the browser counts the iframe as part of its own loading sign. --}}
         <div
             class="workspace-panel is-active"
             id="workspace-panel-initial"
@@ -138,7 +139,7 @@
             <iframe
                 class="workspace-frame"
                 name="workspace-frame-initial"
-                src="{{ $initialEmbedUrl }}"
+                {{ (request()->attributes->get('ui.auth_splash')['reason'] ?? null) === 'post-login' ? 'data-workspace-deferred-src' : 'src' }}="{{ $initialEmbedUrl }}"
                 title="{{ $initialTitle ?? 'ADASI Portal' }}"
                 loading="eager"
                 referrerpolicy="same-origin"

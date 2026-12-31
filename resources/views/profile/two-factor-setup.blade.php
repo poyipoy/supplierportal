@@ -1,16 +1,16 @@
 @extends('layouts.auth')
 
 @section('title', __('security.setup_title'))
+@section('page-heading', __('security.setup_heading'))
 
 @section('content')
 <header class="tw:mb-5">
-    <p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-primary">{{ __('security.account') }}</p>
-    <h2 class="tw:m-0 tw:mt-1.5 tw:text-ui-xl tw:font-bold tw:tracking-tight tw:text-on-surface">{{ __('security.setup_heading') }}</h2>
+    <h1 class="tw:m-0 tw:text-ui-xl tw:font-bold tw:tracking-tight tw:text-on-surface">{{ __('security.setup_heading') }}</h1>
     <p class="tw:m-0 tw:mt-1.5 tw:text-ui-sm tw:text-on-surface-variant">{{ __('security.scan_help') }}</p>
 </header>
 
 <div class="tw:flex tw:justify-center tw:mb-4">
-    <img src="{{ $qrCode }}" alt="{{ __('security.qr_alt') }}" class="tw:w-full tw:max-w-[200px] tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:p-2">
+    <img src="{{ $qrCode }}" alt="{{ __('security.qr_alt') }}" width="200" height="200" class="tw:w-full tw:max-w-[200px] tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:p-2">
 </div>
 
 <div class="tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface-container tw:p-3 tw:mb-5">

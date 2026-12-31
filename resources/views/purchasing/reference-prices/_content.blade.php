@@ -100,7 +100,6 @@
             :initial-view="$rulesTableViewPayload['initial_view'] ?? null"
             :saved-views="$rulesTableViewPayload['saved_views'] ?? []"
             :can-share-team-views="$rulesTableViewPayload['can_share_team_views'] ?? false"
-            :empty-description="__('common.states.empty')"
             command-bar
             searchable
             search-name="search"
@@ -299,7 +298,7 @@
                                         </td>
                                         <td>
                                             <span class="tw:font-semibold">{{ $cand['material_code'] }}</span>
-                                            <span class="ui-status-chip ui-status-chip--neutral tw:ms-1">{{ $cand['shape'] }}</span>
+                                            <span class="tw:ms-1 tw:text-on-surface-variant">{{ $cand['shape'] }}</span>
                                         </td>
                                         <td class="ui-tabular-nums">{{ $cand['key_dimension'] }} mm (&lceil;{{ $cand['rounded_dimension'] }}&rceil;)</td>
                                         <td class="ui-tabular-nums">{{ $cand['category_name'] }}</td>
@@ -317,13 +316,7 @@
             </x-ui.card>
         @endif
 
-        <div class="tw:p-3 tw:rounded-ui-md tw:bg-surface-container tw:border tw:border-outline-variant tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:mb-3">
-            <p class="tw:text-ui-xs tw:text-on-surface-variant tw:m-0">{{ __($rp.'.historical.description') }}</p>
-            <x-ui.status-chip tone="info" size="md">
-                <x-ui.icon name="globe" size="xs" class="tw:inline tw:mr-1" aria-hidden="true" />
-                {{ __($rp.'.historical.company_wide_badge') }}
-            </x-ui.status-chip>
-        </div>
+        <p class="tw:m-0 tw:mb-3 tw:text-ui-sm tw:text-on-surface-variant">{{ __($rp.'.historical.description') }}</p>
 
         <x-ui.ag-grid
             id="referencePriceBenchmarkGrid"

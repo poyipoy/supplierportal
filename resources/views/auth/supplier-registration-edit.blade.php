@@ -1,6 +1,7 @@
 @extends('layouts.auth')
 
 @section('title', __('registration.revise_title'))
+@section('page-heading', __('registration.revise'))
 
 @section('content')
 <style>
@@ -8,9 +9,7 @@
     .form-section-title {
         font-size: 0.9375rem;
         font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--md-primary);
+        color: var(--md-on-surface);
         margin-bottom: 0.75rem;
         display: flex;
         align-items: center;
@@ -40,26 +39,25 @@
 </style>
 
 <header class="tw:mb-4">
-    <div class="tw:flex tw:items-center tw:justify-between">
+    <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
         <div>
-            <p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-primary">{{ __('registration.onboarding') }}</p>
-            <h2 class="tw:m-0 tw:mt-1 tw:text-ui-xl tw:font-bold tw:tracking-tight tw:text-on-surface">{{ __('registration.revise') }}</h2>
+            <h1 class="tw:m-0 tw:text-ui-xl tw:font-bold tw:tracking-tight tw:text-on-surface">{{ __('registration.revise') }}</h1>
         </div>
         <x-ui.button :href="route('supplier.registration.status')" variant="outline" size="sm">
             <x-ui.icon name="arrow-left" size="sm" />
             <span>{{ __('registration.back_status') }}</span>
         </x-ui.button>
     </div>
-    <p class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:text-on-surface-variant">{{ __('registration.revise_help') }}</p>
+    <p class="tw:m-0 tw:mt-1.5 tw:text-ui-sm tw:text-on-surface-variant">{{ __('registration.revise_help') }}</p>
 </header>
 
 {{-- REVIEWER REVISION REASON ALERT --}}
-<div class="tw:rounded-ui-sm tw:border tw:border-info/30 tw:bg-info/10 tw:p-4 tw:mb-5">
+<div class="tw:rounded-ui-sm tw:border tw:border-info tw:bg-info-container tw:text-on-info-container tw:p-4 tw:mb-5">
     <div class="tw:flex tw:items-start tw:gap-3">
-        <x-ui.icon name="alert-circle" size="md" class="tw:text-info tw:shrink-0 tw:mt-0.5" />
+        <x-ui.icon name="alert-circle" size="md" class="tw:shrink-0 tw:mt-0.5" />
         <div>
-            <h3 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ __('registration.reviewer_request') }}</h3>
-            <p class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:text-on-surface tw:whitespace-pre-line">{{ $attempt->reviewer_notes ?: __('auth.feedback.registration_update') }}</p>
+            <h2 class="tw:m-0 tw:text-ui-sm tw:font-bold">{{ __('registration.reviewer_request') }}</h2>
+            <p class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:whitespace-pre-line">{{ $attempt->reviewer_notes ?: __('auth.feedback.registration_update') }}</p>
         </div>
     </div>
 </div>
@@ -111,10 +109,10 @@
 
     {{-- SECTION 1: COMPANY INFORMATION --}}
     <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-4">
-        <div class="form-section-title">
+        <h2 class="form-section-title tw:mt-0">
             <x-ui.icon name="building-2" size="sm" />
             <span>{{ __('registration.steps.company_edit') }}</span>
-        </div>
+        </h2>
 
         <div class="tw:grid tw:gap-4 tw:md:grid-cols-2 tw:items-start">
             <div class="tw:grid tw:content-start tw:gap-1.5">
@@ -123,7 +121,7 @@
                     id="company_title_select"
                     x-model="companyTitle"
                     @change="onTitleChange()"
-                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:border-outline-variant"
+                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:border-outline-strong"
                 >
                     <option value="PT">{{ __('registration.legal.pt') }}</option>
                     <option value="CV">{{ __('registration.legal.cv') }}</option>
@@ -145,7 +143,7 @@
                     id="custom_company_title"
                     type="text"
                     name="custom_company_title"
-                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:border-outline-variant"
+                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:border-outline-strong"
                     placeholder="{{ __('registration.legal_example_edit') }}"
                     x-on:input="onCustomTitleInput($event)"
                     value="{{ old('custom_company_title', $supplier?->company_title) }}"
@@ -158,7 +156,7 @@
                     id="company_name"
                     type="text"
                     name="company_name"
-                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('company_name') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('company_name') ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                     value="{{ old('company_name', $supplier?->company_name) }}"
                     required
                 >
@@ -171,7 +169,7 @@
                     id="address"
                     name="address"
                     rows="3"
-                    class="ui-motion tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:p-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('address') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                    class="ui-motion tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:p-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('address') ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                     required
                 >{{ old('address', $supplier?->address) }}</textarea>
                 @error('address')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
@@ -183,7 +181,7 @@
                     id="phone"
                     type="text"
                     name="phone"
-                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('phone') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('phone') ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                     value="{{ old('phone', $supplier?->phone) }}"
                     required
                 >
@@ -196,7 +194,7 @@
                     id="category"
                     type="text"
                     name="category"
-                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:border-outline-variant"
+                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:border-outline-strong"
                     value="{{ old('category', $supplier?->category) }}"
                 >
             </div>
@@ -212,10 +210,10 @@
 
     {{-- SECTION 2: QUALITY & COMPLIANCE QUESTIONNAIRE --}}
     <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-4">
-        <div class="form-section-title">
+        <h2 class="form-section-title tw:mt-0">
             <x-ui.icon name="clipboard-check" size="sm" />
             <span>{{ __('registration.steps.questionnaire_edit') }}</span>
-        </div>
+        </h2>
         <p class="tw:m-0 tw:mb-3 tw:text-ui-xs tw:text-on-surface-variant tw:text-pretty">{{ __('registration.questionnaire.help') }}</p>
 
         <div class="tw:grid tw:gap-3">
@@ -228,7 +226,7 @@
                     </legend>
                     <div class="tw:clear-both tw:mt-2 tw:flex tw:flex-wrap tw:gap-2">
                         @foreach ([\App\Support\SupplierComplianceQuestionnaire::YES => __('registration.questionnaire.yes'), \App\Support\SupplierComplianceQuestionnaire::NO => __('registration.questionnaire.no')] as $answerValue => $answerLabel)
-                            <label class="tw:inline-flex tw:min-h-10 tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:px-3.5 tw:text-ui-sm tw:text-on-surface tw:hover:bg-surface-container tw:has-[:checked]:border-primary tw:has-[:checked]:bg-primary/5 tw:has-[:checked]:font-semibold">
+                            <label class="tw:inline-flex tw:min-h-10 tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:px-3.5 tw:text-ui-sm tw:text-on-surface tw:hover:bg-surface-container tw:has-[:checked]:border-primary tw:has-[:checked]:bg-primary-container tw:has-[:checked]:text-on-primary-container tw:has-[:checked]:font-semibold">
                                 <input
                                     type="radio"
                                     name="questionnaire[{{ $questionKey }}]"
@@ -249,10 +247,10 @@
 
     {{-- SECTION 3: TAX & LEGAL IDENTIFICATION --}}
     <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-4">
-        <div class="form-section-title">
+        <h2 class="form-section-title tw:mt-0">
             <x-ui.icon name="file-badge" size="sm" />
             <span>{{ __('registration.steps.tax_edit') }}</span>
-        </div>
+        </h2>
 
         <div class="reg-tax-grid tw:grid tw:gap-4 tw:md:grid-cols-2 tw:items-start">
             <div class="reg-tax-col tw:grid tw:content-start tw:gap-1.5">
@@ -263,7 +261,7 @@
                     id="nib"
                     type="text"
                     name="nib"
-                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('nib') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('nib') ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                     value="{{ old('nib', $supplier?->nib) }}"
                     required
                 >
@@ -280,7 +278,7 @@
                     id="npwp"
                     type="text"
                     name="npwp"
-                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('npwp') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('npwp') ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                     value="{{ old('npwp', $supplier?->npwp) }}"
                     required
                 >
@@ -293,10 +291,10 @@
 
     {{-- SECTION 3: PIC --}}
     <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-4">
-        <div class="form-section-title">
+        <h2 class="form-section-title tw:mt-0">
             <x-ui.icon name="user" size="sm" />
             <span>{{ __('registration.steps.pic_edit') }}</span>
-        </div>
+        </h2>
 
         <div class="tw:grid tw:gap-4 tw:md:grid-cols-3 tw:items-start">
             <div class="tw:grid tw:content-start tw:gap-1.5">
@@ -305,7 +303,7 @@
                     id="pic_name"
                     type="text"
                     name="pic_name"
-                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('pic_name') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('pic_name') ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                     value="{{ old('pic_name', $supplier?->pic_name) }}"
                     required
                 >
@@ -318,7 +316,7 @@
                     id="pic_email"
                     type="email"
                     name="pic_email"
-                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('pic_email') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('pic_email') ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                     value="{{ old('pic_email', $supplier?->pic_email) }}"
                     required
                 >
@@ -331,7 +329,7 @@
                     id="pic_phone"
                     type="text"
                     name="pic_phone"
-                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('pic_phone') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('pic_phone') ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                     value="{{ old('pic_phone', $supplier?->pic_phone) }}"
                     required
                 >
@@ -360,10 +358,10 @@
         ];
     @endphp
     <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-4">
-        <div class="form-section-title">
+        <h2 class="form-section-title tw:mt-0">
             <x-ui.icon name="credit-card" size="sm" />
             <span>{{ __('registration.steps.bank_edit') }}</span>
-        </div>
+        </h2>
 
         <div
             class="tw:grid tw:gap-4 tw:md:grid-cols-3 tw:items-start"
@@ -393,7 +391,7 @@
                     id="account_number"
                     type="text"
                     name="account_number"
-                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('account_number') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('account_number') ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                     value="{{ old('account_number', $bankAccount?->account_number) }}"
                     required
                 >
@@ -406,7 +404,7 @@
                     id="account_holder_name"
                     type="text"
                     name="account_holder_name"
-                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('account_holder_name') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('account_holder_name') ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                     value="{{ old('account_holder_name', $bankAccount?->account_holder_name) }}"
                     required
                 >
@@ -423,9 +421,9 @@
                 x-transition:leave="ui-motion tw:transition-all tw:ease-in tw:duration-150"
                 x-transition:leave-start="tw:opacity-100 tw:translate-y-0"
                 x-transition:leave-end="tw:opacity-0 tw:-translate-y-2"
-                class="tw:md:col-span-3 tw:grid tw:content-start tw:gap-1.5 tw:p-3.5 tw:rounded-ui-sm tw:border tw:border-primary/25 tw:bg-primary/5"
+                class="tw:md:col-span-3 tw:grid tw:content-start tw:gap-1.5 tw:p-3.5 tw:rounded-ui-sm tw:border tw:border-primary tw:bg-primary-container tw:text-on-primary-container"
             >
-                <label for="other_bank_name" class="tw:text-ui-sm tw:font-semibold tw:text-primary tw:flex tw:items-center tw:gap-1.5">
+                <label for="other_bank_name" class="tw:text-ui-sm tw:font-semibold tw:text-on-primary-container tw:flex tw:items-center tw:gap-1.5">
                     <x-ui.icon name="landmark" size="xs" />
                     <span>{{ __('registration.other_bank_edit') }} <span class="tw:text-error">*</span></span>
                 </label>
@@ -435,11 +433,11 @@
                     x-ref="otherBankInput"
                     type="text"
                     x-model="otherBankName"
-                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('bank_name') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('bank_name') ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                     placeholder="{{ __('registration.bank_example_edit') }}"
                     :required="isOtherBank"
                 >
-                <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">
+                <p class="tw:m-0 tw:text-ui-xs tw:text-on-primary-container">
                     {{ __('registration.other_bank_edit_help') }}
                 </p>
             </div>
@@ -448,10 +446,10 @@
 
     {{-- SECTION 5: DOCUMENTS REPLACEMENT / UPLOAD --}}
     <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-4">
-        <div class="form-section-title">
+        <h2 class="form-section-title tw:mt-0">
             <x-ui.icon name="file-text" size="sm" />
             <span>{{ __('registration.steps.doc_edit') }}</span>
-        </div>
+        </h2>
         <p class="tw:m-0 tw:mb-3 tw:text-ui-xs tw:text-on-surface-variant">
             {{ __('registration.new_files_help') }}
         </p>
@@ -465,7 +463,7 @@
                         <span class="tw:text-ui-xs tw:text-success tw:font-semibold">{{ __('common.review.current_file') }} {{ $documents['NIB']->original_filename }}</span>
                     @endif
                 </div>
-                <input id="nib_file" type="file" name="nib_file" accept=".pdf,.jpg,.jpeg,.png" class="ui-motion tw:block tw:w-full tw:text-ui-xs tw:text-on-surface-variant tw:file:mr-3 tw:file:py-2 tw:file:px-3 tw:file:rounded-ui-xs tw:file:border-0 tw:file:text-ui-xs tw:file:font-semibold tw:file:bg-primary/10 tw:file:text-primary tw:hover:file:bg-primary/20">
+                <input id="nib_file" type="file" name="nib_file" accept=".pdf,.jpg,.jpeg,.png" class="ui-motion tw:block tw:w-full tw:text-ui-xs tw:text-on-surface-variant tw:file:mr-3 tw:file:py-2 tw:file:px-3 tw:file:rounded-ui-sm tw:file:cursor-pointer tw:file:border-0 tw:file:text-ui-xs tw:file:font-semibold tw:file:bg-primary-container tw:file:text-on-primary-container tw:hover:file:bg-surface-container-high">
                 @error('nib_file')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
             </div>
 
@@ -477,7 +475,7 @@
                         <span class="tw:text-ui-xs tw:text-success tw:font-semibold">{{ __('common.review.current_file') }} {{ $documents['NPWP']->original_filename }}</span>
                     @endif
                 </div>
-                <input id="npwp_file" type="file" name="npwp_file" accept=".pdf,.jpg,.jpeg,.png" class="ui-motion tw:block tw:w-full tw:text-ui-xs tw:text-on-surface-variant tw:file:mr-3 tw:file:py-2 tw:file:px-3 tw:file:rounded-ui-xs tw:file:border-0 tw:file:text-ui-xs tw:file:font-semibold tw:file:bg-primary/10 tw:file:text-primary tw:hover:file:bg-primary/20">
+                <input id="npwp_file" type="file" name="npwp_file" accept=".pdf,.jpg,.jpeg,.png" class="ui-motion tw:block tw:w-full tw:text-ui-xs tw:text-on-surface-variant tw:file:mr-3 tw:file:py-2 tw:file:px-3 tw:file:rounded-ui-sm tw:file:cursor-pointer tw:file:border-0 tw:file:text-ui-xs tw:file:font-semibold tw:file:bg-primary-container tw:file:text-on-primary-container tw:hover:file:bg-surface-container-high">
                 @error('npwp_file')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
             </div>
 
@@ -489,7 +487,7 @@
                         <span class="tw:text-ui-xs tw:text-success tw:font-semibold">{{ __('common.review.current_file') }} {{ $documents['SURAT_PERNYATAAN_REKENING']->original_filename }}</span>
                     @endif
                 </div>
-                <input id="sknr_file" type="file" name="sknr_file" accept=".pdf,.jpg,.jpeg,.png" class="ui-motion tw:block tw:w-full tw:text-ui-xs tw:text-on-surface-variant tw:file:mr-3 tw:file:py-2 tw:file:px-3 tw:file:rounded-ui-xs tw:file:border-0 tw:file:text-ui-xs tw:file:font-semibold tw:file:bg-primary/10 tw:file:text-primary tw:hover:file:bg-primary/20">
+                <input id="sknr_file" type="file" name="sknr_file" accept=".pdf,.jpg,.jpeg,.png" class="ui-motion tw:block tw:w-full tw:text-ui-xs tw:text-on-surface-variant tw:file:mr-3 tw:file:py-2 tw:file:px-3 tw:file:rounded-ui-sm tw:file:cursor-pointer tw:file:border-0 tw:file:text-ui-xs tw:file:font-semibold tw:file:bg-primary-container tw:file:text-on-primary-container tw:hover:file:bg-surface-container-high">
                 @error('sknr_file')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
             </div>
 
@@ -501,7 +499,7 @@
                         <span class="tw:text-ui-xs tw:text-success tw:font-semibold">{{ __('common.review.current_file') }} {{ $documents['SPPKP']->original_filename }}</span>
                     @endif
                 </div>
-                <input id="sppkp_file" type="file" name="sppkp_file" accept=".pdf,.jpg,.jpeg,.png" :required="sppkpRequired" :aria-required="isPkp" @required(old('is_pkp', $supplier?->is_pkp) && !$hasReusableSppkp) class="ui-motion tw:block tw:w-full tw:text-ui-xs tw:text-on-surface-variant tw:file:mr-3 tw:file:py-2 tw:file:px-3 tw:file:rounded-ui-xs tw:file:border-0 tw:file:text-ui-xs tw:file:font-semibold tw:file:bg-surface-container-high tw:file:text-on-surface tw:hover:file:bg-surface-container-highest">
+                <input id="sppkp_file" type="file" name="sppkp_file" accept=".pdf,.jpg,.jpeg,.png" :required="sppkpRequired" :aria-required="isPkp" @required(old('is_pkp', $supplier?->is_pkp) && !$hasReusableSppkp) class="ui-motion tw:block tw:w-full tw:text-ui-xs tw:text-on-surface-variant tw:file:mr-3 tw:file:py-2 tw:file:px-3 tw:file:rounded-ui-sm tw:file:cursor-pointer tw:file:border-0 tw:file:text-ui-xs tw:file:font-semibold tw:file:bg-surface-container-high tw:file:text-on-surface tw:hover:file:bg-surface-container-highest">
                 <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('registration.sppkp_help') }}</p>
                 @error('sppkp_file')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
             </div>
@@ -514,7 +512,7 @@
                         <span class="tw:text-ui-xs tw:text-success tw:font-semibold">{{ __('common.review.current_file') }} {{ $documents['SKD']->original_filename }}</span>
                     @endif
                 </div>
-                <input id="skd_file" type="file" name="skd_file" accept=".pdf,.jpg,.jpeg,.png" class="ui-motion tw:block tw:w-full tw:text-ui-xs tw:text-on-surface-variant tw:file:mr-3 tw:file:py-2 tw:file:px-3 tw:file:rounded-ui-xs tw:file:border-0 tw:file:text-ui-xs tw:file:font-semibold tw:file:bg-surface-container-high tw:file:text-on-surface tw:hover:file:bg-surface-container-highest">
+                <input id="skd_file" type="file" name="skd_file" accept=".pdf,.jpg,.jpeg,.png" class="ui-motion tw:block tw:w-full tw:text-ui-xs tw:text-on-surface-variant tw:file:mr-3 tw:file:py-2 tw:file:px-3 tw:file:rounded-ui-sm tw:file:cursor-pointer tw:file:border-0 tw:file:text-ui-xs tw:file:font-semibold tw:file:bg-surface-container-high tw:file:text-on-surface tw:hover:file:bg-surface-container-highest">
                 @error('skd_file')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
             </div>
 
@@ -526,7 +524,7 @@
                         <span class="tw:min-w-0 tw:truncate tw:text-ui-xs tw:text-success tw:font-semibold">{{ __('common.review.current_file') }} {{ $documents['COMPANY_PROFILE']->original_filename }}</span>
                     @endif
                 </div>
-                <input id="company_profile_file" type="file" name="company_profile_file" accept=".pdf,.jpg,.jpeg,.png" aria-describedby="company_profile_file_help" class="ui-motion tw:block tw:w-full tw:text-ui-xs tw:text-on-surface-variant tw:file:mr-3 tw:file:py-2 tw:file:px-3 tw:file:rounded-ui-xs tw:file:border-0 tw:file:text-ui-xs tw:file:font-semibold tw:file:bg-surface-container-high tw:file:text-on-surface tw:hover:file:bg-surface-container-highest">
+                <input id="company_profile_file" type="file" name="company_profile_file" accept=".pdf,.jpg,.jpeg,.png" aria-describedby="company_profile_file_help" class="ui-motion tw:block tw:w-full tw:text-ui-xs tw:text-on-surface-variant tw:file:mr-3 tw:file:py-2 tw:file:px-3 tw:file:rounded-ui-sm tw:file:cursor-pointer tw:file:border-0 tw:file:text-ui-xs tw:file:font-semibold tw:file:bg-surface-container-high tw:file:text-on-surface tw:hover:file:bg-surface-container-highest">
                 <p id="company_profile_file_help" class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('registration.company_profile_help') }}</p>
                 @error('company_profile_file')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
             </div>
@@ -535,15 +533,15 @@
 
     {{-- SECTION 6: REVISION NOTES --}}
     <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-4">
-        <div class="form-section-title">
+        <h2 class="form-section-title tw:mt-0">
             <x-ui.icon name="message-square" size="sm" />
-            <span>{{ __('registration.steps.notes_edit') }}</span>
-        </div>
+            <label for="revision_notes" class="tw:m-0">{{ __('registration.steps.notes_edit') }}</label>
+        </h2>
         <textarea
             id="revision_notes"
             name="revision_notes"
             rows="2"
-            class="ui-motion tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:p-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:border-outline-variant"
+            class="ui-motion tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:p-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:border-outline-strong"
             placeholder="{{ __('registration.revision_notes') }}"
         >{{ old('revision_notes') }}</textarea>
     </div>

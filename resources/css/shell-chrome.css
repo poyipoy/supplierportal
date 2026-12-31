@@ -129,9 +129,8 @@
 :root[data-theme="dark"][data-shell="classic"] .sidebar-portal-switcher-chevron {
         color: var(--ui-shell-sidebar-fg-muted);
     }
-:root[data-shell="slate"] .sidebar-portal-switcher-icon-badge,
-:root[data-theme="dark"][data-shell="classic"] .sidebar-portal-switcher-icon-badge {
-        background-color: rgba(var(--ui-shell-accent-rgb), 0.16);
+:root[data-shell="slate"] .sidebar-portal-switcher-icon,
+:root[data-theme="dark"][data-shell="classic"] .sidebar-portal-switcher-icon {
         color: var(--ui-shell-accent);
     }
 :root[data-shell="slate"] .sidebar-menu,

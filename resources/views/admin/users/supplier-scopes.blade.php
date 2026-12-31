@@ -34,7 +34,7 @@
             </select>
 
             {{-- Dynamic Scope Access Summary --}}
-            <div id="scope-help-text" class="tw:mt-2.5 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low tw:p-3 tw:transition-all">
+            <div id="scope-help-text" class="tw:mt-2.5 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3 tw:transition-all">
                 <div class="tw:flex tw:items-start tw:gap-2">
                     <x-ui.icon name="info" size="sm" class="tw:mt-0.5 tw:shrink-0 tw:text-primary" />
                     <div class="tw:min-w-0">

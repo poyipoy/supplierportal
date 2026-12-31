@@ -251,7 +251,7 @@ test('actions cell uses Top-Layer Popover API, enforces WCAG 2.5.3 Label in Name
     // Primary GET link visible with WCAG 2.5.3 Label in Name
     const primaryLink = el.findAll((n) => n.tagName === 'A')[0];
     assert.ok(primaryLink);
-    assert.equal(primaryLink.getAttribute('aria-label'), 'Detail — PO/2026/0142');
+    assert.equal(primaryLink.getAttribute('aria-label'), 'Detail: PO/2026/0142');
     assert.ok(primaryLink.getAttribute('aria-label').startsWith('Detail'));
 
     // Kebab trigger uses Popover API + AdasiDropdown attributes
@@ -270,11 +270,11 @@ test('actions cell uses Top-Layer Popover API, enforces WCAG 2.5.3 Label in Name
     // Unsafe javascript: action was filtered out; Cancel PO + Smart Panel are present
     const menuItems = menu.findAll((n) => n.getAttribute('role') === 'menuitem');
     assert.equal(menuItems.length, 2);
-    assert.equal(menuItems[0].getAttribute('aria-label'), 'Cancel PO — PO/2026/0142');
+    assert.equal(menuItems[0].getAttribute('aria-label'), 'Cancel PO: PO/2026/0142');
     assert.equal(menuItems[1].getAttribute('data-smart-panel-url'), '/context-panel/purchase-order/po-hash-1');
 
     // Label-in-name helper always starts with visible text even if template is reversed
-    assert.equal(buildContextualActionLabel('Approve', 'INV-001', ':row :action'), 'Approve — INV-001');
+    assert.equal(buildContextualActionLabel('Approve', 'INV-001', ':row :action'), 'Approve: INV-001');
 });
 
 test('executeMutatingGridAction confirms via AdasiAlert, sends rotated CSRF, prevents double-submit, and hands 401/419 to session-sync', async () => {
@@ -502,7 +502,7 @@ test('actions cell supports confirm_title, cancelable adasi:ag-grid:action guard
     const previewBtn = prEl.findAll((n) => n.getAttribute('data-ag-preview-trigger') === 'true')[0];
     assert.ok(previewBtn);
     assert.equal(previewBtn.getAttribute('aria-haspopup'), 'dialog');
-    assert.equal(previewBtn.getAttribute('aria-label'), 'Preview Items — REQ/12/2026/001');
+    assert.equal(previewBtn.getAttribute('aria-label'), 'Preview Items: REQ/12/2026/001');
     previewBtn.click();
     const previewEvent = dispatched.find((d) => d.type === 'adasi:ag-grid:preview');
     assert.ok(previewEvent);

@@ -58,4 +58,11 @@ class AnalyticsMathTest extends TestCase
         $this->assertSame(5, AnalyticsMath::heatBucket(15, $thresholds, false));
         $this->assertNull(AnalyticsMath::heatBucket(null, $thresholds, true));
     }
+
+    public function test_a_column_with_one_shared_value_is_not_ranked(): void
+    {
+        $this->assertNull(AnalyticsMath::quintileThresholds([0, 0.0, '0', null]));
+        $this->assertNull(AnalyticsMath::heatBucket(0, AnalyticsMath::quintileThresholds([0, 0, 0]), true));
+        $this->assertNotNull(AnalyticsMath::quintileThresholds([0, 0, 1]));
+    }
 }

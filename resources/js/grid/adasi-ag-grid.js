@@ -19,7 +19,7 @@ import { createAdasiAgDateInputClass } from './adasi-ag-date-input.js';
 import { bindOperatorIconDecorator, bindQbeCommitOnBlur } from './adasi-ag-qbe.js';
 import { createOperatorMenuController } from './adasi-ag-operator-menu.js';
 import {
-    buildColumnDefs, buildColumnDictionaries, buildPinnedTotalsRow, createGridLocaleController,
+    buildColumnDefs, buildColumnDictionaries, createGridLocaleController,
     readExternalFilterBarState, readGridConfig, readGridI18n, stripDefaultPinnedColumns,
     suppressGridHeaderKeyboardEvent, suppressGridTabTrap,
 } from './adasi-ag-columns.js';
@@ -456,7 +456,7 @@ export function createAdasiAgGrid(container, options = {}) {
             }
             : {
                 rowData: Array.isArray(config.initialRows) ? config.initialRows : [],
-                pinnedBottomRowData: buildPinnedTotalsRow(config.initialTotals),
+                pinnedBottomRowData: [],
             }),
         onGridReady: (event) => {
             const readyApi = event?.api || gridApi;

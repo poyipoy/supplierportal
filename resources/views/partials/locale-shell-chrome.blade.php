@@ -8,6 +8,9 @@
     <main class="content-area workspace-stage" id="main-content" data-workspace-stage tabindex="-1">
         @include('partials.workspace-shortcuts-panel', ['isShortcutsInitial' => true])
     </main>
+    @include('partials.shell-right-rail')
+    @include('partials.shell-status-bar')
+    @include('partials.shell-utility-drawer')
     @include('partials.chat-drawer')
     <x-ui.smart-panel />
     <x-ui.image-lightbox />

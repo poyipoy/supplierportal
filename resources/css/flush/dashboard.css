@@ -65,12 +65,19 @@
         content: none;
     }
 
-    html[data-surface="flush"] .ui-infor-figures > .ui-dashboard-layout--flush > [data-dashboard-widget] > :where(.ui-infor-group, .ui-infor-process, .ui-infor-analytics-grid, .ui-infor-overview-stack) {
+    /* The 360 overview pane has its own gutter. Dashboards without it keep the panel padding above. */
+    html[data-surface="flush"] .ui-infor-dashboard-360 .ui-infor-figures > .ui-dashboard-layout--flush > [data-dashboard-widget] > :where(.ui-infor-group, .ui-infor-process, .ui-infor-analytics-grid, .ui-infor-overview-stack) {
         padding: 0;
     }
 
-    html[data-surface="flush"] .ui-infor-figures > .ui-dashboard-layout--flush:not([data-dashboard-editing]) > [data-editor-toolbar] {
+    html[data-surface="flush"] .ui-infor-dashboard-360 .ui-infor-figures > .ui-dashboard-layout--flush:not([data-dashboard-editing]) > [data-editor-toolbar] {
         padding: 0;
+    }
+
+    html[data-surface="flush"] .ui-infor-figures > .ui-dashboard-layout--flush > [data-dashboard-widget] > .ui-infor-meta-strip {
+        border-inline: 0;
+        border-radius: 0;
+        padding-block: .5rem;
     }
 
     html[data-surface="flush"] .ui-infor-queues__pane {

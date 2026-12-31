@@ -66,6 +66,7 @@
                     name="estimated_arrival"
                     :label="__('purchasing.copy.estimated_arrival_944622')"
                     :value="old('estimated_arrival', \App\Support\BusinessTime::today()->addDays(14)->toDateString())"
+                    size="sm"
                     required
                 />
             </div>
@@ -73,7 +74,7 @@
                 <label for="consolidationNotes" class="ui-label">{{ __('purchasing.copy.notes') }}</label>
                 <textarea id="consolidationNotes" name="notes" class="ui-textarea" maxlength="5000">{{ old('notes') }}</textarea>
             </div>
-            <div class="tw:mb-3 tw:p-3 tw:border tw:border-outline-variant tw:rounded-ui-sm tw:bg-surface-container-low">
+            <div class="tw:mb-3 tw:p-3 tw:border tw:border-outline-variant tw:rounded-ui-sm tw:bg-surface-low">
                 <div class="tw:mb-2 tw:max-w-sm">
                     <label for="consolidationPortOfDischarge" class="ui-label tw:font-semibold">
                         {{ __('purchasing.copy.confirm_port_of_discharge_label') }} <span class="tw:text-error">*</span>

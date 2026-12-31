@@ -203,6 +203,31 @@ trait QcInspectionFixtures
         return $inspection->fresh();
     }
 
+    /**
+     * What the entry form posts for this shipment: every material measured as ordered, and OK.
+     *
+     * @param  iterable<PrItem>  $prItems
+     * @return array<string, mixed>
+     */
+    protected function inspectionPayload(Shipment $shipment, iterable $prItems): array
+    {
+        $items = [];
+        foreach ($prItems as $prItem) {
+            $items[] = [
+                'pr_item_id' => $prItem->id,
+                'status' => 'ok',
+                ...array_filter([
+                    'actual_thickness' => $prItem->thickness,
+                    'actual_d_outer' => $prItem->d_outer,
+                    'actual_width' => $prItem->width,
+                    'actual_length' => $prItem->length,
+                ], fn ($value): bool => $value !== null),
+            ];
+        }
+
+        return ['shipment_id' => $shipment->getRouteKey(), 'items' => $items];
+    }
+
     /** @return array<string, mixed> */
     protected function gridConfig(string $html, string $gridId): array
     {

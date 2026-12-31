@@ -33,6 +33,12 @@
                             @endif
                         </th>
                     </tr>
+                    <tr>
+                        <td colspan="4" class="tw:text-start">
+                            <span class="tw:font-semibold">{{ __('qc.record.defect') }}:</span>
+                            {{ \App\Enums\QcDefectType::labelFor($material['defect']) ?? __('qc.record.defect_not_recorded') }}
+                        </td>
+                    </tr>
                     @if($material['note'] !== null)
                         <tr>
                             <td colspan="4" class="tw:text-start">

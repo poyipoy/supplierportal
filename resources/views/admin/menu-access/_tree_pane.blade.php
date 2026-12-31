@@ -6,9 +6,9 @@
 >
     {{-- Loading State --}}
     <div x-show="matrixLoading" x-cloak class="tw:p-6 tw:space-y-3" aria-busy="true">
-        <div class="tw:h-10 tw:w-1/2 tw:rounded-ui-sm tw:bg-surface-container tw:animate-pulse"></div>
+        <div class="ui-skeleton tw:h-10 tw:w-1/2 tw:rounded-ui-sm"></div>
         <template x-for="n in matrixSkeletonRows" :key="n">
-            <div class="tw:h-9 tw:rounded-ui-sm tw:bg-surface-container-low tw:animate-pulse"></div>
+            <div class="ui-skeleton tw:h-9 tw:rounded-ui-sm"></div>
         </template>
     </div>
 
@@ -40,7 +40,6 @@
                     <template x-if="isMatrixRole">
                         <div>
                             <div class="tw:flex tw:items-center tw:gap-2">
-                                <span class="tw:text-primary" x-html="matrixRoleIconMarkup" aria-hidden="true"></span>
                                 <h2 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface" x-text="matrix.label"></h2>
                                 <span class="ui-menu-tree__code" x-text="matrix.profile_key"></span>
                             </div>
@@ -54,14 +53,14 @@
                                 <h2 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface" x-text="matrixUserName"></h2>
                                 <span class="tw:px-2 tw:py-0.5 tw:rounded-ui-xs tw:bg-surface-container tw:text-on-surface tw:text-ui-xs tw:font-semibold" x-text="matrixUserRoleLabel"></span>
                                 <template x-for="sc in matrixUserScopes" :key="sc">
-                                    <span class="tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:bg-secondary-container tw:text-on-secondary-container tw:text-[11px] tw:font-semibold tw:uppercase" x-text="sc"></span>
+                                    <span class="tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:bg-secondary-container tw:text-on-secondary-container tw:text-ui-xs tw:font-semibold" x-text="sc"></span>
                                 </template>
                             </div>
                             <p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant" x-text="matrixUserEmail"></p>
                             <p
                                 x-show="matrixUserIsLegacyAccounting"
                                 x-cloak
-                                class="tw:m-0 tw:mt-1 tw:inline-flex tw:items-center tw:gap-1 tw:text-[11px] tw:font-semibold tw:text-primary"
+                                class="tw:m-0 tw:mt-1 tw:inline-flex tw:items-center tw:gap-1 tw:text-ui-xs tw:font-semibold tw:text-primary"
                             >
                                 <x-ui.icon name="info" size="xs" />
                                 <span>{{ __('menu_access.badges.legacy_accounting_note') }}</span>
@@ -160,10 +159,10 @@
             </div>
 
             {{-- Expand/Collapse & Bulk Actions --}}
-            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
+            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
                 <button
                     type="button"
-                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface-variant tw:hover:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer"
+                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface-variant tw:hover:text-on-surface tw:hover:bg-surface-container tw:text-ui-xs tw:font-semibold tw:cursor-pointer"
                     x-on:click="expandAll"
                 >
                     <x-ui.icon name="chevrons-up-down" size="xs" />
@@ -171,7 +170,7 @@
                 </button>
                 <button
                     type="button"
-                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface-variant tw:hover:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer"
+                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface-variant tw:hover:text-on-surface tw:hover:bg-surface-container tw:text-ui-xs tw:font-semibold tw:cursor-pointer"
                     x-on:click="collapseAll"
                 >
                     <x-ui.icon name="chevrons-down-up" size="xs" />
@@ -181,10 +180,10 @@
                 <span class="ui-menu-access-divider" aria-hidden="true"></span>
 
                 <template x-if="isMatrixRole">
-                    <div class="tw:inline-flex tw:items-center tw:gap-1.5">
+                    <div class="tw:inline-flex tw:items-center tw:gap-2">
                         <button
                             type="button"
-                            class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer"
+                            class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:hover:bg-surface-container tw:text-ui-xs tw:font-semibold tw:cursor-pointer"
                             x-on:click="selectAllRole"
                             data-menu-access-select-all
                         >
@@ -193,7 +192,7 @@
                         </button>
                         <button
                             type="button"
-                            class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer"
+                            class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:hover:bg-surface-container tw:text-ui-xs tw:font-semibold tw:cursor-pointer"
                             x-on:click="clearAllRole"
                             data-menu-access-clear-all
                         >
@@ -206,7 +205,7 @@
                 <template x-if="isMatrixUser">
                     <button
                         type="button"
-                        class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:hover:bg-surface-container tw:text-[11px] tw:font-semibold tw:cursor-pointer tw:disabled:opacity-50 tw:disabled:cursor-not-allowed"
+                        class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:h-7 tw:px-2.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:hover:bg-surface-container tw:text-ui-xs tw:font-semibold tw:cursor-pointer tw:disabled:opacity-50 tw:disabled:cursor-not-allowed"
                         x-on:click="resetUserToRoleDefault"
                         x-bind:disabled="resetUserDisabled"
                         data-menu-access-reset-user
@@ -286,12 +285,6 @@
                             </label>
                         </template>
 
-                        <span
-                            class="tw:inline-flex tw:items-center tw:justify-center tw:text-on-surface-variant tw:shrink-0"
-                            x-html="rowIconMarkup(row)"
-                            aria-hidden="true"
-                        ></span>
-
                         <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5 tw:min-w-0">
                             <span
                                 class="tw:text-ui-xs tw:truncate"
@@ -309,14 +302,14 @@
                             <span
                                 x-show="isRowGroup(row)"
                                 x-cloak
-                                class="tw:text-[11px] tw:text-on-surface-variant ui-tabular-nums"
+                                class="tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums"
                                 x-text="rowCountText(row)"
                             ></span>
 
                             <span
                                 x-show="rowHasDynamicGate(row)"
                                 x-cloak
-                                class="tw:inline-flex tw:items-center tw:gap-1 tw:text-[11px] tw:text-on-surface-variant"
+                                class="tw:inline-flex tw:items-center tw:gap-1 tw:text-ui-xs tw:text-on-surface-variant"
                                 x-bind:title="rowDynamicGateTitle(row)"
                             >
                                 <x-ui.icon name="info" size="xs" />
@@ -333,7 +326,7 @@
                                 <span
                                     x-show="rowHasOverrides(row)"
                                     x-cloak
-                                    class="tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:bg-primary-container tw:text-on-primary-container tw:text-[10px] tw:font-bold ui-tabular-nums"
+                                    class="tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:bg-primary-container tw:text-on-primary-container tw:text-ui-xs tw:font-bold ui-tabular-nums"
                                     x-text="rowOverrideCountText(row)"
                                 ></span>
                                 <button
@@ -357,7 +350,7 @@
                             </div>
                         </template>
 
-                        {{-- Role Mode Leaf Status Chip --}}
+                        {{-- Role mode: the checkbox carries allowed/denied, so only a locked row needs a chip --}}
                         <template x-if="isRowItemRole(row)">
                             <div class="tw:inline-flex tw:items-center tw:gap-1.5">
                                 <span
@@ -367,20 +360,6 @@
                                     title="{{ __('menu_access.aria.locked_hint') }}"
                                 >
                                     <span>{{ __('menu_access.badges.locked') }}</span>
-                                </span>
-                                <span
-                                    x-show="rowIsRoleAllowedChip(row)"
-                                    x-cloak
-                                    class="ui-status-chip ui-status-chip--success"
-                                >
-                                    <span>{{ __('menu_access.badges.role_allow') }}</span>
-                                </span>
-                                <span
-                                    x-show="rowIsRoleDeniedChip(row)"
-                                    x-cloak
-                                    class="ui-status-chip ui-status-chip--neutral"
-                                >
-                                    <span>{{ __('menu_access.badges.role_deny') }}</span>
                                 </span>
                             </div>
                         </template>

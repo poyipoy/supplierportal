@@ -35,7 +35,6 @@
             menu-id="purchasing-local-vendor-menu"
             :title="$vendor->supplier?->company_name ?: $vendor->name"
             :description="__('common.closure.email_tax', ['email' => $vendor->email, 'tax' => $vendor->supplier?->npwp ?? '—'])"
-            :eyebrow="__('finance.copy_review.purchasing')"
             :record-nav="$recordNav ?? null"
         >
             <x-slot:actions>

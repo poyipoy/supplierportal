@@ -50,7 +50,7 @@
 }
 
 :is([data-negotiation-workspace], [data-negotiation-drawer], .neg-drawer-mount, [data-neg-dialog]) .ui-button--sm {
-    min-height: 2rem;
+    min-height: var(--ui-control-height-sm, 2.125rem);
     padding: 0.25rem 0.625rem;
     font-size: var(--ui-font-size-xs);
 }
@@ -389,7 +389,7 @@ html[data-surface="flush"] .ui-record-ws[data-record-fill="true"][data-negotiati
     gap: 0.375rem;
     flex: none;
     font-size: var(--ui-font-size-xs);
-    font-weight: 500;
+    font-weight: 400;
     color: var(--md-on-surface-variant);
     white-space: nowrap;
     cursor: default;
@@ -616,7 +616,7 @@ html[data-surface="flush"] .ui-record-ws[data-record-fill="true"][data-negotiati
     align-items: center;
     padding: 0.25rem 0.875rem;
     border: 1px solid var(--md-outline-variant);
-    border-radius: var(--md-shape-full);
+    border-radius: var(--md-shape-sm);
     background-color: var(--md-surface);
     box-shadow: var(--ui-shadow-1);
     color: var(--md-on-surface-variant);
@@ -753,7 +753,7 @@ html[data-surface="flush"] .ui-record-ws[data-record-fill="true"][data-negotiati
     max-inline-size: min(88%, 38rem);
     padding: 0.3125rem 0.875rem;
     border: 1px solid var(--md-outline-variant);
-    border-radius: var(--md-shape-full);
+    border-radius: var(--md-shape-sm);
     background-color: var(--md-surface-container);
     color: var(--md-on-surface-variant);
     font-size: var(--ui-font-size-xs);
@@ -792,7 +792,7 @@ html[data-surface="flush"] .ui-record-ws[data-record-fill="true"][data-negotiati
     gap: 0.25rem;
     padding: 0.0625rem 0.4375rem;
     border: 1px solid color-mix(in srgb, var(--md-warning) 50%, var(--md-outline-variant));
-    border-radius: var(--md-shape-full);
+    border-radius: var(--md-shape-sm);
     background-color: color-mix(in srgb, var(--md-warning) 14%, var(--md-warning-container));
     color: var(--md-on-warning-container);
     font-size: 0.6875rem;
@@ -1103,8 +1103,6 @@ html[data-surface="flush"] .ui-record-ws[data-record-fill="true"][data-negotiati
     padding: 0.625rem var(--ui-flush-inline, 1rem) 0.5rem;
     font-size: var(--ui-font-size-xs);
     font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
     color: var(--md-on-surface-variant);
     background-color: var(--md-surface);
 }
@@ -1417,7 +1415,7 @@ html[data-surface="flush"] .ui-record-ws[data-record-fill="true"][data-negotiati
     margin: 0;
     padding: 0.125rem 0.625rem;
     border: 1px solid color-mix(in srgb, var(--md-warning) 45%, var(--md-outline-variant));
-    border-radius: var(--md-shape-full);
+    border-radius: var(--md-shape-sm);
     background-color: var(--md-warning-container);
     color: var(--md-on-warning-container);
     font-size: var(--ui-font-size-xs);
@@ -1451,7 +1449,7 @@ html[data-surface="flush"] .ui-record-ws[data-record-fill="true"][data-negotiati
 .neg-composer__status {
     margin: 0;
     font-size: var(--ui-font-size-xs);
-    font-weight: 500;
+    font-weight: 400;
     line-height: 1.35;
     color: var(--md-on-surface-variant);
 }
@@ -1466,7 +1464,7 @@ html[data-surface="flush"] .ui-record-ws[data-record-fill="true"][data-negotiati
     flex-direction: column;
     width: 100%;
     border: 1px solid var(--ui-input-border);
-    border-radius: 1.625rem;
+    border-radius: var(--md-shape-md);
     background-color: var(--md-surface);
     box-shadow: var(--ui-shadow-1);
     overflow: hidden;
@@ -1481,7 +1479,7 @@ html[data-surface="flush"] .ui-record-ws[data-record-fill="true"][data-negotiati
 }
 
 .neg-composer__shell--expanded {
-    border-radius: 1.25rem;
+    border-radius: var(--md-shape-md);
 }
 
 .neg-composer__shell:focus-within {
@@ -1749,7 +1747,7 @@ label.neg-composer__file-trigger:hover:not([aria-disabled="true"]) {
     min-block-size: 2.25rem;
     padding: 0 0.75rem;
     border: 1px solid var(--md-outline-variant);
-    border-radius: var(--md-shape-full);
+    border-radius: var(--md-shape-sm);
     background-color: transparent;
     color: var(--md-on-surface-variant);
     font-family: inherit;
@@ -1949,8 +1947,6 @@ label.neg-composer__file-trigger:hover:not([aria-disabled="true"]) {
     margin: 0;
     font-size: var(--ui-font-size-xs);
     font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
     color: var(--md-on-surface-variant);
 }
 
@@ -2330,10 +2326,6 @@ mark.neg-search-mark {
     .neg-pane-alerts > .ui-alert .ui-button {
         min-height: 2.75rem;
         min-width: 2.75rem;
-    }
-
-    .neg-composer__shell:not(.neg-composer__shell--expanded) {
-        border-radius: 1.75rem;
     }
 
     .neg-composer__textarea {

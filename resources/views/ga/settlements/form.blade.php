@@ -36,7 +36,7 @@
 @endphp
 
 <div class="{{ \App\Support\Ui\Surface::flush() ? 'tw:w-full tw:grid tw:gap-6 tw:pb-20' : 'tw:mx-auto tw:w-full '.($isEntertainment ? 'tw:max-w-6xl' : 'tw:max-w-4xl').' tw:grid tw:gap-6 tw:pb-20' }}">
-    <x-ui.page-header :title="__('ga.settlement.title')" :description="$claim->claim_number.' · '.$claim->typeDisplay()" :eyebrow="__('navigation.claim_vouchers')">
+    <x-ui.page-header :title="__('ga.settlement.title')" :description="$claim->claim_number.' · '.$claim->typeDisplay()">
         <x-slot:status>
             @if($settlement)
                 <x-ui.status-chip :tone="$settlement->statusEnum()->tone()">{{ $settlement->statusEnum()->label() }}</x-ui.status-chip>
@@ -155,7 +155,7 @@
                 <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:grid tw:gap-4" x-show="isShortfall" x-cloak x-bind:disabled="isNotShortfall">
                     <legend class="tw:mb-2 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.settlement.shortfall_section') }}</legend>
                     <div class="tw:grid tw:content-start tw:gap-1.5">
-                        <label for="stl-shortfall-bank" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.settlement.shortfall_account') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
+                        <label for="stl-shortfall-bank" class="ui-label tw:mb-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.settlement.shortfall_account') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
                         <select
                             id="stl-shortfall-bank"
                             name="shortfall_bank_account_id"
@@ -182,7 +182,7 @@
 
             <x-ui.action-bar sticky>
                 <x-slot:left>
-                    <x-ui.button :href="$backUrl" variant="outline" size="md">{{ __('local_invoice.actions.cancel') }}</x-ui.button>
+                    <x-ui.button :href="$backUrl" variant="ghost" size="md">{{ __('local_invoice.actions.cancel') }}</x-ui.button>
                 </x-slot:left>
                 <x-slot:right>
                     <x-ui.button type="submit" name="intent" value="draft" variant="secondary" size="md" formnovalidate>{{ __('ga.drafts.save') }}</x-ui.button>

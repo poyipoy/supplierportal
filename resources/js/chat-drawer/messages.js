@@ -240,7 +240,7 @@ export function createMessageList({ config, chat, panel }) {
         if (hasMore) {
             messagesEl.insertAdjacentHTML('afterbegin', `
                 <div class="tw:flex tw:justify-center tw:py-2" data-chat-older>
-                    <button type="button" class="ui-focus-ring tw:inline-flex tw:h-7 tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-low" data-chat-load-older>
+                    <button type="button" class="ui-button ui-button--outline ui-motion ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container" data-chat-load-older>
                         ${escapeHtml(copy.load_older)}
                     </button>
                 </div>

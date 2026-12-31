@@ -78,7 +78,6 @@
         <x-ui.page-header
             variant="toolbar"
             :title="$department->name"
-            :eyebrow="__('departments.title')"
             :record-nav="$recordNav ?? null"
             menu-id="department-menu"
         >
@@ -209,7 +208,7 @@
                 <form method="POST" action="{{ route($resolvedPrefix.'.members.store', $department) }}" class="tw:flex tw:flex-col tw:sm:flex-row tw:sm:items-end tw:gap-3">
                     @csrf
                     <div class="tw:flex-1 tw:min-w-0">
-                        <label for="add-member-employee-select" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                        <label for="add-member-employee-select" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('departments.fields.employee') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>
                         </label>
                         <x-ui.browse-field

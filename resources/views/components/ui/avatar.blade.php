@@ -2,7 +2,7 @@
 
 @php
     $sizes = [
-        'xs' => 'tw:h-6 tw:w-6 tw:text-[11px]',
+        'xs' => 'tw:h-6 tw:w-6 tw:text-ui-xs',
         'sm' => 'tw:h-8 tw:w-8 tw:text-ui-xs',
         'md' => 'tw:h-10 tw:w-10 tw:text-ui-sm',
         'lg' => 'tw:h-12 tw:w-12 tw:text-ui-base',

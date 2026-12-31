@@ -42,7 +42,7 @@ class QuotationPresentationTest extends TestCase
             ])
             ->assertSee('Supplier Estimate Delivery')
             ->assertSee('Tanjung Perak')
-            ->assertSee('FOB — Free On Board')
+            ->assertSee('FOB (Free On Board)')
             ->assertSee('id="totalOfferedQty"', false)
             ->assertSee('id="totalOfferedKg"', false)
             ->assertSee('id="totalAmount"', false)

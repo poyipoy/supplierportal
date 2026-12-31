@@ -6,14 +6,9 @@
 <div @class(['tw:grid', 'tw:gap-4' => ! \App\Support\Ui\Surface::flush()])>
     <x-ui.infor-session-bar
         :title="__('purchasing.copy.purchasing_dashboard')"
-        :eyebrow="__('purchasing.copy.operations_overview')"
         :description="__('dashboard.infor.purchasing.description')"
     >
         <x-slot:actions>
-            <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-open="#kursModal">
-                <x-ui.icon name="square-pen" size="sm" />
-                <span>{{ __('purchasing.copy.update_rate') }}</span>
-            </x-ui.button>
             <x-ui.button :href="\App\Support\PurchasingNavigation::toRoute('purchasing.requisitions.create')" size="sm">
                 <x-ui.icon name="plus-circle" size="sm" />
                 <span>{{ __('purchasing.copy.create_requisition') }}</span>

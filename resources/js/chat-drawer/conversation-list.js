@@ -26,10 +26,12 @@ export function createConversationList({ config, onOpen }) {
             ? `<span class="tw:inline-flex tw:items-center tw:text-on-surface-variant" title="${escapeHtml(window.AdasiI18n.t('js.chat.muted_help'))}">${icons.muted}</span>`
             : '';
         const unread = conversation.unread_count > 0
-            ? `<span class="tw:inline-flex tw:min-w-5 tw:items-center tw:justify-center tw:rounded-full tw:bg-error tw:px-1.5 tw:text-ui-xs tw:font-semibold tw:text-error-foreground">${escapeHtml(conversation.unread_count)}</span>`
+            ? `<span class="tw:inline-flex tw:min-w-5 tw:items-center tw:justify-center tw:rounded-ui-sm tw:bg-badge-danger tw:px-1.5 tw:text-ui-xs tw:font-semibold tw:text-badge-danger-foreground">${escapeHtml(conversation.unread_count)}</span>`
             : '';
-        const sla = conversation.sla
-            ? `<span class="${chipClass(conversation.sla.class)}">${escapeHtml(conversation.sla.label || '')}</span>`
+        // The SLA often repeats the status; one chip is enough then (same rule as ConversationGridBuilder).
+        const status = conversation.status_label || copy.active;
+        const sla = conversation.sla?.label && conversation.sla.label !== status
+            ? `<span class="${chipClass(conversation.sla.class)}">${escapeHtml(conversation.sla.label)}</span>`
             : '';
 
         return `
@@ -44,12 +46,9 @@ export function createConversationList({ config, onOpen }) {
                             </div>
                             ${unread}
                         </div>
-                        <div class="tw:flex tw:items-center tw:gap-2 tw:mb-1">
-                            <span class="${chipClass(conversation.context_type === 'PR' ? 'primary' : 'success')}">${escapeHtml(conversation.context_type)}</span>
-                            <small class="tw:text-on-surface-variant tw:truncate">${escapeHtml(conversation.context_label)}</small>
-                        </div>
+                        <div class="tw:text-ui-xs tw:text-on-surface-variant tw:truncate tw:mb-1">${escapeHtml(conversation.context_label)}</div>
                         <div class="tw:flex tw:flex-wrap tw:gap-1 tw:mb-1">
-                            <span class="${chipClass(conversation.status_badge_class)}">${escapeHtml(conversation.status_label || copy.active)}</span>
+                            <span class="${chipClass(conversation.status_badge_class)}">${escapeHtml(status)}</span>
                             ${sla}
                         </div>
                         <div class="tw:text-ui-xs tw:text-on-surface-variant tw:truncate">${escapeHtml(conversation.latest_preview)}</div>

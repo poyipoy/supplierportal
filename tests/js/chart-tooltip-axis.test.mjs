@@ -22,7 +22,7 @@ globalThis.MutationObserver ??= class {
 
 const { register: registerScorecard } = await import('../../resources/js/charts/renderers/scorecard.js');
 const { register: registerOperations } = await import('../../resources/js/charts/renderers/operations.js');
-const { a11yPlugin } = await import('../../resources/js/chart-theme.js');
+const { a11yPlugin, describeChart, formatChartNumber } = await import('../../resources/js/chart-theme.js');
 
 function createMockElement() {
     return {
@@ -183,6 +183,10 @@ test('all other horizontal bar renderers in scorecard and operations bind intera
             data: { top_ng_suppliers: [{ name: 'A', ng_qty: 10, good_qty: 90, defect_rate_pct: 10, inspection_count: 2 }] },
             meta: {},
         })],
+        ['operations-qc-defect-types', await capture(opsMap.get('operations-qc-defect-types'), {
+            data: { defect_types: [{ code: 'rust', label: 'Rust', ng_qty: 5, material_count: 1, share_pct: 100 }] },
+            meta: {},
+        })],
         ['operations-finance-leadtime', await capture(opsMap.get('operations-finance-leadtime'), {
             data: { verification_lead_time: [{ label: 'Cashier', sample_n: 5, avg_days: 3, min_days: 1, max_days: 5 }] },
             meta: {},
@@ -194,6 +198,51 @@ test('all other horizontal bar renderers in scorecard and operations bind intera
         assert.equal(cfg.options.interaction?.axis, 'y', `${name} must set interaction.axis = 'y'`);
         assert.deepEqual(hitTestHorizontalBars(cfg.options.interaction, { x: 650, y: 168 }), [4], `${name} must resolve hovered Y row`);
     }
+});
+
+test('NG units by defect type keep the order of the server, one colour, and say how much of the NG they cover', async () => {
+    const renderers = new Map();
+    registerOperations((kind, fn) => renderers.set(kind, fn));
+    const scope = createMockElement();
+    const frameEl = { ...createMockElement(), querySelector: (selector) => (selector === '[data-adasi-chart-scope]' ? scope : null) };
+    let config = null;
+    class MockChart { constructor(_canvas, chartConfig) { config = chartConfig; } }
+    const draw = (payload) => renderers.get('operations-qc-defect-types')({
+        frameEl, canvas: createMockElement(), Chart: MockChart, payload, kit: mockKit,
+    });
+
+    const drawn = await draw({
+        data: {
+            defect_types: [
+                { code: 'hardness_composition', label: 'Hardness or composition', ng_qty: 7, material_count: 2, share_pct: 58.33 },
+                { code: 'rust', label: 'Rust', ng_qty: 5, material_count: 1, share_pct: 41.67 },
+            ],
+        },
+        meta: { scope: { total_ng_qty: 18, typed_ng_qty: 12 } },
+    });
+
+    assert.deepEqual(config.data.labels, ['Hardness or composition', 'Rust']);
+    assert.deepEqual(config.data.datasets.map((set) => set.data), [[7, 5]]);
+    assert.equal(Array.isArray(config.data.datasets[0].backgroundColor), false, 'the length of the bar ranks the types, not a second colour');
+    const { title, label } = config.options.plugins.tooltip.callbacks;
+    assert.equal(title([{ dataIndex: 0 }]), 'Hardness or composition');
+    assert.deepEqual(label({ dataIndex: 0 }), [`NG Qty: 7 (${formatChartNumber(58.33)}%)`, 'NG Materials: 2']);
+    assert.equal(describeChart({ config, data: config.data }), 'Total 12. Largest: Hardness or composition 7 (58%).');
+    assert.equal(scope.textContent, 'Covers 12 of 18 NG units');
+    assert.deepEqual(drawn.csvData().columns, ['Defect Type', 'NG Qty', 'NG Materials', 'Share %']);
+    assert.deepEqual(drawn.csvData().rows, [['Hardness or composition', 7, 2, 58.33], ['Rust', 5, 1, 41.67]]);
+
+    // On a phone the axis has too little room for a long name: two lines, not a name without its start.
+    const axisLabel = (label, width) => config.options.scales.y.ticks.callback.call({ chart: { width }, getLabelForValue: () => label }, 0);
+    assert.equal(axisLabel('Hardness or composition', 1088), 'Hardness or composition');
+    assert.deepEqual(axisLabel('Hardness or composition', 326), ['Hardness or', 'composition']);
+    assert.deepEqual(axisLabel('Bengkok atau tidak rata', 256), ['Bengkok atau', 'tidak rata']);
+    assert.equal(axisLabel('Karat', 256), 'Karat');
+
+    // A payload cached before this chart existed has no list yet.
+    assert.deepEqual(await draw({ data: {}, meta: {} }), { empty: true });
+    assert.deepEqual(await draw({ data: { defect_types: [] }, meta: { scope: { total_ng_qty: 6, typed_ng_qty: 0 } } }), { empty: true });
+    assert.equal(scope.textContent, 'Covers 0 of 6 NG units');
 });
 
 test('a11yPlugin.beforeInit defaults axis to y on horizontal charts when omitted', () => {

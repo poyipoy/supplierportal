@@ -25,7 +25,7 @@
                         <x-ui.infor-figure-tile
                             :value="$count($checkCount)"
                             :label="$check['label']"
-                            :detail="$checkCount > 0 ? trans_choice('purchasing.summary.pending_count', $checkCount, ['count' => $checkCount]) : __('purchasing.copy.0_safe')"
+                            :detail="$check['description']"
                             :href="$check['url']"
                             :primary="$firstUrgentIndex === $idx"
                             :tone="$tileTone"
@@ -37,7 +37,7 @@
                 <div class="ui-infor-meta-strip" aria-label="{{ __('purchasing.copy.exchange_rate_benchmark') }}">
                     <div class="ui-infor-meta-strip__items">
                         <span class="ui-infor-meta-strip__key">{{ __('dashboard.infor.purchasing.group_fx') }}:</span>
-                        @foreach(\App\Models\ExchangeRate::CURRENCIES as $currency)
+                        @foreach(array_diff(\App\Models\ExchangeRate::CURRENCIES, ['IDR']) as $currency)
                             @php $rate = $latestRates[$currency] ?? null; @endphp
                             <span class="ui-infor-meta-strip__item ui-tabular-nums">
                                 <span class="ui-infor-meta-strip__key">{{ $currency }}</span>
@@ -77,13 +77,11 @@
                 <x-ui.infor-figure-tile
                     :value="$count((int) $poBerjalan)"
                     :label="__('purchasing.copy.active_purchase_orders')"
-                    tone="info"
                     :href="route('purchasing.purchase-orders.index', ['status' => 'active'])"
                 />
                 <x-ui.infor-figure-tile
                     :value="$count((int) $materialMingguIni)"
                     :label="__('purchasing.copy.arriving_this_week')"
-                    :tone="$materialMingguIni > 0 ? 'info' : 'neutral'"
                     :href="route('purchasing.purchase-orders.index', ['status' => 'active', 'arrival' => 'this_week'])"
                 />
             </x-ui.infor-figure-group>

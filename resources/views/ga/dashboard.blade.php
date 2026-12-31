@@ -11,13 +11,8 @@
     <x-ui.infor-session-bar
         :title="__('ga.dashboard.title')"
         :description="__('dashboard.infor.ga.description')"
-        :eyebrow="__('ga.review.internal')"
     >
         <x-slot:actions>
-            <x-ui.button :href="route('ga.employees.index')" variant="outline" size="sm">
-                <x-ui.icon name="users" size="sm" />
-                <span>{{ __('navigation.employee_master') }}</span>
-            </x-ui.button>
             <x-ui.button :href="route('ga.payment-vouchers.create')" variant="primary" size="sm">
                 <x-ui.icon name="plus" size="sm" />
                 <span>{{ __('payment_voucher.actions.new') }}</span>
@@ -37,13 +32,11 @@
                     <x-ui.infor-figure-tile
                         :value="$count((int) ($kpis['total_employees'] ?? 0))"
                         :label="__('ga.dashboard.total_employees')"
-                        tone="info"
                         :href="route('ga.employees.index')"
                     />
                     <x-ui.infor-figure-tile
                         :value="$count((int) ($kpis['active_employees'] ?? 0))"
                         :label="__('ga.dashboard.active_employees')"
-                        tone="success"
                         :href="route('ga.employees.index', ['status' => 'active'])"
                     />
                     <x-ui.infor-figure-tile

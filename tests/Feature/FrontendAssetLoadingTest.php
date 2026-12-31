@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Support\Ui\PageTitle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\File;
@@ -83,11 +84,10 @@ class FrontendAssetLoadingTest extends TestCase
         request()->attributes->set('ui.auth_splash_bootstrap_available', true);
         $html = Blade::render('<x-ui.auth-splash />');
         $this->assertTrue(request()->attributes->get('ui.auth_splash_rendered'));
-        $this->assertStringContainsString('<picture class="auth-splash__picture">', $html);
+        $this->assertStringContainsString('<picture class="auth-splash__picture auth-splash__picture--frames">', $html);
         $this->assertStringContainsString('media="(prefers-reduced-motion: reduce)"', $html);
         $this->assertStringContainsString('data-auth-splash-media', $html);
-        $this->assertStringContainsString('logo-adasi.webp', $html);
-        $this->assertStringContainsString('logo-adasi.gif', $html);
+        $this->assertStringContainsString('logo-adasi-frames.webp', $html);
         $this->assertStringContainsString('logo-adasi-wordmark.png', $html);
         $this->assertStringContainsString('decoding="async"', $html);
         $this->assertStringContainsString('fetchpriority="low"', $html);
@@ -101,6 +101,13 @@ class FrontendAssetLoadingTest extends TestCase
         $this->assertStringNotContainsString('private-marker-id', $html);
         $this->assertStringNotContainsString('/private/intended-page', $html);
 
+        // Only the logo that crosses from the login page to the portal needs the frame sheet.
+        request()->attributes->set('ui.auth_splash', ['reason' => 'post-logout']);
+        $html = Blade::render('<x-ui.auth-splash />');
+        $this->assertStringContainsString('<picture class="auth-splash__picture">', $html);
+        $this->assertStringContainsString('logo-adasi.webp', $html);
+        $this->assertStringContainsString('logo-adasi.gif', $html);
+
         request()->attributes->remove('ui.auth_splash_rendered');
         $this->assertStringNotContainsString('data-auth-splash', Blade::render('<x-ui.auth-splash :error="true" />'));
         $this->assertFalse(request()->attributes->get('ui.auth_splash_rendered', false));
@@ -110,6 +117,7 @@ class FrontendAssetLoadingTest extends TestCase
     {
         $this->assertFileExists(public_path('assets/images/logo-adasi.webp'));
         $this->assertFileExists(public_path('assets/images/logo-adasi.gif'));
+        $this->assertFileExists(public_path('assets/images/logo-adasi-frames.webp'));
         $this->assertFileExists(public_path('assets/images/logo-adasi-wordmark.png'));
         $this->assertFileExists(public_path('assets/images/adasi-login-bg.avif'));
         $this->assertFileExists(public_path('assets/images/adasi-login-bg.webp'));
@@ -411,6 +419,15 @@ class FrontendAssetLoadingTest extends TestCase
         ]);
         $this->assertStringContainsString('<title>Purchase Orders &amp; Invoices – ADASI Supplier Portal</title>', $namedHtml);
 
+        foreach (['Purchase Orders - ADASI', 'Purchase Orders | ADASI Portal', 'Purchase Orders - Portal ADASI', 'Purchase Orders - ADASI Supplier Portal'] as $suffixed) {
+            foreach ([false => 'Purchase Orders – ADASI Supplier Portal', true => 'Purchase Orders'] as $embed => $expected) {
+                $this->assertStringContainsString("<title>{$expected}</title>", Blade::render("@extends('layouts.app')\n@section('title', '{$suffixed}')", [
+                    'isWorkspaceEmbed' => (bool) $embed,
+                    'isWorkspaceShell' => false,
+                ]));
+            }
+        }
+
         $embedHtml = Blade::render("@extends('layouts.app')\n@section('title', 'Purchase Orders & Invoices')", [
             'isWorkspaceEmbed' => true,
             'isWorkspaceShell' => false,
@@ -422,5 +439,12 @@ class FrontendAssetLoadingTest extends TestCase
             'initialTitle' => 'Shipments & Logistics',
         ])->render();
         $this->assertStringContainsString('<title>Shipments &amp; Logistics – ADASI Supplier Portal</title>', $shellHtml);
+    }
+
+    public function test_each_public_page_names_itself_in_the_browser_tab(): void
+    {
+        $this->get(route('login'))->assertOk()->assertSee('<title>ADASI Supplier Portal - Sign In</title>', false);
+        $this->get(route('supplier.register'))->assertOk()->assertSee('<title>Supplier Registration – ADASI Supplier Portal</title>', false);
+        $this->get(route('supplier.registration.access-form'))->assertOk()->assertSee('<title>'.e(PageTitle::document(__('registration.access_title'))).'</title>', false);
     }
 }

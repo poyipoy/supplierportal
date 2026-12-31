@@ -25,7 +25,6 @@
         data-environment-tone="{{ $envTag['tone'] }}"
         data-locale-ignore
     >
-        <span class="tw:h-1.5 tw:w-1.5 tw:rounded-full tw:bg-current" aria-hidden="true"></span>
         <span>{{ $envTag['code'] }}</span>
     </span>
 @endif

@@ -144,18 +144,16 @@
                 aria-label="{{ __('navigation.current_portal', ['portal' => $currentLabel ?: __('navigation.portal')]) }}"
             >
                 <span class="sidebar-portal-switcher-icon" aria-hidden="true">
-                    <span class="sidebar-portal-switcher-icon-badge tw:w-6 tw:h-6 tw:rounded-sm tw:bg-primary/10 tw:text-primary tw:flex tw:items-center tw:justify-center tw:shrink-0">
-                        <x-ui.icon :name="$currentIcon" size="sm" />
-                    </span>
+                    <x-ui.icon :name="$currentIcon" size="sm" />
                 </span>
                 <span class="sidebar-portal-switcher-label sidebar-type-text" style="--sidebar-type-steps: {{ $typingSteps }};">{{ $currentLabel ?: __('navigation.portal') }}</span>
                 <span class="sidebar-portal-switcher-chevron" aria-hidden="true">
                     <x-ui.icon name="chevron-down" size="xs" />
                 </span>
             </button>
-            <div id="sidebarPortalSwitcherPopover" popover="auto" data-ui-dropdown-menu class="dropdown-menu dropdown-menu-start tw:shadow-xl tw:border tw:border-outline-variant tw:rounded-xl tw:p-1.5 tw:min-w-[min(270px,calc(100vw-1rem))] tw:max-w-[calc(100vw-1rem)] tw:bg-surface" aria-labelledby="portalContextSwitcherDropdown">
+            <div id="sidebarPortalSwitcherPopover" popover="auto" data-ui-dropdown-menu class="dropdown-menu dropdown-menu-start tw:p-1.5 tw:min-w-[min(270px,calc(100vw-1rem))] tw:max-w-[calc(100vw-1rem)]" aria-labelledby="portalContextSwitcherDropdown">
                 <div class="tw:px-2.5 tw:pt-1.5 tw:pb-2 tw:flex tw:items-center tw:justify-between">
-                    <span class="tw:text-ui-xs tw:font-bold tw:text-on-surface-variant tw:uppercase tw:tracking-wider">{{ __('navigation.choose_portal') }}</span>
+                    <span class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('navigation.choose_portal') }}</span>
                     <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('navigation.dual_scope') }}</span>
                 </div>
                 <div class="tw:space-y-1">
@@ -165,21 +163,17 @@
                         <input type="hidden" name="context" value="local">
                         <button
                             type="submit"
-                            class="dropdown-item tw:w-full tw:flex tw:items-center tw:justify-between tw:gap-3 tw:p-2.5 tw:rounded-lg tw:transition-colors tw:text-start {{ $currentScope === 'local' ? 'tw:bg-primary/10 tw:border tw:border-primary/20' : 'tw:bg-transparent tw:hover:bg-surface-container tw:border tw:border-transparent' }}"
+                            class="dropdown-item tw:w-full tw:flex tw:items-center tw:justify-between tw:gap-3 tw:p-2.5 tw:rounded-ui-sm tw:text-start {{ $currentScope === 'local' ? 'tw:bg-primary-container tw:text-on-primary-container tw:border tw:border-primary' : 'tw:bg-transparent tw:hover:bg-surface-container tw:border tw:border-transparent' }}"
                         >
                             <div class="tw:flex tw:items-center tw:gap-3">
-                                <span class="tw:w-8 tw:h-8 tw:rounded-lg tw:flex tw:items-center tw:justify-center tw:shrink-0 {{ $currentScope === 'local' ? 'tw:bg-primary tw:text-on-primary tw:shadow-xs' : 'tw:bg-surface-container-high tw:text-on-surface-variant' }}">
-                                    <x-ui.icon name="receipt-text" size="sm" />
-                                </span>
+                                <x-ui.icon name="receipt-text" size="sm" class="tw:shrink-0 {{ $currentScope === 'local' ? 'tw:text-on-primary-container' : 'tw:text-on-surface-variant' }}" />
                                 <div class="tw:flex tw:flex-col">
-                                    <span class="tw:font-semibold tw:text-ui-sm {{ $currentScope === 'local' ? 'tw:text-primary' : 'tw:text-on-surface' }}">{{ __('navigation.local_supplier') }}</span>
-                                    <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('navigation.local_summary') }}</span>
+                                    <span class="tw:font-semibold tw:text-ui-sm {{ $currentScope === 'local' ? 'tw:text-on-primary-container' : 'tw:text-on-surface' }}">{{ __('navigation.local_supplier') }}</span>
+                                    <span class="tw:text-ui-xs {{ $currentScope === 'local' ? 'tw:text-on-primary-container' : 'tw:text-on-surface-variant' }}">{{ __('navigation.local_summary') }}</span>
                                 </div>
                             </div>
                             @if($currentScope === 'local')
-                                <span class="tw:w-5 tw:h-5 tw:rounded-full tw:bg-primary tw:text-on-primary tw:flex tw:items-center tw:justify-center tw:shrink-0 tw:shadow-ui-1">
-                                    <x-ui.icon name="check" size="xs" />
-                                </span>
+                                <x-ui.icon name="check" size="sm" class="tw:shrink-0 tw:text-on-primary-container" />
                             @endif
                         </button>
                     </form>
@@ -190,21 +184,17 @@
                         <input type="hidden" name="context" value="import">
                         <button
                             type="submit"
-                            class="dropdown-item tw:w-full tw:flex tw:items-center tw:justify-between tw:gap-3 tw:p-2.5 tw:rounded-lg tw:transition-colors tw:text-start {{ $currentScope === 'import' ? 'tw:bg-primary/10 tw:border tw:border-primary/20' : 'tw:bg-transparent tw:hover:bg-surface-container tw:border tw:border-transparent' }}"
+                            class="dropdown-item tw:w-full tw:flex tw:items-center tw:justify-between tw:gap-3 tw:p-2.5 tw:rounded-ui-sm tw:text-start {{ $currentScope === 'import' ? 'tw:bg-primary-container tw:text-on-primary-container tw:border tw:border-primary' : 'tw:bg-transparent tw:hover:bg-surface-container tw:border tw:border-transparent' }}"
                         >
                             <div class="tw:flex tw:items-center tw:gap-3">
-                                <span class="tw:w-8 tw:h-8 tw:rounded-lg tw:flex tw:items-center tw:justify-center tw:shrink-0 {{ $currentScope === 'import' ? 'tw:bg-primary tw:text-on-primary tw:shadow-xs' : 'tw:bg-surface-container-high tw:text-on-surface-variant' }}">
-                                    <x-ui.icon name="globe" size="sm" />
-                                </span>
+                                <x-ui.icon name="globe" size="sm" class="tw:shrink-0 {{ $currentScope === 'import' ? 'tw:text-on-primary-container' : 'tw:text-on-surface-variant' }}" />
                                 <div class="tw:flex tw:flex-col">
-                                    <span class="tw:font-semibold tw:text-ui-sm {{ $currentScope === 'import' ? 'tw:text-primary' : 'tw:text-on-surface' }}">{{ __('navigation.material_procurement') }}</span>
-                                    <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('navigation.import_summary') }}</span>
+                                    <span class="tw:font-semibold tw:text-ui-sm {{ $currentScope === 'import' ? 'tw:text-on-primary-container' : 'tw:text-on-surface' }}">{{ __('navigation.material_procurement') }}</span>
+                                    <span class="tw:text-ui-xs {{ $currentScope === 'import' ? 'tw:text-on-primary-container' : 'tw:text-on-surface-variant' }}">{{ __('navigation.import_summary') }}</span>
                                 </div>
                             </div>
                             @if($currentScope === 'import')
-                                <span class="tw:w-5 tw:h-5 tw:rounded-full tw:bg-primary tw:text-on-primary tw:flex tw:items-center tw:justify-center tw:shrink-0 tw:shadow-ui-1">
-                                    <x-ui.icon name="check" size="xs" />
-                                </span>
+                                <x-ui.icon name="check" size="sm" class="tw:shrink-0 tw:text-on-primary-container" />
                             @endif
                         </button>
                     </form>

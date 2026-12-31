@@ -408,7 +408,6 @@ export function createRecordsController({
         api()?.setGridOption?.('rowData', rows);
         state.from = rows.length ? state.offset + 1 : 0;
         state.to = state.offset + rows.length;
-        summaryEl()?.replaceChildren?.(doc.createTextNode(windowText(state.offset)));
         onWindowRowsApplied?.();
         sync();
         schedulePatch();
@@ -537,7 +536,7 @@ export function createRecordsController({
         const ratio = Math.min(1, Math.max(0, (clientY - rect.top - (thumbSize / 2)) / span));
         return Math.round(ratio * maxOffset());
     };
-    const showSummary = (offset) => summaryEl()?.replaceChildren?.(doc.createTextNode(windowText(offset)));
+    const showSummary = () => {};
     listen(track, 'pointerdown', (event) => {
         if (event.button !== 0) return;
         event.preventDefault();

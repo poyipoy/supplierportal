@@ -56,6 +56,8 @@ const STRINGS = {
     series_value: ':series :value',
     no_value: 'no data',
     summary_series: ':series: highest :max (:max_label), lowest :min (:min_label), latest :last (:last_label).',
+    summary_category: ':series: highest :max (:max_label), lowest :min (:min_label).',
+    summary_flat: ':series: :value for every item.',
     summary_single: ':series: :value (:label).',
     summary_distribution: 'Total :total. Largest: :label :value (:percent).',
     summary_empty: 'No data to display.',
@@ -767,6 +769,9 @@ function distributionSummary(chart, datasetIndex) {
     });
 }
 
+/** Horizontal bars compare named items (suppliers, KPIs). They have no time order, so no "latest" value. */
+const isRanking = (chart) => a11yOptions(chart).summary === 'category' || chart.options?.indexAxis === 'y';
+
 /** Text summary of what the chart shows, from the chart's own data (never from the tooltip). */
 export function describeChart(chart) {
     const visible = visibleDatasets(chart);
@@ -782,9 +787,12 @@ export function describeChart(chart) {
         }
         const max = points.reduce((a, b) => (b.value > a.value ? b : a));
         const min = points.reduce((a, b) => (b.value < a.value ? b : a));
+        if (max.value === min.value) {
+            return chartText('summary_flat', { series: name, value: formatValue(chart, datasetIndex, max.index) });
+        }
         const last = points[points.length - 1];
 
-        return chartText('summary_series', {
+        return chartText(isRanking(chart) ? 'summary_category' : 'summary_series', {
             series: name,
             max: formatValue(chart, datasetIndex, max.index),
             max_label: labelFor(chart, datasetIndex, max.index),

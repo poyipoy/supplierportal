@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\MenuAccess\MenuAccessService;
 use App\Services\QuickAccessService;
 use App\Services\UserPreferenceService;
+use App\Support\Ui\PageTitle;
 use Illuminate\Http\Request;
 use Illuminate\Routing\CompiledRouteCollection;
 use Illuminate\Routing\Route;
@@ -475,10 +476,9 @@ class WorkspaceShell
     public static function extractPageTitle(string $html, string $fallback = 'ADASI Portal'): string
     {
         if (preg_match('/<title[^>]*>(.*?)<\/title>/is', $html, $matches)) {
-            $raw = html_entity_decode(trim(strip_tags($matches[1])), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            $clean = preg_replace('/\s+-\s+ADASI(?:\s+Supplier)?\s+Portal$/i', '', $raw);
-            if (is_string($clean) && trim($clean) !== '') {
-                return trim($clean);
+            $name = PageTitle::name(strip_tags($matches[1]));
+            if ($name !== '') {
+                return $name;
             }
         }
 

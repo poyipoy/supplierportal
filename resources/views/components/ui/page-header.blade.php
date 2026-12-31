@@ -19,6 +19,8 @@
         ? __('navigation.record_nav.position', ['position' => $navPosition, 'total' => $navTotal])
         : '';
 
+    // `eyebrow` is the parent record of a line page (PO number, supplier name). It is not a category
+    // label: the menu, the breadcrumb and the session tab already name the module.
     // Flush surface: a compact LN-style session band (one line: eyebrow, the single <h1>, status,
     // record navigation, actions; description and meta on an optional xs second line). The card
     // branch keeps today's classes. Breadcrumbs are hidden only inside the workspace shell, where
@@ -132,12 +134,12 @@
         @endif
 
         @if($eyebrow && ! $isSessionBand)
-            <p class="tw:m-0 tw:mb-1 tw:text-ui-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-primary">{{ $eyebrow }}</p>
+            <p class="tw:m-0 tw:mb-1 tw:text-ui-sm tw:text-on-surface-variant">{{ $eyebrow }}</p>
         @endif
 
         <div class="{{ $titleRowClass }}">
             @if($eyebrow && $isSessionBand)
-                <span class="ui-session-band__eyebrow tw:text-ui-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">{{ $eyebrow }}</span>
+                <span class="ui-session-band__eyebrow tw:text-ui-sm tw:text-on-surface-variant">{{ $eyebrow }}</span>
             @endif
             <h1 class="{{ $headingClass }}">{{ $title }}</h1>
             @isset($status)

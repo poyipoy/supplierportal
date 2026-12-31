@@ -189,6 +189,7 @@ class QcInspectionSubmissionService
                     'shipment_item_id' => $shipmentItemId,
                     'pr_item_id' => $itemData['pr_item_id'],
                     'status' => $itemData['status'],
+                    'defect_code' => $itemData['status'] === 'ng' ? $itemData['defect_code'] : null,
                     'good_qty' => $goodQty,
                     'ng_qty' => $ngQty,
                     'notes' => $itemData['notes'] ?? null,

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\QcDefectType;
 use App\Support\NumberFormat;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,6 +23,7 @@ class QcItem extends Model
         'actual_length',
         'actual_weight',
         'status',
+        'defect_code',
         'good_qty',
         'ng_qty',
         'notes',
@@ -39,6 +41,14 @@ class QcItem extends Model
             'good_qty' => 'integer',
             'ng_qty' => 'integer',
         ];
+    }
+
+    /** The defect type for the reader: null for an OK material, "Not recorded" for an inspection older than the types. */
+    public function defectLabel(): ?string
+    {
+        return $this->status === 'ng'
+            ? QcDefectType::labelFor($this->defect_code) ?? __('qc.record.defect_not_recorded')
+            : null;
     }
 
     /**
@@ -108,6 +118,7 @@ class QcItem extends Model
         return $this->belongsTo(ShipmentItem::class, 'shipment_item_id');
     }
 
+    /** @return BelongsTo<PrItem, $this> */
     public function prItem(): BelongsTo
     {
         return $this->belongsTo(PrItem::class, 'pr_item_id');

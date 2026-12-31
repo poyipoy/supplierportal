@@ -2,8 +2,6 @@
 
 return [
     'title' => 'Negosiasi: :context',
-    'eyebrow_pr' => 'Ruang Negosiasi RFQ',
-    'eyebrow_po' => 'Percakapan Purchase Order',
     'summary_fallback' => 'Percakapan komersial dan riwayat dokumen aktif.',
     'back_to_list' => 'Kembali ke Daftar Percakapan',
     'tabs_label' => 'Bagian ruang negosiasi',

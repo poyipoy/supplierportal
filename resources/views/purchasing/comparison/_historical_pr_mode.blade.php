@@ -216,14 +216,16 @@
 @if($qh['chart_item'] !== null)
     <section class="tw:grid tw:gap-3 tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:p-4" aria-labelledby="historicalPrChartTitle">
         <div class="tw:flex tw:flex-wrap tw:items-end tw:justify-between tw:gap-3">
-            <div class="tw:grid tw:gap-1 tw:min-w-64">
+            <div class="tw:grid tw:gap-2 tw:min-w-64">
                 <h2 id="historicalPrChartTitle" class="tw:m-0 tw:text-ui-base tw:font-semibold tw:text-on-surface">{{ __('purchasing.quotation_history.chart_title') }}</h2>
-                <label for="historicalPrChartItemDisplay" class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('purchasing.quotation_history.chart_item') }}</label>
-                @include('purchasing.comparison._pr_item_zoom', [
-                    'prHash' => $qh['pr']['hash'],
-                    'value' => $qh['chart_item']['hash'],
-                    'label' => $qh['chart_item']['label'],
-                ])
+                <div class="tw:grid tw:gap-1.5">
+                    <label for="historicalPrChartItemDisplay" class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('purchasing.quotation_history.chart_item') }}</label>
+                    @include('purchasing.comparison._pr_item_zoom', [
+                        'prHash' => $qh['pr']['hash'],
+                        'value' => $qh['chart_item']['hash'],
+                        'label' => $qh['chart_item']['label'],
+                    ])
+                </div>
             </div>
             <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
             @if(($companyReferenceBenchmark ?? null) !== null)
@@ -261,8 +263,8 @@
     <div id="historicalDrawerBody" aria-live="polite" aria-busy="false"></div>
     {{-- Static classes the drawer script assigns (literal so the Tailwind scanner sees them). --}}
     <template id="historicalDrawerClasses"
-              data-toggle="ui-focus-ring tw:inline-flex tw:min-h-9 tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:px-3 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:hover:bg-surface-container tw:aria-pressed:border-primary tw:aria-pressed:bg-primary-container tw:aria-pressed:text-on-primary-container"
-              data-row-selected="tw:bg-primary-container/40"
+              data-toggle="ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-3 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:hover:bg-surface-container tw:aria-pressed:border-primary tw:aria-pressed:bg-primary-container tw:aria-pressed:text-on-primary-container"
+              data-row-selected="tw:bg-primary-container"
               data-up="tw:text-error"
               data-down="tw:text-success"></template>
 </x-ui.dialog>

@@ -2,6 +2,7 @@
 
 namespace App\Services\Analytics;
 
+use App\Enums\QcDefectType;
 use App\Support\Analytics\AnalyticsCacheVersion;
 use App\Support\Analytics\ChartPayload;
 use App\Support\BusinessTime;
@@ -12,7 +13,7 @@ class QcAnalyticsService
     private const TREND_MONTHS = 6;
 
     /**
-     * C9b: Monthly QC Defect-Rate % (WIB buckets, 0-safe) + Top-10 NG Suppliers/Materials.
+     * C9b: Monthly QC Defect-Rate % (WIB buckets, 0-safe) + Top-10 NG Suppliers/Materials + NG pieces per defect type.
      * Strictly internal QC role only.
      *
      * @return array<string,mixed>
@@ -112,6 +113,33 @@ class QcAnalyticsService
             ->values()
             ->all();
 
+        // NG pieces per defect type. Pieces without a recorded type stay in total_ng_qty only, so the gap is visible.
+        $typeRows = DB::table('qc_items as qci')
+            ->join('qc_inspections as qi_hdr', 'qi_hdr.id', '=', 'qci.inspection_id')
+            ->join('purchase_orders as po', 'po.id', '=', 'qi_hdr.po_id')
+            ->whereNull('qi_hdr.deleted_at')
+            ->whereNull('po.deleted_at')
+            ->whereNotNull('qi_hdr.inspected_at')
+            ->where('qi_hdr.inspected_at', '>=', $bounds[0])
+            ->where('qi_hdr.inspected_at', '<', $bounds[self::TREND_MONTHS])
+            ->where('qci.ng_qty', '>', 0)
+            ->whereNotNull('qci.defect_code')
+            ->groupBy('qci.defect_code')
+            ->selectRaw('qci.defect_code, SUM(qci.ng_qty) AS ng_total, COUNT(*) AS material_count')
+            ->orderByDesc('ng_total')
+            ->orderBy('qci.defect_code')
+            ->get();
+        $typedNg = (int) $typeRows->sum('ng_total');
+        $defectTypes = $typeRows
+            ->map(static fn (object $row): array => [
+                'code' => (string) $row->defect_code,
+                'label' => QcDefectType::labelFor((string) $row->defect_code),
+                'ng_qty' => (int) $row->ng_total,
+                'material_count' => (int) $row->material_count,
+                'share_pct' => round(((int) $row->ng_total / $typedNg) * 100, 2),
+            ])
+            ->all();
+
         $overallDenom = $totalGood + $totalNg;
 
         return ChartPayload::make(
@@ -128,6 +156,7 @@ class QcAnalyticsService
                 'scope' => [
                     'total_good_qty' => $totalGood,
                     'total_ng_qty' => $totalNg,
+                    'typed_ng_qty' => $typedNg,
                     'overall_defect_rate_pct' => $overallDenom > 0 ? round(($totalNg / $overallDenom) * 100, 2) : null,
                     'top_ng_supplier_count' => count($topSuppliers),
                 ],
@@ -135,6 +164,7 @@ class QcAnalyticsService
             data: [
                 'monthly_defect' => $monthlyDefect,
                 'top_ng_suppliers' => $topSuppliers,
+                'defect_types' => $defectTypes,
             ],
         );
     }

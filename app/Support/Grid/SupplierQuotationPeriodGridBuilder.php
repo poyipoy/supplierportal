@@ -171,18 +171,10 @@ final class SupplierQuotationPeriodGridBuilder
                             )
                             : GridCells::number(0, '—', 0),
                         'responded_prs' => $respondedPrs > 0
-                            ? GridCells::status(
-                                (string) $respondedPrs,
-                                trans_choice('purchasing.copy.pr_count', $respondedPrs, ['count' => $respondedPrs]),
-                                'info',
-                            )
+                            ? GridCells::number($respondedPrs, trans_choice('purchasing.copy.pr_count', $respondedPrs, ['count' => $respondedPrs]), 0)
                             : GridCells::number(0, '—', 0),
                         'rejected_prs' => $rejectedPrs > 0
-                            ? GridCells::status(
-                                (string) $rejectedPrs,
-                                trans_choice('purchasing.copy.pr_count', $rejectedPrs, ['count' => $rejectedPrs]),
-                                'neutral',
-                            )
+                            ? GridCells::number($rejectedPrs, trans_choice('purchasing.copy.pr_count', $rejectedPrs, ['count' => $rejectedPrs]), 0)
                             : GridCells::number(0, '—', 0),
                     ],
                     actions: [

@@ -81,7 +81,7 @@
                 </div>
 
                 <div id="prImportResult" class="tw:hidden tw:space-y-3">
-                    <div id="prImportSummary" class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low tw:px-3 tw:py-2 tw:text-ui-xs tw:font-semibold tw:text-on-surface" role="status"></div>
+                    <div id="prImportSummary" class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:px-3 tw:py-2 tw:text-ui-xs tw:font-semibold tw:text-on-surface" role="status"></div>
 
                     <div id="prImportWarningsPanel" class="ui-alert tw:hidden tw:rounded-ui-sm tw:border tw:border-warning/40 tw:bg-warning-container tw:px-3 tw:py-2.5 tw:text-ui-xs tw:text-warning-container-foreground" role="status">
                         <div class="tw:font-bold tw:mb-1 tw:flex tw:items-center tw:gap-1.5"><x-ui.icon name="triangle-alert" size="sm" class="tw:shrink-0 tw:text-warning" /> {{ __('purchasing.copy.warnings') }}</div>
@@ -113,7 +113,7 @@
                                     </tr>
                                 </thead>
                                 <tbody id="prImportPreviewBody"></tbody>
-                                <tfoot class="tw:bg-surface-container-low tw:font-bold">
+                                <tfoot class="tw:bg-surface-low tw:font-bold">
                                     <tr>
                                         <th scope="row" colspan="9" class="tw:text-end">{{ __('procurement.totals.total') }}</th>
                                         <td class="tw:text-center ui-tabular-nums">

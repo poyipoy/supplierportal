@@ -12,6 +12,7 @@
     'advancedOpen' => false,
     'advancedLabel' => null,
     'advancedTitle' => null,
+    'advancedHeadingLevel' => 'h2',
     'advancedDescription' => null,
     'hasActiveFilters' => false,
     'resetUrl' => null,
@@ -35,6 +36,7 @@
     $resolvedAdvancedLabel = $advancedLabel ?: __('common.filters.more');
     $resolvedSubmitLabel = $submitLabel ?: __('common.filters.apply');
     $resolvedResetLabel = $resetLabel ?: __('common.filters.reset');
+    $resolvedAdvancedHeadingTag = in_array($advancedHeadingLevel, ['h2', 'h3', 'h4'], true) ? $advancedHeadingLevel : 'h2';
     $resetAttrBag = new \Illuminate\View\ComponentAttributeBag(is_array($resetAttrs) ? $resetAttrs : []);
     $submitAttrBag = new \Illuminate\View\ComponentAttributeBag(is_array($submitAttrs) ? $submitAttrs : []);
 @endphp
@@ -166,7 +168,7 @@
                     @if($advancedTitle)
                         <div class="ui-filter-bar__tray-header">
                             <div>
-                                <h4 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">{{ $advancedTitle }}</h4>
+                                <{{ $resolvedAdvancedHeadingTag }} class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface-variant">{{ $advancedTitle }}</{{ $resolvedAdvancedHeadingTag }}>
                                 @if($advancedDescription)
                                     <p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">{{ $advancedDescription }}</p>
                                 @endif

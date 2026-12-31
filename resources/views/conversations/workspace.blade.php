@@ -549,7 +549,6 @@
             variant="toolbar"
             menu-id="neg-actions-menu"
             :title="$chatContext['title'] ?? $conversation->context_label ?? $convKey"
-            :eyebrow="$isPurchaseOrder ? __('negotiation_workspace.eyebrow_po') : __('negotiation_workspace.eyebrow_pr')"
             :description="$chatContext['subtitle'] ?? __('negotiation_workspace.summary_fallback')"
         >
             <x-slot:status>
@@ -605,7 +604,7 @@
                     {{ __('negotiation_workspace.back_to_list') }}
                 </x-ui.button>
                 <div
-                    class="tw:inline-flex tw:flex-wrap tw:items-center tw:gap-1.5"
+                    class="tw:inline-flex tw:flex-wrap tw:items-center tw:gap-2"
                     role="region"
                     aria-label="{{ __('negotiation_workspace.mounts.actions_region') }}"
                     data-negotiation-actions-mount
@@ -938,12 +937,12 @@
                                                                 @if($basisVer)
                                                                     <div class="neg-offer-card__metric">
                                                                         <dt class="neg-offer-card__metric-label">{{ __('negotiation_workspace.compare.previous_total') }}</dt>
-                                                                        <dd class="neg-offer-card__metric-value ui-tabular-nums">{{ $basisVer->currency }} {{ $regionalFormatter->number($basisVer->total_amount) }}</dd>
+                                                                        <dd class="neg-offer-card__metric-value ui-tabular-nums">{{ $basisVer->currency }} {{ $regionalFormatter->groupedDecimal($basisVer->total_amount) }}</dd>
                                                                     </div>
                                                                 @endif
                                                                 <div class="neg-offer-card__metric">
                                                                     <dt class="neg-offer-card__metric-label">{{ __('negotiation_workspace.compare.new_total') }}</dt>
-                                                                    <dd class="neg-offer-card__metric-value neg-offer-card__metric-value--new ui-tabular-nums">{{ $linkedVersion->currency }} {{ $regionalFormatter->number($linkedVersion->total_amount) }}</dd>
+                                                                    <dd class="neg-offer-card__metric-value neg-offer-card__metric-value--new ui-tabular-nums">{{ $linkedVersion->currency }} {{ $regionalFormatter->groupedDecimal($linkedVersion->total_amount) }}</dd>
                                                                 </div>
                                                             </dl>
                                                             @if($basisVer && $basisVer->offer_version !== $linkedVersion->offer_version)
@@ -1117,7 +1116,7 @@
                                                     <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant">{{ __('negotiation.baseline') }}</span>
                                                 @endif
                                             </td>
-                                            <td class="tw:text-right ui-tabular-nums">{{ $ver->currency }} {{ $regionalFormatter->number($ver->total_amount) }}</td>
+                                            <td class="tw:text-right ui-tabular-nums">{{ $ver->currency }} {{ $regionalFormatter->groupedDecimal($ver->total_amount) }}</td>
                                             <td class="ui-tabular-nums">{{ $ver->created_at ? BusinessTime::format($ver->created_at) : '' }}</td>
                                         </tr>
                                     @endforeach

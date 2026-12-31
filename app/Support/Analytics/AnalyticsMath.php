@@ -102,6 +102,11 @@ final class AnalyticsMath
 
         sort($clean, SORT_NUMERIC);
 
+        // One shared value has no ranking: shading it would call every row a leader.
+        if ($clean[0] === $clean[count($clean) - 1]) {
+            return null;
+        }
+
         return [
             round(self::quantileSorted($clean, 0.20), 2),
             round(self::quantileSorted($clean, 0.40), 2),

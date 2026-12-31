@@ -974,7 +974,7 @@ export function searchableSelect(initialConfig = null) {
         },
 
         get customOptionClass() {
-            return this.highlightedIndex === this.filteredOptions.length ? 'tw:ring-1 tw:ring-primary tw:bg-primary/10' : '';
+            return this.highlightedIndex === this.filteredOptions.length ? 'tw:ring-1 tw:ring-primary tw:bg-primary-container tw:text-on-primary-container' : '';
         },
 
         optionId(idx) {

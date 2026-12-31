@@ -126,8 +126,8 @@ class AdminMaterialHsCodeTest extends TestCase
             $this->assertSame('steel', $materialRow['cells']['density_profile']['raw']);
             $this->assertSame('non_daido', $materialRow['cells']['manufacturer_scope']['raw']);
             $this->assertSame($labels[0], $materialRow['cells']['hs_category']['formatted']);
-            $this->assertSame($labels[2], $materialRow['cells']['density_profile']['label']);
-            $this->assertSame($labels[3], $materialRow['cells']['manufacturer_scope']['label']);
+            $this->assertSame($labels[2], $materialRow['cells']['density_profile']['formatted']);
+            $this->assertSame($labels[3], $materialRow['cells']['manufacturer_scope']['formatted']);
             $this->assertSame($labels[6], $materialRow['cells']['source_display']['formatted']);
 
             $ruleRow = collect($this->getJson(route('admin.hs-code-rules.grid-data', ['per_page' => 100, 'search' => $rule->hs_code]))
@@ -137,7 +137,7 @@ class AdminMaterialHsCodeTest extends TestCase
             $this->assertSame('honed_tube_steel_tube', $ruleRow['cells']['material_category']['raw']);
             $this->assertSame('Hollow', $ruleRow['cells']['shape']['raw']);
             $this->assertSame($labels[1], $ruleRow['cells']['material_category']['formatted']);
-            $this->assertSame($labels[4], $ruleRow['cells']['shape']['label']);
+            $this->assertSame($labels[4], $ruleRow['cells']['shape']['formatted']);
             $this->assertSame($labels[7], $ruleRow['cells']['conditions']['formatted']);
 
             $this->actingAs($this->admin)->getJson(route('admin.master-data-quality.index'))->assertOk()

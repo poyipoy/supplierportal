@@ -516,7 +516,7 @@ export function attachGridPersonalization({
                     starBtn.type = 'button';
                     starBtn.className = 'ui-ag-personalize-icon-btn ui-focus-ring';
                     starBtn.setAttribute('data-view-set-default', view.id);
-                    const label = `${viewsT.set_as_default || 'Set as Default'} — ${view.name}`;
+                    const label = `${viewsT.set_as_default || 'Set as Default'}: ${view.name}`;
                     starBtn.setAttribute('aria-label', label);
                     starBtn.title = viewsT.set_as_default || 'Set as Default';
                     const starIcon = cloneGridIcon(container, 'star', doc);
@@ -531,7 +531,7 @@ export function attachGridPersonalization({
                     delBtn.type = 'button';
                     delBtn.className = 'ui-ag-personalize-icon-btn ui-ag-personalize-icon-btn--danger ui-focus-ring';
                     delBtn.setAttribute('data-view-delete', view.id);
-                    const label = `${viewsT.delete_view || 'Delete View'} — ${view.name}`;
+                    const label = `${viewsT.delete_view || 'Delete View'}: ${view.name}`;
                     delBtn.setAttribute('aria-label', label);
                     delBtn.title = viewsT.delete_view || 'Delete View';
                     const delIcon = cloneGridIcon(container, 'trash-2', doc);

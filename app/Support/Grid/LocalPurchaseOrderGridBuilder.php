@@ -559,15 +559,14 @@ final class LocalPurchaseOrderGridBuilder
                     raw: $latestDoc->file_name,
                     href: $docUrl,
                     formatted: 'PDF',
-                    tooltip: __('local_procurement.actions.view_po').' — '.$po->po_number,
+                    tooltip: __('local_procurement.actions.view_po').': '.$po->po_number,
                 )
                 : GridCells::text(null, __('local_invoice.empty.not_uploaded'));
         } else {
             $sourceCode = strtoupper((string) ($po->source ?: LocalPurchaseOrder::SOURCE_MANUAL));
-            $cells['source'] = GridCells::status(
+            $cells['source'] = GridCells::text(
                 raw: $sourceCode,
-                label: __('local_procurement.sources.'.strtolower($sourceCode)),
-                tone: $sourceCode === LocalPurchaseOrder::SOURCE_IMPORT ? 'info' : 'neutral',
+                formatted: __('local_procurement.sources.'.strtolower($sourceCode)),
             );
         }
 

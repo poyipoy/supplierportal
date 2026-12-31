@@ -241,7 +241,7 @@ final class PurchaseOrderGridBuilder
             $po->actual_arrival,
         );
         $arrivalFormatted = $po->estimated_arrival ? $this->formatter->date($po->estimated_arrival, 'human') : '—';
-        $arrivalTooltip = trim($arrivalMeta['label'].($arrivalMeta['description'] ? ' — '.$arrivalMeta['description'] : ''));
+        $arrivalTooltip = trim($arrivalMeta['label'].($arrivalMeta['description'] ? '. '.$arrivalMeta['description'] : ''));
 
         $actions = [
             GridAction::make(

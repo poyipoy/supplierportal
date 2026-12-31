@@ -247,11 +247,7 @@ final class SelfServiceClaimGridBuilder
                         tooltip: $claim->description ? (string) $claim->description : null,
                         subtitle: $claim->description ? Str::limit((string) $claim->description, 65) : null,
                     ),
-                    'claim_type' => GridCells::status(
-                        raw: (string) $claim->claim_type,
-                        label: $claim->typeDisplay(),
-                        tone: 'primary',
-                    ),
+                    'claim_type' => GridCells::text((string) $claim->claim_type, $claim->typeDisplay()),
                     'claim_date' => GridCells::date(
                         raw: $claim->claim_date,
                         formatted: $this->formatter->date($claim->claim_date, 'human') ?? '—',

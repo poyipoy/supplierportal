@@ -15,7 +15,9 @@ const buildRoot = process.platform === 'win32' ? root.replace(/^[A-Za-z]:/, driv
 const bundles = await build({ root: buildRoot, logLevel: 'silent', build: { write: false, minify: false, cssMinify: false } });
 const output = (Array.isArray(bundles) ? bundles : [bundles]).flatMap(bundle => bundle.output);
 const cssAssets = output.filter(asset => asset.type === 'asset' && asset.fileName.endsWith('.css'));
-const appCssAsset = cssAssets.find(asset => /(?:^|\/)app-[^/]+\.css$/.test(asset.fileName));
+// Built files share one neutral file name, so assets are found by the name of their source.
+const cssAssetNamed = name => cssAssets.find(asset => asset.names.includes(name));
+const appCssAsset = cssAssetNamed('app.css');
 assert.ok(appCssAsset, 'Compiled app CSS asset must exist');
 const css = String(appCssAsset.source);
 const allCss = cssAssets.map(asset => String(asset.source)).join('\n');
@@ -107,9 +109,9 @@ test('DOM selectors target prefixed classes without treating the colon as a pseu
 });
 
 test('app and auth bundles enforce [hidden] display:none !important so author display classes like .ui-spinner stay hidden', () => {
-    for (const pattern of [/(?:^|\/)app-[^/]+\.css$/, /(?:^|\/)auth-[^/]+\.css$/]) {
-        const cssAsset = cssAssets.find(asset => pattern.test(asset.fileName));
-        assert.ok(cssAsset, `Compiled CSS asset matching ${pattern} must exist`);
+    for (const name of ['app.css', 'auth.css']) {
+        const cssAsset = cssAssetNamed(name);
+        assert.ok(cssAsset, `Compiled CSS asset for ${name} must exist`);
         const assetAst = postcss.parse(String(cssAsset.source));
         let hasHiddenOverride = false;
         assetAst.walkRules(rule => {
@@ -117,7 +119,7 @@ test('app and auth bundles enforce [hidden] display:none !important so author di
                 hasHiddenOverride = true;
             }
         });
-        assert.equal(hasHiddenOverride, true, `${cssAsset.fileName} must enforce [hidden] { display: none !important } without Bootstrap Reboot`);
+        assert.equal(hasHiddenOverride, true, `${name} must enforce [hidden] { display: none !important } without Bootstrap Reboot`);
     }
 });
 
@@ -138,8 +140,8 @@ test('table base cell selectors stay at single-class specificity so tw:text-cent
 });
 
 test('self-hosted Source Sans Pro files are emitted and referenced by relative URLs, never by local filesystem paths', () => {
-    const fontFiles = output.filter(asset => asset.type === 'asset' && /source-sans-pro-[\w-]+\.woff2?$/.test(asset.fileName));
-    assert.ok(fontFiles.some(asset => /source-sans-pro-latin-600-normal-[\w-]+\.woff2$/.test(asset.fileName)), 'the latin 600 woff2 must be emitted into the build');
+    const fontNames = output.filter(asset => asset.type === 'asset').flatMap(asset => asset.names);
+    assert.ok(fontNames.includes('source-sans-pro-latin-600-normal.woff2'), 'the latin 600 woff2 must be emitted into the build');
     for (const asset of cssAssets) {
         const urls = [...String(asset.source).matchAll(/url\(\s*["']?([^)"']+)/g)].map(match => match[1]);
         const leaked = urls.filter(url => /^[A-Za-z]:[\/]/.test(url) || /(?:^|\/)[A-Za-z]:\//.test(url));

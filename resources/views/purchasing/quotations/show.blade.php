@@ -79,7 +79,6 @@
             variant="toolbar"
             menu-id="purchasing-quotation-menu"
             :title="__('purchasing.closure.quotation_title', ['number' => $quotation->purchaseRequisition->pr_number ?? '-'])"
-            :eyebrow="__('purchasing.copy.commercial_evaluation')"
             :description="__('purchasing.page.quotation_help', ['reference' => $quotation->purchaseRequisition->pr_number ?? __('purchasing.copy.quotation'), 'supplier' => $supplierDisplayName])"
             :breadcrumbs="[
                 __('purchasing.breadcrumbs.dashboard') => route('purchasing.dashboard'),
@@ -186,9 +185,7 @@
             <x-ui.record-field :label="__('purchasing.copy.pr_number')" :value="$quotation->purchaseRequisition->pr_number" />
             <x-ui.record-field :label="__('purchasing.copy.procurement_period')" :value="$quotation->purchaseRequisition->period->display_label ?? $quotation->purchaseRequisition->period->name ?? null" />
             <x-ui.record-field :label="__('purchasing.copy.supplier')" :value="$supplierDisplayName" />
-            <x-ui.record-field :label="__('purchasing.copy.currency')">
-                <span class="ui-status-chip ui-status-chip--neutral">{{ $quotation->currency }}</span>
-            </x-ui.record-field>
+            <x-ui.record-field :label="__('purchasing.copy.currency')" :value="$quotation->currency" />
             <x-ui.record-field :label="__('procurement.logistics.port_of_discharge')" :value="\App\Support\Procurement\LogisticsTerms::portLabel($quotation->purchaseRequisition->port_of_discharge)" />
             <x-ui.record-field :label="__('procurement.logistics.incoterm')" :value="\App\Support\Procurement\LogisticsTerms::incotermLabel($quotation->purchaseRequisition->incoterm)" />
         </x-ui.record-fields>
@@ -319,7 +316,7 @@
                         @if($validityUpdate)
                             <x-ui.alert tone="warning" :title="__('purchasing.copy.validity_update_required')" class="tw:mb-2">{{ __('purchasing.copy.request_the_supplier_to_extend_the_expired_offer') }}</x-ui.alert>
                         @endif
-                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1" for="revisionNote">{{ __('purchasing.copy.revision_notes') }}</label>
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="revisionNote">{{ __('purchasing.copy.revision_notes') }}</label>
                         <textarea name="revision_note" id="revisionNote" class="ui-textarea" rows="3" maxlength="1000" required placeholder="{{ $validityUpdate ? __('purchasing.copy.please_update_validity_date_and_re_confirm_pricing') : __('purchasing.copy.specify_what_needs_to_be_revised_price_validity_lead_time') }}"></textarea>
                     </div>
                     <div class="modal-footer">
@@ -347,7 +344,7 @@
                         <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('purchasing.copy.close')" data-ui-modal-close />
                     </div>
                     <div class="modal-body">
-                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1" for="reviewerNotes">{{ __('purchasing.copy.rejection_reason') }}</label>
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="reviewerNotes">{{ __('purchasing.copy.rejection_reason') }}</label>
                         <textarea name="reviewer_notes" id="reviewerNotes" class="ui-textarea" rows="3" maxlength="1000" required placeholder="{{ __('purchasing.copy.state_reason_for_rejecting_offer') }}"></textarea>
                     </div>
                     <div class="modal-footer">
@@ -383,19 +380,19 @@
                     <div class="modal-body tw:space-y-4">
                         <div class="tw:grid tw:gap-2 tw:sm:grid-cols-2 tw:lg:grid-cols-4">
                             <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-2.5">
-                                <div class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:text-on-surface-variant">{{ __('purchasing.copy.pr_number') }}</div>
+                                <div class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('purchasing.copy.pr_number') }}</div>
                                 <div class="tw:mt-0.5 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ $quotation->purchaseRequisition->pr_number ?? '-' }}</div>
                             </div>
                             <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-2.5">
-                                <div class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:text-on-surface-variant">{{ __('purchasing.copy.supplier') }}</div>
+                                <div class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('purchasing.copy.supplier') }}</div>
                                 <div class="tw:mt-0.5 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ $supplierDisplayName }}</div>
                             </div>
                             <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-2.5">
-                                <div class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:text-on-surface-variant">{{ __('purchasing.copy.currency') }}</div>
+                                <div class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('purchasing.copy.currency') }}</div>
                                 <div class="tw:mt-0.5 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ $quotation->currency }}</div>
                             </div>
                             <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-2.5">
-                                <div class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:text-on-surface-variant">{{ __('purchasing.copy.idr_snapshot') }}</div>
+                                <div class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('purchasing.copy.idr_snapshot') }}</div>
                                 <div class="tw:mt-0.5 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                     {{ $quotationRate ? 'Rp '.$regionalFormatter->groupedDecimal($quotationRate->rate_to_idr) : __('purchasing.copy.exchange_rate_unavailable') }}
                                 </div>
@@ -420,7 +417,7 @@
                                 <tbody>
                                     @foreach($directPoItems as $preview)
                                         @php($previewItem = $preview['item'])
-                                        <tr @class(['tw:bg-surface-container-low' => ! $preview['eligible']])>
+                                        <tr @class(['tw:bg-surface-low' => ! $preview['eligible']])>
                                             <td class="tw:font-semibold ui-col-data-name">{{ $previewItem->prItem->material_name ?? '-' }}</td>
                                             <td class="tw:text-end ui-tabular-nums">{{ $previewItem->prItem?->quantity_value ?? '-' }}</td>
                                             @if($orderedQuantityWriteEnabled)
@@ -463,7 +460,7 @@
                                         </tr>
                                     @endforeach
                                 </tbody>
-                                <tfoot class="tw:bg-surface-container-low tw:font-bold">
+                                <tfoot class="tw:bg-surface-low tw:font-bold">
                                     <tr>
                                         <td colspan="{{ $orderedQuantityWriteEnabled ? 5 : 4 }}" class="tw:text-end">{{ __('purchasing.copy.po_total') }} ({{ $quotation->currency }})</td>
                                         <td class="tw:text-end ui-tabular-nums">{{ $regionalFormatter->groupedDecimal($directPoTotalAmount) }}</td>

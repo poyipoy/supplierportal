@@ -58,7 +58,6 @@
                     <x-ui.infor-figure-tile
                         :value="$count((int) ($kpis['under_verification'] ?? 0))"
                         :label="__('local_invoice.labels.under_verification')"
-                        tone="info"
                         :href="route('finance.invoices.index', ['status' => 'UNDER_VERIFICATION'])"
                     />
                     <x-ui.infor-figure-tile
@@ -78,7 +77,6 @@
                     <x-ui.infor-figure-tile
                         :value="$count((int) ($kpis['ready_to_pay'] ?? 0))"
                         :label="__('local_invoice.labels.ready_to_pay')"
-                        tone="success"
                         :href="route('finance.invoices.index', ['status' => 'READY_TO_PAY'])"
                     />
                     <x-ui.infor-figure-tile
@@ -179,13 +177,11 @@
                             x-text-detail="accumulatedUntilText"
                         />
                         <x-ui.infor-figure-tile
-                            tone="success"
                             :value="'Rp '.$regionalFormatter->number(substr($readyToPaySummary['total_amount_formatted'] ?? 'Rp 0', 3), 'indonesian')"
                             :label="__('finance.review.current_ready')"
                             :detail="trans_choice('finance.review.outstanding_count', $readyToPaySummary['count'] ?? 0)"
                         />
                         <x-ui.infor-figure-tile
-                            tone="info"
                             :value="'Rp '.$regionalFormatter->number(number_format($lastWeeklyRow['period_amount'] ?? 0, 0, ',', '.'), 'indonesian')"
                             x-text-value="currentPeriodAmountText"
                             :label="__('finance.labels.period_invoices')"

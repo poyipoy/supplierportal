@@ -42,6 +42,17 @@ class AdvancedExportUiTest extends TestCase
             ->assertDontSee('data-column-up', false)->assertDontSee('data-column-check', false);
     }
 
+    public function test_the_export_menu_and_the_column_menu_have_their_own_ids(): void
+    {
+        $html = $this->actingAs(User::factory()->create(['role' => 'purchasing']))
+            ->get(route('purchasing.purchase-orders.index'))->assertOk()->getContent();
+
+        preg_match_all('/\sid="(advanced-export-purchasing-po[^"]*)"/', $html, $ids);
+        $this->assertContains('advanced-export-purchasing-po-menu', $ids[1]);
+        $this->assertContains('advanced-export-purchasing-po-column-menu', $ids[1]);
+        $this->assertSame([], array_filter(array_count_values($ids[1]), fn (int $count): bool => $count > 1), 'ids used more than once');
+    }
+
     #[DataProvider('audiences')]
     public function test_modal_catalog_preset_and_post_request_produce_202_with_selected_options(string $role, string $locale): void
     {

@@ -4,6 +4,8 @@ return [
     'auth_splash' => [
         'enabled' => (bool) env('AUTH_SPLASH_ENABLED', true),
         'login_page_enabled' => (bool) env('AUTH_SPLASH_LOGIN_PAGE_ENABLED', false),
+        // The login page shows the logo and prepares the portal page before the browser leaves it.
+        'prepare_enabled' => (bool) env('AUTH_SPLASH_PREPARE_ENABLED', true),
         'pending_ttl_seconds' => 30,
         'min_visible_ms' => (int) env('AUTH_SPLASH_MIN_VISIBLE_MS', 600),
         'max_visible_ms' => (int) env('AUTH_SPLASH_MAX_VISIBLE_MS', 60000),
@@ -31,6 +33,13 @@ return [
     // layout byte-for-byte; run config:cache after changing it.
     'flush_layout' => [
         'enabled' => (bool) env('UI_FLUSH_LAYOUT_ENABLED', true),
+    ],
+
+    // Infor LN-style outer shell chrome: Right Side Utility Rail (Slide-Over Context
+    // & Utility Apps) and Bottom Operational Status Bar. Off keeps the legacy topbar
+    // layout byte-identical; run config:cache after changing it.
+    'shell_chrome' => [
+        'enabled' => (bool) env('UI_SHELL_CHROME_ENABLED', true),
     ],
 
     'environment_tag' => [

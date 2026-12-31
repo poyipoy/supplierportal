@@ -1,6 +1,7 @@
 @extends('layouts.auth')
 
 @section('title', __('registration.access_title'))
+@section('page-heading', __('registration.access_heading'))
 
 @section('content')
 @php
@@ -22,8 +23,7 @@
 </style>
 
 <header class="tw:mb-5">
-    <p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-primary">{{ __('registration.onboarding') }}</p>
-    <h2 class="tw:m-0 tw:mt-1.5 tw:text-ui-xl tw:font-bold tw:tracking-tight tw:text-on-surface" style="text-wrap: balance;">{{ __('registration.access_heading') }}</h2>
+    <h1 class="tw:m-0 tw:text-ui-xl tw:font-bold tw:tracking-tight tw:text-on-surface" style="text-wrap: balance;">{{ __('registration.access_heading') }}</h1>
     <p class="tw:m-0 tw:mt-1.5 tw:text-ui-sm tw:text-on-surface-variant" style="text-wrap: pretty;">{{ __('registration.access_help') }}</p>
 </header>
 
@@ -103,7 +103,7 @@
                     id="reference"
                     type="text"
                     name="reference"
-                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:font-mono tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('reference') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:font-mono tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('reference') ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                     placeholder="{{ __('registration.registration_example') }}"
                     value="{{ old('reference') }}"
                     autocomplete="off"
@@ -125,16 +125,15 @@
                     type="password"
                     :type="inputType"
                     name="access_key"
-                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-11 tw:font-mono tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('access_key') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-11 tw:font-mono tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('access_key') ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                     placeholder="{{ __('registration.access_placeholder') }}"
                     autocomplete="off"
                     required
                 >
                 <button
                     type="button"
-                    class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-1 tw:my-auto tw:inline-flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded-ui-full tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container"
+                    class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-1 tw:my-auto tw:inline-flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container"
                     @click="toggle()"
-                    tabindex="-1"
                     aria-label="{{ __('registration.show_key') }}"
                     :aria-label="toggleLabel"
                     :aria-pressed="pressedState"
@@ -181,7 +180,7 @@
                     inputmode="email"
                     autocomplete="username"
                     spellcheck="false"
-                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $emailError ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $emailError ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                     placeholder="{{ __('registration.credential_access.email_placeholder') }}"
                     value="{{ old('email') }}"
                     required
@@ -203,15 +202,14 @@
                     :type="inputType"
                     name="password"
                     autocomplete="current-password"
-                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-11 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $passwordError ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                    class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-11 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $passwordError ? 'tw:border-error' : 'tw:border-outline-strong' }}"
                     placeholder="{{ __('registration.credential_access.password_placeholder') }}"
                     required
                 >
                 <button
                     type="button"
-                    class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-1 tw:my-auto tw:inline-flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded-ui-full tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container"
+                    class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-1 tw:my-auto tw:inline-flex tw:h-9 tw:w-9 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container"
                     @click="toggle()"
-                    tabindex="-1"
                     aria-label="{{ __('registration.credential_access.show_password') }}"
                     :aria-label="toggleLabel"
                     :aria-pressed="pressedState"

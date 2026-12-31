@@ -53,7 +53,7 @@
                         <x-ui.icon name="layers" size="sm" class="tw:shrink-0 tw:text-primary" aria-hidden="true" />
                         <h2 id="{{ $dialogTitleId }}" class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface">{{ $dialogTitle }}</h2>
                         <span
-                            class="tw:hidden tw:inline-flex tw:items-center tw:rounded-ui-full tw:border tw:border-outline-variant tw:bg-surface tw:px-2.5 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-primary ui-tabular-nums"
+                            class="tw:hidden tw:inline-flex tw:items-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:px-2.5 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-primary ui-tabular-nums"
                             data-mmt-active-ref
                             hidden
                         ></span>

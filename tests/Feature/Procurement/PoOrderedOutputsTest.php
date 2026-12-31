@@ -59,7 +59,7 @@ class PoOrderedOutputsTest extends TestCase
 
         $this->assertCount(count($headings), $row);
         $this->assertSame(['Ordered Quantity', 'Ordered Weight (KG)', 'Port of Discharge', 'Incoterms'], array_slice($headings, -4));
-        $this->assertSame([12, 38.4, 'Tanjung Priok', 'CIF — Cost, Insurance and Freight'], array_slice($row, -4));
+        $this->assertSame([12, 38.4, 'Tanjung Priok', 'CIF (Cost, Insurance and Freight)'], array_slice($row, -4));
         $this->assertEqualsWithDelta(96.0, $row[10], 0.0001); // amount column index unchanged
     }
 

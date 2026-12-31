@@ -2,7 +2,6 @@
 
 return [
     'title' => 'Purchasing Requests',
-    'eyebrow' => 'Supplier opportunities',
     'description' => 'Read-only overview of purchase requisitions you can quote on or have quoted on.',
     'list_title' => 'Purchase requisitions',
     'list_description' => 'Search by PR number, or filter by period and your quotation status.',

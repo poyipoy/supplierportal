@@ -38,7 +38,6 @@
             menu-id="admin-requisition-menu"
             :title="$pr->pr_number ?? __('admin.copy.purchase_requisition')"
             :description="__('admin.copy.review_the_approved_requisition_context_and_requested_material_lines_without_editing_procurement_dat')"
-            :eyebrow="__('admin.copy.purchase_requisition_details')"
             :breadcrumbs="[__('purchasing.breadcrumbs.dashboard') => route('admin.dashboard'), ($pr->pr_number ?? __('terms.purchase_requisition')) => null]"
         >
             <x-slot:status>

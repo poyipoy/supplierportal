@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { withCurrentBuild } from './current-build.mjs';
 
 const root=process.cwd(), fixtures=path.join(root,'storage/framework/testing/po-pr-ui');
 const output=path.join(fixtures,'browser');
@@ -29,9 +30,7 @@ const server=createServer(async(req,res)=>{
             const name=path.basename(url.pathname);
             assert.match(name,/^(en|id)-(finance|supplier)-(index|detail)\.html$|^(en|id)-invoice-(create|revision)\.html$/);
             const manifest=JSON.parse(await readFile(path.join(root,'public/build/manifest.json'),'utf8'));
-            let html=await readFile(path.join(fixtures,name),'utf8');
-            html=html.replace(/\/build\/assets\/app-[\w-]+\.js/g,'/build/'+manifest['resources/js/app.js'].file)
-                .replace(/\/build\/assets\/app-[\w-]+\.css/g,'/build/'+manifest['resources/css/app.css'].file);
+            const html=withCurrentBuild(await readFile(path.join(fixtures,name),'utf8'),manifest);
             res.setHeader('Content-Type','text/html');return res.end(html);
         }
         const file=path.resolve(root,'public',url.pathname.slice(1));

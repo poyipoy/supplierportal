@@ -61,7 +61,6 @@
             variant="toolbar"
             :title="$claim->claim_number"
             :description="__('ga.detail.description', ['name' => $claim->employee?->name, 'department' => $claim->resolvedDepartmentName(), 'type' => GaClaim::claimTypeLabel($claim->claim_type)])"
-            :eyebrow="__('navigation.claim_vouchers')"
             :record-nav="$recordNav ?? null"
             menu-id="claim-detail-menu"
         >
@@ -299,7 +298,7 @@
                                         id="resubmit-claim-type"
                                         name="claim_type"
                                         x-model="claimType"
-                                        class="ui-select ui-select--sm @error('claim_type') is-invalid @enderror"
+                                        class="ui-select tw:min-h-[var(--ui-control-height-md)] @error('claim_type') is-invalid @enderror"
                                         required
                                         @error('claim_type') aria-invalid="true" aria-describedby="resubmit-claim-type-error" @enderror
                                     >

@@ -12,10 +12,8 @@ use App\Models\User;
 use App\Models\UserMenuOverride;
 use App\Services\MenuAccess\MenuAccessService;
 use App\Support\BusinessTime;
-use App\View\Components\Ui\Icon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\ComponentAttributeBag;
 use Illuminate\View\View;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
@@ -54,43 +52,9 @@ class MenuAccessController extends Controller
                     'userResetTemplate' => route('admin.menu-access.users.reset', ['user' => '__USER__']),
                     'auditLogs' => route('admin.menu-access.audit-logs.index'),
                 ],
-                'icons' => $this->renderIconMap(),
                 'i18n' => trans('menu_access'),
             ],
         ]);
-    }
-
-    /**
-     * Pre-render trusted Lucide SVG markup via <x-ui.icon> for dynamic tree & profile rows.
-     *
-     * @return array<string, string>
-     */
-    private function renderIconMap(): array
-    {
-        $names = Menu::query()
-            ->active()
-            ->whereNotNull('icon')
-            ->distinct()
-            ->pluck('icon')
-            ->all();
-
-        foreach (config('menu_access.profiles', []) as $profile) {
-            if (! empty($profile['icon'])) {
-                $names[] = (string) $profile['icon'];
-            }
-        }
-
-        $names = array_values(array_unique(array_merge($names, ['folder', 'folder-open', 'file-text', 'lock'])));
-
-        $map = [];
-        foreach ($names as $name) {
-            $map[$name] = trim(Icon::html(new ComponentAttributeBag([
-                'name' => $name,
-                'size' => 'sm',
-            ])));
-        }
-
-        return $map;
     }
 
     public function roles(): JsonResponse

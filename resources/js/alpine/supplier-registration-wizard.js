@@ -155,19 +155,19 @@ export function supplierRegistrationWizard(initialConfig = null) {
             return /[\p{Z}\p{S}\p{P}]/u.test(this.formData.password);
         },
 
-        get emailInputClass() { return this.errors.email ? 'tw:border-error' : 'tw:border-outline-variant'; },
-        get passwordInputClass() { return this.errors.password ? 'tw:border-error' : 'tw:border-outline-variant'; },
-        get confirmPasswordInputClass() { return this.errors.password_confirmation ? 'tw:border-error' : 'tw:border-outline-variant'; },
-        get companyNameInputClass() { return this.errors.company_name ? 'tw:border-error' : 'tw:border-outline-variant'; },
-        get addressInputClass() { return this.errors.address ? 'tw:border-error' : 'tw:border-outline-variant'; },
-        get phoneInputClass() { return this.errors.phone ? 'tw:border-error' : 'tw:border-outline-variant'; },
-        get nibInputClass() { return this.errors.nib ? 'tw:border-error' : 'tw:border-outline-variant'; },
-        get npwpInputClass() { return this.errors.npwp ? 'tw:border-error' : 'tw:border-outline-variant'; },
-        get picNameInputClass() { return this.errors.pic_name ? 'tw:border-error' : 'tw:border-outline-variant'; },
-        get picEmailInputClass() { return this.errors.pic_email ? 'tw:border-error' : 'tw:border-outline-variant'; },
-        get picPhoneInputClass() { return this.errors.pic_phone ? 'tw:border-error' : 'tw:border-outline-variant'; },
-        get accountNumberInputClass() { return this.errors.account_number ? 'tw:border-error' : 'tw:border-outline-variant'; },
-        get accountHolderInputClass() { return this.errors.account_holder_name ? 'tw:border-error' : 'tw:border-outline-variant'; },
+        get emailInputClass() { return this.errors.email ? 'tw:border-error' : 'tw:border-outline-strong'; },
+        get passwordInputClass() { return this.errors.password ? 'tw:border-error' : 'tw:border-outline-strong'; },
+        get confirmPasswordInputClass() { return this.errors.password_confirmation ? 'tw:border-error' : 'tw:border-outline-strong'; },
+        get companyNameInputClass() { return this.errors.company_name ? 'tw:border-error' : 'tw:border-outline-strong'; },
+        get addressInputClass() { return this.errors.address ? 'tw:border-error' : 'tw:border-outline-strong'; },
+        get phoneInputClass() { return this.errors.phone ? 'tw:border-error' : 'tw:border-outline-strong'; },
+        get nibInputClass() { return this.errors.nib ? 'tw:border-error' : 'tw:border-outline-strong'; },
+        get npwpInputClass() { return this.errors.npwp ? 'tw:border-error' : 'tw:border-outline-strong'; },
+        get picNameInputClass() { return this.errors.pic_name ? 'tw:border-error' : 'tw:border-outline-strong'; },
+        get picEmailInputClass() { return this.errors.pic_email ? 'tw:border-error' : 'tw:border-outline-strong'; },
+        get picPhoneInputClass() { return this.errors.pic_phone ? 'tw:border-error' : 'tw:border-outline-strong'; },
+        get accountNumberInputClass() { return this.errors.account_number ? 'tw:border-error' : 'tw:border-outline-strong'; },
+        get accountHolderInputClass() { return this.errors.account_holder_name ? 'tw:border-error' : 'tw:border-outline-strong'; },
 
         get nibDigitCount() {
             return String(this.formData.nib ?? '').replace(/\D/g, '').length;
@@ -232,7 +232,7 @@ export function supplierRegistrationWizard(initialConfig = null) {
 
         localeBtnClass(locale) {
             return this.currentLocale === locale
-                ? 'is-active tw:bg-surface tw:text-primary tw:font-bold tw:border tw:border-outline'
+                ? 'is-active tw:bg-surface tw:text-primary tw:font-bold tw:border tw:border-outline-strong'
                 : 'tw:border-transparent tw:text-on-surface-variant tw:font-semibold tw:hover:text-on-surface';
         },
 
@@ -269,7 +269,7 @@ export function supplierRegistrationWizard(initialConfig = null) {
 
         questionnaireOptionClass(key, value) {
             return this.formData.questionnaire?.[key] === value
-                ? 'tw:border-primary tw:bg-primary/5 tw:font-semibold tw:text-on-surface'
+                ? 'tw:border-primary tw:bg-primary-container tw:font-semibold tw:text-on-primary-container'
                 : 'tw:border-outline-variant tw:text-on-surface tw:hover:bg-surface-container';
         },
 
@@ -335,7 +335,7 @@ export function supplierRegistrationWizard(initialConfig = null) {
                 return 'tw:border-primary tw:bg-primary tw:text-on-primary';
             }
             if (this.step > stepNumber) {
-                return 'tw:border-primary tw:bg-primary/10 tw:text-primary';
+                return 'tw:border-primary tw:bg-primary-container tw:text-on-primary-container';
             }
 
             return 'tw:border-outline-variant tw:bg-surface tw:text-on-surface-variant';
@@ -1003,10 +1003,7 @@ export function supplierRegistrationWizard(initialConfig = null) {
                 return;
             }
             for (let s = this.step; s < targetStep; s++) {
-                if (!this.validateStep(s)) {
-                    this.showWarningToast(this.clientStepError || this.wizardMessages['registration.js.before_move']);
-                    return;
-                }
+                if (!this.validateStep(s)) return;
             }
             if (targetStep === this.maxStep) {
                 this.updateDocsSummary();
@@ -1024,8 +1021,6 @@ export function supplierRegistrationWizard(initialConfig = null) {
                     this.step++;
                     this.scrollToTop();
                 }
-            } else {
-                this.showWarningToast(this.clientStepError || this.wizardMessages['registration.js.required_continue']);
             }
         },
 
@@ -1041,21 +1036,11 @@ export function supplierRegistrationWizard(initialConfig = null) {
         },
 
         handleSubmit(event) {
-            const stepFallbacks = {
-                1: this.wizardMessages['registration.js.step1_first'],
-                2: this.wizardMessages['registration.js.questionnaire_first'],
-                3: this.wizardMessages['registration.js.step2_first'],
-                4: this.wizardMessages['registration.js.step3_first'],
-            };
-
             for (let s = 1; s < this.maxStep; s++) {
                 if (!this.validateStep(s)) {
                     event?.preventDefault?.();
                     this.step = s;
                     this.scrollToTop();
-                    if (window.AdasiToast) {
-                        window.AdasiToast.error(this.clientStepError || stepFallbacks[s]);
-                    }
                     return;
                 }
             }

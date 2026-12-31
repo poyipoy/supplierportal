@@ -144,7 +144,6 @@
             variant="toolbar"
             :title="$claim->claim_number"
             :description="__('ga.detail.description', ['name' => $claim->employee?->name, 'department' => $departmentName, 'type' => $claim->typeDisplay()])"
-            :eyebrow="__('ga.ga_approval.eyebrow')"
             :record-nav="$recordNav ?? null"
             menu-id="ga-approval-menu"
         >
@@ -372,14 +371,14 @@
 
                         {{-- Shortfall destination bank + note when realization exceeds advance --}}
                         <div x-show="isShortfall" x-cloak class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-4 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3.5">
-                            <div class="tw:grid tw:gap-1.5">
-                                <label for="ga-edit-shortfall-bank" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                            <div class="tw:grid tw:content-start tw:gap-1.5">
+                                <label for="ga-edit-shortfall-bank" class="ui-label tw:mb-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                     {{ __('ga.settlement.shortfall_account') }}
                                 </label>
                                 <select
                                     id="ga-edit-shortfall-bank"
                                     name="shortfall_bank_account_id"
-                                    class="ui-select ui-select--sm"
+                                    class="ui-select tw:min-h-[var(--ui-control-height-md)]"
                                 >
                                     @foreach($bankAccounts as $bank)
                                         <option
@@ -662,7 +661,7 @@
                         </dl>
 
                         <div>
-                            <label for="gaa-approve-notes" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.ga_approval.modals.approve_notes_label') }}</label>
+                            <label for="gaa-approve-notes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.ga_approval.modals.approve_notes_label') }}</label>
                             <textarea
                                 id="gaa-approve-notes"
                                 name="notes"
@@ -701,7 +700,7 @@
                         <x-ui.alert :tone="$isSettlementSubject ? 'warning' : 'error'">{{ $rejectConsequence }}</x-ui.alert>
 
                         <div>
-                            <label for="gaa-reject-reason" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                            <label for="gaa-reject-reason" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                 {{ __('ga.ga_approval.modals.reject_reason_label') }}
                                 <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>
                             </label>

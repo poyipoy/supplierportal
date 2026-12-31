@@ -42,7 +42,7 @@
                 </div>
 
                 <fieldset class="tw:grid tw:gap-2" @error('approver_user_ids') aria-describedby="negApproversError" @enderror>
-                    <legend class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                    <legend class="ui-label tw:mb-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('negotiation_flow.settings.approvers') }}
                     </legend>
                     @foreach ($purchasingUsers as $user)

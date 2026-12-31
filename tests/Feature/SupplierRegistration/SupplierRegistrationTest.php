@@ -215,7 +215,7 @@ class SupplierRegistrationTest extends TestCase
         $statusResponse = $this->get(route('supplier.registration.status'));
         $statusResponse->assertOk();
         $statusResponse->assertSee('PT Baja Bersama Abadi');
-        $statusResponse->assertSee(__('status.registration.pending', [], 'en'));
+        $statusResponse->assertSee(__('registration.pending', [], 'en'));
         $this->assertDatabaseHas('supplier_registration_attempts', ['id' => $result['attempt']->id, 'status' => 'PENDING']);
         $statusResponse->assertSee($reference);
     }

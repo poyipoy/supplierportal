@@ -50,7 +50,6 @@
             variant="toolbar"
             menu-id="admin-maintenance-menu"
             :title="$record->title"
-            :eyebrow="__('maintenance.page.detail_eyebrow')"
             :description="__('maintenance.types.'.$record->type)"
             :record-nav="$recordNav ?? null"
         >

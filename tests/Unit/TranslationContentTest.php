@@ -89,8 +89,8 @@ class TranslationContentTest extends TestCase
         $this->assertSame('Nominal Pengajuan', __('ga.labels.claim_amount', [], 'id'));
         $this->assertSame('Invoice / PO Number', __('local_invoice.table.invoice_po', [], 'en'));
         $this->assertSame('Nomor Invoice / PO', __('local_invoice.table.invoice_po', [], 'id'));
-        $this->assertSame('Account: BCA — 123 (ADASI)', __('finance.drp_ui.bank_details', ['bank' => 'BCA', 'account' => '123', 'holder' => 'ADASI'], 'en'));
-        $this->assertSame('Rekening: BCA — 123 (ADASI)', __('finance.drp_ui.bank_details', ['bank' => 'BCA', 'account' => '123', 'holder' => 'ADASI'], 'id'));
+        $this->assertSame('Account: BCA 123 (ADASI)', __('finance.drp_ui.bank_details', ['bank' => 'BCA', 'account' => '123', 'holder' => 'ADASI'], 'en'));
+        $this->assertSame('Rekening: BCA 123 (ADASI)', __('finance.drp_ui.bank_details', ['bank' => 'BCA', 'account' => '123', 'holder' => 'ADASI'], 'id'));
         $this->assertSame('2 pending', trans_choice('purchasing.summary.pending_count', 2, ['count' => 2], 'en'));
         $this->assertSame('No pending items', trans_choice('purchasing.summary.pending_count', 0, ['count' => 0], 'en'));
         $this->assertSame('1 pending', trans_choice('purchasing.summary.pending_count', 1, ['count' => 1], 'en'));
@@ -210,14 +210,14 @@ class TranslationContentTest extends TestCase
     {
         $expected = [
             'en' => [
-                0 => 'No items — Stage',
-                1 => '1 item — Stage',
-                2 => '2 items — Stage',
+                0 => 'No items: Stage',
+                1 => '1 item: Stage',
+                2 => '2 items: Stage',
             ],
             'id' => [
-                0 => 'Tidak ada item — Stage',
-                1 => '1 item — Stage',
-                2 => '2 item — Stage',
+                0 => 'Tidak ada item: Stage',
+                1 => '1 item: Stage',
+                2 => '2 item: Stage',
             ],
         ];
 

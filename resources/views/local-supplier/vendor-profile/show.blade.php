@@ -57,7 +57,6 @@
             variant="toolbar"
             :title="__('local_procurement.vendor_ui.profile_title')"
             :description="__('local_procurement.vendor_ui.profile_help')"
-            :eyebrow="__('local_procurement.labels.vendor_partner')"
             :record-nav="$recordNav ?? null"
             menu-id="local-supplier-vendor-profile-menu"
         >
@@ -154,7 +153,7 @@
             </div>
 
             <hr class="tw:border-outline-variant tw:my-4">
-            <h4 class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-3">{{ __('local_procurement.vendor_ui.pic_information') }}</h4>
+            <h2 class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-3">{{ __('local_procurement.vendor_ui.pic_information') }}</h2>
 
             <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-3 tw:gap-4">
                 <div>
@@ -172,7 +171,7 @@
             </div>
 
             <hr class="tw:border-outline-variant tw:my-4">
-            <h4 class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-3">{{ __('local_invoice.labels.proposed_bank') }}</h4>
+            <h2 class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-3">{{ __('local_invoice.labels.proposed_bank') }}</h2>
             <p class="tw:text-ui-xs tw:text-on-surface-variant tw:mb-3">{{ __('local_invoice.labels.bank_change_help') }}</p>
 
             @if($supplierBankDocs->isEmpty())
@@ -189,6 +188,7 @@
                         :search-placeholder="__('local_procurement.vendor_ui.bank_search')"
                         :options="\App\Support\BankList::options(old('bank_name'))"
                         :value="old('bank_name')"
+                        size="sm"
                     />
                     @error('bank_name')
                         <div class="tw:text-error tw:text-ui-xs tw:mt-1">{{ $message }}</div>
@@ -210,8 +210,8 @@
                 </div>
             </div>
 
-            <div class="tw:pt-2 tw:flex tw:justify-end">
-                <div class="tw:mr-3">
+            <div class="tw:pt-2 tw:flex tw:flex-wrap tw:items-end tw:justify-end tw:gap-3">
+                <div class="tw:min-w-0">
                     <label for="bank_confirmation_document_id" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance_controls.bank_document_label') }}</label>
                     <select id="bank_confirmation_document_id" name="bank_confirmation_document_id" class="ui-select ui-select--sm @error('bank_confirmation_document_id') is-invalid @enderror">
                         <option value="">{{ __('finance_controls.bank_document_label') }}</option>

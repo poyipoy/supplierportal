@@ -49,6 +49,6 @@
 
     <x-ui.button :href="route($routePrefix.'.show', $purchaseOrder)" variant="outline" size="sm" class="tw:shrink-0">
         <x-ui.icon name="external-link" size="sm" />
-        <span>{{ __('local_procurement.mmt.open_detail') }}<span class="tw:sr-only"> — {{ $purchaseOrder->po_number }}</span></span>
+        <span>{{ __('local_procurement.mmt.open_detail') }}<span class="tw:sr-only">: {{ $purchaseOrder->po_number }}</span></span>
     </x-ui.button>
 </div>

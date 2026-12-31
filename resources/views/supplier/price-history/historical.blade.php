@@ -30,7 +30,6 @@
 <div class="tw:grid tw:gap-4">
     <x-ui.page-header
         :title="__('supplier.copy.material_price_trends')"
-        :eyebrow="__('supplier.copy.commercial_intelligence')"
         :description="__('supplier.copy.analyze_historical_pricing_trajectories_across_procurement_periods_for_materials_quoted_by_your_comp')"
         :breadcrumbs="[
             __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
@@ -64,7 +63,7 @@
 
         <form method="GET" action="{{ route('supplier.price-history.historical') }}" class="tw:grid tw:grid-cols-12 tw:gap-3 tw:items-end" id="historicalFilterForm">
             <div class="tw:min-w-0 tw:col-span-12 tw:md:col-span-6 tw:lg:col-span-4">
-                <label class="ui-label tw:mb-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="historicalMaterialBrowse">{{ __('supplier.copy.select_material_specification') }}</label>
+                <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="historicalMaterialBrowse">{{ __('supplier.copy.select_material_specification') }}</label>
                 <x-ui.browse-field
                     entity="supplier_materials"
                     id="historicalMaterialBrowse"
@@ -84,7 +83,7 @@
                 </select>
             </div>
             <div class="tw:min-w-0 tw:col-span-12 tw:md:col-span-3 tw:lg:col-span-3">
-                <label class="ui-label tw:mb-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="historicalRangeSelect">{{ __('supplier.copy.time_horizon') }}</label>
+                <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="historicalRangeSelect">{{ __('supplier.copy.time_horizon') }}</label>
                 <select name="range" class="ui-select ui-select--sm tw:min-h-[var(--ui-control-height-sm)] ui-focus-ring" id="historicalRangeSelect">
                     @foreach($rangeOptions as $value => $label)
                         <option value="{{ $value }}" {{ $range === $value ? 'selected' : '' }}>{{ $label }}</option>
@@ -92,7 +91,7 @@
                 </select>
             </div>
             <div class="tw:min-w-0 tw:col-span-12 tw:md:col-span-3 tw:lg:col-span-2">
-                <label class="ui-label tw:mb-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="historicalCurrencySelect">{{ __('supplier.copy.currency') }}</label>
+                <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="historicalCurrencySelect">{{ __('supplier.copy.currency') }}</label>
                 <select name="currency" class="ui-select ui-select--sm tw:min-h-[var(--ui-control-height-sm)] ui-focus-ring" id="historicalCurrencySelect" {{ $currencyOptions->isEmpty() ? 'disabled' : 'required' }}>
                     @if($currencyOptions->isEmpty())
                         <option value="">{{ __('supplier.copy.select_material_first') }}</option>
@@ -104,7 +103,7 @@
                 </select>
             </div>
             <fieldset class="tw:col-span-12 tw:lg:col-span-3 tw:m-0 tw:min-w-0 tw:border-0 tw:p-0">
-                <legend class="ui-label tw:mb-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __('supplier.copy.aggregation_interval') }}</legend>
+                <legend class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __('supplier.copy.aggregation_interval') }}</legend>
                 <div class="tw:flex tw:w-full tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface-low tw:p-0.5 tw:gap-0.5" role="group" aria-label="{{ __('supplier.copy.aggregation_interval') }}">
                     <span class="tw:flex tw:flex-1">
                         <input type="radio" class="tw:sr-only tw:peer" name="period_view" id="periodViewMonthly" value="monthly" {{ $periodView === 'monthly' ? 'checked' : '' }}>
@@ -125,25 +124,25 @@
                             <x-ui.icon name="chevron-down" size="sm" />
                 </button>
                 <div class="tw:mt-2" id="dimensionFilters" x-show="dimOpen" @unless(request()->hasAny(['thickness', 'd_inner', 'd_outer', 'width', 'length'])) x-cloak @endunless>
-                <div class="tw:grid tw:grid-cols-12 tw:gap-2 tw:mt-1 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low tw:p-3">
+                <div class="tw:grid tw:grid-cols-12 tw:gap-2 tw:mt-1 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3">
                     <div class="tw:min-w-0 tw:col-span-6 tw:md:col-span-2 dimension-field" data-dim="thickness">
-                        <label class="ui-label tw:mb-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" for="supplier-history-thickness">{{ __('supplier.copy.thickness_mm') }}</label>
+                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" for="supplier-history-thickness">{{ __('supplier.copy.thickness_mm') }}</label>
                         <input type="number" step="0.01" name="thickness" id="supplier-history-thickness" class="ui-input ui-input--sm tw:min-h-[var(--ui-control-height-sm)] ui-focus-ring historical-filter-input" value="{{ request('thickness') }}">
                     </div>
                     <div class="tw:min-w-0 tw:col-span-6 tw:md:col-span-2 dimension-field" data-dim="d_inner">
-                        <label class="ui-label tw:mb-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" for="supplier-history-d-inner">{{ __('supplier.copy.d_inner_mm') }}</label>
+                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" for="supplier-history-d-inner">{{ __('supplier.copy.d_inner_mm') }}</label>
                         <input type="number" step="0.01" name="d_inner" id="supplier-history-d-inner" class="ui-input ui-input--sm tw:min-h-[var(--ui-control-height-sm)] ui-focus-ring historical-filter-input" value="{{ request('d_inner') }}">
                     </div>
                     <div class="tw:min-w-0 tw:col-span-6 tw:md:col-span-2 dimension-field" data-dim="d_outer">
-                        <label class="ui-label tw:mb-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" for="supplier-history-d-outer">{{ __('supplier.copy.d_outer_mm') }}</label>
+                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" for="supplier-history-d-outer">{{ __('supplier.copy.d_outer_mm') }}</label>
                         <input type="number" step="0.01" name="d_outer" id="supplier-history-d-outer" class="ui-input ui-input--sm tw:min-h-[var(--ui-control-height-sm)] ui-focus-ring historical-filter-input" value="{{ request('d_outer') }}">
                     </div>
                     <div class="tw:min-w-0 tw:col-span-6 tw:md:col-span-2 dimension-field" data-dim="width">
-                        <label class="ui-label tw:mb-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" for="supplier-history-width">{{ __('supplier.copy.width_mm') }}</label>
+                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" for="supplier-history-width">{{ __('supplier.copy.width_mm') }}</label>
                         <input type="number" step="0.01" name="width" id="supplier-history-width" class="ui-input ui-input--sm tw:min-h-[var(--ui-control-height-sm)] ui-focus-ring historical-filter-input" value="{{ request('width') }}">
                     </div>
                     <div class="tw:min-w-0 tw:col-span-6 tw:md:col-span-2 dimension-field" data-dim="length">
-                        <label class="ui-label tw:mb-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" for="supplier-history-length">{{ __('supplier.copy.length_mm') }}</label>
+                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" for="supplier-history-length">{{ __('supplier.copy.length_mm') }}</label>
                         <input type="number" step="0.01" name="length" id="supplier-history-length" class="ui-input ui-input--sm tw:min-h-[var(--ui-control-height-sm)] ui-focus-ring historical-filter-input" value="{{ request('length') }}">
                     </div>
                     <div class="tw:min-w-0 tw:col-span-12 tw:md:col-span-2 tw:flex tw:items-end">
@@ -165,10 +164,10 @@
             <x-ui.card class="tw:mb-4">
                 <x-slot:header>
                     <div class="tw:w-full">
-                        <h6 class="tw:mb-0 tw:font-bold tw:text-ui-sm tw:text-on-surface" id="historicalChartTitle">
+                        <h2 class="tw:mb-0 tw:font-bold tw:text-ui-sm tw:text-on-surface" id="historicalChartTitle">
                             <x-ui.icon name="trending-up" size="sm" class="tw:me-1.5 tw:text-primary" />
                             {{ __('supplier.copy.price_trend_analysis') }} <span class="tw:text-primary">{{ $selectedMaterialName }}</span> · {{ $selectedCurrency }}
-                        </h6>
+                        </h2>
                         <p class="tw:mb-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant" id="historicalChartDescription">
                             {{ __('supplier.page.price_currency', ['currency' => $selectedCurrency]) }}
                         </p>
@@ -192,13 +191,13 @@
             {{-- 2 Metrics Summary --}}
             <section class="{{ \App\Support\Ui\Surface::flush() ? 'ui-surface--flush ui-flush-edge tw:grid tw:bg-surface tw:sm:grid-cols-2 tw:sm:divide-x tw:sm:divide-outline-variant' : 'tw:grid tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:sm:grid-cols-2 tw:sm:divide-x tw:sm:divide-outline-variant tw:mb-4' }}" id="historicalSummary" aria-label="{{ __('supplier.copy.historical_price_summary') }}">
                 <div class="tw:p-3.5">
-                    <div class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">{{ __('supplier.copy.average_change_per_period') }}</div>
+                    <div class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('supplier.copy.average_change_per_period') }}</div>
                     <div class="tw:text-ui-2xl tw:font-bold ui-tabular-nums tw:mt-1 {{ ($summary['average_change_pct'] ?? null) > 0 ? 'tw:text-error' : ((($summary['average_change_pct'] ?? null) < 0) ? 'tw:text-success' : 'tw:text-on-surface-variant') }}" id="averageChangeValue">
                         {{ $formatPct($summary['average_change_pct'] ?? null) }}
                     </div>
                 </div>
                 <div class="tw:border-t tw:border-outline-variant tw:p-3.5 tw:sm:border-t-0">
-                    <div class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">{{ __('supplier.copy.cumulative_trajectory_initial_to_latest') }}</div>
+                    <div class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('supplier.copy.cumulative_trajectory_initial_to_latest') }}</div>
                     <div class="tw:text-ui-2xl tw:font-bold ui-tabular-nums tw:mt-1 {{ ($summary['total_change_pct'] ?? null) > 0 ? 'tw:text-error' : ((($summary['total_change_pct'] ?? null) < 0) ? 'tw:text-success' : 'tw:text-on-surface-variant') }}" id="totalChangeValue">
                         {{ $formatPct($summary['total_change_pct'] ?? null) }}
                     </div>
@@ -261,7 +260,7 @@
                                     <td class="tw:text-end tw:font-semibold ui-tabular-nums">
                                         {{ \App\Support\NumberFormat::maxDecimals($row['price_per_kg'], 4) }}
                                     </td>
-                                    <td class="tw:text-center"><span class="ui-status-chip ui-status-chip--neutral">{{ $row['currency'] }}</span></td>
+                                    <td class="tw:text-center">{{ $row['currency'] }}</td>
                                     <td class="tw:text-center">{!! $changeBadge($row['change_pct'] ?? null) !!}</td>
                                 </tr>
                             @endif

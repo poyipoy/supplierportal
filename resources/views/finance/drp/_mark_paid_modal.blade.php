@@ -15,14 +15,14 @@
             @csrf
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 id="markPaidModalTitle-{{ $batchHash }}" class="modal-title tw:text-ui-lg tw:font-bold tw:text-on-surface tw:flex tw:items-center tw:gap-2">
+                    <h2 id="markPaidModalTitle-{{ $batchHash }}" class="modal-title tw:text-ui-lg tw:font-bold tw:text-on-surface tw:flex tw:items-center tw:gap-2">
                         <x-ui.icon name="badge-check" size="sm" class="tw:text-success" />
                         <span>{{ __('finance.drp_ui.mark_paid_title', ['number' => $batch->batch_number]) }}</span>
-                    </h5>
+                    </h2>
                     <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
                 </div>
                 <div class="modal-body tw:space-y-2.5">
-                    <div class="tw:rounded-lg tw:bg-surface-container tw:p-2.5 tw:text-ui-xs tw:grid tw:grid-cols-1 tw:sm:grid-cols-3 tw:gap-2">
+                    <div class="tw:rounded-ui-md tw:bg-surface-container tw:p-2.5 tw:text-ui-xs tw:grid tw:grid-cols-1 tw:sm:grid-cols-3 tw:gap-2">
                         <div class="tw:flex tw:flex-col tw:gap-0.5">
                             <span class="tw:text-on-surface-variant">{{ __('finance.drp.batch_type') }}</span>
                             <span class="tw:font-semibold tw:text-on-surface">{{ __('finance.closure.batch_type_'.strtolower($batch->batch_type)) }}</span>
@@ -117,13 +117,13 @@
                                 <div x-show="hasAdjustment"
                                      x-transition
                                      x-cloak
-                                     class="tw:space-y-3 tw:bg-surface-container/50 tw:p-3 tw:rounded-lg tw:border tw:border-outline-variant">
+                                     class="tw:space-y-3 tw:bg-surface-low tw:p-3 tw:rounded-ui-md tw:border tw:border-outline-variant">
                                     <p class="tw:text-ui-xs tw:text-on-surface-variant tw:m-0">
                                         {{ __('finance.drp_ui.adjustment_help') }}
                                     </p>
 
                                     <template x-if="hasOverpayment">
-                                        <div class="tw:rounded-lg tw:border tw:border-warning-container-foreground/35 tw:bg-warning-container/40 tw:p-3 tw:text-ui-xs">
+                                        <div class="tw:rounded-ui-md tw:border tw:border-warning/40 tw:bg-warning-container tw:p-3 tw:text-ui-xs">
                                             <div class="tw:flex tw:items-center tw:gap-2 tw:text-warning-container-foreground tw:font-bold">
                                                 <x-ui.icon name="alert-circle" size="sm" />
                                                 <span>{{ __('finance.drp_ui.overpayment_warning') }}</span>
@@ -154,7 +154,7 @@
                                                         $defaultPayAmount = $isCorrectionRequired ? $itemRemaining : $expectedAmount;
                                                     @endphp
                                                     @if($isAlreadyFinal)
-                                                        <div class="tw:bg-surface tw:p-2.5 tw:rounded-sm tw:border tw:border-outline-variant tw:opacity-80">
+                                                        <div class="tw:bg-surface-low tw:p-2.5 tw:rounded-ui-sm tw:border tw:border-outline-variant">
                                                             <div class="tw:flex tw:justify-between tw:items-center">
                                                                 <div>
                                                                     <span class="tw:font-semibold tw:text-ui-xs tw:text-on-surface">{{ $group->payee_name }}</span>
@@ -163,14 +163,14 @@
                                                                     </span>
                                                                 </div>
                                                                 <div class="tw:text-end">
-                                                                    <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:bg-success/10 tw:text-success">
+                                                                    <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-ui-sm tw:text-ui-xs tw:font-semibold tw:bg-success-container tw:text-on-success-container">
                                                                         <x-ui.icon name="check-circle" size="sm" /> {{ __('finance.drp_ui.settled_amount', ['amount' => $regionalFormatter->money($alreadyPaid, 0)]) }}
                                                                     </span>
                                                                 </div>
                                                             </div>
                                                         </div>
                                                     @else
-                                                        <div class="tw:bg-surface tw:p-2.5 tw:rounded-sm tw:border tw:border-outline-variant"
+                                                        <div class="tw:bg-surface tw:p-2.5 tw:rounded-ui-sm tw:border tw:border-outline-variant"
                                                              x-data="adasiMarkPaidItem"
                                                              data-alpine-config="{{ json_encode([
                                                                  'itemId' => (string) $item->id,
@@ -184,7 +184,7 @@
                                                                     <div class="tw:flex tw:items-center tw:gap-1.5">
                                                                         <span class="tw:font-semibold tw:text-ui-xs tw:text-on-surface">{{ $group->payee_name }}</span>
                                                                         @if($isCorrectionRequired)
-                                                                            <span class="tw:inline-flex tw:items-center tw:px-1.5 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-warning/10 tw:text-warning-container-foreground">
+                                                                            <span class="tw:inline-flex tw:items-center tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:text-ui-xs tw:font-semibold tw:bg-warning-container tw:text-on-warning-container">
                                                                                 {{ __('finance.drp_ui.underpaid') }}
                                                                             </span>
                                                                         @endif
@@ -220,10 +220,11 @@
 
                                                             <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:gap-2 tw:items-end">
                                                                 <div>
-                                                                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1">
+                                                                    <label for="custom_amount_{{ $batchHash }}_{{ $item->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                                                         {{ $isCorrectionRequired ? __('finance.drp_ui.remaining_transfer') : __('finance.drp_ui.actual_transfer') }}
                                                                     </label>
                                                                     <input
+                                                                        id="custom_amount_{{ $batchHash }}_{{ $item->id }}"
                                                                         type="number"
                                                                         step="0.01"
                                                                         min="0.01"
@@ -268,7 +269,7 @@
                                         @endforeach
 
                                         @if(! $hasActiveItem)
-                                            <div class="tw:p-2 tw:rounded-sm tw:bg-surface tw:border tw:border-outline-variant tw:text-ui-xs tw:text-on-surface-variant tw:text-center">
+                                            <div class="tw:p-2 tw:rounded-ui-sm tw:bg-surface tw:border tw:border-outline-variant tw:text-ui-xs tw:text-on-surface-variant tw:text-center">
                                                 {{ __('finance.drp.empty_items') }}
                                             </div>
                                         @endif

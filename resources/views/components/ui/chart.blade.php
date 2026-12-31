@@ -2,7 +2,8 @@
     Accessible Chart.js frame (docs/audits/CHART-A11Y-BASELINE-20261102.md).
     The canvas stays role="img" with a short name; the figcaption carries a text summary
     (written here, or computed by chart-theme.js from the chart data when `summary` is empty)
-    plus the keyboard hint. Pass a `table` slot for the data-table alternative.
+    plus the keyboard hint. A computed summary only restates what the marks and tooltip show, so it
+    is for screen readers; the hint appears when the canvas has keyboard focus. Pass a `table` slot for the data-table alternative.
     `plot-class` must be a literal Tailwind height (e.g. "tw:h-64") that includes the x-axis band.
     Optional Artificial Analysis 1:1 analytical frame props (`title`, `direction`, `formulaVersion`,
     `analyticsEndpoint`, `analyticsKind`) remain strictly opt-in so existing callers stay unchanged.
@@ -116,7 +117,7 @@
                         @if($methodology)
                             <button
                                 type="button"
-                                class="ui-chart-aa__tool-btn"
+                                class="ui-chart-aa__tool-btn ui-chart-aa__tool-btn--quiet"
                                 interestfor="{{ $methodologyId }}"
                                 popovertarget="{{ $methodologyId }}"
                                 popovertargetaction="toggle"
@@ -131,50 +132,10 @@
                             </div>
                         @endif
 
-                        <button
-                            type="button"
-                            class="ui-chart-aa__tool-btn"
-                            data-chart-action="copy-link"
-                            data-feedback-ok="{{ __('charts.toolbar.link_copied') }}"
-                            data-feedback-fail="{{ __('charts.toolbar.copy_failed') }}"
-                            aria-label="{{ __('charts.toolbar.copy_link') }}"
-                            title="{{ __('charts.toolbar.copy_link') }}"
-                        >
-                            <x-ui.icon name="link" size="xs" aria-hidden="true" />
-                        </button>
-
-                        @if(! $noCanvas)
-                            <button
-                                type="button"
-                                class="ui-chart-aa__tool-btn"
-                                data-chart-action="export-png"
-                                data-feedback-ok="{{ __('charts.toolbar.png_exported') }}"
-                                data-feedback-fail="{{ __('charts.toolbar.export_failed') }}"
-                                aria-label="{{ __('charts.toolbar.export_png') }}"
-                                title="{{ __('charts.toolbar.export_png') }}"
-                            >
-                                <x-ui.icon name="image-down" size="xs" aria-hidden="true" />
-                            </button>
-                        @endif
-
-                        @if($showCsvExport)
-                            <button
-                                type="button"
-                                class="ui-chart-aa__tool-btn"
-                                data-chart-action="export-csv"
-                                data-feedback-ok="{{ __('charts.toolbar.csv_exported') }}"
-                                data-feedback-fail="{{ __('charts.toolbar.export_failed') }}"
-                                aria-label="{{ __('charts.toolbar.export_csv') }}"
-                                title="{{ __('charts.toolbar.export_csv') }}"
-                            >
-                                <x-ui.icon name="download" size="xs" aria-hidden="true" />
-                            </button>
-                        @endif
-
                         @if($showToolbar && $hasTable)
                             <button
                                 type="button"
-                                class="ui-chart-aa__tool-btn"
+                                class="ui-chart-aa__tool-btn ui-chart-aa__tool-btn--quiet"
                                 data-chart-action="open-table"
                                 data-ui-modal-open="#{{ $tableDialogId }}"
                                 aria-haspopup="dialog"
@@ -185,6 +146,38 @@
                                 <x-ui.icon name="table" size="xs" aria-hidden="true" />
                             </button>
                         @endif
+
+                        {{-- Occasional actions share one menu so a page with six charts does not repeat thirty icon buttons. --}}
+                        <x-ui.grid-command-menu
+                            :id="$id.'-more'"
+                            :label="__('charts.toolbar.more')"
+                            icon="ellipsis"
+                            :icon-only="true"
+                            align="end"
+                        >
+                            @if(! $noCanvas)
+                                <x-ui.grid-command-item
+                                    icon="image-down"
+                                    data-chart-action="export-png"
+                                    data-feedback-ok="{{ __('charts.toolbar.png_exported') }}"
+                                    data-feedback-fail="{{ __('charts.toolbar.export_failed') }}"
+                                >{{ __('charts.toolbar.export_png') }}</x-ui.grid-command-item>
+                            @endif
+                            @if($showCsvExport)
+                                <x-ui.grid-command-item
+                                    icon="download"
+                                    data-chart-action="export-csv"
+                                    data-feedback-ok="{{ __('charts.toolbar.csv_exported') }}"
+                                    data-feedback-fail="{{ __('charts.toolbar.export_failed') }}"
+                                >{{ __('charts.toolbar.export_csv') }}</x-ui.grid-command-item>
+                            @endif
+                            <x-ui.grid-command-item
+                                icon="link"
+                                data-chart-action="copy-link"
+                                data-feedback-ok="{{ __('charts.toolbar.link_copied') }}"
+                                data-feedback-fail="{{ __('charts.toolbar.copy_failed') }}"
+                            >{{ __('charts.toolbar.copy_link') }}</x-ui.grid-command-item>
+                        </x-ui.grid-command-menu>
                     </div>
                 </div>
 
@@ -243,10 +236,10 @@
     @if($summaryMode || $hint)
         <figcaption class="tw:mt-2 tw:grid tw:gap-0.5 tw:text-ui-xs tw:text-on-surface-variant">
             @if($summaryMode)
-                <span id="{{ $id }}-summary" class="{{ $summarySrOnly ? 'tw:sr-only' : 'tw:text-on-surface' }}" data-adasi-chart-summary="{{ $summaryMode }}">{{ $summary }}</span>
+                <span id="{{ $id }}-summary" class="{{ $summarySrOnly || $summaryMode === 'auto' ? 'tw:sr-only' : 'tw:text-on-surface' }}" data-adasi-chart-summary="{{ $summaryMode }}">{{ $summary }}</span>
             @endif
             @if($hint)
-                <span id="{{ $id }}-hint">{{ __('charts.keyboard_hint') }}</span>
+                <span id="{{ $id }}-hint" class="ui-chart__hint">{{ __('charts.keyboard_hint') }}</span>
             @endif
         </figcaption>
     @endif

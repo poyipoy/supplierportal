@@ -33,7 +33,6 @@
             variant="toolbar"
             :title="__('finance.invoice_ui.audit_heading', ['number' => $invoice->invoice_number])"
             :description="__('finance.invoice_ui.reference', ['number' => $invoice->submission_number, 'supplier' => $invoice->supplier->supplier?->company_name ?: $invoice->supplier->name])"
-            :eyebrow="__('finance.invoice_ui.audit_eyebrow')"
             menu-id="purchasing-local-vendor-invoice-menu"
         >
             <x-slot:status>
@@ -110,7 +109,7 @@
                 <x-ui.record-field :label="__('local_invoice.labels.due_date')" :numeric="true">
                     <span @class(['tw:text-error' => $invoice->isOverdue()])>{{ $invoice->due_date ? $regionalFormatter->date($invoice->due_date, 'human') : __('finance.waiting_cashier') }}</span>
                 </x-ui.record-field>
-                @if($invoice->due_date)
+                @if($invoice->due_date && ! $invoice->isPaid())
                     <x-ui.record-field :label="__('finance.record.due_status')">
                         <x-ui.status-chip :tone="$invoice->isOverdue() ? 'error' : 'success'" size="sm">
                             {{ $invoice->remainingDays() < 0 ? trans_choice('local_invoice.table.overdue_days', abs($invoice->remainingDays())) : trans_choice('local_invoice.table.remaining_days', $invoice->remainingDays()) }}

@@ -39,7 +39,7 @@
                     </dl>
 
                     <div>
-                        <label for="dh-approve-notes" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.dept_head.modals.approve_notes_label') }}</label>
+                        <label for="dh-approve-notes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.dept_head.modals.approve_notes_label') }}</label>
                         <textarea
                             id="dh-approve-notes"
                             name="notes"
@@ -89,7 +89,7 @@
                     </x-ui.alert>
 
                     <div>
-                        <label for="dh-reject-reason" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                        <label for="dh-reject-reason" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('ga.dept_head.modals.reject_reason_label') }}
                             <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>
                         </label>

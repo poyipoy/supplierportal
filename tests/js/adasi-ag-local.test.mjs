@@ -185,25 +185,25 @@ test('createLocalGridTransport filters, sorts, updates status bar, announces cha
     assert.equal(lastRowData.length, 3);
     assert.equal(lastEmpty, false);
     assert.equal(footerEl.hidden, false);
-    assert.equal(footerEl.querySelector('[data-adasi-grid-local-summary]').textContent, '3 records');
+    assert.equal(footerEl.querySelector('[data-adasi-grid-local-summary]'), null);
     assert.equal(footerEl.querySelector('[data-adasi-grid-local-truncated]').textContent, 'Showing first 3 records');
     assert.equal(loadedEvents.length, 1);
 
-    // Filter + sort locally
+    // Filter + sort locally (screen-reader announcement preserved, no visible count line)
     state.search = 's45c';
     state.sort = [{ col: 'qty', dir: 'asc' }];
     await transport.reload({ resetPage: true });
     assert.deepEqual(lastRowData.map((r) => r.id), ['3', '1']);
-    assert.equal(footerEl.querySelector('[data-adasi-grid-local-summary]').textContent, 'Showing 2 of 3 records');
+    assert.equal(footerEl.querySelector('[data-adasi-grid-local-summary]'), null);
     assert.equal(announcements.at(-1), 'Showing 2 of 3 records');
 
-    // Zero matches triggers empty state while keeping status bar visible
+    // Zero matches triggers empty state while keeping truncation link visible
     state.search = 'unmatched-xyz';
     await transport.reload({ resetPage: true });
     assert.equal(lastRowData.length, 0);
     assert.equal(lastEmpty, true);
     assert.equal(footerEl.hidden, false);
-    assert.equal(footerEl.querySelector('[data-adasi-grid-local-summary]').textContent, 'Showing 0 of 3 records');
+    assert.equal(footerEl.querySelector('[data-adasi-grid-local-summary]'), null);
 });
 
 test('createLocalGridTransport shows error state on invalid non-array initialRows payload', async () => {
@@ -253,6 +253,7 @@ test('createAdasiAgGrid mounts local mode with autoHeight, zero fetch calls, and
     let fetchCalls = 0;
     let capturedOptions = null;
     let currentRows = [];
+    let pinnedBottom = null;
 
     const controller = createAdasiAgGrid(container, {
         doc,
@@ -263,6 +264,7 @@ test('createAdasiAgGrid mounts local mode with autoHeight, zero fetch calls, and
         height: 'auto',
         columns: sampleColumns,
         initialRows: sampleRows,
+        initialTotals: { item: { type: 'text', formatted: 'Total (filtered)' } },
         i18n: {
             local: {
                 summary: ':total records',
@@ -280,8 +282,12 @@ test('createAdasiAgGrid mounts local mode with autoHeight, zero fetch calls, and
         createGridImpl: (_el, opts) => {
             capturedOptions = opts;
             currentRows = opts.rowData || [];
+            pinnedBottom = opts.pinnedBottomRowData;
             return {
-                setGridOption(k, v) { if (k === 'rowData') currentRows = v; },
+                setGridOption(k, v) {
+                    if (k === 'rowData') currentRows = v;
+                    if (k === 'pinnedBottomRowData') pinnedBottom = v;
+                },
                 getFilterModel: () => ({}),
                 setFilterModel: () => {},
                 getColumnState: () => [],
@@ -292,6 +298,7 @@ test('createAdasiAgGrid mounts local mode with autoHeight, zero fetch calls, and
 
     assert.equal(controller.mode, 'local');
     assert.equal(capturedOptions.domLayout, 'autoHeight');
+    assert.deepEqual(pinnedBottom, []);
     assert.equal(fetchCalls, 0);
     assert.equal(currentRows.length, 3);
 

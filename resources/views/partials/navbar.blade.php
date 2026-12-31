@@ -27,9 +27,14 @@
         <p class="topbar-page-title tw:truncate tw:min-w-0">@yield('page-title', __('navigation.dashboard'))</p>
     </div>
 
+    @php
+        $shellChromeActive = !($isWorkspaceEmbed ?? false) && \App\Support\Ui\ShellChrome::enabled() && is_array($shellChromePayload ?? null);
+    @endphp
     {{-- Right: Global Utility + Activity Alerts + User Identity --}}
     <div class="topbar-actions tw:flex tw:items-center tw:gap-1.5 tw:sm:gap-2 tw:min-w-0 tw:shrink-0">
-        <x-ui.environment-tag placement="navbar" />
+        @unless($shellChromeActive)
+            <x-ui.environment-tag placement="navbar" />
+        @endunless
 
         {{-- 1. Global System Utility: Language Switcher (Desktop only in topbar; mobile/compact accessed via sidebar drawer / user menu) --}}
         <form action="{{ route('locale.switch') }}" method="POST" data-locale-switcher data-managed-submit data-track-unsaved="false" class="lang-toggle-track topbar-lang-track tw:items-center tw:gap-0.5 tw:p-0.5 tw:rounded-ui-sm tw:bg-surface-container tw:border tw:border-outline tw:m-0" role="group" aria-label="{{ __('customization.language.label') }}">
@@ -67,8 +72,8 @@
         <div class="tw:inline-flex tw:items-center tw:gap-1">
             <x-ui.global-search />
 
-            {{-- Chat Icon (Only for Purchasing and Supplier in Material Procurement context when Chat menu is allowed) --}}
-            @if((auth()->user()->isPurchasing() || \App\Support\PortalContext::isImport(auth()->user())) && app(\App\Services\MenuAccess\MenuAccessService::class)->canAccessRoute(auth()->user(), auth()->user()->role . '.conversations.index'))
+            @if(! $shellChromeActive && (auth()->user()->isPurchasing() || \App\Support\PortalContext::isImport(auth()->user())) && app(\App\Services\MenuAccess\MenuAccessService::class)->canAccessRoute(auth()->user(), auth()->user()->role . '.conversations.index'))
+                {{-- Chat Icon (Legacy topbar placement when Shell Chrome is disabled) --}}
                 <x-ui.icon-button
                     :href="route(auth()->user()->role . '.conversations.index')"
                     icon="message-circle-more"
@@ -349,6 +354,27 @@
                 </li>
             </ul>
         </div>
+        @if($shellChromeActive)
+            <button
+                type="button"
+                class="topbar-icon-btn shell-rail-topbar-toggle ui-focus-ring"
+                aria-expanded="true"
+                aria-controls="shellRightRail"
+                aria-label="{{ __('shell_chrome.rail.collapse') }}"
+                data-shell-rail-collapse
+                data-shell-mobile-tools-open
+                data-ui-tooltip="{{ __('shell_chrome.rail.collapse') }}"
+                data-ui-tooltip-placement="bottom"
+            >
+                <span class="shell-rail-topbar-toggle__icon-collapse" aria-hidden="true">
+                    <x-ui.icon name="panel-right-close" size="sm" />
+                </span>
+                <span class="shell-rail-topbar-toggle__icon-expand" aria-hidden="true">
+                    <x-ui.icon name="panel-right-open" size="sm" />
+                </span>
+                <span class="topbar-counter shell-rail-topbar-toggle__badge ui-tabular-nums tw:hidden" aria-hidden="true" data-shell-mobile-badge data-locale-ignore>0</span>
+            </button>
+        @endif
         </div>
     </div>
 </nav>

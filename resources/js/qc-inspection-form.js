@@ -6,7 +6,7 @@
  *  - the difference from the order beside each measurement, with live counts and an overall result;
  *  - filters and a search that hide rows. A hidden row keeps its values and is still submitted, because the
  *    server refuses an inspection that misses a line;
- *  - copy of the ordered sizes per line, and a photo picker under a line marked NG;
+ *  - copy of the ordered sizes per line, and the defect type and photo picker under a line marked NG;
  *  - one check of every line before the confirmation, ending on the first line that needs work.
  */
 import { announceFormError as announce } from './form-a11y.js';
@@ -73,6 +73,13 @@ export function checkQtySplit({ goodValue, ngValue, isNg }) {
         if (!isNg && ng > 0) issues.push({ field: 'ng', kind: 'ngQtyMustBeZero' });
     }
     return issues;
+}
+
+/** Same rule as StoreQcInspectionRequest: an NG line has a defect type, and the open type says nothing without a note. */
+export function checkDefect({ isNg, type, note, openType }) {
+    if (!isNg) return null;
+    if (!type) return 'defectMissing';
+    return type === openType && String(note ?? '').trim() === '' ? 'defectNoteMissing' : null;
 }
 
 export function matchesFilter(line, filter, query) {
@@ -142,6 +149,7 @@ function readLine(body) {
         ngOption: body.querySelector('input[type="radio"][value="ng"]'),
         goodQtyInput: body.querySelector('[data-qc-good-qty]'),
         ngQtyInput: body.querySelector('[data-qc-ng-qty]'),
+        notes: body.querySelector('[data-qc-notes]'),
         evidence: null,
         photos: 0,
         measured: false,
@@ -187,6 +195,25 @@ function attachForm(form) {
     let shownTimer = null;
     let confirming = false;
 
+    /* Messages -------------------------------------------------------- */
+
+    /**
+     * A control with `data-error` has its own message line under it, so the text is on screen without focus.
+     * The other cells use the popover of the matrix. An empty message clears both.
+     */
+    const showError = (control, message) => {
+        const note = control?.dataset.error ? doc.getElementById(control.dataset.error) : null;
+        if (!note) {
+            matrix.setCellError(control, message);
+            return;
+        }
+        note.textContent = message;
+        note.hidden = message === '';
+        control.setAttribute('aria-invalid', String(message !== ''));
+        if (message === '') control.removeAttribute('aria-describedby');
+        else control.setAttribute('aria-describedby', note.id);
+    };
+
     /* State ---------------------------------------------------------- */
 
     const refreshLine = (line) => {
@@ -226,23 +253,27 @@ function attachForm(form) {
         setStatus('photos', summary.ng > 0, { count: summary.photos, limit: config.photoLimit });
     };
 
-    /* NG photos ------------------------------------------------------ */
+    /* NG defect type and photos --------------------------------------- */
 
     const evidenceOf = (line) => {
         if (line.evidence) return line.evidence;
         const row = doc.importNode(find('[data-qc-evidence-template]').content, true).querySelector('[data-qc-evidence]');
         replaceTokens(row, { __INDEX__: String(line.index), __LINE__: String(line.index + 1) });
+        const defect = row.querySelector('[data-qc-defect]');
+        if ([...defect.options].some((option) => option.value === line.body.dataset.defect)) defect.value = line.body.dataset.defect;
         line.body.append(row); // Alpine starts the picker by itself when the row enters the page.
-        line.evidence = { row, input: row.querySelector('input[type="file"]') };
+        line.evidence = { row, defect, input: row.querySelector('input[type="file"]') };
         return line.evidence;
     };
 
-    /** A line back to OK keeps its chosen photos but does not send them, so a wrong click costs nothing. */
+    /** A line back to OK keeps its defect type and photos but does not send them, so a wrong click costs nothing. */
     const syncEvidence = (line) => {
         if (!line.ng && !line.evidence) return;
-        const { row, input } = evidenceOf(line);
+        const { row, defect, input } = evidenceOf(line);
         row.hidden = !line.ng;
+        defect.disabled = !line.ng;
         input.disabled = !line.ng;
+        if (!line.ng) [defect, line.notes].forEach((control) => showError(control, ''));
     };
 
     const explainPhoto = (line, message) => {
@@ -303,12 +334,15 @@ function attachForm(form) {
                 kind,
             }))
             : [];
+        const defect = line.evidence?.defect;
+        const defectProblem = checkDefect({ isNg: line.ng, type: defect?.value, note: line.notes.value, openType: config.openDefect });
 
         return [
             ...line.measures
                 .map((measure) => ({ line, control: measure.input, kind: problemOf(measure) }))
                 .filter(({ kind }) => kind !== null),
             ...qtyProblems,
+            ...(defectProblem ? [{ line, control: defectProblem === 'defectMissing' ? defect : line.notes, kind: defectProblem }] : []),
             ...(line.ng && line.photos === 0 ? [{ line, control: null, kind: 'photo' }] : []),
         ];
     };
@@ -317,7 +351,7 @@ function attachForm(form) {
         if (problems.some(({ line }) => line.body.hidden)) showAllLines();
         problems.forEach(({ line, control, kind }) => {
             if (kind === 'photo') explainPhoto(line, fillText(text.photoNeeded, { line: line.index + 1 }));
-            else matrix.setCellError(control, text[kind]);
+            else showError(control, text[kind]);
         });
         const count = new Set(problems.map(({ line }) => line)).size;
         win.AdasiToast?.error?.(fillText(text.incomplete, { count }));
@@ -367,7 +401,7 @@ function attachForm(form) {
     /* Server answers --------------------------------------------------- */
 
     const clearErrors = () => lines.forEach((line) => {
-        line.body.querySelectorAll('[data-matrix-error-id]').forEach((control) => matrix.clearCellError(control));
+        line.body.querySelectorAll('[data-matrix-error-id], [data-error]').forEach((control) => showError(control, ''));
     });
 
     const showServerErrors = (errors) => Object.entries(errors).forEach(([key, messages]) => {
@@ -379,7 +413,7 @@ function attachForm(form) {
             if (line.ng) explainPhoto(line, message);
             return;
         }
-        matrix.setCellError(line.body.querySelector(`[name="items[${target.index}][${target.field}]"]`), message);
+        showError(line.body.querySelector(`[name="items[${target.index}][${target.field}]"]`), message);
     });
 
     /* Height ----------------------------------------------------------- */
@@ -415,7 +449,9 @@ function attachForm(form) {
         const line = lineOf(event.target);
         if (!line) return;
         edited.add(event.target);
-        if (event.target.dataset.matrixErrorId) matrix.clearCellError(event.target);
+        if (event.target.dataset.matrixErrorId || event.target.dataset.error) showError(event.target, '');
+        // Another type may not need the note any more.
+        if (event.target === line.evidence?.defect) showError(line.notes, '');
         refreshLine(line);
         renderSummary();
     });

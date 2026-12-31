@@ -53,7 +53,6 @@
             variant="toolbar"
             :title="'PO ' . $purchaseOrder->po_number"
             :description="$supplierName . ' · IDR ' . $regionalFormatter->money($purchaseOrder->total_amount)"
-            :eyebrow="__('local_procurement.surface.local_audience')"
             :record-nav="$recordNav ?? null"
             menu-id="local-po-actions-menu"
         >

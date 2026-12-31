@@ -52,7 +52,6 @@
 <div class="tw:grid tw:gap-4">
     <x-ui.page-header
         :title="$pageTitle"
-        :eyebrow="__('qc.copy.quality_control_inspection')"
         :description="__('qc.copy.verify_dimensions_weight_and_visual_appearance_against_purchase_specifications_mark_ok_or_ng_per_ite')"
         :breadcrumbs="[
             __('purchasing.breadcrumbs.dashboard') => route('qc.dashboard'),

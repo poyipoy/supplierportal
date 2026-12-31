@@ -329,13 +329,14 @@ Brotli should be enabled through the cPanel/LiteSpeed/provider control when avai
 
 Do not extend immutable caching to stable filenames. If a file under `public/assets` must update immediately, version/rename it or move it into the Vite build and update all references.
 
-Use an actual filename from `public/build/manifest.json` for these checks:
+Built files are named `chunk-HASH`. Look up the current name of `resources/css/app.css` and `resources/js/app.js` in `public/build/manifest.json` on disk for these checks:
 
 ```sh
-curl -sSI https://portal.example.com/build/assets/app-HASH.css
+curl -sSI https://portal.example.com/build/assets/chunk-HASH.css
 curl -sSI https://portal.example.com/assets/js/async-export.js
 curl -sSI https://portal.example.com/login
-curl -sS --compressed -D - -o /dev/null https://portal.example.com/build/assets/app-HASH.js
+curl -sS --compressed -D - -o /dev/null https://portal.example.com/build/assets/chunk-HASH.js
+curl -sS -o /dev/null -w '%{http_code}\n' https://portal.example.com/build/manifest.json
 ```
 
 Expected:
@@ -345,6 +346,7 @@ Vite asset: Cache-Control includes max-age=31536000 and immutable
 Stable public asset: Cache-Control includes max-age=86400 and must-revalidate
 Login/authenticated HTML: no public/immutable cache directive
 Compressed text response: Content-Encoding is br (provider) or gzip (Apache fallback), and Vary includes Accept-Encoding
+Build manifest: 403, because it maps every built file back to its module name
 ```
 
 Some CDNs or LiteSpeed layers may transform headers. Verify both the origin (when safely reachable) and the public hostname, and record which layer supplied compression/cache headers.

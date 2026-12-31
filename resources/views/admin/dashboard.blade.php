@@ -36,18 +36,13 @@
     <x-ui.infor-session-bar
         :title="__('admin.copy.administration_overview')"
         :description="__('dashboard.infor.admin.description')"
-        :eyebrow="__('admin.copy.admin')"
     >
         <x-slot:actions>
-            <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-open="#kursModal">
-                <x-ui.icon name="plus" size="sm" />
-                <span>{{ __('admin.copy.add_effective_rate') }}</span>
-            </x-ui.button>
             <x-ui.button :href="route('admin.users.index')" variant="outline" size="sm">
                 <x-ui.icon name="users" size="sm" />
                 <span>{{ __('admin.copy.manage_users') }}</span>
             </x-ui.button>
-            <x-ui.button :href="route('admin.material-hs-code.index')" size="sm">
+            <x-ui.button :href="route('admin.material-hs-code.index')" variant="outline" size="sm">
                 <x-ui.icon name="boxes" size="sm" />
                 <span>{{ __('admin.copy.open_master_data') }}</span>
             </x-ui.button>
@@ -72,13 +67,11 @@
                     <x-ui.infor-figure-tile
                         :value="$regionalFormatter->number(number_format($supplierCount), 'international')"
                         :label="__('admin.copy.registered_suppliers')"
-                        :detail="__('admin.copy.review_supplier_accounts')"
                         :href="route('admin.users.index')"
                     />
                     <x-ui.infor-figure-tile
                         :value="$regionalFormatter->number(number_format($transaksiBulanIni), 'international')"
                         :label="__('admin.copy.pos_created_this_month')"
-                        :detail="__('admin.copy.current_calendar_month')"
                     />
                     <x-ui.infor-figure-tile
                         :value="$regionalFormatter->number(number_format($klaimAktif), 'international')"
@@ -92,7 +85,7 @@
             <x-slot:rates>
                 <div class="ui-infor-overview-stack tw:grid tw:gap-4">
                     @include('admin.exchange-rates._annual_matrix')
-                    <x-ui.data-table :title="__('admin.copy.administrative_attention')" :description="__('admin.copy.current_exchange_rate_readiness_from_the_configured_currency_set')">
+                    <x-ui.data-table :title="__('admin.dashboard.rates_title')" :description="__('admin.dashboard.rates_help')">
                         <x-slot:toolbar>
                             <x-ui.button type="button" size="sm" data-ui-modal-open="#kursModal">
                                 <x-ui.icon name="plus" size="sm" />
@@ -105,17 +98,21 @@
                                     <th scope="col">{{ __('admin.copy.currency') }}</th>
                                     <th scope="col" class="tw:text-end">{{ __('admin.copy.current_rate_to_idr') }}</th>
                                     <th scope="col">{{ __('admin.copy.effective_date') }}</th>
-                                    <th scope="col">{{ __('admin.copy.readiness') }}</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach(\App\Models\ExchangeRate::CURRENCIES as $currency)
                                     @php($rate = $latestRates[$currency] ?? null)
                                     <tr>
-                                        <td class="ui-tabular-nums tw:font-semibold tw:text-primary">{{ $currency }}</td>
-                                        <td class="ui-tabular-nums tw:text-end tw:font-semibold">{{ $rate ? 'Rp '.$regionalFormatter->number(number_format($rate->rate_to_idr, 2, ',', '.'), 'indonesian') : '-' }}</td>
+                                        <td class="tw:font-semibold">{{ $currency }}</td>
+                                        <td class="ui-tabular-nums tw:text-end tw:font-semibold">
+                                            @if($rate)
+                                                {{ 'Rp '.$regionalFormatter->number(number_format($rate->rate_to_idr, 2, ',', '.'), 'indonesian') }}
+                                            @else
+                                                <x-ui.status-chip tone="warning">{{ __('admin.copy.rate_required') }}</x-ui.status-chip>
+                                            @endif
+                                        </td>
                                         <td class="ui-tabular-nums">{{ $rate?->valid_from ? $regionalFormatter->date($rate->valid_from, 'human') : '-' }}</td>
-                                        <td><x-ui.status-chip :tone="$rate ? 'success' : 'warning'">{{ $rate ? __('admin.dashboard.available') : __('admin.copy.rate_required') }}</x-ui.status-chip></td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -144,7 +141,7 @@
             </x-slot:shortcuts>
 
             <x-slot:notifications>
-                <x-ui.data-table :title="__('admin.copy.recent_administrative_activity')" :description="__('admin.copy.latest_notifications_available_to_the_signed_in_administrator')">
+                <x-ui.data-table :title="__('admin.dashboard.notifications_title')">
                     <div class="tw:divide-y tw:divide-outline-variant">
                         @forelse($recentActivities as $act)
                             @php($activityUrl = $act->data['url'] ?? null)

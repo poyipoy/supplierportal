@@ -45,7 +45,6 @@
 <div class="tw:grid tw:gap-4">
     <x-ui.page-header
         :title="$isEditing ? __('shipments.audit_ui.edit_draft') : __('shipments.copy.create_new_shipment')"
-        :eyebrow="__('shipments.copy.logistics_fulfillment')"
         :description="__('shipments.copy.consolidate_and_allocate_deliveries_across_your_active_purchase_orders_you_may_ship_full_or_partial')"
         :breadcrumbs="[
             __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
@@ -98,6 +97,7 @@
                             id="shipmentDate"
                             :label="__('shipments.copy.planned_dispatch_date')"
                             value="{{ old('shipment_date', $shipment?->shipment_date?->format('Y-m-d') ?? now()->format('Y-m-d')) }}"
+                            size="sm"
                             required
                         />
                     </div>
@@ -108,6 +108,7 @@
                             id="estimatedArrivalDate"
                             :label="__('shipments.copy.shipment_eta')"
                             value="{{ old('estimated_arrival_date', $shipment?->estimated_arrival_date?->format('Y-m-d') ?? now()->addDays(14)->format('Y-m-d')) }}"
+                            size="sm"
                             required
                         />
                     </div>
@@ -216,7 +217,7 @@
                             <option value="">{{ __('shipments.replacement.claim_placeholder') }}</option>
                             @foreach($replacementClaims as $claim)
                                 <option value="{{ $claim->hash }}" @selected((string) $selectedClaimHash === (string) $claim->hash)>
-                                    {{ $claim->claim_number }}{{ $claim->purchaseOrder ? ' — '.$claim->purchaseOrder->po_number : '' }}
+                                    {{ $claim->claim_number }}{{ $claim->purchaseOrder ? ' · '.$claim->purchaseOrder->po_number : '' }}
                                 </option>
                             @endforeach
                         </select>
@@ -406,11 +407,7 @@
                                                     @endif
                                                 </div>
                                                 <div class="tw:text-on-surface-variant tw:text-ui-xs">
-                                                    {{ __('purchasing.copy.shape') }}: {{ $prItem->shape ?? '-' }}
-                                                    @if($prItem?->thickness) | T: {{ $prItem->thickness }}mm @endif
-                                                    @if($prItem?->width) | W: {{ $prItem->width }}mm @endif
-                                                    @if($prItem?->d_outer) | OD: {{ $prItem->d_outer }}mm @endif
-                                                    @if($prItem?->length) | L: {{ $prItem->length }}mm @endif
+                                                    {{ $prItem?->shape ?? '-' }}, {{ $prItem?->dimension_label ?? '-' }} mm
                                                 </div>
                                             </td>
                                             <td class="tw:text-end ui-tabular-nums tw:text-on-surface-variant">
@@ -468,9 +465,6 @@
             {{-- 4. Sticky Bottom Submission Summary Bar --}}
             <div class="sticky-summary-bar tw:mt-4 tw:rounded-ui-md tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
                 <div class="tw:flex tw:items-center tw:gap-3">
-                    <div class="tw:inline-flex tw:items-center tw:justify-center tw:h-9 tw:w-9 tw:rounded-full tw:bg-primary-container tw:text-primary">
-                        <x-ui.icon name="truck" size="sm" />
-                    </div>
                     <div>
                         <div class="tw:font-bold tw:text-ui-sm tw:text-on-surface" id="shipmentSummaryTitle">
                             {{ __('shipments.copy.consignment_allocation_summary') }}
@@ -617,9 +611,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 field.disabled = !enabled;
             });
             if (enabled) {
-                row.classList.add('tw:bg-primary-container/40');
+                row.classList.add('tw:bg-primary-container');
             } else {
-                row.classList.remove('tw:bg-primary-container/40');
+                row.classList.remove('tw:bg-primary-container');
             }
         };
 
@@ -679,7 +673,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 toggle.checked = true;
                 qtyInput.value = remaining;
                 row.querySelectorAll('input[name^="items["]').forEach(f => f.disabled = false);
-                row.classList.add('tw:bg-primary-container/40');
+                row.classList.add('tw:bg-primary-container');
             });
             updateSummary();
         });
@@ -693,7 +687,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 qtyInput.value = '';
                 weightInput.value = '';
                 row.querySelectorAll('input[name^="items["]').forEach(f => f.disabled = true);
-                row.classList.remove('tw:bg-primary-container/40');
+                row.classList.remove('tw:bg-primary-container');
             });
             updateSummary();
         });

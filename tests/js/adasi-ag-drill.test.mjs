@@ -54,7 +54,7 @@ const row = (actions) => ({
 });
 const detail = { key: 'detail', label: 'Details', url: '/purchasing/purchase-orders/abc', method: 'GET', primary: true };
 const edit = { key: 'edit', label: 'Edit', url: '/purchasing/purchase-orders/abc/edit', method: 'GET' };
-const i18n = { a11y: { open_record: 'Open', drill_column: 'Open record', action_with_context: ':action — :row' } };
+const i18n = { a11y: { open_record: 'Open', drill_column: 'Open record', action_with_context: ':action: :row' } };
 
 test('drill keys are validated and only safe enabled GET actions qualify', () => {
     assert.equal(sanitizeDrillKey('detail'), 'detail');
@@ -73,7 +73,7 @@ test('the drill cell is a named link from the server URL, or an aria-hidden blan
     const link = createDrillCellElement({ rowData: row([detail]), drillKey: 'detail', i18n, doc, win: null });
     assert.equal(link.tagName, 'A');
     assert.equal(link.getAttribute('href'), detail.url);
-    assert.equal(link.getAttribute('aria-label'), 'Open — PO/11/2026/025');
+    assert.equal(link.getAttribute('aria-label'), 'Open: PO/11/2026/025');
     assert.ok(link.className.includes('ui-focus-ring'));
 
     const blank = createDrillCellElement({ rowData: row([edit]), drillKey: 'detail', i18n, doc, win: null });
@@ -244,7 +244,7 @@ test('enabled non-GET command drill renders a button that dispatches adasi:ag-gr
     const btn = createDrillCellElement({ rowData, drillKey: 'edit_holiday', hostEl, i18n, doc, win: globalThis });
     assert.equal(btn.tagName, 'BUTTON');
     assert.equal(btn.getAttribute('data-ag-drill'), 'action');
-    assert.equal(btn.getAttribute('aria-label'), 'Edit Holiday — PO/11/2026/025');
+    assert.equal(btn.getAttribute('aria-label'), 'Edit Holiday: PO/11/2026/025');
 
     const evt = btn.dispatch('click');
     assert.equal(evt.defaultPrevented, true);

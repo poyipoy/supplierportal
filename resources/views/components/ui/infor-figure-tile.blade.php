@@ -4,6 +4,7 @@
     and external-link affordance when `href` opens a destination list.
     Use `modalTarget` for a native <button> modal trigger; omit both for a plain display figure.
     Use `primary` on at most one tile per group to mark the immediate first task.
+    Use `tone` only for a value that needs attention: `error` or `warning` colours the figure.
 --}}
 @props([
     'value' => '',
@@ -21,7 +22,7 @@
 ])
 
 @php
-    $allowedTones = ['neutral', 'primary', 'warning', 'error', 'success', 'info'];
+    $allowedTones = ['neutral', 'warning', 'error'];
     $resolvedTone = in_array((string) $tone, $allowedTones, true) ? (string) $tone : 'neutral';
     $isLink = is_string($href) && trim($href) !== '';
     $isButton = ! $isLink && is_string($modalTarget) && trim($modalTarget) !== '';

@@ -52,7 +52,6 @@
         <x-ui.page-header
             variant="toolbar"
             :title="$voucher->voucher_number"
-            :eyebrow="__('payment_voucher.eyebrow')"
             :description="__('payment_voucher.labels.issued_by', [
                 'name' => $voucher->creator?->name ?? '-',
                 'date' => $voucher->issued_at ? $regionalFormatter->timestamp($voucher->issued_at) : '-',

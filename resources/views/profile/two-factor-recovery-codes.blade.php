@@ -1,11 +1,11 @@
 @extends('layouts.auth')
 
 @section('title', __('security.recovery_title'))
+@section('page-heading', __('security.save_codes'))
 
 @section('content')
 <header class="tw:mb-5">
-    <p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-success">{{ __('security.enabled_short') }}</p>
-    <h2 class="tw:m-0 tw:mt-1.5 tw:text-ui-xl tw:font-bold tw:tracking-tight tw:text-on-surface">{{ __('security.save_codes') }}</h2>
+    <h1 class="tw:m-0 tw:text-ui-xl tw:font-bold tw:tracking-tight tw:text-on-surface">{{ __('security.save_codes') }}</h1>
     <p class="tw:m-0 tw:mt-1.5 tw:text-ui-sm tw:text-on-surface-variant">{{ __('security.codes_help') }}</p>
 </header>
 

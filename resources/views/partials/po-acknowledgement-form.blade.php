@@ -26,7 +26,7 @@
         @csrf
         <div class="tw:min-w-0 tw:md:col-span-3">
             <label for="{{ $idPrefix }}-mode" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('purchasing.po_ack.fields.action_mode') }}</label>
-            <select name="mode" id="{{ $idPrefix }}-mode" x-model="mode" class="ui-focus-ring ui-select ui-select--sm tw:min-h-[36px]">
+            <select name="mode" id="{{ $idPrefix }}-mode" x-model="mode" class="ui-focus-ring ui-select ui-select--sm">
                 <option value="confirm">{{ __('purchasing.po_ack.actions.confirm_po') }}</option>
                 <option value="propose_change">{{ __('purchasing.po_ack.actions.propose_date') }}</option>
             </select>
@@ -45,6 +45,7 @@
                 :value="old('supplier_promised_date', $defaultProposedDate)"
                 :min="$todayString"
                 :disabled="$initialMode !== 'propose_change'"
+                size="sm"
             />
         </div>
 
@@ -58,7 +59,7 @@
                 type="text"
                 name="acknowledgement_notes"
                 id="{{ $idPrefix }}-notes"
-                class="ui-focus-ring ui-input ui-input--sm tw:min-h-[36px]"
+                class="ui-focus-ring ui-input ui-input--sm"
                 value="{{ old('acknowledgement_notes', $po->acknowledgement_notes) }}"
                 x-bind:required="isPropose"
                 x-bind:aria-required="notesRequiredAttr"
@@ -71,7 +72,7 @@
         </div>
 
         <div class="tw:min-w-0 tw:md:col-span-2 tw:md:pt-6 tw:flex tw:justify-end">
-            <x-ui.button type="submit" variant="primary" size="sm" class="ui-focus-ring tw:min-h-[36px] tw:w-full tw:justify-center">
+            <x-ui.button type="submit" variant="primary" size="sm" class="ui-focus-ring tw:w-full tw:justify-center">
                 <x-ui.icon name="check" size="sm" />
                 <span>{{ __('purchasing.po_ack.actions.submit') }}</span>
             </x-ui.button>

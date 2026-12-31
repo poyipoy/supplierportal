@@ -167,7 +167,7 @@
             <div class="{{ $isFlush ? 'ui-profile-kv-grid' : 'tw:grid tw:gap-6 tw:md:grid-cols-2' }}">
                 {{-- Column 1: Identity & Access --}}
                 <div class="{{ $isFlush ? 'ui-profile-kv-group' : 'tw:grid tw:gap-4 tw:content-start tw:min-w-0' }}">
-                    <h3 class="{{ $isFlush ? 'ui-profile-kv-group__title' : 'tw:m-0 tw:text-ui-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-on-surface-variant' }}">
+                    <h3 class="{{ $isFlush ? 'ui-profile-kv-group__title' : 'tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface-variant' }}">
                         {{ __('profile.section_identity_access') }}
                     </h3>
 
@@ -177,7 +177,7 @@
                             <dd class="tw:m-0 tw:mt-1">
                                 <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
                                     <span class="tw:break-all tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ $user->email }}</span>
-                                    <span class="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-ui-xs tw:border tw:border-outline-variant tw:bg-surface-low tw:px-1.5 tw:py-0.5 tw:text-[11px] tw:font-semibold tw:text-on-surface-variant">
+                                    <span class="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-ui-xs tw:border tw:border-outline-variant tw:bg-surface-low tw:px-1.5 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">
                                         <x-ui.icon name="lock" size="xs" />
                                         <span>{{ __('profile.email_fixed_badge') }}</span>
                                     </span>
@@ -261,7 +261,7 @@
                                         <span>{{ __('profile.supplier_profiles') }}</span>
                                         @if(($pendingSupplierChangeRequestsCount ?? 0) > 0)
                                             @if($primarySupplierProfileUrl)
-                                                <a href="{{ $primarySupplierProfileUrl }}" class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:rounded-ui-xs tw:bg-warning-container tw:px-1.5 tw:py-0.5 tw:text-[11px] tw:font-semibold tw:text-warning-container-foreground tw:no-underline">
+                                                <a href="{{ $primarySupplierProfileUrl }}" class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:rounded-ui-xs tw:bg-warning-container tw:px-1.5 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-warning-container-foreground tw:no-underline">
                                                     <span>{{ __('profile.pending_change_requests', ['count' => $pendingSupplierChangeRequestsCount]) }}</span>
                                                     <x-ui.icon name="arrow-up-right" size="xs" />
                                                 </a>
@@ -308,7 +308,7 @@
 
                 {{-- Column 2: Account Activity & Preferences --}}
                 <div class="{{ $isFlush ? 'ui-profile-kv-group' : 'tw:grid tw:gap-4 tw:content-start tw:min-w-0' }}">
-                    <h3 class="{{ $isFlush ? 'ui-profile-kv-group__title' : 'tw:m-0 tw:text-ui-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-on-surface-variant' }}">
+                    <h3 class="{{ $isFlush ? 'ui-profile-kv-group__title' : 'tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface-variant' }}">
                         {{ __('profile.section_account_activity') }}
                     </h3>
 

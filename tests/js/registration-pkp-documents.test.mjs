@@ -1,10 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { supplierRegistrationWizard } from '../../resources/js/alpine/supplier-registration-wizard.js';
 
 const origDocument = globalThis.document;
 test.afterEach(() => {
     globalThis.document = origDocument;
+});
+
+test('every client error text belongs to its field, and an incomplete step shows one notice', () => {
+    const view = readFileSync(new URL('../../resources/views/auth/supplier-register.blade.php', import.meta.url), 'utf8');
+    const fields = [...view.matchAll(/x-model="formData\.(\w+)"\s+:aria-invalid="errors\.(\w+) \? 'true' : 'false'"\s+aria-describedby="(\w+)"/g)];
+    assert.equal(fields.length, 13);
+    for (const [, model, error, described] of fields) {
+        assert.deepEqual([error, described], [model, `${model}_error`]);
+        assert.ok(view.includes(`<p id="${model}_error" x-show="errors.${model}"`), model);
+    }
+    assert.match(view, /x-show="clientStepError"\s+x-cloak\s+role="alert"/);
+
+    const state = supplierRegistrationWizard();
+    const toasts = [];
+    Object.assign(state, { step: 1, validateStep: () => false, scrollToTop() {}, showWarningToast: (text) => toasts.push(text) });
+    state.nextStep();
+    state.goToStep(3);
+    assert.deepEqual([state.step, toasts], [1, []], 'the notice in the page is the only one');
 });
 
 test('PKP wizard requires SPPKP and checkbox changes preserve the selected files', () => {

@@ -78,7 +78,6 @@
     <x-ui.page-header
         :title="__('navigation.submit_claim_voucher')"
         :description="__('ga.self_service.create_description')"
-        :eyebrow="__('navigation.claim_vouchers')"
     >
         <x-slot:actions>
             @if($draft)
@@ -214,7 +213,7 @@
                         />
 
                         <div class="tw:grid tw:content-start tw:gap-1.5 tw:sm:max-w-md">
-                            <label for="ss-create-claim-type" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                            <label for="ss-create-claim-type" class="ui-label tw:mb-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                 {{ __('ga.labels.claim_type') }} <span class="tw:text-error" aria-hidden="true">*</span>
                             </label>
                             <select
@@ -372,7 +371,7 @@
 
                 <x-ui.action-bar sticky>
                     <x-slot:left>
-                        <x-ui.button :href="route($routePrefix.'.index')" variant="outline" size="md">{{ __('local_invoice.actions.cancel') }}</x-ui.button>
+                        <x-ui.button :href="route($routePrefix.'.index')" variant="ghost" size="md">{{ __('local_invoice.actions.cancel') }}</x-ui.button>
                     </x-slot:left>
                     <x-slot:right>
                         <x-ui.button type="submit" name="intent" value="draft" variant="secondary" size="md" formnovalidate>

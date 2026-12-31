@@ -416,7 +416,7 @@ class LocalInvoiceTest extends TestCase
         $invoice = LocalInvoice::sole();
         $this->assertSame('999999999999999999.99', $invoice->invoice_amount);
         $this->assertSame(5, $invoice->documents()->count());
-        $this->get(route('local-supplier.invoices.show', $invoice))->assertOk()->assertSee('999999999999999999.99');
+        $this->get(route('local-supplier.invoices.show', $invoice))->assertOk()->assertSee('Rp 999.999.999.999.999.999,99');
     }
 
     public function test_revoking_scope_blocks_all_local_document_and_import_shared_routes(): void

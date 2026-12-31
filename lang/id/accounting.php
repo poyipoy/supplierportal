@@ -25,7 +25,6 @@ return [
     'overview' => [
         'title' => 'Dashboard Invoice Lokal',
         'description' => 'Pantau pengajuan invoice, verifikasi dokumen fisik, dan proses pembayaran.',
-        'audience' => 'Akuntansi dan Finance',
         'total' => 'Total Invoice',
         'waiting' => 'Menunggu Dokumen Fisik',
         'overdue' => 'Invoice Terlambat',

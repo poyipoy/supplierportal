@@ -2,7 +2,6 @@
 
 return [
     'title' => 'Purchase Requisition',
-    'eyebrow' => 'Peluang supplier',
     'description' => 'Ringkasan baca-saja PR yang dapat atau sudah Anda tawarkan.',
     'list_title' => 'Daftar Purchase Requisition',
     'list_description' => 'Cari nomor PR, atau filter berdasarkan periode dan status penawaran Anda.',

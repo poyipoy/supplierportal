@@ -304,11 +304,6 @@
     font-size: 0.72rem;
     font-weight: 600;
     color: var(--md-on-surface-variant);
-    background-color: var(--md-surface-container);
-    border: 1px solid var(--md-outline-variant);
-    border-radius: 3px;
-    padding: 0.0625rem 0.3125rem;
-    letter-spacing: 0.015em;
 }
 
 .ui-menu-segmented {
@@ -499,25 +494,6 @@ dialog.ui-native-dialog.ui-menu-audit-dialog > .modal-dialog > .ui-menu-audit-di
     gap: 0.5rem;
     min-block-size: 13rem;
     padding: 1.5rem 1rem;
-}
-
-.ui-menu-audit-dialog__state-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    inline-size: 2.75rem;
-    block-size: 2.75rem;
-    border-radius: 9999px;
-    border: 1px solid var(--md-outline-variant);
-    background-color: var(--md-surface-container-low);
-    color: var(--md-on-surface-variant);
-    margin-block-end: 0.25rem;
-}
-
-.ui-menu-audit-dialog__state-icon--error {
-    border-color: var(--md-error);
-    background-color: var(--md-error-container);
-    color: var(--md-on-error-container);
 }
 
 .ui-menu-audit-dialog__state-hint {

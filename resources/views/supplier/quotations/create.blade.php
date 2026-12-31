@@ -7,7 +7,6 @@
 <div class="quotation-page tw:grid tw:min-w-0 tw:max-w-full tw:gap-4">
     <x-ui.page-header
         :title="$quotation?->status === 'revision_requested' ? __('supplier.audit_ui.revise_quotation') : __('supplier.copy.create_quotation')"
-        :eyebrow="__('supplier.copy.supplier_proposal_entry')"
         :description="__($shipmentMtcEnabled ? 'supplier.page.quotation_help_shipment_mtc' : 'supplier.page.quotation_help', ['reference' => $pr->pr_number ?? __('terms.purchase_requisition')])"
         :breadcrumbs="[
             __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
@@ -16,17 +15,13 @@
             ($quotation?->status === 'revision_requested' ? __('purchasing.breadcrumbs.revise_quotation') : __('purchasing.breadcrumbs.submit_quotation')) => null,
         ]"
     >
-        <x-slot:meta>
-            @if($quotation?->status === 'revision_requested')
+        @if($quotation?->status === 'revision_requested')
+            <x-slot:meta>
                 <span class="ui-status-chip ui-status-chip--warning">
                     <x-ui.icon name="rotate-ccw" size="sm" class="tw:me-1" />{{ __('supplier.copy.revision_requested') }}
                 </span>
-            @else
-                <span class="ui-status-chip ui-status-chip--neutral">
-                    <x-ui.icon name="square-pen" size="sm" class="tw:me-1" />{{ __('supplier.copy.new_offer') }}
-                </span>
-            @endif
-        </x-slot:meta>
+            </x-slot:meta>
+        @endif
         <x-slot:actions>
             <x-ui.button :href="route('supplier.quotations.period', $pr->period_id)" variant="outline" size="sm">
                 <x-ui.icon name="arrow-left" size="sm" />
@@ -91,15 +86,15 @@
             >
                 <div class="tw:grid tw:gap-3 tw:sm:grid-cols-2 tw:lg:grid-cols-3">
                     <div class="tw:p-2.5 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-md">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('supplier.copy.procurement_period') }}</div>
+                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold">{{ __('supplier.copy.procurement_period') }}</div>
                         <div class="tw:font-bold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $pr->period->display_label }}</div>
                     </div>
                     <div class="tw:p-2.5 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-md">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('supplier.copy.requisition_reference') }}</div>
+                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold">{{ __('supplier.copy.requisition_reference') }}</div>
                         <div class="tw:font-bold tw:text-primary tw:text-ui-sm tw:mt-0.5">{{ $pr->pr_number ?? 'PR -' }}</div>
                     </div>
                     <div class="tw:min-w-0 tw:sm:col-span-2 tw:lg:col-span-1 tw:p-2.5 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-md">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('supplier.copy.purchasing_instructions') }}</div>
+                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold">{{ __('supplier.copy.purchasing_instructions') }}</div>
                         <div class="tw:text-on-surface tw:text-ui-xs tw:mt-0.5">{{ $pr->notes ?: __('supplier.copy.no_additional_notes_provided') }}</div>
                     </div>
                 </div>
@@ -110,7 +105,7 @@
 
                 @php $deadlineLocks = $pr->quotation_deadline_at !== null && $quotation?->status !== 'revision_requested'; @endphp
                 <div class="tw:mt-3 tw:p-2.5 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-md">
-                    <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('procurement.deadline.label') }}</div>
+                    <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold">{{ __('procurement.deadline.label') }}</div>
                     <div class="tw:text-on-surface tw:text-ui-sm tw:mt-0.5">
                         <x-procurement.quotation-deadline
                             :pr="$pr"
@@ -176,7 +171,7 @@
                 data-quotation-section="status"
             >
                 <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                    <span class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:text-on-surface-variant">{{ __('procurement.quotation.current_status') }}</span>
+                    <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('procurement.quotation.current_status') }}</span>
                     @if($quotation)
                         <x-status-badge type="quotation" :status="$quotation->status" />
                     @else
@@ -388,7 +383,7 @@
                                         @unless($shipmentMtcEnabled)
                                         <td class="tw:text-center tw:text-on-surface-variant">—</td>
                                         @endunless
-                                        <td class="tw:text-center"><span class="ui-status-chip ui-status-chip--neutral">{{ __('supplier.copy.requested') }}</span></td>
+                                        <td class="tw:text-center"><span class="tw:text-on-surface-variant">{{ __('supplier.copy.requested') }}</span></td>
                                     </tr>
                                     <tr class="quotation-offer-row {{ $itemIsAvailable ? '' : 'is-unavailable' }}">
                                         <td class="quotation-sticky-row-type" data-matrix-sticky="start" data-matrix-col="row-type"><span class="quotation-row-label quotation-row-label--offer">{{ __('supplier.copy.offer') }}</span></td>
@@ -609,7 +604,7 @@
                                                             >
                                                                 <x-ui.icon name="copy" size="sm" />
                                                             </button>
-                                                            <ul id="dd-qitem-{{ $item->id }}" popover="auto" data-ui-dropdown-menu class="dropdown-menu dropdown-menu-end tw:shadow-ui-2" style="font-size: 0.75rem; min-width: 220px; z-index: 1060;">
+                                                            <ul id="dd-qitem-{{ $item->id }}" popover="auto" data-ui-dropdown-menu class="dropdown-menu dropdown-menu-end tw:text-ui-xs tw:shadow-ui-2" style="min-width: 220px; z-index: 1060;">
                                                                 <li>
                                                                     <button type="button" class="dropdown-item tw:py-1.5 tw:px-3 tw:flex tw:items-center tw:gap-1.5" data-mtc-apply="same_material">
                                                                         <x-ui.icon name="layers" size="sm" class="tw:text-on-surface-variant tw:shrink-0" />

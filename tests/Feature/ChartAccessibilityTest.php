@@ -63,6 +63,7 @@ class ChartAccessibilityTest extends TestCase
         $this->assertStringContainsString('3 of 4 inspections passed QC.', $html);
         $this->assertChartFrame($html, 'qcDefectRateChart');
         $this->assertChartFrame($html, 'qcTopNgSuppliersChart');
+        $this->assertChartFrame($html, 'qcDefectTypesChart');
         $this->assertStringContainsString('Show data as a table', $html);
         $this->assertSame(1, substr_count($html, 'data-adasi-chart-i18n'), 'chart copy is delivered once per page');
     }
@@ -249,6 +250,7 @@ class ChartAccessibilityTest extends TestCase
         $qcHtml = $this->actingAs($qc)->get(route('qc.dashboard'))->assertOk()->getContent();
         $this->assertStringContainsString('id="qcDefectRateChart-table-dialog"', $qcHtml);
         $this->assertStringContainsString('id="qcTopNgSuppliersChart-table-dialog"', $qcHtml);
+        $this->assertStringContainsString('id="qcDefectTypesChart-table-dialog"', $qcHtml);
         $this->assertStringNotContainsString('data-adasi-chart-table-disclosure', $qcHtml);
         $this->assertDoesNotMatchRegularExpression('/<p class="ui-chart-aa__subtitle">[^<]*qc-defect-v1\.0/s', $qcHtml);
     }
@@ -266,6 +268,7 @@ class ChartAccessibilityTest extends TestCase
                     $fullKey = $prefix === '' ? (string) $key : "{$prefix}.{$key}";
                     if (is_array($value)) {
                         $stack[] = [$fullKey, $value];
+
                         continue;
                     }
                     $text = (string) $value;

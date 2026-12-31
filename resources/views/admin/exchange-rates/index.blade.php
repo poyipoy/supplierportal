@@ -8,7 +8,7 @@
 
 @section('content')
 <div class="tw:grid tw:gap-6">
-    <x-ui.page-header :title="__('admin.copy.exchange_rates')" :description="__('annual_rates.workspace_description')" :eyebrow="$masterRoutePrefix === 'purchasing.master-data' ? __('navigation.master_data') : __('admin.copy.admin_finance')">
+    <x-ui.page-header :title="__('admin.copy.exchange_rates')" :description="__('annual_rates.workspace_description')">
         <x-slot:actions><span data-exchange-rates-effective-action @if($activeTab !== 'effective') hidden @endif><x-ui.button type="button" size="sm" data-ui-modal-open="#rateModal"><x-ui.icon name="plus" size="sm" /> {{ __('admin.copy.add_effective_rate') }}</x-ui.button></span></x-slot:actions>
     </x-ui.page-header>
 

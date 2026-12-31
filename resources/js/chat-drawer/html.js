@@ -8,12 +8,12 @@ const CHIP_TONES = {
     primary: 'tw:border-primary/40 tw:bg-primary-container tw:text-primary-container-foreground',
 };
 
-const ACTION = 'ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:justify-center tw:whitespace-nowrap tw:rounded-ui-sm tw:border tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:no-underline';
-const ACTION_NEUTRAL = 'tw:border-outline tw:bg-transparent tw:text-on-surface tw:hover:bg-surface-container';
+const ACTION = 'ui-motion ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:justify-center tw:whitespace-nowrap tw:rounded-ui-sm tw:border tw:px-2.5 tw:py-1 tw:text-ui-xs tw:font-semibold tw:no-underline';
+const ACTION_NEUTRAL = 'tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:hover:bg-surface-container';
 const ACTION_TONES = {
-    danger: 'tw:border-error tw:bg-transparent tw:text-error tw:hover:bg-error-container',
+    danger: 'tw:border-error tw:bg-surface tw:text-error tw:hover:bg-error-container tw:hover:text-error-container-foreground',
     warning: 'tw:border-warning tw:bg-warning-container tw:text-warning-container-foreground tw:hover:brightness-95',
-    success: 'tw:border-transparent tw:bg-success tw:text-success-foreground tw:hover:brightness-95',
+    success: 'tw:border-transparent tw:bg-button-success tw:text-button-success-foreground tw:hover:bg-button-success-hover',
 };
 
 /** The server names a tone inside a longer class such as `bg-warning`. */

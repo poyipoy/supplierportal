@@ -34,7 +34,6 @@
         <x-ui.page-header
             variant="toolbar"
             :title="__('supplier_requests.detail.title', ['number' => $pr->pr_number ?? '-'])"
-            :eyebrow="__('supplier_requests.eyebrow')"
             :breadcrumbs="[
                 __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
                 __('supplier_requests.title') => route('supplier.requests.index'),

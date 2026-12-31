@@ -43,7 +43,7 @@ The script stops before it changes anything when the release is incomplete or th
 2. adds the new hashed files to `public_html/build/assets` and keeps the old ones for 30 days, so a page that is still open can load its own version;
 3. removes the cached package list, rebuilds all caches, runs `menu:sync` and restarts the queue workers.
 
-It never touches `.env`, `storage/`, `public_html/index.php` or `public_html/.htaccess`. cPanel stores the selected PHP version in `.htaccess`; when the release has a different copy, the script says so and you compare the two by hand.
+It never touches `.env`, `storage/`, `public_html/index.php` or `public_html/.htaccess`. cPanel stores the selected PHP version in `.htaccess`; when the release has a different copy, the script says so and you compare the two by hand. The first release after 30 December 2026 needs this once: copy the `build/manifest.json` rule into the server's file.
 
 Finish with the smoke checks in [CPANEL-PERFORMANCE-RUNTIME.md](CPANEL-PERFORMANCE-RUNTIME.md) §9.
 

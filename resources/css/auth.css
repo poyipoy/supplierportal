@@ -82,6 +82,11 @@ img, svg {
 a {
     color: var(--md-primary);
 }
+/* Browsers paint placeholders #757575, which is 3.6:1 on the dark field; use the readable secondary text colour. */
+input::placeholder, textarea::placeholder {
+    color: var(--md-on-surface-variant);
+    opacity: 1;
+}
 button, input, optgroup, select, textarea {
     margin: 0;
     font-family: inherit;
@@ -100,8 +105,29 @@ button, input, optgroup, select, textarea {
 button:not(:disabled),
 [type="button"]:not(:disabled),
 [type="submit"]:not(:disabled),
-[type="reset"]:not(:disabled) {
+[type="reset"]:not(:disabled),
+summary,
+select:not(:disabled),
+input[type="checkbox"]:not(:disabled),
+input[type="radio"]:not(:disabled),
+label:has(> input[type="checkbox"]:not(:disabled)),
+label:has(> input[type="radio"]:not(:disabled)),
+[role="button"]:not([aria-disabled="true"]),
+[role="tab"]:not([aria-disabled="true"]),
+[role="switch"]:not([aria-disabled="true"]) {
     cursor: pointer;
+}
+button:disabled,
+[type="button"]:disabled,
+[type="submit"]:disabled,
+[type="reset"]:disabled,
+select:disabled,
+input:disabled,
+textarea:disabled,
+label:has(> input[type="checkbox"]:disabled),
+label:has(> input[type="radio"]:disabled),
+[aria-disabled="true"] {
+    cursor: not-allowed;
 }
 [hidden]:not([hidden="until-found"]) {
     display: none !important;
@@ -337,14 +363,6 @@ button:not(:disabled),
     max-width: 22rem;
 }
 
-.auth-brand-footer {
-    font-size: var(--ui-font-size-xs);
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: rgba(var(--auth-media-on-dark-rgb), 0.80);
-}
-
 .auth-shell[data-login-screen] .auth-brand-panel__image img {
     object-position: 60% center;
 }
@@ -379,17 +397,6 @@ button:not(:disabled),
 .auth-next-step:hover,
 .auth-next-step:focus-visible {
     background: var(--md-surface-container);
-}
-.auth-next-step__icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2rem;
-    height: 2rem;
-    flex-shrink: 0;
-    border-radius: var(--md-shape-xs);
-    background: var(--md-surface-container-high);
-    color: var(--md-primary);
 }
 .auth-next-step__text {
     display: flex;
@@ -482,8 +489,6 @@ button:not(:disabled),
 .auth-footer-copy {
     text-align: center;
     font-size: var(--ui-font-size-xs);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
     color: var(--md-on-surface-variant);
     margin-top: 0.25rem;
 }
@@ -692,7 +697,7 @@ img,
 .ui-status-chip {
     align-items: center;
     border: 1px solid var(--md-outline-variant);
-    border-radius: var(--md-shape-full);
+    border-radius: var(--md-shape-sm);
     display: inline-flex;
     font-size: var(--ui-font-size-xs);
     font-weight: 650;

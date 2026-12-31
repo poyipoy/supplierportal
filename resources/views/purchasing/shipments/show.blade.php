@@ -42,7 +42,6 @@
         <x-ui.page-header
             variant="toolbar"
             :title="__('shipments.closure.title', ['number' => $shipment->shipment_number])"
-            :eyebrow="__('shipments.copy.consignment_logistics_receiving')"
             :description="__('shipments.copy.physical_delivery_verification_consolidated_shipping_documents_and_receiving_status')"
             :breadcrumbs="[
                 __('purchasing.breadcrumbs.dashboard') => route('purchasing.dashboard'),
@@ -215,7 +214,7 @@
                                         {{ __('shipments.copy.update') }}
                                     </x-ui.button>
                                 </div>
-                                <label for="doc-reason-{{ $doc->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mt-2 tw:mb-1">{{ __('documents.sync.reason_label') }}</label>
+                                <label for="doc-reason-{{ $doc->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mt-2">{{ __('documents.sync.reason_label') }}</label>
                                 <textarea id="doc-reason-{{ $doc->id }}" name="reason" rows="2" maxlength="1000" class="ui-textarea" placeholder="{{ __('documents.sync.reason_placeholder') }}" aria-describedby="doc-reason-hint-{{ $doc->id }}"></textarea>
                                 <p id="doc-reason-hint-{{ $doc->id }}" class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('documents.sync.reason_required_hint') }}</p>
                             </form>

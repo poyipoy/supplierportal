@@ -143,7 +143,7 @@
             :aria-controls="listboxId"
             :data-ui-tooltip="triggerTooltipText"
             data-ui-tooltip-when="overflow"
-            class="ui-searchable-select__trigger ui-motion tw:cursor-pointer tw:flex {{ $size === 'sm' ? 'tw:min-h-[var(--ui-control-height-sm)] tw:px-2.5 tw:py-1' : 'tw:min-h-[var(--ui-control-height-md)] tw:px-3 tw:py-2' }} tw:w-full tw:min-w-0 tw:items-center tw:justify-between tw:gap-2 tw:rounded-ui-sm tw:border tw:bg-surface tw:text-start tw:text-ui-sm tw:text-on-surface tw:shadow-none ui-focus-ring tw:hover:border-primary tw:hover:bg-surface-container-low tw:disabled:cursor-not-allowed tw:disabled:bg-surface-container tw:disabled:opacity-75"
+            class="ui-searchable-select__trigger ui-motion tw:cursor-pointer tw:flex {{ $size === 'sm' ? 'tw:min-h-[var(--ui-control-height-sm)] tw:px-2.5 tw:py-1' : 'tw:min-h-[var(--ui-control-height-md)] tw:px-3 tw:py-2' }} tw:w-full tw:min-w-0 tw:items-center tw:justify-between tw:gap-2 tw:rounded-ui-sm tw:border tw:bg-surface tw:text-start tw:text-ui-sm tw:text-on-surface tw:shadow-none ui-focus-ring tw:hover:border-primary tw:hover:bg-surface-low tw:disabled:cursor-not-allowed tw:disabled:bg-surface-container tw:disabled:opacity-50"
             :class="triggerBorderClass"
         >
             <div class="tw:flex-1 tw:min-w-0 tw:truncate" :class="triggerInnerPadClass">
@@ -176,7 +176,7 @@
             <button
                 type="button"
                 @click.stop="clearAndFocusTrigger()"
-                class="tw:absolute tw:end-8 tw:z-10 tw:inline-flex tw:size-6 tw:items-center tw:justify-center tw:rounded-full tw:border-0 tw:bg-transparent tw:p-0 tw:text-on-surface-variant tw:hover:text-error tw:hover:bg-surface-container tw:cursor-pointer ui-motion ui-focus-ring"
+                class="tw:absolute tw:end-8 tw:z-10 tw:inline-flex tw:size-6 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:p-0 tw:text-on-surface-variant tw:hover:text-error tw:hover:bg-surface-container tw:cursor-pointer ui-motion ui-focus-ring"
                 title="{{ __('common.select.clear') }}"
                 aria-label="{{ __('common.select.clear') }}"
             >
@@ -196,7 +196,7 @@
         class="ui-searchable-select__popover tw:z-dropdown tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-2 tw:overflow-hidden"
     >
         {{-- Search Input in Popover --}}
-        <div class="tw:shrink-0 tw:p-1.5 tw:border-b tw:border-outline-variant tw:bg-surface-container-low">
+        <div class="tw:shrink-0 tw:p-1.5 tw:border-b tw:border-outline-variant tw:bg-surface-low">
             <label for="{{ $resolvedId }}-search" class="tw:sr-only">{{ $searchPlaceholder }}</label>
             <div style="position: relative; display: flex; align-items: center; width: 100%;">
                 <span aria-hidden="true" style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; pointer-events: none; display: flex; align-items: center; justify-content: center; z-index: 2;" class="tw:text-on-surface-variant">
@@ -227,7 +227,7 @@
                     @mousedown.prevent
                     @click="clearSearchAndFocus()"
                     style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; background: transparent; border: 0; padding: 0; cursor: pointer; z-index: 2;"
-                    class="tw:text-on-surface-variant tw:hover:text-on-surface tw:hover:bg-surface-container tw:rounded-full ui-motion ui-focus-ring"
+                    class="tw:text-on-surface-variant tw:hover:text-on-surface tw:hover:bg-surface-container tw:rounded-ui-sm ui-motion ui-focus-ring"
                     aria-label="{{ __('common.select.clear_search') }}"
                 >
                     <x-ui.icon name="x" size="sm" class="tw:w-3.5 tw:h-3.5" />
@@ -259,7 +259,7 @@
                             <span class="ui-tabular-nums tw:min-w-0 tw:max-w-full tw:text-ui-sm tw:font-semibold tw:break-words" :class="optionLabelClass(opt)" style="overflow-wrap: anywhere;" x-text="opt.label"></span>
                             <template x-if="opt.badge">
                                 <span
-                                    class="tw:shrink-0 tw:inline-flex tw:items-center tw:px-1.5 tw:py-0.5 tw:rounded-full tw:text-ui-xs tw:font-bold tw:uppercase tw:tracking-wider"
+                                    class="tw:shrink-0 tw:inline-flex tw:items-center tw:px-1.5 tw:py-0.5 tw:rounded-ui-sm tw:text-ui-xs tw:font-bold"
                                     :class="optionBadgeClass(opt)"
                                     x-text="opt.badge"
                                 ></span>
@@ -285,7 +285,7 @@
                     @mouseenter="highlightCustom()"
                     role="option"
                     tabindex="-1"
-                    class="tw:flex tw:items-center tw:gap-2 tw:p-2.5 tw:rounded-ui-sm tw:cursor-pointer tw:border tw:border-dashed tw:border-primary/40 tw:bg-primary/5 tw:hover:bg-primary/10 ui-motion"
+                    class="tw:flex tw:items-center tw:gap-2 tw:p-2.5 tw:rounded-ui-sm tw:cursor-pointer tw:border tw:border-dashed tw:border-primary tw:bg-surface-low tw:text-on-surface tw:hover:bg-primary-container tw:hover:text-on-primary-container ui-motion"
                     :class="customOptionClass"
                 >
                     <x-ui.icon name="plus-circle" size="sm" class="tw:text-primary tw:shrink-0" />

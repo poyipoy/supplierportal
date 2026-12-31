@@ -1,3 +1,4 @@
+import { hideLoginLogo, openPortal, preloadLoginLogo, showLoginLogo } from './login-portal-handoff.js';
 import { isSameOriginHttpUrl } from './origin-validator.js';
 
 const setLoginButtonLoading = (submitBtn, isLoading) => {
@@ -17,6 +18,7 @@ const setLoginButtonLoading = (submitBtn, isLoading) => {
 export function bootAuthLoginSplashForms() {
     window.addEventListener('pageshow', (event) => {
         if (!event.persisted) return;
+        hideLoginLogo();
         document.querySelectorAll('form[data-login-splash-form]').forEach((form) => {
             delete form.dataset.loginNativeFallback;
             setLoginButtonLoading(form.querySelector('[data-login-submit-btn], button[type="submit"]'), false);
@@ -55,6 +57,7 @@ export function bootAuthLoginSplashForms() {
                 }
             });
             setLoginButtonLoading(submitBtn, true);
+            preloadLoginLogo();
             let keepLoading = false;
 
             try {
@@ -73,7 +76,8 @@ export function bootAuthLoginSplashForms() {
 
                 if (response.ok && payload?.ok && typeof payload.redirect_url === 'string' && isSameOriginHttpUrl(payload.redirect_url, window.location.href)) {
                     keepLoading = true;
-                    window.location.assign(payload.redirect_url);
+                    if (payload.splash === true && showLoginLogo()) await openPortal(payload.redirect_url);
+                    else window.location.assign(payload.redirect_url);
                     return;
                 }
 

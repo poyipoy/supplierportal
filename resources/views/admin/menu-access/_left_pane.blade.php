@@ -23,7 +23,7 @@
         >
             <x-ui.icon name="shield-check" size="xs" />
             <span>{{ __('menu_access.tabs.by_role') }}</span>
-            <span class="tw:px-1.5 tw:py-0.5 tw:rounded-full tw:bg-surface-container tw:text-on-surface-variant tw:text-[11px] ui-tabular-nums" x-text="roles.length">8</span>
+            <span class="tw:px-1.5 tw:py-0.5 tw:rounded-ui-sm tw:bg-surface-container tw:text-on-surface-variant tw:text-ui-xs ui-tabular-nums" x-text="roles.length">8</span>
         </button>
 
         <button
@@ -43,7 +43,7 @@
             <x-ui.icon name="users" size="xs" />
             <span>{{ __('menu_access.tabs.by_user') }}</span>
             <span
-                class="tw:px-1.5 tw:py-0.5 tw:rounded-full tw:bg-surface-container tw:text-on-surface-variant tw:text-[11px] ui-tabular-nums"
+                class="tw:px-1.5 tw:py-0.5 tw:rounded-ui-sm tw:bg-surface-container tw:text-on-surface-variant tw:text-ui-xs ui-tabular-nums"
                 x-show="usersLoaded"
                 x-cloak
                 x-text="userPagination.total"
@@ -98,15 +98,10 @@
                         x-bind:data-role-option="role.profile_key"
                     >
                         <div class="tw:flex tw:items-start tw:gap-2.5 tw:min-w-0 tw:flex-1">
-                            <span
-                                class="tw:inline-flex tw:items-center tw:justify-center tw:w-7 tw:h-7 tw:rounded-ui-sm tw:bg-surface-container tw:text-primary tw:shrink-0 tw:mt-0.5"
-                                x-html="roleIconMarkup(role)"
-                                aria-hidden="true"
-                            ></span>
                             <div class="tw:min-w-0 tw:flex-1">
                                 <div class="tw:text-ui-xs tw:font-bold tw:truncate" x-text="role.label"></div>
-                                <div class="tw:text-[11px] tw:text-on-surface-variant tw:line-clamp-2 tw:mt-0.5" x-text="role.description"></div>
-                                <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:mt-1.5 tw:text-[11px] tw:text-on-surface-variant ui-tabular-nums">
+                                <div class="tw:text-ui-xs tw:text-on-surface-variant tw:line-clamp-2 tw:mt-0.5" x-text="role.description"></div>
+                                <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:mt-1.5 tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums">
                                     <span x-text="roleUsersCountText(role)"></span>
                                     <span aria-hidden="true">·</span>
                                     <span class="tw:font-semibold" x-text="roleAllowedRatioText(role)"></span>
@@ -173,7 +168,7 @@
                     </template>
                 </select>
 
-                <label class="tw:inline-flex tw:items-center tw:gap-1.5 tw:min-h-6 tw:text-[11px] tw:font-semibold tw:text-on-surface-variant tw:whitespace-nowrap tw:cursor-pointer">
+                <label class="tw:inline-flex tw:items-center tw:gap-1.5 tw:min-h-6 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:whitespace-nowrap tw:cursor-pointer">
                     <input
                         type="checkbox"
                         class="ui-menu-tree__checkbox ui-focus-ring"
@@ -188,7 +183,7 @@
         <div class="ui-menu-access-master-list">
             <div x-show="usersLoading" class="tw:p-4 tw:space-y-2.5" aria-busy="true">
                 <template x-for="n in userSkeletonRows" :key="n">
-                    <div class="tw:h-12 tw:rounded-ui-sm tw:bg-surface-container tw:animate-pulse"></div>
+                    <div class="ui-skeleton tw:h-12 tw:rounded-ui-sm"></div>
                 </template>
             </div>
 
@@ -222,16 +217,16 @@
                                         <span
                                             x-show="isUserInactive(u)"
                                             x-cloak
-                                            class="tw:px-1.5 tw:py-0.25 tw:rounded-ui-xs tw:bg-error-container tw:text-on-error-container tw:text-[10px] tw:font-semibold"
+                                            class="tw:px-1.5 tw:py-0.25 tw:rounded-ui-xs tw:bg-error-container tw:text-on-error-container tw:text-ui-xs tw:font-semibold"
                                         >{{ __('menu_access.badges.inactive_account') }}</span>
                                     </div>
-                                    <div class="tw:text-[11px] tw:text-on-surface-variant tw:truncate" x-text="u.email"></div>
+                                    <div class="tw:text-ui-xs tw:text-on-surface-variant tw:truncate" x-text="u.email"></div>
                                     <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5 tw:mt-1.5">
-                                        <span class="tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:bg-surface-container tw:text-on-surface tw:text-[10px] tw:font-semibold" x-text="u.role_label"></span>
+                                        <span class="tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:bg-surface-container tw:text-on-surface tw:text-ui-xs tw:font-semibold" x-text="u.role_label"></span>
                                         <template x-for="sc in userScopesOf(u)" :key="sc">
-                                            <span class="tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:bg-secondary-container tw:text-on-secondary-container tw:text-[10px] tw:font-semibold tw:uppercase" x-text="sc"></span>
+                                            <span class="tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:bg-secondary-container tw:text-on-secondary-container tw:text-ui-xs tw:font-semibold" x-text="sc"></span>
                                         </template>
-                                        <span class="tw:text-[11px] tw:text-on-surface-variant ui-tabular-nums" x-text="userAllowedRatioText(u)"></span>
+                                        <span class="tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums" x-text="userAllowedRatioText(u)"></span>
                                     </div>
                                 </div>
 
@@ -239,13 +234,13 @@
                                     <span
                                         x-show="hasOverrideAllow(u)"
                                         x-cloak
-                                        class="tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:bg-success-container tw:text-on-success-container tw:text-[10px] tw:font-bold"
+                                        class="tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:bg-success-container tw:text-on-success-container tw:text-ui-xs tw:font-bold"
                                         x-text="overrideAllowBadge(u)"
                                     ></span>
                                     <span
                                         x-show="hasOverrideDeny(u)"
                                         x-cloak
-                                        class="tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:bg-error-container tw:text-on-error-container tw:text-[10px] tw:font-bold"
+                                        class="tw:px-1.5 tw:py-0.5 tw:rounded-ui-xs tw:bg-error-container tw:text-on-error-container tw:text-ui-xs tw:font-bold"
                                         x-text="overrideDenyBadge(u)"
                                     ></span>
                                 </div>
@@ -264,7 +259,7 @@
         <div
             x-show="hasMultipleUserPages"
             x-cloak
-            class="tw:flex tw:items-center tw:justify-between tw:px-3 tw:py-2 tw:border-t tw:border-outline-variant tw:bg-surface-low tw:text-[11px] ui-tabular-nums"
+            class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:px-3 tw:py-2 tw:border-t tw:border-outline-variant tw:bg-surface-low tw:text-ui-xs ui-tabular-nums"
         >
             <button
                 type="button"

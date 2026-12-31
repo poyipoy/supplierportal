@@ -16,8 +16,10 @@ use App\Models\SupplierScope;
 use App\Models\User;
 use App\Services\DocumentChain\DocumentChainResolverService;
 use App\Services\FileSecurity\FileInspectionService;
+use App\Services\RegionalDisplayFormatter;
 use App\Support\BusinessTime;
 use App\Support\Security\InlinePreviewResponse;
+use App\Support\StatusHelper;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Storage;
@@ -111,6 +113,29 @@ class SmartPanelIsolationTest extends TestCase
         $this->actingAs($this->finance)
             ->getJson(route('context-panel.show', ['entityType' => 'import-po', 'hash' => $poA->hashid]))
             ->assertForbidden();
+    }
+
+    public function test_smart_panel_shows_the_status_and_dates_as_the_document_page_does(): void
+    {
+        $po = PurchaseOrder::create([
+            'supplier_id' => $this->importSupplierA->id,
+            'currency' => 'USD',
+            'exchange_rate_id' => $this->rate->id,
+            'po_number' => 'PO/SP/LATE',
+            'status' => 'active',
+            'created_by' => $this->purchasing->id,
+            'estimated_arrival' => BusinessTime::today()->subDay()->toDateString(),
+        ]);
+        $formatter = app(RegionalDisplayFormatter::class);
+
+        $this->actingAs($this->purchasing)
+            ->getJson(route('context-panel.show', ['entityType' => 'import-po', 'hash' => $po->hashid]))
+            ->assertOk()
+            ->assertJsonPath('status', __('status.po.overdue'))
+            ->assertJsonPath('status_tone', StatusHelper::poTone('active', true))
+            ->assertJsonPath('nodes.0.status', __('status.po.overdue'))
+            ->assertJsonPath('nodes.0.date', $formatter->date(BusinessTime::today()))
+            ->assertJsonPath('sla_summary.1.value', $formatter->date($po->estimated_arrival));
     }
 
     public function test_local_invoice_and_drp_smart_panel_enforces_supplier_isolation(): void

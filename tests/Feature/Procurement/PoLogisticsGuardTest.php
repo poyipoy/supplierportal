@@ -141,11 +141,11 @@ class PoLogisticsGuardTest extends TestCase
             ->assertOk()
             ->assertSeeText('Port of Discharge')
             ->assertSeeText('Tanjung Perak')
-            ->assertSeeText('FOB — Free On Board');
+            ->assertSeeText('FOB (Free On Board)');
         $this->actingAs($this->supplier)->get(route('supplier.purchase-orders.show', $po))
             ->assertOk()
             ->assertSeeText('Tanjung Perak')
-            ->assertSeeText('FOB — Free On Board');
+            ->assertSeeText('FOB (Free On Board)');
 
         [$legacy] = $this->award(null, null);
         $legacyPo = $this->generate([$legacy]);

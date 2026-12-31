@@ -234,8 +234,8 @@ class GlobalSearchTest extends TestCase
 
         $panel = fn (User $user): string => (string) $this->actingAs($user)
             ->getJson(route('context-panel.show', ['entityType' => 'import-pr', 'hash' => $pr->hash]))->assertOk()->getContent();
-        $this->assertStringNotContainsString('BIDDING', $panel($this->owner));
-        $this->assertStringContainsString('BIDDING', $panel($this->purchasing));
+        $this->assertStringNotContainsStringIgnoringCase('bidding', $panel($this->owner));
+        $this->assertStringContainsString(StatusHelper::prLabel(PurchaseRequisition::STATUS_BIDDING), $panel($this->purchasing));
     }
 
     public function test_a_supplier_reads_the_state_of_their_own_quotation_as_on_their_list(): void

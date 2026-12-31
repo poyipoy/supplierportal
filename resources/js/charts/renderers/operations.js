@@ -291,7 +291,7 @@ async function renderQcDefectRate({ frameEl, canvas, Chart, payload, kit }) {
     const scope = payload?.meta?.scope || {};
     const scopeEl = frameEl.querySelector('[data-adasi-chart-scope]');
     if (scopeEl && scope.overall_defect_rate_pct !== null && scope.overall_defect_rate_pct !== undefined) {
-        scopeEl.textContent = t(dict, 'scope_6m_defect', '6M: :rate% (:ng NG)', {
+        scopeEl.textContent = t(dict, 'scope_6m_defect', ':rate% over 6 months (:ng NG)', {
             rate: formatChartNumber(scope.overall_defect_rate_pct),
             ng: formatChartNumber(scope.total_ng_qty),
         });
@@ -400,7 +400,7 @@ async function renderQcTopNg({ frameEl, canvas, Chart, payload, kit }) {
     const rows = Array.isArray(payload?.data?.top_ng_suppliers) ? payload.data.top_ng_suppliers : [];
     const scopeEl = frameEl.querySelector('[data-adasi-chart-scope]');
     if (scopeEl) {
-        scopeEl.textContent = t(dict, 'top_count', 'Top :count', { count: rows.length });
+        scopeEl.textContent = rows.length > 0 ? t(dict, 'top_count', 'Top :count', { count: rows.length }) : '';
     }
 
     if (rows.length === 0) return { empty: true };
@@ -479,6 +479,135 @@ async function renderQcTopNg({ frameEl, canvas, Chart, payload, kit }) {
         csvData: () => ({
             columns: ['Supplier', 'NG Qty', 'Good Qty', 'Defect Rate (%)', 'Inspections'],
             rows: rows.map((r) => [r.name, r.ng_qty, r.good_qty, r.defect_rate_pct, r.inspection_count]),
+        }),
+    };
+}
+
+/** Splits a label into two lines of about the same length. A single word stays on one line. */
+function twoLines(label) {
+    const words = label.split(' ');
+    const longest = (lines) => Math.max(...lines.map((line) => line.length));
+    return words.slice(1)
+        .map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')])
+        .sort((a, b) => longest(a) - longest(b))[0] ?? label;
+}
+
+/** Space after the longest bar for its value. A phone has less to give. */
+const valueRoom = (chart) => (chart.width < 480 ? 72 : 96);
+
+/**
+ * C9c (Bar): NG units per defect type, in one colour because the bar length already ranks the types.
+ * The scope text says how many NG units have a type, so the units without one are never hidden.
+ */
+async function renderQcDefectTypes({ frameEl, canvas, Chart, payload, kit }) {
+    const dict = readI18n(frameEl);
+    const rows = Array.isArray(payload?.data?.defect_types) ? payload.data.defect_types : [];
+    const scope = payload?.meta?.scope || {};
+    const scopeEl = frameEl.querySelector('[data-adasi-chart-scope]');
+    if (scopeEl) {
+        scopeEl.textContent = t(dict, 'scope_typed_ng', 'Covers :typed of :total NG units', {
+            typed: formatChartNumber(scope.typed_ng_qty ?? 0),
+            total: formatChartNumber(scope.total_ng_qty ?? 0),
+        });
+    }
+
+    if (rows.length === 0) return { empty: true };
+
+    const colors = currentChartColors();
+    const typeLabel = t(dict, 'col_defect_type', 'Defect Type');
+    const unitsLabel = t(dict, 'col_ng_qty', 'NG Qty');
+    const materialsLabel = t(dict, 'col_ng_materials', 'NG Materials');
+    const shareLabel = t(dict, 'col_ng_share', 'Share %');
+    const unitsWithShare = (r) => `${formatChartNumber(r.ng_qty)} (${formatChartNumber(r.share_pct)}%)`;
+    const values = rows.map((r) => Number(r.ng_qty));
+    setPlotHeight(canvas, Math.max(200, rows.length * 32 + 52));
+
+    const chart = new Chart(canvas, {
+        type: 'bar',
+        data: {
+            labels: rows.map((r) => r.label),
+            datasets: [{
+                label: unitsLabel,
+                data: values,
+                backgroundColor: colors.ng,
+                borderRadius: { topRight: 3, bottomRight: 3 },
+                borderSkipped: false,
+                maxBarThickness: 22,
+            }],
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: motion(),
+            interaction: { mode: 'index', axis: 'y', intersect: false },
+            layout: { padding: ({ chart: drawn }) => ({ right: valueRoom(drawn) }) },
+            scales: {
+                x: {
+                    min: 0,
+                    border: { display: false, dash: [2, 4] },
+                    grid: { color: colors.gridLine, drawTicks: false },
+                    ticks: { color: colors.onSurfaceVariant, precision: 0 },
+                },
+                y: {
+                    border: { display: false },
+                    grid: { display: false },
+                    ticks: {
+                        color: colors.onSurface,
+                        autoSkip: false,
+                        // Chart.js gives this axis at most half of the plot and cuts the start of a longer label.
+                        // A character needs less than 6px, and 12px separate the label from the bars.
+                        callback(value) {
+                            const label = this.getLabelForValue(value);
+                            const room = (this.chart.width - valueRoom(this.chart)) / 2 - 12;
+                            return label.length * 6 > room ? twoLines(label) : label;
+                        },
+                    },
+                },
+            },
+            plugins: {
+                adasiA11y: { summary: 'distribution' },
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        title: (list) => rows[list?.[0]?.dataIndex ?? -1]?.label || '',
+                        label: (item) => {
+                            const r = rows[item.dataIndex];
+                            return r ? [`${unitsLabel}: ${unitsWithShare(r)}`, `${materialsLabel}: ${formatChartNumber(r.material_count)}`] : '';
+                        },
+                    },
+                },
+                adasiDirectLabels: {
+                    enabled: true,
+                    mode: 'bar-values',
+                    totals: values,
+                    format: (v, idx) => (rows[idx] ? unitsWithShare(rows[idx]) : formatChartNumber(v)),
+                },
+            },
+        },
+        plugins: [kit.plugins.adasiDirectLabels],
+    });
+
+    populateTable(frameEl, rows, (r) => [
+        r.label,
+        formatChartNumber(r.ng_qty),
+        formatChartNumber(r.material_count),
+        `${formatChartNumber(r.share_pct)}%`,
+    ]);
+
+    return {
+        chart,
+        exportMeta: () => ({
+            title: frameEl.dataset.chartTitle || 'NG Units by Defect Type',
+            subtitle: `${payload?.meta?.window?.start_date || ''} to ${payload?.meta?.window?.end_date || ''}`,
+            directionLabel: frameEl.dataset.chartDirectionLabel || '',
+            formulaVersion: payload?.meta?.formula_version || '',
+            scopeText: scopeEl?.textContent?.trim() || '',
+            filename: frameEl.dataset.exportFilename || 'qc-ng-by-defect-type',
+        }),
+        csvData: () => ({
+            columns: [typeLabel, unitsLabel, materialsLabel, shareLabel],
+            rows: rows.map((r) => [r.label, r.ng_qty, r.material_count, r.share_pct]),
         }),
     };
 }
@@ -971,9 +1100,9 @@ async function renderLocalSupplierBilling({ frameEl, canvas, Chart, payload, kit
     const colors = currentChartColors();
     const baseHue = colors.series[0] || colors.primary;
     const components = [
-        { key: 'paid_amount', label: t(dict, 'label_paid', 'Paid') },
-        { key: 'ready_amount', label: t(dict, 'label_ready_to_pay', 'Ready to Pay') },
-        { key: 'in_progress_amount', label: t(dict, 'label_in_progress', 'In Verification') },
+        { key: 'paid_amount', label: t(dict, 'label_paid', 'Paid'), color: baseHue },
+        { key: 'ready_amount', label: t(dict, 'label_ready_to_pay', 'Ready to Pay'), color: hexToRgba(baseHue, 0.62) },
+        { key: 'in_progress_amount', label: t(dict, 'label_in_progress', 'In Verification'), color: hexToRgba(baseHue, 0.30) },
     ];
 
     const legendEl = frameEl.querySelector('[data-adasi-chart-legend]');
@@ -991,7 +1120,7 @@ async function renderLocalSupplierBilling({ frameEl, canvas, Chart, payload, kit
                     label: components[0].label,
                     stack: 'billing',
                     data: months.map((m) => Number(m.paid_amount || 0)),
-                    backgroundColor: baseHue,
+                    backgroundColor: components[0].color,
                     borderColor: colors.surface,
                     borderWidth: { top: 1, right: 0, bottom: 0, left: 0 },
                     maxBarThickness: 36,
@@ -1000,7 +1129,7 @@ async function renderLocalSupplierBilling({ frameEl, canvas, Chart, payload, kit
                     label: components[1].label,
                     stack: 'billing',
                     data: months.map((m) => Number(m.ready_amount || 0)),
-                    backgroundColor: hexToRgba(baseHue, 0.62),
+                    backgroundColor: components[1].color,
                     borderColor: colors.surface,
                     borderWidth: { top: 1, right: 0, bottom: 0, left: 0 },
                     maxBarThickness: 36,
@@ -1009,7 +1138,7 @@ async function renderLocalSupplierBilling({ frameEl, canvas, Chart, payload, kit
                     label: components[2].label,
                     stack: 'billing',
                     data: months.map((m) => Number(m.in_progress_amount || 0)),
-                    backgroundColor: hexToRgba(baseHue, 0.30),
+                    backgroundColor: components[2].color,
                     borderColor: colors.surface,
                     borderWidth: 0,
                     borderRadius: { topLeft: 3, topRight: 3 },
@@ -1067,11 +1196,7 @@ async function renderLocalSupplierBilling({ frameEl, canvas, Chart, payload, kit
             formulaVersion: payload?.meta?.formula_version || '',
             scopeText: scopeEl?.textContent?.trim() || '',
             filename: frameEl.dataset.exportFilename || 'local-supplier-monthly-billing',
-            legendItems: [
-                { label: components[0].label, color: baseHue },
-                { label: components[1].label, color: hexToRgba(baseHue, 0.62) },
-                { label: components[2].label, color: hexToRgba(baseHue, 0.30) },
-            ],
+            legendItems: components.map(({ label, color }) => ({ label, color })),
         }),
         csvData: () => ({
             columns: ['Month', 'Invoices', 'Paid (IDR)', 'Ready to Pay (IDR)', 'In Verification (IDR)', 'Total (IDR)'],
@@ -1084,6 +1209,7 @@ export function register(registerFn) {
     registerFn('operations-audit-sections', renderAuditSections);
     registerFn('operations-qc-defect-rate', renderQcDefectRate);
     registerFn('operations-qc-top-ng', renderQcTopNg);
+    registerFn('operations-qc-defect-types', renderQcDefectTypes);
     registerFn('operations-finance-dpp-ppn', renderFinanceDppPpn);
     registerFn('operations-finance-leadtime', renderFinanceLeadtime);
     registerFn('operations-purchasing-pr-inflow', renderPurchasingPrInflow);

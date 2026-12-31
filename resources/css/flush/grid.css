@@ -169,6 +169,11 @@
         color: var(--md-on-surface);
     }
 
+    html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-statusbar__pager[hidden] ~ .ui-ag-statusbar__selection {
+        padding-inline-start: 0;
+        border-inline-start: 0;
+    }
+
     html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-statusbar__selection-count {
         font-weight: 700;
         color: var(--ui-primary-text);

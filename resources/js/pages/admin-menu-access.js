@@ -51,7 +51,6 @@ export function adminMenuAccess() {
         bootstrap: {},
         i18n: {},
         endpoints: {},
-        icons: {},
 
         // Workspace mode & split width
         mode: 'role', // 'role' | 'user'
@@ -118,7 +117,6 @@ export function adminMenuAccess() {
             this.bootstrap = data;
             this.i18n = data.i18n || {};
             this.endpoints = data.endpoints || {};
-            this.icons = data.icons || {};
             this.roles = Array.isArray(data.roles) ? data.roles : [];
             this.selectedProfileKey = data.initialProfileKey || (this.roles[0]?.profile_key ?? null);
 
@@ -459,13 +457,6 @@ export function adminMenuAccess() {
                 }
             }
             return pluralize(current, count);
-        },
-
-        iconHtml(name, fallback = 'file-text') {
-            if (typeof name === 'string' && Object.hasOwn(this.icons, name)) {
-                return this.icons[name];
-            }
-            return Object.hasOwn(this.icons, fallback) ? this.icons[fallback] : '';
         },
 
         // ─── Filtered Left Lists ───
@@ -1564,7 +1555,6 @@ export function adminMenuAccess() {
         fetchUsersNextPage() { this.fetchUsers(this.userPagination.current_page + 1); },
         roleOptionClass(role) { return { 'is-selected': this.selectedProfileKey === role?.profile_key }; },
         roleOptionCurrent(role) { return this.selectedProfileKey === role?.profile_key ? 'true' : null; },
-        roleIconMarkup(role) { return this.iconHtml(role?.icon, 'shield-check'); },
         roleUsersCountText(role) { return this.tPlural('badges.users_count', role?.user_count); },
         roleAllowedRatioText(role) {
             return this.t('badges.active_ratio', { allowed: role?.allowed_count, total: role?.total_count });
@@ -1589,7 +1579,6 @@ export function adminMenuAccess() {
         get showMatrixContent() { return !this.matrixLoading && !this.matrixError && Boolean(this.matrix); },
         get isMatrixRole() { return Boolean(this.matrix && this.matrix.mode === 'role'); },
         get isMatrixUser() { return Boolean(this.matrix && this.matrix.mode === 'user'); },
-        get matrixRoleIconMarkup() { return this.iconHtml(this.matrix?.icon, 'shield-check'); },
         get matrixUserScopes() { return this.matrix?.user?.scopes || []; },
         get matrixUserName() { return this.matrix?.user?.name || ''; },
         get matrixUserRoleLabel() { return this.matrix?.user?.role_label || ''; },
@@ -1647,8 +1636,7 @@ export function adminMenuAccess() {
             }
         },
         rowRoleCheckboxAriaLabel(row) { return this.t('aria.role_checkbox', { label: row?.label }); },
-        rowIconMarkup(row) { return this.iconHtml(row?.icon, row?.type === 'group' ? 'folder' : 'file-text'); },
-        rowLabelClass(row) { return row?.type === 'group' ? 'tw:font-bold tw:text-on-surface' : 'tw:font-medium tw:text-on-surface'; },
+        rowLabelClass(row) { return row?.type === 'group' ? 'tw:font-bold tw:text-on-surface' : 'tw:font-normal tw:text-on-surface'; },
         rowCountText(row) { return `(${row?.allowedCount ?? 0}/${row?.totalCount ?? 0})`; },
         rowHasDynamicGate(row) { return row?.type === 'item' && Boolean(row?.dynamicGate); },
         rowDynamicGateTitle(row) {
@@ -1664,8 +1652,6 @@ export function adminMenuAccess() {
         applyRowGroupInherit(row) { this.applyUserGroupEffect(row, 'inherit'); },
         applyRowGroupAllow(row) { this.applyUserGroupEffect(row, 'allow'); },
         applyRowGroupDeny(row) { this.applyUserGroupEffect(row, 'deny'); },
-        rowIsRoleAllowedChip(row) { return !row?.isLocked && Boolean(row?.canAccess); },
-        rowIsRoleDeniedChip(row) { return !row?.isLocked && !row?.canAccess; },
         rowSourceIsLocked(row) { return row?.source === 'locked'; },
         rowSourceIsOverrideAllow(row) { return row?.source === 'override_allow'; },
         rowSourceIsOverrideDeny(row) { return row?.source === 'override_deny'; },

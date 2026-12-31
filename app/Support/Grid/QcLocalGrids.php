@@ -2,6 +2,7 @@
 
 namespace App\Support\Grid;
 
+use App\Enums\QcDefectType;
 use App\Models\PrItem;
 use App\Models\QcInspection;
 use App\Models\QcItem;
@@ -82,8 +83,9 @@ final class QcLocalGrids
     }
 
     /**
-     * One row per inspected material: the result and what differs first, then every measurement with the
-     * ordered value under it. Columns for dimensions no material in this inspection uses are left out.
+     * One row per inspected material: the result, its defect and what differs first, then every measurement with
+     * the ordered value under it. Columns no material in this inspection uses are left out: the dimensions of
+     * other shapes, and the defect type when nothing is NG.
      *
      * @param  iterable<QcItem>  $items  with prItem and shipmentItem.quotationItem.prItem loaded
      * @return array{columns: list<array<string, mixed>>, rows: list<array<string, mixed>>, total: int, truncated: bool}
@@ -95,6 +97,7 @@ final class QcLocalGrids
             GridColumn::number('line_no'),
             GridColumn::text('material_name'),
             GridColumn::enum('result', allowedValues: ['ok', 'ng']),
+            GridColumn::text('defect'),
             GridColumn::enum('difference', allowedValues: ['over', 'within']),
             GridColumn::text('shape'),
             GridColumn::number('quantity'),
@@ -106,9 +109,13 @@ final class QcLocalGrids
         ]);
 
         $measured = [];
-        $built = LocalGridRows::make($map, $items, static function (QcItem $item, int $index) use ($fields, $formatter, &$measured): array {
+        $defects = [];
+        $built = LocalGridRows::make($map, $items, static function (QcItem $item, int $index) use ($fields, $formatter, &$measured, &$defects): array {
             $measurements = $item->measurements();
             $measured += $measurements;
+            if ($item->status === 'ng') {
+                $defects[(string) $item->defect_code] = true;
+            }
             $prItem = $item->prItem;
             $quantity = $item->shipmentItem?->shipped_qty ?? $prItem?->quantity_value;
             $consignmentWeight = $item->shipmentItem?->actual_weight_kg;
@@ -122,6 +129,7 @@ final class QcLocalGrids
                     tone: $item->status === 'ng' ? 'error' : 'success',
                     icon: $item->status === 'ng' ? 'circle-x' : 'circle-check',
                 ),
+                'defect' => GridCells::text($item->status === 'ng' ? $item->defect_code : null, $item->defectLabel()),
                 'difference' => self::differenceCell($measurements),
                 'shape' => GridCells::text($prItem?->shape, self::shapeLabel($prItem?->shape)),
                 'quantity' => $quantity === null
@@ -151,6 +159,12 @@ final class QcLocalGrids
         });
 
         $resultOptions = array_map(static fn (string $status): array => ['value' => $status, 'label' => StatusHelper::qcLabel($status)], ['ok', 'ng']);
+        $defectOptions = [];
+        foreach (QcDefectType::cases() as $type) {
+            if (isset($defects[$type->value])) {
+                $defectOptions[] = ['value' => $type->value, 'label' => $type->label()];
+            }
+        }
         $limit = ['percent' => QcItem::DIFFERENCE_LIMIT_PERCENT];
 
         return [
@@ -159,6 +173,9 @@ final class QcLocalGrids
                 ['field' => 'line_no', 'headerName' => __('qc.entry.line_no'), 'type' => 'number', 'width' => 60, 'minWidth' => 56, 'sortable' => true, 'filter' => false, 'pinned' => 'left', 'lockPinned' => true],
                 ['field' => 'material_name', 'headerName' => __('qc.copy.material'), 'type' => 'text', 'width' => 200, 'minWidth' => 160, 'sortable' => true, 'filter' => 'text', 'searchable' => true, 'pinned' => 'left', 'nameColumn' => true],
                 ['field' => 'result', 'headerName' => __('qc.record.result'), 'type' => 'status', 'width' => 110, 'minWidth' => 96, 'sortable' => true, 'filter' => 'select', 'filterOptions' => $resultOptions],
+                ...($defects === [] ? [] : [
+                    ['field' => 'defect', 'headerName' => __('qc.record.defect'), 'type' => 'text', 'width' => 195, 'minWidth' => 150, 'sortable' => true, 'filter' => $defectOptions === [] ? false : 'select', 'filterOptions' => $defectOptions],
+                ]),
                 ['field' => 'difference', 'headerName' => __('qc.record.difference'), 'type' => 'status', 'width' => 235, 'minWidth' => 170, 'sortable' => true, 'filter' => 'select', 'filterOptions' => [
                     ['value' => 'over', 'label' => __('qc.record.difference_over_option', $limit)],
                     ['value' => 'within', 'label' => __('qc.record.difference_within', $limit)],

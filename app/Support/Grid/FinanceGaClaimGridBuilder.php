@@ -250,11 +250,7 @@ final class FinanceGaClaimGridBuilder
                         formatted: (string) ($claim->employee?->name ?? '—'),
                         subtitle: $claim->resolvedDepartmentName(),
                     ),
-                    'claim_type' => GridCells::status(
-                        raw: (string) $claim->claim_type,
-                        label: $claim->typeDisplay(),
-                        tone: 'primary',
-                    ),
+                    'claim_type' => GridCells::text((string) $claim->claim_type, $claim->typeDisplay()),
                     'amount' => GridCells::money(
                         raw: $amountExact,
                         formatted: 'Rp '.$this->formatter->money($amountExact, 2),

@@ -26,6 +26,7 @@
     $entryConfig = [
         'limitPercent' => $limit['percent'],
         'photoLimit' => $photoLimit,
+        'openDefect' => \App\Enums\QcDefectType::OTHER->value,
         'decimalMark' => substr($decimal('0.5'), 1, 1),
         'text' => [
             'measured' => __('qc.entry.measured'),
@@ -38,6 +39,8 @@
             'qtyRange' => __('qc.entry.qty_out_of_range'),
             'ngQtyRequired' => __('qc.entry.ng_qty_min_one'),
             'ngQtyMustBeZero' => __('qc.entry.ng_qty_zero_for_ok'),
+            'defectMissing' => __('qc.entry.defect_missing'),
+            'defectNoteMissing' => __('qc.entry.defect_note_missing', ['type' => \App\Enums\QcDefectType::OTHER->label()]),
             'incomplete' => __('qc.entry.incomplete'),
             'photoNeeded' => __('qc.entry.photo_needed'),
             'tooManyPhotos' => __('qc.entry.too_many_photos'),
@@ -102,8 +105,10 @@
                     $search = mb_strtolower(implode(' ', [$index + 1, $line['material'], $line['shape'], ...$sizes, ...array_map($decimal, $sizes)]));
                     $defaultGoodQty = old("items.{$index}.good_qty", $isNg ? max(0, (int) $line['quantity'] - 1) : (int) $line['quantity']);
                     $defaultNgQty = old("items.{$index}.ng_qty", $isNg ? 1 : 0);
+                    $chosenDefect = old("items.{$index}.defect_code");
                 @endphp
-                <tbody class="ui-qc-lines__line" data-qc-line data-index="{{ $index }}" data-shipped-qty="{{ (int) $line['quantity'] }}" data-search="{{ $search }}">
+                {{-- data-defect puts the chosen type back when the NG row of this line is opened again. --}}
+                <tbody class="ui-qc-lines__line" data-qc-line data-index="{{ $index }}" data-shipped-qty="{{ (int) $line['quantity'] }}" data-search="{{ $search }}" data-defect="{{ is_string($chosenDefect) ? $chosenDefect : '' }}">
                     <tr>
                         <td class="ui-sticky-col ui-qc-lines__no ui-tabular-nums">{{ $index + 1 }}<input type="hidden" name="items[{{ $index }}][pr_item_id]" value="{{ $line['pr_item_id'] }}"></td>
                         <th scope="row" class="ui-sticky-col ui-qc-lines__material">
@@ -194,7 +199,8 @@
                             >
                         </td>
                         <td class="ui-qc-lines__notes" data-label="{{ __('qc.entry.notes') }}">
-                            <textarea name="items[{{ $index }}][notes]" rows="2" class="ui-textarea" aria-label="{{ $named(__('qc.entry.notes')) }}">{{ old("items.{$index}.notes") }}</textarea>
+                            <textarea name="items[{{ $index }}][notes]" rows="2" class="ui-textarea" aria-label="{{ $named(__('qc.entry.notes')) }}" data-qc-notes data-error="notes-error-{{ $index }}">{{ old("items.{$index}.notes") }}</textarea>
+                            <p id="notes-error-{{ $index }}" class="ui-field-error ui-qc-lines__error" hidden></p>
                         </td>
                     </tr>
                 </tbody>
@@ -220,24 +226,38 @@
     </div>
 </div>
 
-{{-- Cloned under a line when it is marked NG, so a long form does not carry a file picker per material. --}}
+{{-- Cloned under a line when it is marked NG, so a long form does not carry a list and a file picker per material. --}}
 <template data-qc-evidence-template>
     <tr class="ui-qc-lines__evidence" data-qc-evidence>
         <td colspan="{{ count($columns) + 7 }}">
             <div class="ui-qc-lines__evidence-body">
-                <p class="ui-qc-lines__evidence-label"><span class="ui-qc-lines__required" aria-hidden="true">*</span>{{ __('qc.copy.ng_photographic_evidence') }}</p>
-                <x-ui.file-upload
-                    variant="infor"
-                    multiple
-                    id="photo-input-__INDEX__"
-                    name="attachments[__INDEX__][]"
-                    :label="__('qc.entry.photos', ['line' => '__LINE__'])"
-                    :max-files="$photoLimit"
-                    :max-size-mb="10"
-                    accept=".jpg,.jpeg,.png"
-                    :allowed-extensions="['jpg', 'jpeg', 'png']"
-                    class="ui-qc-lines__evidence-files"
-                />
+                <div class="ui-qc-lines__evidence-field">
+                    <label for="defect-__INDEX__" class="ui-qc-lines__evidence-label"><span class="ui-qc-lines__required" aria-hidden="true">*</span>{{ __('qc.entry.defect_type') }}<span class="tw:sr-only">, {{ __('qc.entry.defect_line', ['line' => '__LINE__']) }}</span></label>
+                    <div class="ui-qc-lines__defect">
+                        <select id="defect-__INDEX__" name="items[__INDEX__][defect_code]" class="ui-select ui-select--sm" required data-qc-defect data-error="defect-error-__INDEX__">
+                            <option value="" disabled hidden selected>{{ __('qc.entry.defect_select') }}</option>
+                            @foreach(\App\Enums\QcDefectType::cases() as $type)
+                                <option value="{{ $type->value }}">{{ $type === \App\Enums\QcDefectType::OTHER ? __('qc.entry.defect_other', ['type' => $type->label()]) : $type->label() }}</option>
+                            @endforeach
+                        </select>
+                        <p id="defect-error-__INDEX__" class="ui-field-error ui-qc-lines__error" hidden></p>
+                    </div>
+                </div>
+                <div class="ui-qc-lines__evidence-field ui-qc-lines__evidence-field--photos">
+                    <p class="ui-qc-lines__evidence-label"><span class="ui-qc-lines__required" aria-hidden="true">*</span>{{ __('qc.copy.ng_photographic_evidence') }}</p>
+                    <x-ui.file-upload
+                        variant="infor"
+                        multiple
+                        id="photo-input-__INDEX__"
+                        name="attachments[__INDEX__][]"
+                        :label="__('qc.entry.photos', ['line' => '__LINE__'])"
+                        :max-files="$photoLimit"
+                        :max-size-mb="10"
+                        accept=".jpg,.jpeg,.png"
+                        :allowed-extensions="['jpg', 'jpeg', 'png']"
+                        class="ui-qc-lines__evidence-files"
+                    />
+                </div>
             </div>
         </td>
     </tr>

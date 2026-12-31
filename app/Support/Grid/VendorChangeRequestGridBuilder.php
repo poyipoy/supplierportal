@@ -221,11 +221,7 @@ final class VendorChangeRequestGridBuilder
                             subtitle: $cr->requester?->name ?? __('local_invoice.labels.supplier'),
                         )
                         : GridCells::text($companyName, subtitle: $cr->requester?->name),
-                    'change_type' => GridCells::status(
-                        raw: (string) $cr->change_type,
-                        label: $typeLabel,
-                        tone: 'warning',
-                    ),
+                    'change_type' => GridCells::text((string) $cr->change_type, $typeLabel),
                     'proposed_summary' => GridCells::text(
                         raw: $summaryText,
                         formatted: $summaryText,

@@ -15,7 +15,6 @@
             menu-id="finance-voucher-menu"
             :title="$voucher->voucher_number"
             :description="$voucher->supplier_name_snapshot.' · '.$voucher->invoice_number_snapshot"
-            :eyebrow="__('finance.voucher.final')"
             :breadcrumbs="[
                 __('finance.voucher.title') => null,
                 $voucher->voucher_number => null,

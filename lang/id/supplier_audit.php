@@ -3,7 +3,6 @@
 return [
     'title' => 'Supplier Audit',
     'description' => 'Checklist audit Local Supplier yang ditugaskan Purchasing.',
-    'eyebrow' => 'Local Supplier',
     'purchasing_description' => 'Tugaskan checklist audit ke supplier local, tinjau jawaban yang disubmit, dan terbitkan hasil penilaian.',
     'supplier_description' => 'Isi checklist audit yang ditugaskan Purchasing dan unduh hasil penilaiannya.',
 

@@ -97,7 +97,6 @@
     <x-ui.page-header
         :title="__('payment_voucher.actions.new')"
         :description="__('payment_voucher.list.description')"
-        :eyebrow="__('payment_voucher.eyebrow')"
         class="tw:mb-6"
     >
         <x-slot:actions>
@@ -148,7 +147,7 @@
                         {{ __('payment_voucher.fields.payee_type') }}
                         <span class="tw:text-error" aria-hidden="true">*</span>
                     </legend>
-                    <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-3 tw:gap-2.5">
+                    <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-3 tw:gap-2">
                         @foreach([
                             PaymentVoucher::PAYEE_SUPPLIER => __('payment_voucher.payee_types.supplier'),
                             PaymentVoucher::PAYEE_EMPLOYEE => __('payment_voucher.payee_types.employee_claim'),
@@ -215,8 +214,8 @@
 
                 {{-- Active Employee Select + GA Claim Type --}}
                 <div x-show="isEmployeeClaim" x-cloak class="tw:grid tw:gap-3">
-                    <div class="tw:rounded-ui-sm tw:border tw:border-primary/20 tw:bg-primary/5 tw:p-3 tw:flex tw:items-start tw:gap-2.5 tw:text-ui-xs tw:text-on-surface">
-                        <x-ui.icon name="info" size="sm" class="tw:text-primary tw:shrink-0 tw:mt-0.5" />
+                    <div class="tw:rounded-ui-sm tw:border tw:border-primary tw:bg-primary-container tw:text-on-primary-container tw:p-3 tw:flex tw:items-start tw:gap-2.5 tw:text-ui-xs">
+                        <x-ui.icon name="info" size="sm" class="tw:shrink-0 tw:mt-0.5" />
                         <span>{{ __('payment_voucher.labels.employee_claim_flow_notice') }}</span>
                     </div>
 
@@ -278,19 +277,19 @@
 
                     <div x-show="showDeptHeadNotice" x-cloak aria-live="polite">
                         <template x-if="deptHeadInvalid">
-                            <div class="tw:rounded-ui-sm tw:border tw:border-error/30 tw:bg-error/10 tw:p-3 tw:text-ui-xs tw:text-error">
+                            <div class="tw:rounded-ui-sm tw:border tw:border-error tw:bg-error-container tw:p-3 tw:text-ui-xs tw:text-on-error-container">
                                 <span x-text="deptHeadInvalidText"></span>
                             </div>
                         </template>
                         <template x-if="deptHeadSelfEscalated">
-                            <div class="tw:rounded-ui-sm tw:border tw:border-primary/25 tw:bg-primary/5 tw:p-3 tw:text-ui-xs tw:text-on-surface">
+                            <div class="tw:rounded-ui-sm tw:border tw:border-primary tw:bg-primary-container tw:p-3 tw:text-ui-xs tw:text-on-primary-container">
                                 <span x-text="deptHeadEscalationText"></span>
                             </div>
                         </template>
                         <template x-if="deptHeadTargetValid">
-                            <div class="tw:rounded-ui-sm tw:border tw:border-warning/30 tw:bg-warning/10 tw:p-3 tw:text-ui-xs tw:text-on-surface">
+                            <div class="tw:rounded-ui-sm tw:border tw:border-warning tw:bg-warning-container tw:p-3 tw:text-ui-xs tw:text-on-warning-container">
                                 <span x-text="deptHeadTargetText"></span>
-                                <span class="tw:block tw:mt-0.5 tw:text-on-surface-variant" x-show="isAdvanceEmployeeClaim">{{ __('ga.form.advance_pending_hint') }}</span>
+                                <span class="tw:block tw:mt-0.5" x-show="isAdvanceEmployeeClaim">{{ __('ga.form.advance_pending_hint') }}</span>
                             </div>
                         </template>
                     </div>
@@ -452,7 +451,6 @@
                                 <x-ui.icon name="building-2" size="sm" class="tw:text-primary" />
                                 <span>{{ __('payment_voucher.methods.bank') }}</span>
                             </div>
-                            <x-ui.status-chip tone="info">{{ __('payment_voucher.labels.bank_standard_badge') }}</x-ui.status-chip>
                         </div>
                         @error('payment_method')
                             <p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error" role="alert">{{ $message }}</p>
@@ -642,7 +640,7 @@
 
         <x-ui.action-bar sticky>
             <x-slot:left>
-                <x-ui.button :href="route($routePrefix.'.index')" size="md" variant="outline">
+                <x-ui.button :href="route($routePrefix.'.index')" size="md" variant="ghost">
                     {{ __('payment_voucher.actions.cancel') }}
                 </x-ui.button>
             </x-slot:left>

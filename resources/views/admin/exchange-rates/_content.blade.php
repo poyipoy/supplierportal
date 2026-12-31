@@ -9,9 +9,9 @@
         <x-ui.card padding="none" aria-labelledby="rate-summary-title">
             <h2 id="rate-summary-title" class="tw:sr-only">{{ __('admin.copy.rate_history_summary') }}</h2>
             <dl class="tw:m-0 tw:grid tw:grid-cols-2 tw:lg:grid-cols-5">
-                <div class="tw:border-b tw:border-r tw:border-outline-variant tw:p-4 tw:lg:border-b-0"><dt class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wide tw:text-on-surface-variant">{{ __('admin.copy.all_records') }}</dt><dd class="ui-tabular-nums tw:m-0 tw:mt-1 tw:text-xl tw:font-semibold">{{ number_format($totalRates) }}</dd></div>
+                <div class="tw:border-b tw:border-r tw:border-outline-variant tw:p-4 tw:lg:border-b-0"><dt class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('admin.copy.all_records') }}</dt><dd class="ui-tabular-nums tw:m-0 tw:mt-1 tw:text-xl tw:font-semibold">{{ number_format($totalRates) }}</dd></div>
                 @foreach(\App\Models\ExchangeRate::CURRENCIES as $currency)
-                    <div class="tw:border-b tw:border-r tw:border-outline-variant tw:p-4 tw:last:border-r-0 tw:lg:border-b-0"><dt class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wide tw:text-on-surface-variant">{{ __('common.final_review.currency_records', ['currency' => $currency]) }}</dt><dd class="ui-tabular-nums tw:m-0 tw:mt-1 tw:text-xl tw:font-semibold">{{ number_format($currencyCounts[$currency] ?? 0) }}</dd></div>
+                    <div class="tw:border-b tw:border-r tw:border-outline-variant tw:p-4 tw:last:border-r-0 tw:lg:border-b-0"><dt class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('common.final_review.currency_records', ['currency' => $currency]) }}</dt><dd class="ui-tabular-nums tw:m-0 tw:mt-1 tw:text-xl tw:font-semibold">{{ number_format($currencyCounts[$currency] ?? 0) }}</dd></div>
                 @endforeach
             </dl>
         </x-ui.card>

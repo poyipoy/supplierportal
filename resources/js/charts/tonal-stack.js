@@ -52,8 +52,9 @@ export function buildTonalStackDatasets(rows, components, { colors, hatch } = {}
 }
 
 /**
- * Render the neutral grayscale component legend (1:1 Artificial Analysis Cost breakdown pattern).
- * Built solely via DOM APIs (zero innerHTML).
+ * Render the stacked-segment legend. When bars change hue per row (scorecard grades) the swatches
+ * are neutral steps that only carry the light-to-dark order; a single-hue chart passes `color` so
+ * each swatch matches its segment. Built solely via DOM APIs (zero innerHTML).
  */
 export function renderGrayscaleLegend(container, components) {
     if (!container) return;
@@ -63,7 +64,12 @@ export function renderGrayscaleLegend(container, components) {
         item.className = 'ui-chart-aa__legend-item';
 
         const dot = document.createElement('span');
-        dot.className = `ui-chart-aa__legend-dot ui-chart-aa__tone-gray-${Math.min(6, idx + 1)}`;
+        if (component.color) {
+            dot.className = 'ui-chart-aa__legend-dot';
+            dot.style.backgroundColor = component.color;
+        } else {
+            dot.className = `ui-chart-aa__legend-dot ui-chart-aa__tone-gray-${Math.min(6, idx + 1)}`;
+        }
         dot.setAttribute('aria-hidden', 'true');
 
         const label = document.createElement('span');

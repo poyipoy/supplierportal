@@ -52,6 +52,25 @@ export function setElHidden(el, hidden) {
 }
 
 /**
+ * Show the grid footer only when it carries active interactive controls
+ * (multi-page pagination, local truncation notice, checked-row selection,
+ * or inline-edit status). Passive record/filtered counts stay hidden.
+ */
+export function syncGridFooterVisibility(footerEl) {
+    if (!footerEl) return;
+    const hasPager = Boolean(footerEl._adasiHasPagerContent);
+    const contentHost = footerEl.querySelector?.('[data-adasi-grid-footer-content]');
+    if (contentHost && contentHost !== footerEl) {
+        setElHidden(contentHost, !hasPager);
+    }
+    const selEl = footerEl.querySelector?.('[data-adasi-grid-status-selection]');
+    const inlineEl = footerEl.querySelector?.('[data-adasi-grid-inline-status]');
+    const hasSelection = Boolean(selEl && !selEl.hidden && !selEl.classList?.contains?.('tw:hidden'));
+    const hasInline = Boolean(inlineEl && !inlineEl.hidden && !inlineEl.classList?.contains?.('tw:hidden'));
+    setElHidden(footerEl, !(hasPager || hasSelection || hasInline));
+}
+
+/**
  * Client-side defense-in-depth URL validator mirroring `App\Support\Grid\GridUrl::isSafe()`.
  *
  * Allows only:
@@ -364,12 +383,12 @@ export function createGridUiController({
         if (emptyTitleEl) {
             emptyTitleEl.textContent = filtered
                 ? ((mode === 'local' ? i18n?.local?.no_match : null) || i18n?.states?.empty_filtered_title || 'No matching records')
-                : (config.emptyTitle || i18n?.states?.empty_title || 'No records found');
+                : (config.emptyTitle || i18n?.states?.empty_title || 'No records yet');
         }
         if (emptyDescEl) {
             emptyDescEl.textContent = filtered
                 ? (i18n?.states?.empty_filtered_description || 'Try adjusting or clearing your active filters.')
-                : (config.emptyDescription || i18n?.states?.empty_description || 'There are no records to display right now.');
+                : (config.emptyDescription || i18n?.states?.empty_description || 'This list is empty and no filter is active.');
         }
         setElHidden(clearFiltersBtnEl, !filtered);
         setElHidden(emptyEl, false);

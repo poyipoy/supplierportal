@@ -211,7 +211,7 @@ export function createPsiFormState(config = {}) {
         manageFieldDescribedBy(field) { return this.manageFieldErrors[field] ? `${idPrefix}_manage_loc_${field}_error` : null; },
         manageFieldErrorClass(field) { return { 'is-invalid': Boolean(this.manageFieldErrors[field]) }; },
         locationCardClass(loc) {
-            return this.selectedLocation === loc?.hash ? 'tw:border-primary tw:bg-surface-container-low' : 'tw:border-outline-variant tw:bg-surface';
+            return this.selectedLocation === loc?.hash ? 'tw:border-primary tw:bg-surface-low' : 'tw:border-outline-variant tw:bg-surface';
         },
         isLocationInUse(loc) { return this.selectedLocation === loc?.hash; },
         isLocNotDefault(loc) { return !loc?.is_default; },

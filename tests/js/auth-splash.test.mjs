@@ -25,6 +25,8 @@ function environment({
     mediaSrc = GIF_SRC,
     fallbackSrc = FALLBACK_SRC,
     withMedia = true,
+    reason,
+    sessionStorage,
 } = {}) {
     let now = 0;
     let sequence = 0;
@@ -121,6 +123,7 @@ function environment({
     };
     // Existing readiness-only cases explicitly disable the branding minimum.
     if (minVisible !== null) document.currentScript.dataset.minVisibleMs = minVisible;
+    if (reason) document.currentScript.dataset.reason = reason;
     const overlay = node('div', { 'data-auth-splash': '', class: 'auth-splash', 'aria-hidden': 'true' });
     overlay.hidden = true;
     overlay.dataset = { splashReason: 'post-login' };
@@ -180,7 +183,7 @@ function environment({
         return id;
     };
     const window = Object.assign(target(), {
-        document, Element: Object, HTMLElement: Object,
+        document, sessionStorage, Element: Object, HTMLElement: Object,
         setTimeout, clearTimeout: id => queue.delete(id),
         requestAnimationFrame: callback => holdFrames ? ++sequence : setTimeout(callback, 16), cancelAnimationFrame: id => queue.delete(id),
         performance: { now: () => now, mark() {}, measure() {} },
@@ -892,4 +895,47 @@ test('dark theme swaps splash media away from white-backed animation to transpar
     e.mediaLoad(384);
     e.advance(632);
     assert.equal(e.window.AdasiAuthSplash.state, 'RELEASED');
+});
+
+const storage = (values) => ({
+    values,
+    getItem(key) { return this.values[key] ?? null; },
+    removeItem(key) { delete this.values[key]; },
+});
+
+test('the logo that started on the login page carries on instead of starting again', () => {
+    const noted = storage({ 'adasi:auth-splash:started-at': String(Date.now() - 5000) });
+    const e = environment({ mode: 'native-login', parsed: true, minVisible: '2000', reason: 'post-login', sessionStorage: noted });
+    const elapsed = Number.parseInt(e.overlay.style['--auth-splash-elapsed'], 10);
+    assert.ok(elapsed <= -5000 && elapsed > -8000, `the animation starts where the login page left it, got ${elapsed}`);
+    assert.deepEqual(noted.values, {}, 'the note is used once');
+    e.advance(32);
+    assert.equal(e.window.AdasiAuthSplash.state, 'RELEASED', 'time already shown counts towards the minimum');
+});
+
+for (const [name, reason, startedAt] of [
+    ['another reason', 'post-logout', Date.now() - 5000],
+    ['an old note', 'post-login', Date.now() - 61000],
+    ['a note from the future', 'post-login', Date.now() + 60000],
+    ['an invalid note', 'post-login', 'x'],
+]) test('a start time is ignored for ' + name, () => {
+    const noted = storage({ 'adasi:auth-splash:started-at': String(startedAt) });
+    const e = environment({ mode: 'native-login', parsed: true, minVisible: '2000', reason, sessionStorage: noted });
+    assert.equal(e.overlay.style['--auth-splash-elapsed'], undefined);
+    assert.deepEqual(noted.values, {});
+    e.advance(1999);
+    assert.equal(e.window.AdasiAuthSplash.state, 'WAITING');
+});
+
+test('the still wordmark never sits in the frame that crops the animated logo', () => {
+    for (const change of [e => { e.document.documentElement.dataset.theme = 'dark'; }, null]) {
+        const e = environment({ mode: 'native-login', body: false, minVisible: '600', reason: 'post-login', mediaComplete: change !== null, mediaWidth: change ? 384 : 0 });
+        e.picture.classList.add('auth-splash__picture--frames');
+        change?.(e);
+        e.document.body = e.root;
+        e.root.appendChild(e.overlay); e.root.appendChild(e.workspace); e.mutate();
+        if (!change) e.mediaError();
+        assert.equal(e.media.getAttribute('src'), FALLBACK_SRC);
+        assert.equal(e.picture.classList.contains('auth-splash__picture--frames'), false);
+    }
 });

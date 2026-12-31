@@ -575,6 +575,21 @@ test('WorkspaceSessionStore tracks stale invalidation on mutations and TTL witho
     assert.equal(store.getFrame(d.frame.frameId).stale, true);
 });
 
+test('workspace loading shimmers only the tab label and keeps a static cue without motion or text clipping', () => {
+    const css = readFileSync(new URL('../../resources/css/workspace-shell.css', import.meta.url), 'utf8');
+    const label = '.workspace-session[data-loading="true"] .workspace-session__label';
+    assert.doesNotMatch(css, /--icon-status-loading|workspace-status-spin/);
+    const fallback = css.slice(css.indexOf(label)).split('}')[0];
+    assert.match(fallback, /color: var\(--md-on-surface-variant\)/);
+    assert.doesNotMatch(fallback, /text-decoration[^;]*dotted/);
+
+    const motion = css.match(/@media \(prefers-reduced-motion: no-preference\) and \(forced-colors: none\)\s*\{[\s\S]*?\n\}/g)
+        ?.find((rule) => rule.includes(label));
+    assert.ok(motion?.includes('@supports (background-clip: text)'));
+    assert.match(motion, /background-clip: text;/);
+    assert.match(motion, /animation: workspace-label-shimmer [^;]*\binfinite\b/);
+});
+
 test('workspace-shell.css enforces connected card-tabs (non-ghost), hover/focus-visible close icon, stage loader, and smooth session motion', () => {
     const testDir = dirname(fileURLToPath(import.meta.url));
     const repoRoot = resolve(testDir, '../..');
@@ -676,7 +691,7 @@ test('workspace-shell.css enforces connected card-tabs (non-ghost), hover/focus-
     assert.equal(css.includes('.workspace-session__status-icon'), true);
     assert.equal(css.includes('forced-color-adjust: none;'), true);
     assert.equal(css.includes('--workspace-session-status-warning: var(--md-chart-warning);'), true);
-    for (const attr of ['data-dirty="true"', 'data-loading="true"', 'data-stale="true"', 'data-queued="true"', 'data-hibernated="true"']) {
+    for (const attr of ['data-dirty="true"', 'data-stale="true"', 'data-queued="true"', 'data-hibernated="true"']) {
         assert.equal(css.includes(`.workspace-session[${attr}]`), true, `Missing status icon rule for ${attr}`);
     }
     assert.equal(wsShellJs.includes("trigger.setAttribute('aria-description'"), true);
@@ -1332,6 +1347,29 @@ test('resizeShortcutsPairByDelta isolates width changes to the adjacent pair, al
     assert.ok(snapNarrow.widthsPx.favorites >= MIN_SHORTCUTS_PANE_WIDTH_PX - 0.01);
     assert.ok(snapNarrow.widthsPx.bookmarks >= MIN_SHORTCUTS_PANE_WIDTH_PX - 0.01);
     assert.ok(snapNarrow.widthsPx.frequent >= MIN_SHORTCUTS_PANE_WIDTH_PX - 0.01);
+});
+
+test('after sign-in the first page opens only once the portal document has loaded', () => {
+    const shellJs = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../resources/js/workspace-shell.js'), 'utf8');
+    const block = shellJs.match(/const deferredSrc = ssrFrameEl\.dataset\.workspaceDeferredSrc;[\s\S]*?\n {16}\}\n/);
+    assert.ok(block, 'the deferred first page must be handled where the server-rendered iframe is adopted');
+
+    const open = new Function('ssrFrameEl', 'frames', 'seeded', 'window', 'document', block[0]);
+    for (const loadedAlready of [false, true]) {
+        const attributes = {};
+        const frame = { dataset: { workspaceDeferredSrc: '/purchasing/requisitions?_embed=1' }, getAttribute: (name) => attributes[name] ?? null };
+        Object.defineProperty(frame, 'src', { set: (value) => { attributes.src = value; } });
+        let onLoad = null;
+        const timers = [];
+        const win = { setTimeout: (callback) => timers.push(callback), addEventListener: (type, callback) => { assert.equal(type, 'load'); onLoad = callback; } };
+
+        open(frame, new Map([['f1', frame]]), { frame: { frameId: 'f1' } }, win, { readyState: loadedAlready ? 'complete' : 'interactive' });
+        assert.equal(attributes.src, undefined, 'a page started before the load event keeps the browser loading sign on');
+        onLoad?.();
+        assert.equal(attributes.src, undefined, 'not inside the load event either');
+        timers.forEach((callback) => callback());
+        assert.equal(attributes.src, '/purchasing/requisitions?_embed=1');
+    }
 });
 
 test('workspace-shell.js clears stage loading indicator when initialReadyResolve runs or booting on #shortcuts', () => {

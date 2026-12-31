@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\Auth\TwoFactorService;
+use App\Support\Auth\PostLoginHandoff;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,6 +33,18 @@ class ShareAuthSplashState
 
     public function handle(Request $request, Closure $next): Response
     {
+        if (! PostLoginHandoff::isPrepareRequest($request)) {
+            return $this->share($request, $next);
+        }
+
+        $response = $this->share($request, $next);
+
+        // The browser follows a redirect by itself; every other answer is reduced to the address to open.
+        return $response->isRedirection() ? $response : $this->addressToOpen($request, $response);
+    }
+
+    private function share(Request $request, Closure $next): Response
+    {
         if (! config('ui.auth_splash.enabled', false)) {
             $request->session()->forget(self::SESSION_KEY);
 
@@ -39,7 +52,8 @@ class ShareAuthSplashState
         }
 
         // Background requests must not consume a document's pending handoff.
-        $document = $request->isMethod('GET') && $this->isDocumentNavigation($request);
+        $preparing = PostLoginHandoff::isPrepareRequest($request);
+        $document = $preparing || ($request->isMethod('GET') && $this->isDocumentNavigation($request));
         $pending = $request->session()->get(self::SESSION_KEY);
         $capturedId = is_array($pending) ? ($pending['id'] ?? null) : null;
 
@@ -54,6 +68,14 @@ class ShareAuthSplashState
             } else {
                 $request->attributes->set(self::SESSION_KEY, ['reason' => $pending['reason']]);
             }
+        }
+
+        if ($preparing && ! PostLoginHandoff::isSsoStep($request)
+            && (! $request->attributes->has(self::SESSION_KEY) || ! PostLoginHandoff::canPrepare($request))) {
+            // The browser opens this page itself, so nothing may run here or use up a flash message.
+            $request->session()->reflash();
+
+            return response()->noContent();
         }
 
         if ($document && ! $request->attributes->has(self::SESSION_KEY)
@@ -106,6 +128,13 @@ class ShareAuthSplashState
             return $response;
         }
 
+        if ($preparing) {
+            // The navigation that follows shows the logo, and its waiting time starts now.
+            $request->session()->put(self::SESSION_KEY, array_replace($current, ['issued_at' => now()->timestamp]));
+
+            return $response;
+        }
+
         // A final response always terminates this handoff: only an acknowledged
         // successful HTML layout can have displayed it; other responses discard it.
         $rendered = $response->getStatusCode() === 200
@@ -118,6 +147,19 @@ class ShareAuthSplashState
         $this->forgetMatching($request, $capturedId);
 
         return $response;
+    }
+
+    /** Neither the page nor an OAuth address (it carries a one-time code) is ever handed to the login page. */
+    private function addressToOpen(Request $request, Response $response): JsonResponse
+    {
+        $address = PostLoginHandoff::isSsoStep($request) ? null : $this->targetPath($request, $request->getRequestUri());
+        $answer = response()->json($address === null ? ['ok' => false] : ['ok' => true, 'redirect_url' => $address]);
+        $answer->headers->set('Cache-Control', 'no-store, private');
+        foreach ($response->headers->getCookies() as $cookie) {
+            $answer->headers->setCookie($cookie);
+        }
+
+        return $answer;
     }
 
     private function bindNewMarker(Request $request, Response $response, array $marker): void

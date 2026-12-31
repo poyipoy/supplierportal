@@ -37,7 +37,7 @@
     display: inline-flex;
     align-items: center;
     padding: 0.125rem 0.5rem;
-    border-radius: var(--md-shape-full);
+    border-radius: var(--md-shape-sm);
     border: 1px solid var(--md-outline-variant);
     background-color: var(--md-surface-container);
     color: var(--md-on-surface-variant);
@@ -331,7 +331,7 @@
 
 .ui-chart-summary-bar__stat-label {
     color: var(--md-on-surface-variant);
-    font-weight: 500;
+    font-weight: 400;
 }
 
 .ui-chart-summary-bar__stat-value {
@@ -575,7 +575,7 @@
 
 .ui-chart-bar-tooltip__metric-row dt {
     margin: 0;
-    font-weight: 500;
+    font-weight: 400;
     color: var(--md-on-surface-variant);
 }
 

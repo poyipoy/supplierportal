@@ -120,14 +120,14 @@
             @elseif($badgeKey === 'dept_head_pending' && ($deptHeadPendingCount ?? 0) > 0)
                 <x-slot:trailing>
                     <span
-                        class="tw:inline-flex tw:items-center tw:justify-center tw:min-w-5 tw:h-5 tw:px-1.5 tw:rounded-full tw:text-ui-xs tw:font-bold tw:bg-warning/20 tw:text-warning ui-tabular-nums"
+                        class="tw:inline-flex tw:items-center tw:justify-center tw:min-w-5 tw:h-5 tw:px-1.5 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:bg-button-primary tw:text-button-primary-foreground ui-tabular-nums"
                         aria-label="{{ __('ga.dept_head.badges.pending_count', ['count' => $deptHeadPendingCount]) }}"
                     >{{ $deptHeadPendingCount }}</span>
                 </x-slot:trailing>
             @elseif($badgeKey === 'ga_pending' && ($gaApprovalPendingCount ?? 0) > 0)
                 <x-slot:trailing>
                     <span
-                        class="tw:inline-flex tw:items-center tw:justify-center tw:min-w-5 tw:h-5 tw:px-1.5 tw:rounded-full tw:text-ui-xs tw:font-bold tw:bg-warning/20 tw:text-warning ui-tabular-nums"
+                        class="tw:inline-flex tw:items-center tw:justify-center tw:min-w-5 tw:h-5 tw:px-1.5 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:bg-button-primary tw:text-button-primary-foreground ui-tabular-nums"
                         aria-label="{{ __('ga.ga_approval.badges.pending_count', ['count' => $gaApprovalPendingCount]) }}"
                     >{{ $gaApprovalPendingCount }}</span>
                 </x-slot:trailing>

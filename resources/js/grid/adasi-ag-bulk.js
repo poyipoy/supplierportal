@@ -6,7 +6,7 @@
  * Zero raw hex colors.
  */
 
-import { formatTemplate, setElHidden } from './adasi-ag-dom.js';
+import { formatTemplate, setElHidden, syncGridFooterVisibility } from './adasi-ag-dom.js';
 
 const DECIMAL_RE = /^([+-]?)(\d+)(?:\.(\d+))?$/;
 
@@ -333,6 +333,9 @@ export function createGridBulkController({
         }
         if (statusSelectionEl) {
             setElHidden(statusSelectionEl, isEmpty);
+            const footerEl = statusSelectionEl.closest?.('[data-adasi-grid-footer]')
+                || container?.querySelector?.('[data-adasi-grid-footer]');
+            syncGridFooterVisibility(footerEl);
         }
         if (emitEvent) {
             const CustomEvt = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);

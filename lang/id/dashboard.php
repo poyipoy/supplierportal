@@ -3,7 +3,7 @@
 return [
     'widgets' => [
         'exchange_rate_administration' => 'Pengelolaan kurs',
-        'recent_administrative_activity' => 'Aktivitas administrasi terbaru',
+        'recent_administrative_activity' => 'Notifikasi terbaru',
         'administration_shortcuts' => 'Pintasan administrasi',
         'operational_summary' => 'Ringkasan operasional',
         'operational_action_queue' => 'Antrean tindakan operasional',
@@ -52,7 +52,6 @@ return [
             'group_fx' => 'Kurs Berlaku',
             'queues_label' => 'Antrean kerja purchasing',
             'resize' => 'Ubah ukuran panel angka dan daftar kerja purchasing',
-            'tab_exceptions' => 'Antrean Tindakan',
             'tab_arrivals' => 'Kedatangan PO',
             'tab_acknowledgements' => 'Konfirmasi PO',
             'tab_requisitions' => 'PR Terbaru',

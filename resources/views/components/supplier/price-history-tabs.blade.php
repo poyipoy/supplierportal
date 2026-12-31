@@ -1,28 +1,21 @@
 @props(['active'])
 
-<nav {{ $attributes->class(['tw:flex tw:gap-1.5 tw:overflow-x-auto tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface tw:p-1.5']) }} aria-label="{{ __('supplier.copy.supplier_price_history_views') }}">
-    <a
-        href="{{ route('supplier.price-history.index') }}"
-        @if($active === 'overview') aria-current="page" @endif
-        @class([
-            'ui-focus-ring ui-motion tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:shrink-0 tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:px-3 tw:py-1.5 tw:text-ui-xs tw:font-semibold tw:no-underline',
-            'tw:bg-primary tw:text-primary-foreground' => $active === 'overview',
-            'tw:text-on-surface-variant tw:hover:bg-surface-container tw:hover:text-on-surface' => $active !== 'overview',
-        ])
-    >
-        <x-ui.icon name="list" size="sm" />
-        <span>{{ __('supplier.copy.material_overview') }}</span>
-    </a>
-    <a
-        href="{{ route('supplier.price-history.historical') }}"
-        @if($active === 'historical') aria-current="page" @endif
-        @class([
-            'ui-focus-ring ui-motion tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:shrink-0 tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:px-3 tw:py-1.5 tw:text-ui-xs tw:font-semibold tw:no-underline',
-            'tw:bg-primary tw:text-primary-foreground' => $active === 'historical',
-            'tw:text-on-surface-variant tw:hover:bg-surface-container tw:hover:text-on-surface' => $active !== 'historical',
-        ])
-    >
-        <x-ui.icon name="trending-up" size="sm" />
-        <span>{{ __('supplier.copy.price_trends') }}</span>
-    </a>
-</nav>
+@php
+    $views = [
+        'overview' => ['route' => 'supplier.price-history.index', 'icon' => 'list', 'label' => __('supplier.copy.material_overview')],
+        'historical' => ['route' => 'supplier.price-history.historical', 'icon' => 'trending-up', 'label' => __('supplier.copy.price_trends')],
+    ];
+@endphp
+
+<x-ui.server-tab-nav layout="scroll" :label="__('supplier.copy.supplier_price_history_views')" {{ $attributes }}>
+    @foreach($views as $key => $view)
+        <a
+            href="{{ route($view['route']) }}"
+            @if($active === $key) aria-current="page" @endif
+            class="{{ \App\Support\Ui\ServerTabNav::linkClass('ui-focus-ring ui-motion tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:shrink-0 tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:px-3 tw:py-1.5 tw:text-ui-xs tw:font-semibold tw:no-underline tw:text-on-surface-variant tw:not-aria-[current=page]:hover:bg-surface-container tw:not-aria-[current=page]:hover:text-on-surface tw:aria-[current=page]:bg-primary tw:aria-[current=page]:text-primary-foreground') }}"
+        >
+            <x-ui.icon :name="$view['icon']" size="sm" />
+            <span>{{ $view['label'] }}</span>
+        </a>
+    @endforeach
+</x-ui.server-tab-nav>

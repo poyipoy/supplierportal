@@ -241,7 +241,7 @@
                                 $idrPrices = collect($row['prices'])->pluck('price_idr')->filter()->values();
                                 $minIdr = $idrPrices->count() > 0 ? $idrPrices->min() : null;
                             @endphp
-                            <tr data-comparison-row data-material-id="{{ $row['item']->id }}" class="{{ ($row['spread_pct'] ?? 0) > 15 ? 'tw:bg-warning-container/30' : '' }}">
+                            <tr data-comparison-row data-material-id="{{ $row['item']->id }}" class="{{ ($row['spread_pct'] ?? 0) > 15 ? 'tw:bg-warning-container' : '' }}">
                                 <td class="tw:font-semibold ui-sticky-col ui-table-sticky-col comparison-material-col ui-col-data-name" data-matrix-col="material">
                                     <div class="tw:font-semibold tw:text-on-surface">{{ $row['item']->material_name }}</div>
                                     <div class="tw:text-on-surface-variant tw:text-ui-xs tw:mt-0.5" data-requested-dimensions>{{ $row['dimension_display'] }}</div>
@@ -442,6 +442,7 @@
                             name="estimated_arrival"
                             :label="__('purchasing.copy.po_target_arrival_date')"
                             :value="now()->addDays(14)->format('Y-m-d')"
+                            size="sm"
                         />
                         <div class="ui-field-help tw:text-ui-xs tw:text-on-surface-variant tw:mt-1">
                             <span class="tw:font-semibold">{{ __('purchasing.copy.supplier_estimate_delivery_prefix') }}</span> {{ __('purchasing.copy.when_supplier_expects_material_ready_to_send') }}<br>
@@ -946,7 +947,7 @@
 
 <x-ui.toolbar class="tw:mb-0">
     <form method="GET" action="{{ route('purchasing.comparison.inter-supplier') }}" class="tw:w-full" id="interSupplierFilterForm" data-server-tabs-form>
-        <label for="comparisonPrSearch" id="comparisonPrLabel" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('purchasing.copy.purchase_requisition') }}</label>
+        <label for="comparisonPrSearch" id="comparisonPrLabel" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('purchasing.copy.purchase_requisition') }}</label>
         <div class="tw:grid tw:gap-3 tw:md:grid-cols-[minmax(0,1fr)_auto] tw:md:items-center">
             {!! $interPrCombobox !!}
             <div>
@@ -1000,9 +1001,6 @@
     @if($awardCoverage)
         <div class="tw:p-4 tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface-container tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
             <div class="tw:flex tw:items-center tw:gap-3">
-                <div class="tw:rounded-full tw:p-2.5 tw:bg-primary-container tw:text-primary">
-                    <x-ui.icon name="clipboard-check" size="md" />
-                </div>
                 <div>
                     <div class="tw:font-bold tw:text-ui-sm tw:text-on-surface">{{ __('purchasing.copy.item_selection_status') }}</div>
                     <div class="tw:text-ui-xs tw:text-on-surface-variant">

@@ -49,7 +49,7 @@ test('supplier-scorecard component preserves compact horizontal KPI rows, empty 
     }
 });
 
-test('scorecard.css enforces container-query 2-column layout, equal-height compact cards, circular grade ring, flush gutters, and pure tokens', () => {
+test('scorecard.css enforces container-query 2-column layout, equal-height compact cards, flush gutters, and pure tokens', () => {
     const css = readRepo('resources/css/scorecard.css');
     const stripped = css.replace(/\/\*[\s\S]*?\*\//g, '');
 
@@ -62,7 +62,7 @@ test('scorecard.css enforces container-query 2-column layout, equal-height compa
     assert.match(stripped, /@container\s+scorecard-card\s*\(\s*max-width:\s*22rem\s*\)/);
     assert.match(stripped, /\.ui-scorecard--compact\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-direction:\s*column;[\s\S]*?height:\s*100%;/);
     assert.match(stripped, /\.ui-scorecard--compact\s+\.ui-scorecard__footer\s*\{[\s\S]*?margin-block-start:\s*auto;/);
-    assert.match(stripped, /\.ui-scorecard__grade-ring\s*\{[\s\S]*?aspect-ratio:\s*1\s*\/\s*1;/);
+    assert.doesNotMatch(stripped, /grade-ring/, 'the grade is a status chip, not a ring');
     assert.match(stripped, /\.ui-scorecard__kpi-bar::-webkit-progress-bar\s*\{\s*background:\s*transparent;\s*\}/);
     assert.match(stripped, /:root\[data-surface="flush"\]\s+\.ui-scorecard-analytics/);
     assert.match(stripped, /:root\[data-surface="flush"\]\s+\.ui-scorecard-grid-wrap/);

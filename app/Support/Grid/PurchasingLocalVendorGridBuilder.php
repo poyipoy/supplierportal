@@ -218,16 +218,8 @@ final class PurchasingLocalVendorGridBuilder
                         formatted: $companyName,
                         subtitle: (string) $vendorUser->email,
                     ),
-                    'vendor_category' => GridCells::status(
-                        raw: $category,
-                        label: $categoryLabel,
-                        tone: $category === 'Barang' ? 'primary' : 'info',
-                    ),
-                    'is_pkp' => GridCells::status(
-                        raw: $isPkp ? '1' : '0',
-                        label: $isPkp ? 'PKP' : 'Non-PKP',
-                        tone: $isPkp ? 'success' : 'neutral',
-                    ),
+                    'vendor_category' => GridCells::text($category, $categoryLabel),
+                    'is_pkp' => GridCells::text($isPkp ? '1' : '0', $isPkp ? 'PKP' : 'Non-PKP'),
                     'bank_account' => $bankCell,
                     'payment_term_days' => GridCells::number(
                         raw: $termDays,

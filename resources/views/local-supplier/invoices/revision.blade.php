@@ -7,7 +7,6 @@
     <x-ui.page-header
         :title="__(match (true) { $invoice->isExpired() => 'local_invoice.recovery.heading_expired', $invoice->isRecoverable() => 'local_invoice.recovery.heading', default => 'local_invoice.form.revision_heading' }, ['number' => $invoice->submission_number])"
         :description="__(match (true) { $invoice->isExpired() => 'local_invoice.recovery.description_expired', $invoice->isRecoverable() => 'local_invoice.recovery.description', default => 'local_invoice.form.revision_description' })"
-        :eyebrow="__('local_invoice.form.portal')"
     >
         <x-slot:actions>
             <x-ui.button :href="route('local-supplier.invoices.show', $invoice)" variant="outline" size="sm">

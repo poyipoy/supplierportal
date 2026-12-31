@@ -58,6 +58,7 @@
             <exclude>tests/Feature/Procurement/PreshipmentMigrationTest.php</exclude>
             <exclude>tests/Feature/Procurement/ReferencePriceConcurrencyTest.php</exclude>
             <exclude>tests/Feature/Procurement/ShipmentSubmissionConcurrencyTest.php</exclude>
+            <exclude>tests/Feature/Qc/QcDefectCodeMigrationTest.php</exclude>
             <exclude>tests/Feature/SupplierAudit/SupplierAuditScaleMigrationTest.php</exclude>
             <exclude>tests/Feature/SupplierRegistration/SupplierRegistrationSubmissionRaceTest.php</exclude>
             <exclude>tests/Feature/Timeline/DocumentTimelineMigrationTest.php</exclude>
@@ -110,6 +111,7 @@
             <file>tests/Feature/Procurement/PreshipmentMigrationTest.php</file>
             <file>tests/Feature/Procurement/ReferencePriceConcurrencyTest.php</file>
             <file>tests/Feature/Procurement/ShipmentSubmissionConcurrencyTest.php</file>
+            <file>tests/Feature/Qc/QcDefectCodeMigrationTest.php</file>
             <file>tests/Feature/SupplierAudit/SupplierAuditScaleMigrationTest.php</file>
             <file>tests/Feature/SupplierRegistration/SupplierRegistrationSubmissionRaceTest.php</file>
             <file>tests/Feature/Timeline/DocumentTimelineMigrationTest.php</file>
@@ -139,6 +141,7 @@
         <env name="WORKSPACE_SHELL_ENABLED" value="false" force="true"/>
         <env name="SUPPLIER_REGISTRATION_GEO_ENABLED" value="false" force="true"/>
         <env name="UI_FLUSH_LAYOUT_ENABLED" value="true" force="true"/>
+        <env name="UI_SHELL_CHROME_ENABLED" value="false" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="HASH_DRIVER" value="argon2id"/>
         <env name="ARGON_MEMORY" value="1024"/>

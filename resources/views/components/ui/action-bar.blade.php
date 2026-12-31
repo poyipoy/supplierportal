@@ -15,13 +15,13 @@
     'tw:border-t tw:border-outline-variant' => ! $sticky,
     'ui-action-bar--sticky tw:sticky tw:bottom-3 tw:z-20 tw:rounded-ui-md tw:border tw:border-outline' => $sticky,
 ]) }} style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));">
-    <div class="ui-action-bar__left tw:flex tw:items-center tw:gap-2.5 tw:flex-wrap tw:w-full tw:sm:w-auto">
+    <div class="ui-action-bar__left tw:flex tw:items-center tw:gap-2 tw:flex-wrap tw:w-full tw:sm:w-auto">
         @isset($left)
             {{ $left }}
         @endisset
     </div>
 
-    <div class="ui-action-bar__right tw:flex tw:items-center tw:gap-2.5 tw:flex-wrap tw:w-full tw:sm:w-auto tw:justify-end tw:ms-auto">
+    <div class="ui-action-bar__right tw:flex tw:items-center tw:gap-2 tw:flex-wrap tw:w-full tw:sm:w-auto tw:justify-end tw:ms-auto">
         @isset($right)
             {{ $right }}
         @else

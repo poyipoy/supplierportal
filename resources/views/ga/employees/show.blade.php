@@ -25,7 +25,6 @@
             variant="toolbar"
             :title="$employee->name"
             :description="__('ga.bank_accounts.page_description', ['department' => $departmentLabel])"
-            :eyebrow="__('navigation.employee_master')"
             :record-nav="$recordNav ?? null"
             menu-id="employee-detail-menu"
         >
@@ -126,7 +125,7 @@
                     <tr>
                         <td>
                             <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
-                                <span class="tw:inline-flex tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-bold {{ $account->isBca() ? 'tw:bg-primary/10 tw:text-primary' : 'tw:bg-surface-container tw:text-on-surface' }}">
+                                <span class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                     {{ $account->bank_name }}
                                 </span>
                                 @if($account->is_primary)
@@ -163,7 +162,7 @@
                             @endif
                         </td>
                         <td class="tw:text-end tw:whitespace-nowrap">
-                            <div class="tw:inline-flex tw:flex-wrap tw:items-center tw:justify-end tw:gap-1.5">
+                            <div class="tw:inline-flex tw:flex-wrap tw:items-center tw:justify-end tw:gap-2">
                                 @if(! $isFrozen)
                                     <button
                                         type="button"

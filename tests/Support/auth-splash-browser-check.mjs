@@ -13,6 +13,9 @@ import { gzipSync } from 'node:zlib';
 const project = process.cwd();
 const artifacts = path.join(project, 'storage/framework/testing/auth-splash');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+// Built files share one neutral name; the manifest says which one holds a given source.
+const manifest = JSON.parse(await readFile(path.join(project, 'public/build/manifest.json'), 'utf8'));
+const isBuilt = (url, source) => new URL(url).pathname === `/build/${manifest[source].file}`;
 const runId = randomBytes(6).toString('hex');
 const env = { ...process.env, APP_ENV: 'testing', DB_CONNECTION: 'mysql', DB_DATABASE: 'adasi_portal_test',
     DB_USERNAME: 'root', DB_PASSWORD: '', DB_URL: '', SESSION_DRIVER: 'file', SESSION_SECURE_COOKIE: 'false',
@@ -193,10 +196,10 @@ try {
         if (message.method === 'Network.requestWillBeSent') requests.push(message.params.request.url);
         if (message.method === 'Fetch.requestPaused') {
             const { requestId, request } = message.params;
-            const app = /\/build\/assets\/app-[^/]+\.js(?:\?|$)/.test(request.url);
+            const app = isBuilt(request.url, 'resources/js/app.js');
             const gif = /\/assets\/images\/logo-adasi\.gif(?:\?|$)/.test(request.url);
             if ((policy.hangApp && app) || (policy.hangCdn && request.url.startsWith('https://')) || (policy.hangGif && gif)) { held.add(requestId); return; }
-            if ((policy.blockApp && app) || (policy.failImport && /\/build\/assets\/cally-/.test(request.url)) || (policy.failGif && gif)) {
+            if ((policy.blockApp && app) || (policy.failImport && isBuilt(request.url, 'node_modules/cally/dist/cally.js')) || (policy.failGif && gif)) {
                 command('Fetch.failRequest', { requestId, errorReason: 'Failed' }).catch(() => {}); return;
             }
             const asset = vendor.get(request.url);

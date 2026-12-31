@@ -7,7 +7,6 @@
     <x-ui.page-header
         :title="$user->name"
         :description="__('admin.copy.update_account_identity_role_access_status_credentials_and_supplier_organization_details')"
-        :eyebrow="__('admin.copy.admin_users')"
         :breadcrumbs="['Users' => route('admin.users.index'), $user->name => null]"
     >
         <x-slot:meta>
@@ -161,7 +160,7 @@
                 :title="__('admin.copy.supplier_organization')"
                 :description="__('admin.copy.company_identity_contact_details_and_material_category')"
             >
-                <div class="tw:grid tw:gap-4 tw:sm:grid-cols-2">
+                <div class="{{ \App\Support\Ui\Surface::flush() ? 'ui-field-grid' : 'tw:grid tw:gap-4 tw:sm:grid-cols-2' }}">
                     <div>
                         <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="supplier-company-name">
                             {{ __('admin.copy.company_legal_name_pt_cv_corp') }} <span class="tw:text-error">*</span>
@@ -227,7 +226,7 @@
                         @enderror
                     </div>
 
-                    <div class="tw:sm:col-span-2">
+                    <div class="{{ \App\Support\Ui\Surface::flush() ? 'ui-field--full' : 'tw:sm:col-span-2' }}">
                         <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="supplier-address">
                             {{ __('admin.copy.registered_office_address') }} <span class="tw:text-error">*</span>
                         </label>

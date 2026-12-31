@@ -465,7 +465,7 @@
         <div class="modal-dialog modal-dialog-scrollable modal-lg">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h2 id="arrivalUndatedTitle" class="modal-title">
+                    <h2 id="arrivalUndatedTitle" class="modal-title tw:m-0 tw:text-ui-base tw:font-bold">
                         {{ __('arrival_schedule.calendar.without_estimate', ['count' => $undatedTotal]) }}
                     </h2>
                     <x-ui.icon-button

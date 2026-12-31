@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Qc;
 
+use App\Enums\QcDefectType;
 use App\Models\PrItem;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
@@ -115,6 +116,10 @@ class StoreQcInspectionRequest extends FormRequest
                 $rules["items.{$index}.".self::ACTUAL_FIELD_BY_DIMENSION[$dimension]] = 'required|numeric|gt:0|max:999999.9999';
             }
             if (($itemData['status'] ?? null) === 'ng') {
+                $rules["items.{$index}.defect_code"] = ['required', Rule::in(QcDefectType::cases())];
+                if (($itemData['defect_code'] ?? null) === QcDefectType::OTHER->value) {
+                    $rules["items.{$index}.notes"] = 'required|string';
+                }
                 $rules["attachments.{$index}"] = 'required|array|min:1';
                 $rules["attachments.{$index}.*"] = 'required|file|mimes:jpg,jpeg,png|max:10240';
             }
@@ -138,11 +143,14 @@ class StoreQcInspectionRequest extends FormRequest
         }
 
         // The validator fills :position with the line number, the first index of the key.
-        $onLine = static fn (string $key): string => __('qc.entry.line_message', ['message' => __($key)]);
+        $onLine = static fn (string $key, array $replace = []): string => __('qc.entry.line_message', ['message' => __($key, $replace)]);
 
         return [
             ...$measurements,
             'items.*.pr_item_id.in' => $onLine('qc.copy.the_inspected_material_does_not_match_this_po'),
+            'items.*.defect_code.required' => $onLine('qc.entry.defect_missing'),
+            'items.*.defect_code.in' => $onLine('qc.entry.defect_missing'),
+            'items.*.notes.required' => $onLine('qc.entry.defect_note_missing', ['type' => QcDefectType::OTHER->label()]),
             'attachments.*.required' => $onLine('qc.copy.evidence_photos_are_required_for_every_ng_item'),
             'attachments.*.min' => $onLine('qc.copy.evidence_photos_are_required_for_every_ng_item'),
             'attachments.*.*.required' => $onLine('qc.copy.evidence_photos_are_required_for_every_ng_item'),

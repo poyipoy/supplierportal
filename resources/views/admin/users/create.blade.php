@@ -7,7 +7,6 @@
     <x-ui.page-header
         :title="__('admin.copy.add_user')"
         :description="__('admin.copy.create_an_account_with_the_approved_role_and_supplier_organization_context')"
-        :eyebrow="__('admin.copy.admin_users')"
     >
         <x-slot:actions>
             <x-ui.button :href="route('admin.users.index')" variant="outline" size="sm">
@@ -137,7 +136,7 @@
                 :title="__('admin.copy.supplier_organization')"
                 :description="__('admin.copy.company_identity_contact_details_and_material_category')"
             >
-                <div class="tw:grid tw:gap-4 tw:sm:grid-cols-2">
+                <div class="{{ \App\Support\Ui\Surface::flush() ? 'ui-field-grid' : 'tw:grid tw:gap-4 tw:sm:grid-cols-2' }}">
                     <div>
                         <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="supplier-company-name">
                             {{ __('admin.copy.company_legal_name_pt_cv_corp') }} <span class="tw:text-error">*</span>
@@ -206,7 +205,7 @@
                         @enderror
                     </div>
 
-                    <div class="tw:sm:col-span-2">
+                    <div class="{{ \App\Support\Ui\Surface::flush() ? 'ui-field--full' : 'tw:sm:col-span-2' }}">
                         <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="supplier-address">
                             {{ __('admin.copy.registered_office_address') }} <span class="tw:text-error">*</span>
                         </label>

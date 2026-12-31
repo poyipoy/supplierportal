@@ -13,10 +13,17 @@
     const cancel = win.clearTimeout.bind(win);
     const clock = () => win.performance.now();
     const deadline = clock() + delay(config.hardTimeout, 10000, 60000);
+    // The login page notes when its logo appeared (auth-login-splash.js), so this page carries on from there.
+    let logoStartedAt = 0;
+    try {
+        const noted = Number(win.sessionStorage.getItem('adasi:auth-splash:started-at'));
+        win.sessionStorage.removeItem('adasi:auth-splash:started-at');
+        if (config.reason === 'post-login' && noted > 0 && noted <= Date.now() && Date.now() - noted < 60000) logoStartedAt = noted;
+    } catch { /* Without storage the logo simply starts here. */ }
     const configuredMinimum = Number(config.minVisibleMs);
-    const minimumVisible = typeof config.minVisibleMs === 'string' && config.minVisibleMs.trim() !== ''
+    const minimumVisible = Math.max(0, (typeof config.minVisibleMs === 'string' && config.minVisibleMs.trim() !== ''
         && Number.isFinite(configuredMinimum) && configuredMinimum >= 0 && configuredMinimum <= 10000
-        ? configuredMinimum : 2000;
+        ? configuredMinimum : 2000) - (logoStartedAt ? Date.now() - logoStartedAt : 0));
     const mediaFallbackMs = delay(config.mediaFallbackMs, 500, 5000);
     const slowAfter = delay(config.slowAfter, 2000, 2000);
     const fadeMs = delay(config.fadeMs, 500, 10000);
@@ -254,6 +261,7 @@
         const canSwap = !mediaFallbackApplied && fallbackSrc !== '' && currentSrc !== fallbackSrc;
         if (canSwap) {
             mediaFallbackApplied = true;
+            media.parentElement?.classList?.remove('auth-splash__picture--frames');
             media.parentElement?.querySelectorAll?.('source[type="image/webp"]')?.forEach(source => source.remove());
             media.src = fallbackSrc;
             if (reason === 'media-error' && !mediaSettled && state === 'WAITING' && !motion?.matches && minimumVisible > 0) {
@@ -330,6 +338,7 @@
         if (doc.documentElement?.dataset?.theme === 'dark') {
             const darkSrc = media.getAttribute('data-fallback-src') || '';
             if (darkSrc !== '') {
+                media.parentElement?.classList?.remove('auth-splash__picture--frames');
                 media.parentElement?.querySelectorAll?.('source[type="image/webp"]')?.forEach(source => source.remove());
                 if ((media.getAttribute('src') || '') !== darkSrc) {
                     media.src = darkSrc;
@@ -345,6 +354,7 @@
         overlay.removeAttribute('aria-hidden');
         overlay.setAttribute('data-state', 'waiting');
         overlay.style.setProperty('--splash-fade', fadeMs + 'ms');
+        if (logoStartedAt) overlay.style.setProperty('--auth-splash-elapsed', (logoStartedAt - Date.now()) + 'ms');
         overlay.style.setProperty('--auth-splash-remaining', Math.max(0, deadline - clock()) + 'ms');
         visible = true;
         visibleAt = clock();

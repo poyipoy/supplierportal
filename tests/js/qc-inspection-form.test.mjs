@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
+    checkDefect,
     checkMeasurement,
     checkQtySplit,
     compareToOrder,
@@ -95,6 +96,17 @@ test('the form is sent through requestSubmit, so a refused save keeps the photos
     assert.match(source, /\.requestSubmit\(\)/);
     assert.doesNotMatch(source, /\bform\.submit\(\)/, 'form.submit() skips the file-preserving submit and reloads the page');
     assert.doesNotMatch(source, /innerHTML/);
+});
+
+test('an NG line needs its defect type, and only the open type needs a note', () => {
+    const check = (values) => checkDefect({ isNg: true, type: '', note: '', openType: 'other', ...values });
+    assert.equal(check({}), 'defectMissing');
+    assert.equal(check({ type: 'rust' }), null, 'a named type says enough');
+    assert.equal(check({ type: 'other' }), 'defectNoteMissing');
+    assert.equal(check({ type: 'other', note: ' \n ' }), 'defectNoteMissing');
+    assert.equal(check({ type: 'other', note: 'Oil stain' }), null);
+    assert.equal(check({ isNg: false }), null, 'an OK line has no defect');
+    assert.equal(check({ isNg: false, type: 'other' }), null, 'a type chosen before the line went back to OK is not judged');
 });
 
 test('good_qty and ng_qty split enforces OK vs NG invariants', () => {

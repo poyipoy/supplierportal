@@ -113,8 +113,8 @@ final class PriceComparisonLocalGrids
                         : GridCells::text($prNumber),
                     'po_number' => GridCells::text($poNumber !== '' ? $poNumber : '-'),
                     'source' => $isImported
-                        ? GridCells::status(raw: 'imported', label: __('purchasing.comparison_analytics.source_imported_benchmark'), tone: 'info')
-                        : GridCells::status(raw: 'portal_po', label: __('purchasing.comparison_analytics.source_portal_po'), tone: 'neutral'),
+                        ? GridCells::text('imported', __('purchasing.comparison_analytics.source_imported_benchmark'))
+                        : GridCells::text('portal_po', __('purchasing.comparison_analytics.source_portal_po')),
                     'material' => GridCells::text((string) ($row['material_name'] ?? '-')),
                     'dimensions' => GridCells::text((string) ($row['dimension_display'] ?? '-')),
                     'category' => GridCells::text((string) ($row['range_classification'] ?? '-')),
@@ -312,8 +312,8 @@ final class PriceComparisonLocalGrids
                     'estimated_total' => GridCells::number(raw: $entry['total'], formatted: $rupiah($entry['total']), maxDecimals: 4),
                     'lowest_items' => GridCells::number(raw: (int) ($supplierWins[$quotationId] ?? 0), maxDecimals: 0),
                     'position' => $isBest
-                        ? GridCells::status(raw: 'best_total', label: __('purchasing.copy.best_total'), tone: 'success', icon: 'star')
-                        : GridCells::status(raw: 'alternative', label: __('purchasing.copy.alternative'), tone: 'neutral'),
+                        ? GridCells::status(raw: 'best_total', label: __('purchasing.copy.best_total'), tone: 'success')
+                        : GridCells::text('alternative', __('purchasing.copy.alternative')),
                 ],
             );
         });
@@ -369,7 +369,7 @@ final class PriceComparisonLocalGrids
                         subtitle: ! empty($category['dimension_range']) ? (string) $category['dimension_range'] : null,
                     ),
                     'year' => ! empty($row['is_ytd'])
-                        ? GridCells::status(raw: $year, label: $year.' · YTD', tone: 'info')
+                        ? GridCells::text($year, $year.' · YTD')
                         : GridCells::text($year !== '' ? $year : '-'),
                     'weighted_average' => self::priceCell($row['weighted_average'] ?? null, $currency, $formatter),
                     'best_price' => self::priceCell($row['lowest'] ?? null, $currency, $formatter),

@@ -289,6 +289,7 @@
                             id="line_voucher_date"
                             name="voucher_date"
                             :value="$group->voucher_date?->format('Y-m-d') ?? now()->format('Y-m-d')"
+                            size="sm"
                             required
                         />
                     </div>

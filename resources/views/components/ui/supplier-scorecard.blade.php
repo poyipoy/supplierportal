@@ -31,11 +31,7 @@
         <div class="ui-scorecard__header">
             <div class="ui-scorecard__identity">
                 <div class="ui-scorecard__title-row">
-                    <x-ui.icon name="award" size="sm" class="tw:text-primary tw:shrink-0" aria-hidden="true" />
                     <{{ $resolvedHeadingTag }} id="{{ $titleId }}" class="ui-scorecard__title">{{ $cardTitle }}</{{ $resolvedHeadingTag }}>
-                    @if(! $compact)
-                        <x-ui.status-chip tone="neutral" size="sm">{{ __('scorecard.scopes.import') }}</x-ui.status-chip>
-                    @endif
                 </div>
                 <p class="ui-scorecard__meta ui-tabular-nums">
                     @if($compact)
@@ -90,10 +86,9 @@
                     </strong>
                 </div>
 
-                <div class="ui-scorecard__grade-ring ui-scorecard__grade-ring--{{ $tone }}" aria-hidden="true">
-                    <span class="ui-scorecard__grade-caption">{{ __('scorecard.grade_label') }}</span>
-                    <span class="ui-scorecard__grade-value">{{ $scorecard->grade }}</span>
-                </div>
+                <x-ui.status-chip :tone="$tone" class="ui-scorecard__grade" aria-hidden="true">
+                    {{ __('scorecard.grade_badge', ['grade' => $scorecard->grade]) }}
+                </x-ui.status-chip>
             </div>
         </div>
 

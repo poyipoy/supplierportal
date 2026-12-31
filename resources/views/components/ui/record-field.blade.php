@@ -8,6 +8,7 @@
 {{--
     One "Label: value" row inside <x-ui.record-fields>. Pass `value` for plain text or use the slot
     for chips, links, and formatted amounts. An empty value renders an accessible em dash.
+    Wide values keep the user's own line breaks (white-space: pre-line), so the <dd> stays on one line here.
 --}}
 @php
     $isFlush = \App\Support\Ui\Surface::flush();
@@ -30,13 +31,5 @@
         'ui-record-field__value' => $isFlush,
         'tw:m-0 tw:min-w-0 tw:text-ui-sm tw:text-on-surface tw:[overflow-wrap:anywhere]' => ! $isFlush,
         'ui-tabular-nums' => $numeric,
-    ])>
-        @if($slotHtml !== '')
-            {{ $slot }}
-        @elseif($hasValue)
-            {{ $value }}
-        @else
-            <span aria-hidden="true">—</span><span class="tw:sr-only">{{ __('common.record_workspace.empty_value') }}</span>
-        @endif
-    </dd>
+    ])>@if($slotHtml !== ''){{ new \Illuminate\Support\HtmlString($slotHtml) }}@elseif($hasValue){{ $value }}@else<span aria-hidden="true">—</span><span class="tw:sr-only">{{ __('common.record_workspace.empty_value') }}</span>@endif</dd>
 </div>

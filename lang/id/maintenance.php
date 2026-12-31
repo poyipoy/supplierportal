@@ -4,13 +4,11 @@ return [
     'page' => [
         'browser_title' => 'Pemeliharaan | ADASI Portal',
         'title' => 'Pemeliharaan',
-        'eyebrow' => 'Operasional admin',
         'description' => 'Rencanakan, mulai, dan akhiri pemeliharaan portal. Berlaku untuk semua role kecuali Admin.',
         'create_title' => 'Pemeliharaan baru',
         'create_description' => 'Tulis pemberitahuan yang akan dilihat pengguna, pilih yang diblokir, lalu simpan sebagai draf, jadwalkan, atau aktifkan sekarang.',
         'edit_title' => 'Ubah pemeliharaan',
         'edit_description' => 'Perubahan pada pemeliharaan yang sedang berjalan langsung berlaku bagi pengguna.',
-        'detail_eyebrow' => 'Data pemeliharaan',
         'back' => 'Kembali ke pemeliharaan',
         'back_to_record' => 'Kembali ke data',
     ],

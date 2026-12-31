@@ -369,7 +369,7 @@ final class PurchasingQuotationGridBuilder
             $deadline = $quotation->purchaseRequisition?->quotation_deadline_at;
             $opensAfter = $deadline === null ? null : __('purchasing.sealed.opens_after', ['deadline' => $this->formatter->zonedTimestamp($deadline)]);
             $sealedCells = [
-                'currency' => GridCells::status(null, $sealed),
+                'currency' => GridCells::text(null, $sealed),
                 'items_count' => GridCells::text(null, $sealed),
                 'status' => GridCells::status('submitted', StatusHelper::quotationLabel('submitted'), StatusHelper::quotationTone('submitted'), subtitle: $sealed),
                 'validity_period' => GridCells::date(null, $sealed, subtitle: $opensAfter),
@@ -382,7 +382,7 @@ final class PurchasingQuotationGridBuilder
                 'supplier_name' => GridCells::text($supplierName, $supplierName, subtitle: $supplierSubtitle),
                 'pr_number' => GridCells::link($prNumber, $showUrl, $prNumber),
                 'period_name' => GridCells::text($periodLabel, $periodLabel),
-                'currency' => GridCells::status((string) $quotation->currency, (string) $quotation->currency, tone: 'neutral'),
+                'currency' => GridCells::text((string) $quotation->currency),
                 'items_count' => GridCells::number(
                     raw: $itemsCount,
                     formatted: $this->formatter->number((string) $itemsCount, 'plain'),

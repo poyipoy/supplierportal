@@ -260,7 +260,6 @@ return [
         'historical' => [
             'title' => 'Historical Benchmark',
             'description' => 'Company-wide historical price benchmarks based on finalized Purchase Orders.',
-            'company_wide_badge' => 'Company-wide (All Suppliers)',
             'current_year_ytd' => 'Current Year (YTD)',
             'previous_years' => 'Historical Years',
             'select_material' => 'Select Material',

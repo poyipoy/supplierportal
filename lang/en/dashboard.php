@@ -3,7 +3,7 @@
 return [
     'widgets' => [
         'exchange_rate_administration' => 'Exchange-rate administration',
-        'recent_administrative_activity' => 'Recent administrative activity',
+        'recent_administrative_activity' => 'Latest notifications',
         'administration_shortcuts' => 'Administration shortcuts',
         'operational_summary' => 'Operational summary',
         'operational_action_queue' => 'Operational action queue',
@@ -52,7 +52,6 @@ return [
             'group_fx' => 'Exchange Rates',
             'queues_label' => 'Purchasing operational queues',
             'resize' => 'Resize purchasing figures and worklists',
-            'tab_exceptions' => 'Action Queue',
             'tab_arrivals' => 'Upcoming Arrivals',
             'tab_acknowledgements' => 'PO Acknowledgements',
             'tab_requisitions' => 'Recent Requisitions',

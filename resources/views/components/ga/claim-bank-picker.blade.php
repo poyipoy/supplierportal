@@ -25,20 +25,20 @@
     </label>
 
     @if($boundInactive)
-        <div class="tw:mb-2 tw:p-2.5 tw:rounded-ui-sm tw:bg-warning/10 tw:border tw:border-warning/30 tw:text-warning tw:text-ui-xs" role="alert">
+        <div class="tw:mb-2 tw:p-2.5 tw:rounded-ui-sm tw:bg-warning-container tw:border tw:border-warning tw:text-on-warning-container tw:text-ui-xs" role="alert">
             {{ __('ga.bank_accounts.revision_inactive_warning', ['bank' => $currentBound->bank_name, 'account' => $currentBound->account_number]) }}
         </div>
     @endif
 
     @if($activeBanks->isEmpty())
-        <div class="tw:p-3 tw:rounded-ui-sm tw:bg-error/10 tw:border tw:border-error/20 tw:text-error tw:text-ui-xs" role="alert">
+        <div class="tw:p-3 tw:rounded-ui-sm tw:bg-error-container tw:border tw:border-error tw:text-on-error-container tw:text-ui-xs" role="alert">
             {{ __('ga.validation.no_active_bank_account') }}
         </div>
     @elseif($activeBanks->count() === 1 && ! $boundInactive)
         @php $onlyBank = $activeBanks->first(); @endphp
         <input type="hidden" name="employee_bank_account_id" value="{{ $onlyBank->id }}">
         <div class="tw:p-2.5 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:text-ui-xs tw:text-on-surface">
-            <strong>{{ $onlyBank->bank_name }}</strong> · <span class="ui-tabular-nums">{{ $onlyBank->account_number }}</span> ({{ $onlyBank->account_holder_name }})@if($onlyBank->label) — {{ $onlyBank->label }}@endif
+            <strong>{{ $onlyBank->bank_name }}</strong> · <span class="ui-tabular-nums">{{ $onlyBank->account_number }}</span> ({{ $onlyBank->account_holder_name }})@if($onlyBank->label), {{ $onlyBank->label }}@endif
         </div>
     @else
         <select
@@ -50,7 +50,7 @@
         >
             @foreach($activeBanks as $bank)
                 <option value="{{ $bank->id }}" @selected($defaultBankId === (string) $bank->id)>
-                    {{ $bank->bank_name }} · {{ $bank->account_number }} ({{ $bank->account_holder_name }})@if($bank->label) — {{ $bank->label }}@endif @if($bank->is_primary) [{{ __('ga.bank_accounts.primary_badge') }}]@endif
+                    {{ $bank->bank_name }} · {{ $bank->account_number }} ({{ $bank->account_holder_name }})@if($bank->label), {{ $bank->label }}@endif @if($bank->is_primary) [{{ __('ga.bank_accounts.primary_badge') }}]@endif
                 </option>
             @endforeach
         </select>

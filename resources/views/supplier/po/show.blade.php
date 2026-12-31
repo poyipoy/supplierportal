@@ -47,7 +47,6 @@
         <x-ui.page-header
             variant="toolbar"
             :title="$po->po_number"
-            :eyebrow="__('supplier.copy.supplier_purchase_order')"
             :description="__('supplier.copy.review_commercial_parameters_ordered_material_lines_customs_documentation_progress_and_quality_claim')"
             :breadcrumbs="[
                 __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
@@ -99,9 +98,6 @@
                 <x-ui.record-field :label="__('purchasing.po_record.target_arrival')" :numeric="true">
                     @if($po->estimated_arrival)
                         <span @class(['tw:text-error tw:font-semibold' => $po->is_overdue])>{{ $regionalFormatter->date($po->estimated_arrival) }}</span>
-                        @if($po->is_overdue)
-                            <span class="ui-status-chip ui-status-chip--error tw:ms-1">{{ __('supplier.copy.overdue') }}</span>
-                        @endif
                     @endif
                 </x-ui.record-field>
                 <x-ui.record-field :label="__('purchasing.po_record.actual_arrival')" :numeric="true">
@@ -406,7 +402,7 @@
                                         <td class="tw:text-center ui-tabular-nums tw:font-semibold {{ $p['current_estimated_ready_date'] ? 'tw:text-primary' : 'tw:text-on-surface-variant' }}">
                                             {{ $p['current_estimated_ready_date'] ? $regionalFormatter->date($p['current_estimated_ready_date']) : '-' }}
                                         </td>
-                                        <td class="tw:text-center tw:text-on-surface-variant" style="font-size: 0.75rem;">
+                                        <td class="tw:text-center tw:text-ui-xs tw:text-on-surface-variant">
                                             @if($p['last_progress_update_at'])
                                                 <div>{{ $regionalFormatter->zonedTimestamp($p['last_progress_update_at'], 'datetime') }}</div>
                                                 <div class="tw:text-on-surface-variant">{{ $p['last_updated_by'] ?? __('supplier.copy.supplier') }}</div>
@@ -415,7 +411,7 @@
                                             @endif
                                         </td>
                                         <td class="tw:text-end ui-sticky-col-right">
-                                            <div class="tw:inline-flex tw:gap-1 tw:justify-end">
+                                            <div class="tw:inline-flex tw:gap-2 tw:justify-end">
                                                 @if($p['can_update'])
                                                     <x-ui.button type="button"
                                                             variant="outline-primary"
@@ -538,6 +534,7 @@
                                         name="estimated_ready_date"
                                         id="estimated_ready_date_{{ $p['award_id'] }}"
                                         :label="__('supplier.copy.current_estimated_ready_date')"
+                                        size="sm"
                                         value="{{ optional($p['current_estimated_ready_date'])->format('Y-m-d') }}"
                                         :helper="__('supplier.copy.estimated_forecast_for_when_outstanding_material_will_be_ready_for_dispatch')"
                                     />
@@ -608,6 +605,7 @@
                                 name="estimated_ready_date"
                                 id="bulk_estimated_ready_date"
                                 :label="__('supplier.copy.current_estimated_ready_date')"
+                                size="sm"
                                 value=""
                                 :helper="__('supplier.copy.leave_blank_to_keep_existing_estimated_ready_date')"
                             />

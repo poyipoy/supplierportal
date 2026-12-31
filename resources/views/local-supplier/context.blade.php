@@ -18,13 +18,11 @@
                     <div>
                         <div class="tw:flex tw:items-center tw:justify-between tw:mb-2">
                             <div class="tw:flex tw:items-center tw:gap-2">
-                                <span class="tw:inline-flex tw:items-center tw:justify-center tw:w-9 tw:h-9 tw:rounded-lg tw:bg-primary-container tw:text-on-primary-container">
-                                    <x-ui.icon :name="$icon" size="sm" />
-                                </span>
-                                <h3 class="tw:text-ui-base tw:font-semibold tw:text-on-surface tw:m-0">{{ $label }}</h3>
+                                <x-ui.icon :name="$icon" size="md" class="tw:shrink-0 tw:text-primary" />
+                                <h2 class="tw:text-ui-base tw:font-semibold tw:text-on-surface tw:m-0">{{ $label }}</h2>
                             </div>
                             @if($isActive)
-                                <span class="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:bg-primary-container tw:text-on-primary-container tw:px-2 tw:py-1">
+                                <span class="tw:inline-flex tw:items-center tw:gap-1 tw:rounded-ui-sm tw:text-ui-xs tw:font-semibold tw:bg-primary-container tw:text-on-primary-container tw:px-2 tw:py-1">
                                     <x-ui.icon name="check" size="xs" /> {{ __('local_invoice.labels.active') }}
                                 </span>
                             @endif

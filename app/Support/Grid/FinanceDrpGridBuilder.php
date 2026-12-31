@@ -1287,10 +1287,9 @@ final class FinanceDrpGridBuilder
             id: (string) $batch->getRouteKey(),
             cells: [
                 'batch_number' => GridCells::link((string) $batch->batch_number, $showUrl, (string) $batch->batch_number),
-                'batch_type' => GridCells::status(
+                'batch_type' => GridCells::text(
                     raw: $typeVal,
-                    label: __('finance.closure.batch_type_'.strtolower($typeVal)),
-                    tone: $typeVal === PaymentBatch::TYPE_SUPPLIER ? 'info' : 'neutral',
+                    formatted: __('finance.closure.batch_type_'.strtolower($typeVal)),
                     subtitle: "{$dateStr} · {$actorStr}",
                 ),
                 'created_at' => GridCells::date(

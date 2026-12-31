@@ -469,6 +469,24 @@ test('with the negotiation workspace on, the panel links to it and mounts its co
     assert.equal(chat.requested('show').length, 1, 'an unsent draft keeps the user in the conversation');
 });
 
+test('the list names the document and the status once', async (t) => {
+    const chat = setup(t);
+    const row = (id, sla) => ({ id, partner_name: 'PT A', context_type: 'PR', context_label: 'PR: REQ/01', latest_preview: 'Hi', status_label: 'Waiting for supplier', sla });
+    chat.routes.index = answer({ conversations: [
+        row(1, { class: 'bg-info', label: 'Waiting for supplier' }),
+        row(2, { class: 'bg-danger', label: 'Overdue' }),
+        row(3, null),
+    ] });
+    window.openChatDrawer();
+    await settle();
+
+    const count = (text, part) => text.split(part).length - 1;
+    const rows = [...chat.byId('chatDrawerList').querySelectorAll('[data-chat-conversation-id]')].map((button) => button.textContent);
+    assert.deepEqual(rows.map((text) => count(text, 'Waiting for supplier')), [1, 1, 1]);
+    assert.deepEqual(rows.map((text) => count(text, 'Overdue')), [0, 1, 0]);
+    assert.deepEqual(rows.map((text) => count(text, 'PR')), [1, 1, 1]);
+});
+
 test('server and user text never becomes markup', async (t) => {
     const chat = setup(t);
     chat.routes.index = answer({ conversations: [{
@@ -554,4 +572,17 @@ test('clicking the backdrop scrim outside the chat drawer closes it even with re
     assert.equal(scrim.hidden, true);
     assert.equal(Boolean(mainWrapper.inert), false);
     assert.equal(document.activeElement.id, 'opener');
+});
+
+test('chat drawer slides in smoothly when motion is allowed and supports RTL', () => {
+    const css = read('resources/css/app.css');
+    const motion = css.match(/@media \(prefers-reduced-motion: no-preference\)\s*\{[\s\S]*?\n\}/g)
+        ?.find((rule) => rule.includes('.chat-drawer.show'));
+
+    assert.ok(motion, 'Expected .chat-drawer.show animation inside prefers-reduced-motion: no-preference');
+    assert.match(motion, /animation:\s*chat-drawer-enter\s+var\(--ui-motion-slow\)\s+var\(--ui-easing-standard\)/);
+    assert.match(motion, /\.chat-drawer-scrim:not\(\[hidden\]\)\s*\{[\s\S]*?animation:\s*ui-smart-panel-scrim-in\s+var\(--ui-motion-fast\)\s+var\(--ui-easing-standard\)/);
+    assert.match(motion, /:dir\(rtl\)\s+\.chat-drawer\.show\s*\{[\s\S]*?animation-name:\s*chat-drawer-enter-rtl/);
+    assert.match(css, /@keyframes chat-drawer-enter\s*\{[\s\S]*?translateX\(100%\)/);
+    assert.match(css, /@keyframes chat-drawer-enter-rtl\s*\{[\s\S]*?translateX\(-100%\)/);
 });

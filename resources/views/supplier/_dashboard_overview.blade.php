@@ -36,13 +36,11 @@
                 <x-ui.infor-figure-tile
                     :value="$count((int) $penawaranTerkirim)"
                     :label="__('supplier.copy.submitted_this_month')"
-                    tone="success"
                     :href="route('supplier.quotations.index')"
                 />
                 <x-ui.infor-figure-tile
                     :value="$count((int) $poDiterima)"
                     :label="__('supplier.copy.received_pos')"
-                    tone="info"
                     :href="route('supplier.purchase-orders.index')"
                 />
                 <x-ui.infor-figure-tile

@@ -54,6 +54,11 @@ img, svg {
 a {
     color: var(--md-primary);
 }
+/* Browsers paint placeholders #757575, which is 3.6:1 on the dark field; use the readable secondary text colour. */
+input::placeholder, textarea::placeholder {
+    color: var(--md-on-surface-variant);
+    opacity: 1;
+}
 button, input, optgroup, select, textarea {
     margin: 0;
     font-family: inherit;
@@ -75,8 +80,29 @@ button, input, optgroup, select, textarea {
 button:not(:disabled),
 [type="button"]:not(:disabled),
 [type="submit"]:not(:disabled),
-[type="reset"]:not(:disabled) {
+[type="reset"]:not(:disabled),
+summary,
+select:not(:disabled),
+input[type="checkbox"]:not(:disabled),
+input[type="radio"]:not(:disabled),
+label:has(> input[type="checkbox"]:not(:disabled)),
+label:has(> input[type="radio"]:not(:disabled)),
+[role="button"]:not([aria-disabled="true"]),
+[role="tab"]:not([aria-disabled="true"]),
+[role="switch"]:not([aria-disabled="true"]) {
     cursor: pointer;
+}
+button:disabled,
+[type="button"]:disabled,
+[type="submit"]:disabled,
+[type="reset"]:disabled,
+select:disabled,
+input:disabled,
+textarea:disabled,
+label:has(> input[type="checkbox"]:disabled),
+label:has(> input[type="radio"]:disabled),
+[aria-disabled="true"] {
+    cursor: not-allowed;
 }
 [hidden]:not([hidden="until-found"]) {
     display: none !important;
@@ -152,9 +178,9 @@ code, kbd, pre, samp {
 /* Pure-token ADASI form, table, and dialog chrome classes (2B-1 / 2C). */
 .ui-label {
         display: inline-block;
-        margin-bottom: var(--ui-space-2);
+        margin-bottom: 0.375rem;
         font-size: var(--ui-font-size-sm);
-        font-weight: 500;
+        font-weight: 600;
         color: var(--md-on-surface);
     }
 .ui-input,
@@ -258,7 +284,7 @@ code, kbd, pre, samp {
         align-items: center;
         padding: 0.375rem 0.75rem;
         font-size: var(--ui-font-size-sm);
-        font-weight: 500;
+        font-weight: 400;
         color: var(--md-on-surface-variant);
         background-color: var(--md-surface-container);
         border: 1px solid var(--ui-input-border);
@@ -946,7 +972,7 @@ html[data-sidebar-collapsed="true"] .sidebar {
 .sidebar-brand-link .brand-text small {
         color: var(--md-on-surface-variant);
         font-size: var(--ui-font-size-xs);
-        font-weight: 500;
+        font-weight: 400;
         letter-spacing: 0.015em;
         line-height: 1.05;
     }
@@ -1002,6 +1028,7 @@ html[data-sidebar-collapsed="true"] .sidebar .sidebar-type-text {
     }
 .sidebar-portal-switcher-icon {
         position: absolute;
+        color: var(--md-primary);
         inset-inline-start: 0;
         top: 0;
         bottom: 0;
@@ -1276,7 +1303,7 @@ html[data-sidebar-collapsed="true"] .sidebar .sidebar-menu::-webkit-scrollbar {
         scrollbar-color: var(--ui-scrollbar-thumb) var(--ui-scrollbar-track);
         scrollbar-width: thin;
     }
-html:not([data-workspace-shell="true"]) {
+html:not([data-workspace-shell="true"]):not([data-workspace-embed="true"]):not([data-shell-chrome="true"]) {
         scrollbar-gutter: stable;
     }
 @media (prefers-contrast: more) {
@@ -1297,12 +1324,10 @@ html:not([data-workspace-shell="true"]) {
         font-size: 0.8125rem;
         font-weight: 700;
         height: var(--ui-density-sidebar-heading-min, 2.625rem);
-        letter-spacing: 0.06em;
         min-height: var(--ui-density-sidebar-heading-min, 2.625rem);
         overflow: hidden;
         padding: 0 1rem 0.375rem;
         position: relative;
-        text-transform: uppercase;
         color: var(--md-on-surface);
         white-space: nowrap;
     }
@@ -1343,7 +1368,7 @@ html[data-sidebar-collapsed="true"] .sidebar .sidebar-heading::after {
         color: var(--md-on-surface);
         text-decoration: none;
         font-size: var(--ui-font-size-sm);
-        font-weight: 500;
+        font-weight: 400;
         white-space: nowrap;
         transition:
             background-color var(--ui-motion-fast) var(--ui-easing-standard),
@@ -1755,7 +1780,7 @@ html[data-sidebar-narrow="true"] .sidebar-tree__item--group[data-sidebar-level="
         display: flex;
         font-family: inherit;
         font-size: var(--ui-font-size-sm);
-        font-weight: 500;
+        font-weight: 400;
         gap: 0.5rem;
         min-height: 2.125rem;
         padding: 0.375rem 0.625rem;
@@ -2461,7 +2486,7 @@ html[data-sidebar-resizing="true"] .workspace-stage__frames::after {
         min-width: 1.25rem;
         height: 1.25rem;
         padding-inline: 0.375rem;
-        border-radius: var(--md-shape-full);
+        border-radius: var(--md-shape-sm);
         background: var(--md-primary);
         color: var(--md-on-primary);
         font-size: 0.6875rem;
@@ -2706,8 +2731,6 @@ html[data-sidebar-resizing="true"] .workspace-stage__frames::after {
 .ui-form-section__title {
         font-size: 0.9375rem;
         font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
         color: var(--md-on-surface);
         margin: 0;
     }
@@ -3400,7 +3423,7 @@ a.ui-record-nav__btn:active {
         font-weight: 400;
     }
 .ui-record-nav__total {
-        font-weight: 500;
+        font-weight: 400;
         color: var(--md-on-surface-variant);
     }
 @media (max-width: 639.98px) {
@@ -3432,7 +3455,7 @@ a.ui-record-nav__btn:active {
 .ui-status-chip {
         align-items: center;
         border: 1px solid var(--md-outline-variant);
-        border-radius: var(--md-shape-full);
+        border-radius: var(--md-shape-sm);
         display: inline-flex;
         font-size: var(--ui-font-size-xs);
         font-weight: 650;
@@ -4737,7 +4760,7 @@ html.js [data-calendar-native-submit] {
         width: min(36px, 100%);
         height: auto;
         font-size: 0.84375rem;
-        font-weight: 500;
+        font-weight: 400;
         color: var(--md-on-surface);
         background: transparent;
         border: none;
@@ -4966,7 +4989,7 @@ html.js [data-calendar-native-submit] {
         font-family: inherit;
         font-size: var(--ui-font-size-xs, 0.75rem);
         font-variant-numeric: tabular-nums;
-        font-weight: 500;
+        font-weight: 400;
         justify-content: center;
         line-height: 1;
         margin: 1px 0;
@@ -5452,7 +5475,7 @@ html.js [data-calendar-native-submit] {
     align-items: center;
     gap: 0.5rem;
     padding: 0.4375rem 0.875rem;
-    border-radius: var(--md-shape-full);
+    border-radius: var(--md-shape-sm);
     background: var(--ui-dialog-bg);
     border: 1px solid var(--md-outline);
     box-shadow: var(--ui-shadow-1);
@@ -5510,7 +5533,7 @@ html.js [data-calendar-native-submit] {
     min-width: 1.5rem;
     height: 1.5rem;
     padding: 0 0.4375rem;
-    border-radius: var(--md-shape-full);
+    border-radius: var(--md-shape-sm);
     background: var(--md-surface-container-high);
     color: var(--md-on-surface-variant);
     font-size: 0.875rem;
@@ -6154,7 +6177,7 @@ tr[data-mmt-row-url]:focus-visible {
     color: var(--md-primary, #1F5FA6);
 }
 .ui-number-badge__compact {
-    font-weight: 500;
+    font-weight: 400;
     color: var(--md-on-surface-variant, #64748b);
 }
 /* ==========================================================================
@@ -6591,7 +6614,7 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
     align-items: center;
     gap: 0.5rem;
     padding: 0.4375rem 0.875rem;
-    border-radius: var(--md-shape-full);
+    border-radius: var(--md-shape-sm);
     background: var(--md-surface);
     border: 1px solid var(--md-outline);
     box-shadow: var(--ui-shadow-1);
@@ -6731,6 +6754,27 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
 .chat-drawer[hidden],
 .chat-drawer-scrim[hidden] {
     display: none !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .chat-drawer.show {
+        animation: chat-drawer-enter var(--ui-motion-slow) var(--ui-easing-standard);
+    }
+    .chat-drawer-scrim:not([hidden]) {
+        animation: ui-smart-panel-scrim-in var(--ui-motion-fast) var(--ui-easing-standard);
+    }
+    :dir(rtl) .chat-drawer.show {
+        animation-name: chat-drawer-enter-rtl;
+    }
+}
+@keyframes chat-drawer-enter {
+    from {
+        transform: translateX(100%);
+    }
+}
+@keyframes chat-drawer-enter-rtl {
+    from {
+        transform: translateX(-100%);
+    }
 }
 .chat-drawer .offcanvas-body,
 .chat-drawer__body {
@@ -6979,7 +7023,7 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
     align-items: center;
     padding: 0.25rem 0.75rem;
     border: 1px solid var(--md-outline-variant);
-    border-radius: var(--md-shape-full);
+    border-radius: var(--md-shape-sm);
     background-color: var(--md-surface);
     box-shadow: var(--ui-shadow-1);
     color: var(--md-on-surface-variant);
@@ -7086,7 +7130,7 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
     max-inline-size: 92%;
     padding: 0.3125rem 0.75rem;
     border: 1px solid var(--md-outline-variant);
-    border-radius: var(--md-shape-full);
+    border-radius: var(--md-shape-sm);
     background-color: var(--md-surface-container);
     color: var(--md-on-surface-variant);
     font-size: var(--ui-font-size-xs);
@@ -7115,7 +7159,7 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
     gap: 0.25rem;
     padding: 0.0625rem 0.4375rem;
     border: 1px solid color-mix(in srgb, var(--md-warning) 50%, var(--md-outline-variant));
-    border-radius: var(--md-shape-full);
+    border-radius: var(--md-shape-sm);
     background-color: color-mix(in srgb, var(--md-warning) 14%, var(--md-warning-container));
     color: var(--md-on-warning-container);
     font-size: 0.6875rem;
@@ -7265,9 +7309,7 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
     color: var(--md-on-surface-variant);
     font-size: 0.8125rem;
     font-weight: 700;
-    letter-spacing: 0.05em;
     margin-bottom: 0.5rem;
-    text-transform: uppercase;
 }
 .notification-menu :is(.nav-link, .notification-tab) {
     align-items: center;
@@ -7320,7 +7362,7 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
 .notification-tab__count {
     align-items: center;
     border: 1px solid transparent;
-    border-radius: var(--md-shape-full);
+    border-radius: var(--md-shape-sm);
     display: inline-flex;
     flex-shrink: 0;
     font-size: var(--ui-font-size-xs);
@@ -7426,11 +7468,9 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
     color: var(--md-on-surface-variant);
     font-size: 0.6875rem;
     font-weight: 700;
-    letter-spacing: 0.04em;
     margin: 0;
     padding: 0.3125rem 1rem;
     position: sticky;
-    text-transform: uppercase;
     top: 0;
     z-index: 1;
 }
@@ -8157,7 +8197,7 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
 .ui-export-relative-panel[hidden] { display: none; }
 .ui-export-relative-panel__controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .ui-export-relative-panel__presets { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
-.ui-export-days-chip { display: inline-flex; align-items: center; justify-content: center; min-height: var(--ui-control-height-sm); padding: .125rem .625rem; border: 1px solid var(--ui-input-border); border-radius: var(--ui-radius-control); background: var(--md-surface); color: var(--md-on-surface-variant); font-size: var(--ui-font-size-xs); font-weight: 500; cursor: pointer; transition: background-color var(--ui-motion-fast, 150ms) var(--ui-easing-standard, cubic-bezier(.2, 0, 0, 1)), border-color var(--ui-motion-fast, 150ms) var(--ui-easing-standard, cubic-bezier(.2, 0, 0, 1)), color var(--ui-motion-fast, 150ms) var(--ui-easing-standard, cubic-bezier(.2, 0, 0, 1)); }
+.ui-export-days-chip { display: inline-flex; align-items: center; justify-content: center; min-height: var(--ui-control-height-sm); padding: .125rem .625rem; border: 1px solid var(--ui-input-border); border-radius: var(--ui-radius-control); background: var(--md-surface); color: var(--md-on-surface-variant); font-size: var(--ui-font-size-xs); font-weight: 400; cursor: pointer; transition: background-color var(--ui-motion-fast, 150ms) var(--ui-easing-standard, cubic-bezier(.2, 0, 0, 1)), border-color var(--ui-motion-fast, 150ms) var(--ui-easing-standard, cubic-bezier(.2, 0, 0, 1)), color var(--ui-motion-fast, 150ms) var(--ui-easing-standard, cubic-bezier(.2, 0, 0, 1)); }
 .ui-export-days-chip:hover:not(:disabled) { background: var(--md-surface-container-high); color: var(--md-on-surface); }
 .ui-export-days-chip[aria-pressed="true"] { border-color: var(--md-primary); background: var(--md-primary-container); color: var(--md-on-primary-container); font-weight: 600; }
 .ui-export-days-chip:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
@@ -10051,8 +10091,6 @@ dialog.ui-session-modal::backdrop {
     font-size: var(--ui-font-size-2xs, 0.6875rem);
     font-weight: 700;
     color: var(--md-on-surface-variant);
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
     pointer-events: none;
 }
 .ui-ag-grid__viewport--records .ag-body-vertical-scroll {
@@ -10613,7 +10651,7 @@ dialog.ui-session-modal::backdrop {
     justify-content: center;
     padding: 0 0.3125rem;
     min-height: 1.0625rem;
-    border-radius: var(--md-shape-full);
+    border-radius: var(--md-shape-sm);
     background-color: var(--md-primary-container);
     color: var(--md-on-primary-container);
     font-size: 0.6875rem;
@@ -10744,7 +10782,7 @@ dialog.ui-session-modal::backdrop {
     color: var(--md-on-surface);
     font-family: var(--ui-font-sans);
     font-size: var(--ui-font-size-xs);
-    font-weight: 500;
+    font-weight: 400;
     line-height: 1.35;
     text-align: start;
     cursor: pointer;
@@ -12908,8 +12946,6 @@ html[data-surface="flush"] #itemsTable.pr-items-table > thead > tr.pr-group-head
     color: var(--md-on-surface-variant);
     font-size: var(--ui-font-size-xs);
     font-weight: 700;
-    letter-spacing: .025em;
-    text-transform: uppercase;
 }
 .quotation-row-label--offer {
     color: var(--md-primary);
@@ -13268,7 +13304,7 @@ dialog.ui-lookup-modal[open] {
 .ui-lookup-modal__title {
     margin: 0;
     font-size: 1rem;
-    font-weight: 500;
+    font-weight: 600;
     line-height: 1.3;
     color: var(--md-on-surface);
 }
@@ -14096,6 +14132,7 @@ dialog.ui-lookup-modal[open] {
 }
 
 @import "./shell-chrome.css";
+@import "./shell-utility-chrome.css";
 @import "./user-menu-widgets.css";
 @import "./infor-record-dialogs.css";
 @import "./file-upload.css";

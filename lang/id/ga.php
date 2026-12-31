@@ -23,7 +23,6 @@ return [
         'revision_help' => 'Karyawan: :name (:department) - Revisi ke-:revision',
         'edit_employee' => 'Edit data :name',
         'help' => 'Kelola pengajuan klaim dan penggantian biaya karyawan untuk semua tipe klaim. Verifikasi berkas untuk Finance.',
-        'internal' => 'Operasional Internal',
         'paid' => 'Selesai Dibayar',
         'claim_number' => 'No. Klaim',
         'employee_help' => 'Kelola master data karyawan, departemen, dan rekening transfer resmi untuk keperluan klaim dan penggantian biaya GA.',
@@ -104,7 +103,7 @@ return [
     ],
     'detail' => [
         'title' => 'Klaim :number',
-        'description' => 'Karyawan: :name (:department) — Tipe: :type',
+        'description' => 'Karyawan: :name (:department), Tipe: :type',
         'back' => 'Kembali ke Daftar',
         'number' => 'Nomor Klaim',
         'remarks' => 'Keterangan',
@@ -233,7 +232,7 @@ return [
     ],
     'receipt' => [
         'page_title' => 'Tanda Terima GA - :number',
-        'company_title' => 'PT Astra Daido Steel Indonesia — Urusan Umum (GA)',
+        'company_title' => 'PT Astra Daido Steel Indonesia, Urusan Umum (GA)',
         'context_label' => 'Konteks tanda terima klaim GA',
         'tab_receipt' => 'Tanda Terima',
         'details_heading' => 'Informasi Tanda Terima Klaim',
@@ -686,7 +685,6 @@ return [
     'dept_head' => [
         'page_title' => 'Persetujuan Dept Head - ADASI',
         'detail_page_title' => 'Persetujuan Advance :number - ADASI',
-        'eyebrow' => 'Kontrol Advance Payment',
         'heading' => 'Persetujuan Dept Head',
         'description_departments' => 'Tinjau dan putuskan pengajuan Advance Payment untuk departemen: :departments.',
         'description_escalation' => 'Tinjau pengajuan Advance Payment yang dieskalasi karena pengaju adalah Dept Head (Segregation of Duties).',
@@ -776,7 +774,6 @@ return [
     'ga_approval' => [
         'page_title' => 'Persetujuan GA - ADASI',
         'detail_page_title' => 'Persetujuan GA :number - ADASI',
-        'eyebrow' => 'Kontrol Klaim Karyawan',
         'heading' => 'Persetujuan GA',
         'description' => 'Tinjau klaim Entertainment Sales, Business Travel, UPD Employee, dan UPD Sales, serta pertanggungjawaban Advance Payment Entertainment sebelum diteruskan ke Finance.',
         'tabs' => [
@@ -906,7 +903,6 @@ return [
         'page_title' => 'Pengaturan Approval Finance',
         'title' => 'Pengaturan Persetujuan Dept Head',
         'subtitle' => 'Atur kapan persetujuan Dept Head wajib secara global, per tipe klaim, dan per departemen. Lepas klaim yang menunggu jika diperlukan.',
-        'eyebrow' => 'Konfigurasi Finance',
         'shortcut' => 'Pengaturan Approval',
         'status_enabled' => 'Approval Dept Head: Aktif',
         'status_disabled' => 'Approval Dept Head: Nonaktif',

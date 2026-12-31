@@ -65,13 +65,15 @@
         :initial-extra-params="$gridExtraParams"
         :empty-description="__($hasFilters ? 'arrival_schedule.empty.po_filtered' : 'arrival_schedule.empty.po')"
         command-bar
-    />
-
-    <p class="ui-arrival__completed" data-completed-total="{{ $completed }}">
-        <x-ui.icon name="circle-check" size="sm" aria-hidden="true" />
-        <span>{{ __('arrival_schedule.board.completed', ['count' => $completed]) }}</span>
+    >
         @if($completed > 0 && $completedListUrl)
-            <a href="{{ $completedListUrl }}" class="ui-arrival__link ui-focus-ring">{{ __('arrival_schedule.board.open_completed') }}</a>
+            <x-slot:references>
+                <x-ui.grid-command-item
+                    :href="$completedListUrl"
+                    icon="circle-check"
+                    :data-completed-total="$completed"
+                >{{ __('arrival_schedule.board.open_completed') }} ({{ $completed }})</x-ui.grid-command-item>
+            </x-slot:references>
         @endif
-    </p>
+    </x-ui.ag-grid>
 @endif

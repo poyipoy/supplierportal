@@ -7,10 +7,7 @@
 @section('content')
 <div aria-labelledby="error-title" class="tw:text-left">
     <header class="tw:mb-5">
-        <div class="tw:flex tw:items-center tw:gap-2">
-            <span class="ui-status-chip ui-status-chip--error">{{ __('common.review.error_code', ['code' => 404]) }}</span>
-            <span class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">{{ __('common.review.not_found') }}</span>
-        </div>
+        <p class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant ui-tabular-nums">{{ __('common.review.error_code', ['code' => 404]) }}</p>
         <h1 id="error-title" class="tw:m-0 tw:mt-2 tw:text-ui-xl tw:font-bold tw:tracking-tight tw:text-on-surface">
             {{ __('common.review.not_found_title') }}
         </h1>

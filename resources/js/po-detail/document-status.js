@@ -88,7 +88,7 @@ export function clearFeedback(feedback) {
 
 export function showFeedback(feedback, message) {
     if (!feedback) return;
-    feedback.className = 'tw:rounded-lg tw:border tw:border-error/40 tw:bg-error-container/20 tw:p-3 tw:text-ui-xs tw:text-error';
+    feedback.className = 'tw:rounded-ui-sm tw:border tw:border-error tw:bg-error-container tw:p-3 tw:text-ui-xs tw:text-on-error-container';
     feedback.textContent = message;
 }
 
@@ -184,10 +184,10 @@ export function documentRowCard({ row, checkboxId, selected, outcome, statusLabe
 
     const top = el('div', 'tw:flex tw:items-start tw:justify-between tw:gap-3');
     top.append(left, right);
-    const card = el('div', 'tw:rounded-lg tw:border tw:border-outline-variant/80 tw:bg-surface tw:p-3 tw:space-y-2');
+    const card = el('div', 'tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface tw:p-3 tw:space-y-2');
     card.append(top);
     if (outcome?.message) {
-        card.append(el('p', 'tw:m-0 tw:pt-1 tw:border-t tw:border-outline-variant/60 tw:text-ui-xs tw:text-error', outcome.message));
+        card.append(el('p', 'tw:m-0 tw:pt-1 tw:border-t tw:border-outline-variant tw:text-ui-xs tw:text-error', outcome.message));
     }
     return card;
 }

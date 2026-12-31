@@ -13,7 +13,7 @@
     </header>
 
     <div class="tw:px-5 tw:pt-5">
-        <p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wide tw:text-on-surface-variant">{{ rtrim(__('common.final_review.receipt_number'), ': ') }}</p>
+        <p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ rtrim(__('common.final_review.receipt_number'), ': ') }}</p>
         <p class="tw:m-0 tw:mt-1 tw:break-all tw:text-xl tw:font-semibold tw:tabular-nums tw:text-primary">{{ $receiptNumber }}</p>
     </div>
 

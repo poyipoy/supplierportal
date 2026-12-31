@@ -83,15 +83,9 @@
         <x-ui.page-header
             variant="toolbar"
             :title="$companyName"
-            :eyebrow="__('scorecard.detail_eyebrow')"
             :description="$scorecard->email"
             :breadcrumbs="$breadcrumbs"
         >
-            <x-slot:status>
-                <x-ui.status-chip :tone="$scorecard->gradeTone()" size="md">
-                    {{ $scorecard->grade === 'N/A' ? __('scorecard.grade_na') : __('scorecard.grade_badge', ['grade' => $scorecard->grade]) }}
-                </x-ui.status-chip>
-            </x-slot:status>
             <x-slot:actions>
                 <x-ui.button :href="$backUrl" variant="outline" size="sm">
                     <x-ui.icon name="arrow-left" size="sm" />

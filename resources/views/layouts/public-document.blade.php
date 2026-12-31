@@ -20,7 +20,7 @@
         <div class="tw:flex tw:min-h-screen tw:flex-col">
             <header class="tw:border-b tw:border-outline-variant tw:bg-surface">
                 <div class="tw:mx-auto tw:flex tw:max-w-lg tw:items-center tw:gap-3 tw:px-4 tw:py-3">
-                    <img src="{{ asset('assets/images/logo-adasi-full.png') }}" alt="{{ config('app.name') }}" class="tw:h-11 tw:w-auto tw:object-contain">
+                    <img src="{{ asset('assets/images/logo-adasi-full.png') }}" alt="{{ config('app.name') }}" width="965" height="285" class="tw:h-11 tw:w-auto tw:object-contain">
                 </div>
             </header>
 

@@ -808,7 +808,6 @@
                 :show-sublabel-on-trigger="false"
                 :value="$selectedSupplierId ?? ''"
                 :options="$supplierFilterOptions"
-                class="tw:gap-1"
             />
         </div>
         <div class="tw:min-w-0 tw:xl:col-span-3">
@@ -827,7 +826,6 @@
                 :options="$materialMultiOptions"
                 :disabled="$materials->isEmpty()"
                 data-filter-name="materials"
-                class="tw:gap-1"
             />
             <input type="hidden" name="shape" id="historicalShapeInput" value="{{ $selectedShape ?? '' }}">
         </div>
@@ -848,7 +846,6 @@
                     'data-label-round' => __('materials.shape.round'),
                     'data-label-hollow' => __('materials.shape.hollow'),
                 ]"
-                class="tw:gap-1"
             />
         </div>
         <div class="tw:min-w-0 tw:xl:col-span-2">
@@ -862,11 +859,10 @@
                 :show-sublabel-on-trigger="false"
                 :value="$range"
                 :options="$rangeFilterOptions"
-                class="tw:gap-1"
             />
         </div>
         <fieldset class="tw:m-0 tw:min-w-0 tw:border-0 tw:p-0 tw:xl:col-span-2">
-            <legend class="ui-label tw:mb-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __('purchasing.copy.aggregation') }}</legend>
+            <legend class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __('purchasing.copy.aggregation') }}</legend>
             <div class="tw:inline-flex tw:w-full tw:rounded-ui-sm tw:border tw:border-input tw:overflow-hidden tw:bg-surface" role="group" aria-label="{{ __('purchasing.copy.historical_price_aggregation_interval') }}">
                 <label class="tw:flex-1 tw:m-0 tw:cursor-pointer" for="periodViewMonthly">
                     <input type="radio" class="tw:sr-only tw:peer" name="period_view" id="periodViewMonthly" value="monthly" {{ $periodView === 'monthly' ? 'checked' : '' }}>
@@ -889,7 +885,7 @@
                   data-hint-default="{{ __($pca.'.key_hint') }}"
                   data-hint-mixed="{{ __($pca.'.key_dimension_mixed_hint') }}"
                   @if($keyMode === 'none' && $selectedMaterialsList !== []) hidden @endif>
-            <legend class="ui-label tw:mb-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface" id="historicalKeyDimensionLabel">
+            <legend class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" id="historicalKeyDimensionLabel">
                 {{ $keyMode === 'mixed' ? __($pca.'.key_dimension_mixed') : ($keyLabels[$selectedShape ?? ''] ?? $keyLabels['Flat']) }}
             </legend>
             <div class="tw:flex tw:flex-wrap tw:items-end tw:gap-2">
@@ -912,15 +908,14 @@
                             'data-label-custom' => __($pca.'.key_option_custom'),
                             'data-label-none' => __($pca.'.key_option_none'),
                         ]"
-                        class="tw:gap-1"
                     />
                 </div>
                 <div>
-                    <label class="ui-label tw:mb-1 tw:text-ui-xs tw:text-on-surface-variant" for="historicalKeyMin">{{ __('purchasing.comparison_analytics.key_from') }}</label>
+                    <label class="ui-label tw:text-ui-xs tw:text-on-surface-variant" for="historicalKeyMin">{{ __('purchasing.comparison_analytics.key_from') }}</label>
                     <input type="number" step="0.0001" min="0" name="key_min" id="historicalKeyMin" aria-describedby="historicalKeyHint" class="ui-input ui-input--sm tw:min-h-[var(--ui-control-height-sm)] historical-filter-input" value="{{ $keyDimension['min'] ?? '' }}" @disabled($keyRangeDisabled)>
                 </div>
                 <div>
-                    <label class="ui-label tw:mb-1 tw:text-ui-xs tw:text-on-surface-variant" for="historicalKeyMax">{{ __('purchasing.comparison_analytics.key_to') }}</label>
+                    <label class="ui-label tw:text-ui-xs tw:text-on-surface-variant" for="historicalKeyMax">{{ __('purchasing.comparison_analytics.key_to') }}</label>
                     <input type="number" step="0.0001" min="0" name="key_max" id="historicalKeyMax" aria-describedby="historicalKeyHint" class="ui-input ui-input--sm tw:min-h-[var(--ui-control-height-sm)] historical-filter-input" value="{{ $keyDimension['max'] ?? '' }}" @disabled($keyRangeDisabled)>
                 </div>
                 <p id="historicalKeyHint" class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ $keyMode === 'mixed' ? __($pca.'.key_dimension_mixed_hint') : __($pca.'.key_hint') }}</p>
@@ -961,7 +956,7 @@
                 class="tw:grid tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:sm:grid-cols-2 tw:xl:grid-cols-4 tw:divide-y tw:sm:divide-y-0 tw:sm:divide-x tw:divide-outline-variant {{ ($summary['is_multi'] ?? false) ? 'tw:hidden' : '' }}"
             >
                 <div class="tw:p-4">
-                    <div class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">{{ __($pca.'.best_price') }}</div>
+                    <div class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __($pca.'.best_price') }}</div>
                     <div class="ui-tabular-nums tw:mt-1 tw:text-ui-2xl tw:font-semibold tw:text-success" id="historicalBestPriceValue">
                         {{ ($summary['best'] ?? null) !== null ? $currency.' '.$formatPrice($summary['best'], 4) : '-' }}
                     </div>
@@ -970,7 +965,7 @@
                     </div>
                 </div>
                 <div class="tw:p-4">
-                    <div class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">{{ __($pca.'.weighted_average') }}</div>
+                    <div class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __($pca.'.weighted_average') }}</div>
                     <div class="ui-tabular-nums tw:mt-1 tw:text-ui-2xl tw:font-semibold tw:text-primary" id="historicalWeightedAverage">
                         {{ ($summary['weighted_average'] ?? null) !== null ? $currency.' '.$formatPrice($summary['weighted_average'], 4) : '-' }}
                     </div>
@@ -982,13 +977,13 @@
                     </div>
                 </div>
                 <div class="tw:p-4">
-                    <div class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">{{ __('purchasing.copy.average_change_per_period') }}</div>
+                    <div class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('purchasing.copy.average_change_per_period') }}</div>
                     <div class="ui-tabular-nums tw:mt-1 tw:text-ui-2xl tw:font-semibold {{ ($summary['average_change_pct'] ?? null) > 0 ? 'tw:text-error' : ((($summary['average_change_pct'] ?? null) < 0) ? 'tw:text-success' : 'tw:text-on-surface-variant') }}" id="averageChangeValue">
                         {{ $formatPct($summary['average_change_pct'] ?? null) }}
                     </div>
                 </div>
                 <div class="tw:p-4">
-                    <div class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">{{ __('purchasing.copy.total_change_initial_to_latest') }}</div>
+                    <div class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('purchasing.copy.total_change_initial_to_latest') }}</div>
                     <div class="ui-tabular-nums tw:mt-1 tw:text-ui-2xl tw:font-semibold {{ ($summary['total_change_pct'] ?? null) > 0 ? 'tw:text-error' : ((($summary['total_change_pct'] ?? null) < 0) ? 'tw:text-success' : 'tw:text-on-surface-variant') }}" id="totalChangeValue">
                         {{ $formatPct($summary['total_change_pct'] ?? null) }}
                     </div>

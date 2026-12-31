@@ -15,7 +15,6 @@
     <x-ui.infor-session-bar
         :title="__('local_invoice.dashboard.page_heading')"
         :description="__('dashboard.infor.accounting.description')"
-        :eyebrow="__('accounting.overview.audience')"
     >
         <x-slot:actions>
             <x-ui.button :href="route('accounting.payment-schedule')" variant="outline" size="sm">
@@ -71,13 +70,11 @@
                         <x-ui.infor-figure-tile
                             :value="$count($totalInvoices)"
                             :label="__('accounting.overview.total')"
-                            tone="info"
                             :href="route('accounting.invoices.index')"
                         />
                         <x-ui.infor-figure-tile
                             :value="$count($scheduledTotal)"
                             :label="__('local_invoice.labels.ready_to_pay')"
-                            tone="success"
                             :href="route('accounting.payment-schedule')"
                         />
                     </x-ui.infor-figure-group>

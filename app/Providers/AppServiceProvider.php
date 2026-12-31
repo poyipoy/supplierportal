@@ -47,6 +47,7 @@ use App\Support\Pricing\EvaluationContext;
 use App\Support\Procurement\ProcurementFeatures;
 use App\Support\Queue\QueuePayloadMeta;
 use App\Support\Security\CspNonce;
+use App\Support\Ui\ShellChrome;
 use App\Support\View\CompiledViewFilesystem;
 use App\Support\WorkspaceShell;
 use DateInterval;
@@ -263,6 +264,7 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(RouteMatched::class, function (): void {
             User::resetSupplierScopeMemos();
             WorkspaceShell::resetCaches();
+            ShellChrome::resetCaches();
             app()->forgetInstance(MaintenanceResolver::class);
             app()->forgetInstance(MenuAccessService::class);
             app()->forgetInstance(ReferencePriceResolver::class);
@@ -273,6 +275,7 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(JobProcessing::class, function (): void {
             User::resetSupplierScopeMemos();
             WorkspaceShell::resetCaches();
+            ShellChrome::resetCaches();
             app()->forgetInstance(MaintenanceResolver::class);
             app()->forgetInstance(MenuAccessService::class);
             app()->forgetInstance(ReferencePriceResolver::class);
@@ -512,6 +515,7 @@ class AppServiceProvider extends ServiceProvider
             $preferences = $preferenceService->for($user);
             $isEmbedded = (View::shared('isWorkspaceEmbed') === true) && ! isset($view->getData()['exception']);
             $quickAccessItems = [];
+            $shellChromePayload = null;
             if (! $isEmbedded) {
                 $quickAccess = app(QuickAccessService::class);
                 $quickAccessItems = $quickAccess->selectedFor(
@@ -519,11 +523,16 @@ class AppServiceProvider extends ServiceProvider
                     $preferences['quick_access'],
                     $quickAccess->contextFor($user),
                 );
+                if (ShellChrome::enabled()) {
+                    $shellChromePayload = ShellChrome::payloadFor($user, request(), $preferences);
+                }
             }
 
             $view->with('userPreferences', $preferences)
                 ->with('preferenceFrontendPayload', $preferenceService->frontendPayload($user, $preferences))
-                ->with('quickAccessItems', $quickAccessItems);
+                ->with('quickAccessItems', $quickAccessItems)
+                ->with('currentSessionMeta', ShellChrome::resolveSessionMeta(request()->route(), request()->path()))
+                ->with('shellChromePayload', $shellChromePayload);
         });
 
         View::composer(['accounting.invoices.index', 'accounting.reports.index'], function ($view) {

@@ -117,7 +117,7 @@ class UserController extends Controller
         return GridResponse::fromPage(
             page: $page,
             rowMapper: function (User $user) use ($request, $actorId): array {
-                [$roleLabel, $roleTone] = $this->userRolePresentation($user);
+                $roleLabel = $this->userRoleLabel($user);
                 $editUrl = PortalPath::routePath('admin.users.edit', $user, $request);
                 $destroyUrl = PortalPath::routePath('admin.users.destroy', $user, $request);
 
@@ -156,7 +156,7 @@ class UserController extends Controller
                             subtitle: $companyName !== '' ? $companyName : null,
                         ),
                         'email' => GridCells::text($user->email, $user->email),
-                        'role' => GridCells::status($user->role, $roleLabel, $roleTone),
+                        'role' => GridCells::text($user->role, $roleLabel),
                         'status' => GridCells::status(
                             $user->is_active ? 'active' : 'inactive',
                             $user->is_active ? __('admin.copy.active') : __('admin.copy.inactive'),
@@ -372,21 +372,18 @@ class UserController extends Controller
         ]);
     }
 
-    /**
-     * @return array{0: string, 1: string}
-     */
-    private function userRolePresentation(User $user): array
+    private function userRoleLabel(User $user): string
     {
-        $base = match ($user->role) {
-            'admin' => [__('admin.copy.admin'), 'neutral'],
-            'purchasing' => [__('admin.copy.purchasing'), 'neutral'],
-            'supplier' => [__('admin.copy.supplier'), 'neutral'],
-            'qc' => ['QC', 'neutral'],
-            'accounting' => [__('navigation.roles.accounting'), 'info'],
-            'finance' => [__('admin.copy.finance'), 'info'],
-            'ga' => [__('admin.copy.general_affairs'), 'info'],
-            'employee' => [__('admin.copy.employee'), 'neutral'],
-            default => [(string) $user->role, 'neutral'],
+        $label = match ($user->role) {
+            'admin' => __('admin.copy.admin'),
+            'purchasing' => __('admin.copy.purchasing'),
+            'supplier' => __('admin.copy.supplier'),
+            'qc' => 'QC',
+            'accounting' => __('navigation.roles.accounting'),
+            'finance' => __('admin.copy.finance'),
+            'ga' => __('admin.copy.general_affairs'),
+            'employee' => __('admin.copy.employee'),
+            default => (string) $user->role,
         };
 
         if ($user->role === 'supplier') {
@@ -397,11 +394,11 @@ class UserController extends Controller
                     'local' => __('common.review.scope_local'),
                     default => ucfirst($scope),
                 }, $scopes);
-                $base[0] .= ' · '.implode(' & ', $scopeLabels);
+                $label .= ' · '.implode(' & ', $scopeLabels);
             }
         }
 
-        return $base;
+        return $label;
     }
 
     /**

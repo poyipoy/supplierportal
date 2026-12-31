@@ -135,7 +135,7 @@ export function executeRowGridAction({
 
         if (docActionKind === 'preview' && typeof win?.AdasiPdfViewer?.openDocumentPreview === 'function') {
             const rowLabel = resolveRowContextLabel(rowData);
-            const title = [action.label, rowLabel].filter(Boolean).join(' — ') || action.label || rowLabel;
+            const title = [action.label, rowLabel].filter(Boolean).join(': ') || action.label || rowLabel;
             void win.AdasiPdfViewer.openDocumentPreview({ url: action.url, title });
             return true;
         }
@@ -557,6 +557,16 @@ export function createRowCommandsController({
         recordZoom?.syncSelection(selectedRows);
         setDisabled(textNotesBtn, !(currentClassified.previewUrl || currentClassified.notesText));
         rebuildDynamicMenus();
+        const CustomEventCtor = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
+        if (win && typeof win.dispatchEvent === 'function' && CustomEventCtor) {
+            win.dispatchEvent(new CustomEventCtor('adasi:active-document-context', {
+                detail: {
+                    source: 'grid',
+                    smartPanelUrl: currentClassified.smartPanelUrl || null,
+                    label: currentRow ? resolveRowContextLabel(currentRow) : null,
+                },
+            }));
+        }
     };
 
     const syncCapabilities = (rows = []) => {

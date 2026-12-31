@@ -43,7 +43,7 @@ class AdvancedExportPhaseFiveBTest extends TestCase
     {
         Queue::fake();
         $this->actingAs(User::factory()->create(['role' => $role]));
-        $this->getJson(route('exports.definitions.show', $key))->assertOk()->assertJsonCount($role === 'qc' ? 8 : 16, 'columns');
+        $this->getJson(route('exports.definitions.show', $key))->assertOk()->assertJsonCount($role === 'qc' ? 9 : 16, 'columns');
         $this->postJson(route($route), [...$filters, 'options' => ['columns' => [$required], 'format' => 'csv']])->assertAccepted();
         $job = ExportJob::sole();
         $this->assertSame(explode('.', $key)[0], $job->export_options['audience']);

@@ -94,7 +94,7 @@
         ? trim($title)
         : (is_string($ariaLabel) && trim($ariaLabel) !== '' ? trim($ariaLabel) : null);
     $bulkRegionLabel = $resolvedLabel
-        ? $resolvedLabel.' — '.__('table.selection.bulk_actions')
+        ? $resolvedLabel.': '.__('table.selection.bulk_actions')
         : __('table.selection.bulk_actions');
     $shortcutsDialogId = $resolvedId.'-shortcuts';
     // Flush surface (Infor LN session): no card chrome; the card branch stays byte-identical.
@@ -859,7 +859,7 @@
         ></div>
     @endif
 
-    @php $reserveFooter = $isLocalMode || ($dataUrl !== '' && (bool) $autoLoad); @endphp
+    @php $reserveFooter = $isLocalMode && (bool) $localTruncated; @endphp
     <footer
         @if($isFlushSurface)
         class="ui-data-table__footer ui-ag-grid__footer ui-ag-statusbar {{ $reserveFooter ? '' : 'tw:hidden' }} tw:border-t tw:border-outline-variant"

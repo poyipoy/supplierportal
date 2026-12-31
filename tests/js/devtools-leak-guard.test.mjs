@@ -50,6 +50,21 @@ test('public/build contains manifest.json, zero source maps, and zero secret env
     }
 });
 
+test('built files carry one neutral name, so the Network panel lists no module names', () => {
+    const buildDir = path.join(rootDir, 'public/build');
+    const builtFiles = walkFiles(path.join(buildDir, 'assets')).map((file) => path.basename(file));
+    assert.ok(builtFiles.length > 0, 'public/build/assets must contain the built files');
+
+    const named = builtFiles.filter((name) => !/^chunk-[\w-]{10}\.(?:js|css|woff2?)$/.test(name));
+    assert.deepEqual(named, [], 'every built file, including the PDF worker, must be named chunk-<hash>');
+
+    // The names stay in the manifest: that is how a chunk is traced back to its module.
+    const manifest = JSON.parse(fs.readFileSync(path.join(buildDir, 'manifest.json'), 'utf8'));
+    for (const entry of ['resources/css/app.css', 'resources/js/app.js', 'resources/css/auth.css', 'resources/js/auth.js']) {
+        assert.match(manifest[entry]?.file ?? '', /^assets\/chunk-/, `${entry} must resolve through the manifest`);
+    }
+});
+
 test('vite.config.js locks sourcemap: false and production debugger stripping without anti-F12 obscurity', () => {
     const viteConfig = fs.readFileSync(path.join(rootDir, 'vite.config.js'), 'utf8');
     assert.match(viteConfig, /sourcemap\s*:\s*false/);

@@ -79,12 +79,12 @@
                 </div>
                 <div class="tw:shrink-0">
                     @if($count > 0)
-                        <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2.5 tw:py-0.5 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:border tw:border-outline-variant {{ $cat['badge_class'] }}">
+                        <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2.5 tw:py-0.5 tw:rounded-ui-sm tw:text-ui-xs tw:font-semibold tw:border tw:border-outline-variant {{ $cat['badge_class'] }}">
                             <x-ui.icon name="files" size="sm" />
                             <span>{{ trans_choice('local_invoice.documents.count', $count) }}</span>
                         </span>
                     @else
-                        <span class="tw:inline-flex tw:items-center tw:px-2.5 tw:py-0.5 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:bg-surface-high tw:text-on-surface-variant">
+                        <span class="tw:inline-flex tw:items-center tw:px-2.5 tw:py-0.5 tw:rounded-ui-sm tw:text-ui-xs tw:font-semibold tw:bg-surface-high tw:text-on-surface-variant">
                             {{ __('local_invoice.labels.none') }}
                         </span>
                     @endif
@@ -128,8 +128,8 @@
                         @endforeach
                     </div>
                 @else
-                    <div class="tw:flex-1 tw:flex tw:flex-col tw:items-center tw:justify-center tw:p-4 tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:bg-surface-low/50 tw:text-center tw:min-h-[100px]">
-                        <x-ui.icon name="file-x" size="sm" class="tw:text-on-surface-variant/40 tw:mb-1" />
+                    <div class="tw:flex-1 tw:flex tw:flex-col tw:items-center tw:justify-center tw:p-4 tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:bg-surface-low tw:text-center tw:min-h-[100px]">
+                        <x-ui.icon name="file-x" size="sm" class="tw:text-on-surface-variant tw:mb-1" />
                         <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('local_invoice.empty.no_documents') }}</span>
                         <span class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-0.5">{{ __('local_invoice.documents.category_empty') }}</span>
                     </div>

@@ -478,11 +478,7 @@ final class ReferencePriceGridBuilder
                         subtitle: ! empty($hRow['shape']) ? (string) $hRow['shape'] : null,
                     ),
                     'dimension_display' => GridCells::text((string) ($hRow['dimension_display'] ?? '-'), (string) ($hRow['dimension_display'] ?? '-')),
-                    'range_classification' => GridCells::status(
-                        raw: $rangeClass,
-                        label: $rangeClass,
-                        tone: $rangeClass !== '-' ? 'info' : 'neutral',
-                    ),
+                    'range_classification' => GridCells::text($rangeClass),
                     'supplier' => GridCells::text((string) ($hRow['supplier'] ?? '-'), (string) ($hRow['supplier'] ?? '-')),
                     'price_per_kg' => GridCells::money($priceExact, $priceFormatted, (string) $hRow['currency'], 4),
                     'converted_price_per_kg' => $convertedCell,
